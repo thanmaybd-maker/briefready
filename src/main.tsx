@@ -6,6 +6,7 @@ import '@fontsource/spectral/latin-400-italic.css';
 import '@fontsource/spectral/latin-500.css';
 import '@fontsource/libre-franklin/latin-500.css';
 import './styles/app.css';
+import './styles/theme.css';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 

@@ -1,0 +1,128 @@
+/* ---------------------------------------------------------------------------
+   Theme: Late Sets — teal desk, cream paper, magenta pencil (60 / 30 / 10)
+
+   60  the desk: one dominant colour behind everything (page, masthead, footer)
+   30  the paper: cream sheets that hold the work (composer, results, ledger)
+   10  the pencil: one accent for the single action and the user's own marks
+
+   Evidence colours (green Confirmed, amber Unclear, grey Missing) are data and
+   stay on the paper sheets, so the accent never competes with them.
+   Contrast (WCAG 2.2, computed): desk text 9.5:1, desk muted 6.4:1, CTA label
+   6.2:1, accent text on paper 5.6:1, edited tag 6.0:1. The accent on the desk
+   is only 1.6:1, so focus rings on the desk use --desk-ink instead.
+   Swap the variables in :root to re-theme. Tested alternatives:
+     Harbour  desk oklch(27% 0.065 255)  accent oklch(62% 0.18 40), dark CTA text
+     Koicha   desk oklch(28% 0.075 18)   accent oklch(76% 0.17 128), dark CTA text
+   --------------------------------------------------------------------------- */
+
+:root {
+  --desk: oklch(35% 0.06 205);
+  --desk-deep: oklch(30% 0.055 205);
+  --desk-ink: oklch(95% 0.012 90);
+  --desk-muted: oklch(82% 0.03 200);
+  --desk-rule: oklch(52% 0.05 205);
+
+  --color-accent: oklch(50% 0.2 355);
+  --color-accent-strong: oklch(44% 0.2 355);
+  --color-accent-ink: oklch(97% 0.01 90);
+  --color-accent-text: oklch(46% 0.19 355);
+  --color-pencil-tint: oklch(91% 0.04 355);
+  --color-focus: oklch(50% 0.2 355);
+}
+
+/* 60: the desk */
+html,
+body {
+  background: var(--desk);
+  scrollbar-color: var(--desk-muted) var(--desk);
+}
+
+.masthead {
+  background: var(--desk-deep);
+  border-bottom: 0;
+}
+
+.masthead__wordmark {
+  color: var(--desk-ink);
+}
+
+.masthead__subtitle {
+  color: var(--desk-muted);
+}
+
+.rule-double {
+  border-block-color: var(--desk-rule);
+}
+
+.masthead :focus-visible,
+.colophon :focus-visible {
+  outline-color: var(--desk-ink);
+}
+
+.colophon {
+  background: var(--desk-deep);
+  border-top: 0;
+}
+
+.colophon__inner {
+  color: var(--desk-muted);
+}
+
+/* 30: the paper sheets */
+.pane-composer,
+.pane-results,
+.pane-ledger {
+  background: var(--color-paper);
+  padding: var(--space-md);
+}
+
+.pane-ledger {
+  background: var(--color-paper-2);
+}
+
+.pane-ledger .proof-well {
+  background: transparent;
+  border-block: 0;
+  padding: 0;
+}
+
+@media (min-width: 64rem) {
+  .pane-composer,
+  .pane-results,
+  .pane-ledger {
+    padding: var(--space-lg);
+  }
+
+  .pane-results {
+    border-left: 0;
+  }
+}
+
+/* 10: the pencil */
+.btn--primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+@media (hover: hover) {
+  .btn--primary:hover:not(:disabled) {
+    background: var(--color-accent-strong);
+    border-color: var(--color-accent-strong);
+  }
+}
+
+.results-tab[aria-selected="true"] {
+  border-bottom: 3px solid var(--color-accent);
+}
+
+.tag-inline--edited {
+  background: var(--color-pencil-tint);
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+::selection {
+  background: var(--color-pencil-tint);
+  color: var(--color-ink);
+}
