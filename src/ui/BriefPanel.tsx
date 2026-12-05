@@ -205,7 +205,7 @@ export function BriefPanel({
             id="add-checklist-input"
             type="text"
             className="field-input"
-            placeholder="Add a deliverable or task..."
+            placeholder="Add a deliverable or task…"
             value={newItemText}
             onChange={(e) => setNewItemText(e.target.value)}
           />

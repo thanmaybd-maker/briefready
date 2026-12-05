@@ -149,7 +149,7 @@ export function Questions({
           id="add-question-input"
           type="text"
           className="field-input"
-          placeholder="Add another question for the client..."
+          placeholder="Add another question for the client…"
           value={newQuestion}
           onChange={(e) => setNewQuestion(e.target.value)}
         />

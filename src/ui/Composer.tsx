@@ -89,7 +89,7 @@ export function Composer({
           value={composerText}
           onChange={(e) => onChangeText(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Paste one client message, email, or chat thread here..."
+          placeholder="Paste one client message, email, or chat thread here…"
           aria-invalid={blankError ? 'true' : undefined}
           aria-describedby="composer-helper"
         />
@@ -166,7 +166,7 @@ export function Composer({
               if (found) onLoadSample(found.text);
             }}
           >
-            <option value="">Choose a sample...</option>
+            <option value="">Choose a sample…</option>
             {SAMPLES.map((sample) => (
               <option key={sample.id} value={sample.id}>
                 {sample.label}

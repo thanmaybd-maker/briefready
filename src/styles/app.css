@@ -499,7 +499,7 @@
   display: inline;
   min-height: 44px;
   min-width: 44px;
-  padding: var(--space-xs) var(--space-2xs);
+  padding: var(--space-xs) var(--space-3xs);
   border: 0;
   background: transparent;
   font: inherit;
@@ -646,7 +646,7 @@
 }
 
 .decision-chip--confirmed {
-  border-left: 3px solid var(--color-confirmed-rule);
+  border-color: var(--color-confirmed-rule);
 }
 
 .decision-chip--confirmed .decision-chip__status {
@@ -654,7 +654,7 @@
 }
 
 .decision-chip--unclear {
-  border-left: 3px solid var(--color-unclear-rule);
+  border-color: var(--color-unclear-rule);
 }
 
 .decision-chip--unclear .decision-chip__status {
@@ -662,7 +662,7 @@
 }
 
 .decision-chip--missing {
-  border-left: 3px solid var(--color-missing-rule);
+  border-color: var(--color-missing-rule);
 }
 
 .decision-chip--missing .decision-chip__status {
@@ -943,9 +943,10 @@
 }
 
 .filter-btn[aria-pressed="true"] {
-  background: var(--color-ink);
+  background: var(--color-paper-2);
   border-color: var(--color-ink);
-  color: var(--color-paper);
+  border-bottom-width: 2px;
+  color: var(--color-ink);
 }
 
 .decision-group {
@@ -970,7 +971,7 @@
 .finding-row {
   padding: var(--space-md);
   border-bottom: var(--rule-hair) solid var(--color-rule);
-  border-left: 3px solid var(--color-rule);
+  border-left: var(--rule-hair) solid var(--color-rule);
 }
 
 .finding-row--confirmed {
@@ -1119,7 +1120,7 @@
 
 @media (max-width: 40rem) {
   .decision-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .add-form {
