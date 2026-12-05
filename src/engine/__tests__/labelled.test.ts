@@ -145,12 +145,17 @@ Priya: let's aim for end of March`,
   { name: 'page purpose is not a page', text: 'Landing page for our coffee brand.', mustConfirm: ['Landing page'], mustNotConfirm: ['Our coffee brand page'] },
   { name: 'page for an audience is not a page', text: 'Make a page for our fans.', mustNotConfirm: ['Our fans page'] },
   { name: 'SaaS landing page', text: 'Need a landing page for our SaaS product launch on 15th January.', mustConfirm: ['Landing page'], mustNotConfirm: ['Our saas product page', 'Web app'] },
-  { name: 'existing store integration', text: 'Connect to our existing Shopify store.', mustNotConfirm: ['Online store', 'Online shop'] },
-  { name: 'integrate store is not a shop feature', text: 'Integrate with our Shopify store.', mustNotConfirm: ['Online shop', 'Online store'] },
+  { name: 'existing store integration', text: 'Connect to our existing Shopify store.', mustConfirm: ['Shopify'], mustNotConfirm: ['Online store', 'Online shop'] },
+  { name: 'integrate it with existing Shopify store', text: 'Integrate it with our existing Shopify store.', mustConfirm: ['Shopify'], mustNotConfirm: ['Online store', 'Online shop'] },
+  { name: 'integrate store is not a shop feature', text: 'Integrate with our Shopify store.', mustConfirm: ['Shopify'], mustNotConfirm: ['Online shop', 'Online store'] },
   { name: 'bare cap budget', text: 'max 30k', mustConfirm: ['30k'] },
   { name: 'whole-thing budget', text: 'Can do 15k for the whole thing', mustConfirm: ['15k'] },
   { name: 'unit-less range start', text: 'around 50-60k budget', mustNotConfirm: ['60k', '50-60k'], open: ['budget'] },
   { name: 'lowercase page list', text: 'Pages for home, about us, menu and contact.', mustConfirm: ['Home page', 'About page', 'Menu page', 'Contact page'] },
+  { name: 'lowercase pages before pages noun', text: 'We need about, services and contact pages.', mustConfirm: ['About page', 'Services page', 'Contact page'] },
+  { name: 'lowercase pages with blog before pages noun', text: 'We need home, about us, blog and contact pages.', mustConfirm: ['Home page', 'About page', 'Blog page', 'Contact page'] },
+  { name: 'preposition about pages is not a page', text: 'Let us talk about pages later.', mustNotConfirm: ['About page'], open: ['pages'] },
+  { name: 'no rush maybe month', text: 'No rush, maybe February.', mustNotConfirm: ['February (2027-02)'], mustNotExclude: ['February (2027-02)'], open: ['deadline'] },
 ];
 
 function confirmedValues(r: Review): string[] {
@@ -205,6 +210,18 @@ describe('labelled set', () => {
       }
     });
   }
+
+  it('marks no rush + maybe February as unclear deadline without urgency tension', () => {
+    const r = analyze('No rush, maybe February.', { now: NOW });
+    expect(r.decisions.find((d) => d.key === 'deadline')?.label).toBe('unclear');
+    const deadlineFindings = r.findings.filter((f) => f.decision === 'deadline');
+    const spans = deadlineFindings.flatMap((f) => f.spans.map((s) => s.text));
+    expect(spans).toContain('No rush');
+    expect(spans).toContain('maybe February');
+
+    const lax = analyze("No rush, we haven't written any copy yet.", { now: NOW });
+    expect(lax.findings.some((f) => f.kind === 'tension' && f.decision === 'deadline')).toBe(false);
+  });
 
   it('reports the tally', () => {
     // Printed for the evidence log: dataset size beside every result.

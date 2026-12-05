@@ -50,6 +50,8 @@ export interface ItemPattern {
 
 const notFollowedBy = (re: RegExp) => (ctx: { after: string }) => !re.test(ctx.after);
 const notPrecededBy = (re: RegExp) => (ctx: { before: string }) => !re.test(ctx.before);
+const INTEGRATE_TARGET_BEFORE_RE =
+  /\b(?:integrat(?:e|ed|ing)|connect(?:ed|ing)?|sync(?:ed|ing)?|link(?:ed|ing)?|plug(?:ged|ging)?|hook(?:ed|ing)?\s+up)\s+(?:it\s+|this\s+)?(?:with|to|into)\s+(?:(?:our|my|the|an?)\s+)?(?:(?:existing|current)\s+)?$/i;
 
 export const NUMBER_WORDS: Record<string, number> = {
   one: 1, single: 1, a: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7,
@@ -68,7 +70,7 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'deliverable', value: 'Website redesign', re: /\b(?:re-?design(?:ed)?|revamp(?:ed)?|makeover|re-?buil[dt]|redo)\b/gi },
   { decision: 'deliverable', value: 'Landing page', re: /\blanding[- ]page\b/gi },
   { decision: 'deliverable', value: 'Online store', re: /\b(?:online (?:store|shop)|e-?commerce(?: (?:store|site|website|platform))?|web ?shop|shopify store)\b/gi, complex: true,
-    accept: (c) => !/\b(?:integrat(?:e|ed|ing)|connect(?:ed|ing)?|sync(?:ed|ing)?|link(?:ed|ing)?)\s+(?:it\s+|this\s+)?(?:with|to)\s+(?:our|my|the|an?\s+existing)?\s*$/i.test(c.before) },
+    accept: (c) => !INTEGRATE_TARGET_BEFORE_RE.test(c.before) },
   { decision: 'deliverable', value: 'Web app', re: /\b(?:web[- ]?app(?:lication)?s?|saas|web platform|portal)\b/gi, complex: true,
     accept: (c) => !(/^(?:saas|portal)$/i.test(c.match) && (/\b(?:for|of|about|at|from)\s+(?:our|my|the|a)?\s*(?:new\s+|b2b\s+)?$/i.test(c.before) || /^\s*(?:company|startup|business|brand|product|team|founder)\b/i.test(c.after))) },
   { decision: 'deliverable', value: 'Mobile app', re: /\b(?:(?:mobile|android|ios|iphone|food|delivery|booking|fitness|shopping|learning|grocery|taxi|ride|chat|messaging|banking|finance|health|medical|education|travel|social|dating|music|news|native|hybrid) apps?|apps? for (?:android|ios)|an app|apps?(?=\s*\((?:android|ios|mobile)|\s+on\s+(?:android|ios)))\b/gi, complex: true,
@@ -131,7 +133,7 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'integrations', value: 'Tally forms', re: /\btally\b/gi,
     accept: (c) => !/^\s*(?:the|up|all|our|your|their|results|votes|responses|scores|numbers|it|them)\b/i.test(c.after) && (c.match[0] === 'T' || /\b(?:forms?|integrat(?:e|ion)|embed|connect|with|using|via|on)\s*$/i.test(c.before) || /^\s*forms?\b/i.test(c.after)) },
   { decision: 'integrations', value: 'Shopify', re: /\bshopify(?:\s+store)?\b/gi, complex: true,
-    accept: (c) => /\b(?:integrat(?:e|ed|ing)|connect(?:ed|ing)?|sync(?:ed|ing)?|link(?:ed|ing)?)\s+(?:it\s+|this\s+)?(?:with|to)\s+(?:our|my|the|an?\s+existing)?\s*$/i.test(c.before) },
+    accept: (c) => INTEGRATE_TARGET_BEFORE_RE.test(c.before) },
   { decision: 'integrations', value: 'CRM', re: /\bcrm\b/gi, complex: true },
   { decision: 'integrations', value: 'Third-party API', re: /\b(?:third[- ]party|external) apis?\b|\bapi integration\b/gi, complex: true },
 
@@ -142,7 +144,7 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'platform', value: 'Wix', re: /\bwix\b/gi },
   { decision: 'platform', value: 'Squarespace', re: /\bsquarespace\b/gi },
   { decision: 'platform', value: 'Shopify', re: /\bshopify\b/gi,
-    accept: (c) => !/^\s*store/i.test(c.after) && !/\b(?:integrat(?:e|ed|ing)|connect(?:ed|ing)?|sync(?:ed|ing)?|link(?:ed|ing)?)\s+(?:it\s+|this\s+)?(?:with|to)\s+(?:our|my|the|an?\s+existing)?\s*$/i.test(c.before) },
+    accept: (c) => !/^\s*store/i.test(c.after) && !INTEGRATE_TARGET_BEFORE_RE.test(c.before) },
   { decision: 'platform', value: 'Framer', re: /\bframer\b/gi },
   { decision: 'platform', value: 'Elementor', re: /\belementor\b/gi },
   { decision: 'platform', value: 'Divi', re: /\bdivi\b/gi },
@@ -264,7 +266,7 @@ export const CURRENT_STATE_RE = /\b(?:right now|currently|at the moment|at prese
 /** Wording that asks for something; it overrides CURRENT_STATE_RE. */
 export const REQUEST_VERB_RE = /\b(?:need|want|would like|'d like|include|add|build|make|create|should|must|require|set up)\b/i;
 
-export const DEADLINE_CUE_RE = /\b(?:by|before|deadline|due|launch(?:ed|ing)?|live|go[- ]live|ready|deliver(?:ed|y)?|finish(?:ed)?|complete(?:d)?|need (?:it|this|the (?:site|website|app|store))|until|within|in \d+|no later than|turnaround|timeline|done)\b/i;
+export const DEADLINE_CUE_RE = /\b(?:by|before|deadline|due|launch(?:ed|ing)?|live|go[- ]live|ready|deliver(?:ed|y)?|finish(?:ed)?|complete(?:d)?|need (?:it|this|the (?:site|website|app|store))|until|within|in \d+|no later than|turnaround|timeline|done|(?:no )?rush|(?:no )?hurry|not urgent|aim(?:ing)? (?:for|to)|target(?:ing)?|sometime|end of|flexible)\b/i;
 
 /** Non-request sentence cues (past/competitor sites, removals, revision markers). */
 export const PAST_OR_COMPETITOR_RE = /\b(?:(?:our|the|my) (?:old|previous|former|last|current) (?:site|website|app|store|system|portal)|used to have|competitor(?:s|'s)?|rival(?:s|'s)?|another agency|previously|formerly|in the past|last (?:year|month|season|time)|(?:we|i|they) (?:had|used|were using|was using)(?! to\b))\b/i;
@@ -279,7 +281,7 @@ export const REVISION_CUE_RE = /\b(?:actually|instead|scratch that|sorry|change 
 export interface VagueTerm {
   decision: DecisionKey;
   re: RegExp;
-  category: 'style' | 'speed' | 'scope' | 'quality' | 'budget';
+  category: 'style' | 'speed' | 'timing' | 'scope' | 'quality' | 'budget';
   why: string;
 }
 
@@ -288,6 +290,8 @@ export const VAGUE_TERMS: VagueTerm[] = [
     re: /\b(?:user[- ]friendly|easy to (?:use|navigate)|easy[- ]to[- ]navigate|intuitive|seamless(?:ly)?|smooth(?:ly)?|engaging|robust|scalable|high[- ]quality|perfect(?:ly|ion)?|flawless(?:ly)?|world[- ]class|fast[- ]loading|loads? (?:fast|quickly|perfectly))\b/gi },
   { decision: 'deadline', category: 'speed', why: 'Urgency without a date: "soon" means different days to different people.',
     re: /\b(?:a\.?s\.?a\.?p\.?|as soon as possible|quickly|urgent(?:ly)?|right away|immediately|at the earliest|in no time|soon|fast(?: delivery| turnaround)?|quick(?: turnaround| delivery)?)(?![\w-])/gi },
+  { decision: 'deadline', category: 'timing', why: 'Flexible or open timing without a fixed launch date.',
+    re: /\b(?:no rush|no hurry|not urgent|whenever|flexible (?:timeline|deadline))\b/gi },
   { decision: 'assets', category: 'style', why: 'A style word with no shared picture behind it.',
     re: /\b(?:modern|clean|sleek|professional|premium|elegant|beautiful|attractive|stylish|trendy|fresh|minimal(?:ist)?|classy|high[- ]end|polished|eye[- ]catching|catchy|unique|creative|stunning|aesthetic|good[- ]looking|cool|(?<!would be )nice(?! to have)|luxurious|vibrant)\b/gi },
   { decision: 'features', category: 'scope', why: 'A size word that does not say which features are included.',
@@ -304,7 +308,7 @@ export const SPEED_CONTEXT_RE = /\b(?:build|built|make|made|create|deliver|done|
  * ------------------------------------------------------------------------- */
 export const HEDGE_RE = /\b(?:maybe|perhaps|probably|possibly|might|ideally|optional(?:ly)?|if possible|if (?:the )?(?:budget|time) allows|if (?:needed|required)|would be nice|nice to have|not sure|unsure|thinking (?:of|about)|considering|i think|i guess|i suppose|kind of|sort of|something like|roughly|approximately|approx\.?|around(?= ?[₹$€£\d])|about(?= ?[₹$€£\d])|later|eventually|in (?:the )?future|down the line|phase (?:2|two|ii)|second phase|next phase|later phase|(?<!(?:build|launch|release|redesign|create|develop|our|the)\s+)(?:v2|version 2)(?!\.\d)|post[- ]launch|after (?:the )?launch|tbd|tbc|may (?:be|need|want|add|have|include|also)|could (?:also )?(?:add|have|include|use|be))\b/gi;
 
-export const NEGATION_PRE_RE = /\b(?:no(?! later| more| less| matter| one)(?=\s+[a-z])|without|exclud(?:e|ing|ed)|skip(?:ping)?|avoid(?:ing)?|hold off(?: on)?|neither|nor|instead of|rather than|don'?t (?:need|want|build|make|create|add|include|launch)|don'?t bother(?: with)?|no need to (?:add|have|include|build|make)|not interested in|leave out|(?:we )?can skip|forget(?: about)?|not necessary|do not (?:need|want|build|make|create|add|include|launch)|never launch|doesn'?t need|does not need|won'?t need|will not need|no need for|not looking for|not including)\b|(?:[*_]{0,2})(?:not needed|not required|not wanted|not included|out of scope|excluded|exclude|no need)(?:[*_]{0,2})\s*:/gi;
+export const NEGATION_PRE_RE = /\b(?:no(?! later| more| less| matter| one| rush| hurry| worries| problem| doubt)(?=\s+[a-z])|without|exclud(?:e|ing|ed)|skip(?:ping)?|avoid(?:ing)?|hold off(?: on)?|neither|nor|instead of|rather than|don'?t (?:need|want|build|make|create|add|include|launch)|don'?t bother(?: with)?|no need to (?:add|have|include|build|make)|not interested in|leave out|(?:we )?can skip|forget(?: about)?|not necessary|do not (?:need|want|build|make|create|add|include|launch)|never launch|doesn'?t need|does not need|won'?t need|will not need|no need for|not looking for|not including)\b|(?:[*_]{0,2})(?:not needed|not required|not wanted|not included|out of scope|excluded|exclude|no need)(?:[*_]{0,2})\s*:/gi;
 export const NEGATION_POST_RE = /\b(?:(?:is|are)\s+)?(?:not|n't)\s+(?:needed|required|necessary|wanted|included|in scope)\b|\b(?:isn|aren)'?t (?:needed|required|necessary)\b|\bout of scope\b/gi;
 export const NEGATION_COLON_POST_RE = /[*_]*\s*:\s*[*_]*(?:no|none|nope|n\/a|not needed|not required|not included|excluded|skip)\b/gi;
 

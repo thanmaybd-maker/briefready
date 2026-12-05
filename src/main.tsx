@@ -9,6 +9,8 @@ import './styles/app.css';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 
+document.documentElement.classList.add('js');
+
 const rootEl = document.getElementById('root');
 if (rootEl) {
   createRoot(rootEl).render(

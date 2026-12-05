@@ -149,7 +149,8 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
           'Described as current status rather than a new item to build.'));
         continue;
       }
-      if (!hasRedesign && PAST_OR_COMPETITOR_RE.test(clauseText) && !REQUEST_VERB_RE.test(clauseText)) {
+      if (!hasRedesign && PAST_OR_COMPETITOR_RE.test(clauseText) && !REQUEST_VERB_RE.test(clauseText)
+        && !(c.decision === 'integrations' && INTEGRATE_VERB_RE.test(clauseText))) {
         findings.push(make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }],
           'Mentioned as past or competitor context, not requested.'));
         continue;
@@ -194,7 +195,7 @@ function collect(st: Structure, now: Date): Candidate[] {
       const end = start + m[0].length;
       const sentence = rangeAt(st.sentences, start) ?? { start: 0, end: text.length };
       if (p.accept && !p.accept({
-        before: text.slice(Math.max(0, start - 30), start),
+        before: text.slice(Math.max(0, start - 48), start),
         after: text.slice(end, end + 30),
         match: m[0],
         sentence: text.slice(sentence.start, sentence.end),
@@ -372,6 +373,32 @@ function colonAnswerAfter(text: string, c: Candidate, clause: Range, re: RegExp)
 }
 const PAGE_STOP_RE = /\b(?:with|that|where|need|want|budget|launch|deadline|should|plus|also)\b/i;
 
+const PRE_PAGES_ITEMS: { value: string; re: RegExp; checkHome?: boolean }[] = [
+  { value: 'Home page', re: /\bhome$/i, checkHome: true },
+  { value: 'About page', re: /\babout(?: us| me)?$/i },
+  { value: 'Services page', re: /\bservices$/i },
+  { value: 'Contact page', re: /\bcontact(?: us)?$/i },
+  { value: 'Gallery page', re: /\b(?:photo )?gallery$/i },
+  { value: 'Portfolio page', re: /\bportfolio$/i },
+  { value: 'Pricing page', re: /\bpricing$/i },
+  { value: 'FAQ page', re: /\bfaqs?$/i },
+  { value: 'Blog page', re: /\bblog$/i },
+  { value: 'Testimonials page', re: /\btestimonials?$/i },
+  { value: 'Reviews page', re: /\breviews$/i },
+  { value: 'Team page', re: /\b(?:our )?team$/i },
+  { value: 'Projects page', re: /\bprojects$/i },
+  { value: 'News page', re: /\bnews$/i },
+  { value: 'Events page', re: /\bevents$/i },
+  { value: 'Staff page', re: /\bstaff(?: profiles?)?$/i },
+  { value: 'Products page', re: /\bproducts$/i },
+  { value: 'Careers page', re: /\bcareers$/i },
+  { value: 'Menu page', re: /\bmenu$/i },
+  { value: 'Shop page', re: /\bshop$/i },
+  { value: 'Privacy policy page', re: /\bprivacy policy$/i },
+];
+
+const PRE_PAGES_SEP_RE = /(?:,\s*(?:\band\b|\bor\b)|,|&|\/|\band\b|\bor\b)\s*$/i;
+
 function pageNames(st: Structure): Candidate[] {
   const text = st.text;
   const raw: { c: Candidate; sentence: Range }[] = [];
@@ -430,6 +457,47 @@ function pageNames(st: Structure): Candidate[] {
       cursor = listStart + s.index + s[0].length;
     }
     pushItem(cursor, listEnd);
+  }
+  for (const m of text.matchAll(/\b(?:pages|sections)\b/gi)) {
+    const clause = rangeAt(st.clauses, m.index) ?? { start: 0, end: text.length };
+    let cursor = m.index;
+    const found: Candidate[] = [];
+    while (cursor > clause.start) {
+      let slice = text.slice(clause.start, cursor);
+      if (found.length > 0) {
+        const sep = PRE_PAGES_SEP_RE.exec(slice);
+        if (!sep) break;
+        cursor -= sep[0].length;
+        slice = text.slice(clause.start, cursor);
+      }
+      const trimmedEnd = slice.replace(/\s+$/, '').length;
+      if (trimmedEnd === 0) break;
+      const trimmedSlice = slice.slice(0, trimmedEnd);
+      const itemEnd = clause.start + trimmedEnd;
+      let bestMatch: { value: string; len: number; checkHome?: boolean } | null = null;
+      for (const item of PRE_PAGES_ITEMS) {
+        const im = item.re.exec(trimmedSlice);
+        if (im && (!bestMatch || im[0].length > bestMatch.len)) {
+          bestMatch = { value: item.value, len: im[0].length, checkHome: item.checkHome };
+        }
+      }
+      if (!bestMatch) break;
+      const itemStart = itemEnd - bestMatch.len;
+      if (bestMatch.checkHome && /^\s*(?:d[ée]cor|owners?|loans?|delivery|made|-based|services)/i.test(text.slice(itemEnd, itemEnd + 20))) {
+        break;
+      }
+      found.push({ decision: 'pages', value: bestMatch.value, start: itemStart, end: itemEnd, kind: 'pagename' });
+      cursor = itemStart;
+    }
+    if (found.length === 1 && /^about$/i.test(text.slice(found[0]!.start, found[0]!.end))) {
+      found.length = 0;
+    }
+    found.reverse();
+    for (const c of found) {
+      if (!raw.some((x) => x.c.start < c.end && x.c.end > c.start) && !explicit.some((x) => x.start < c.end && x.end > c.start)) {
+        explicit.push(c);
+      }
+    }
   }
   const filtered = raw
     .filter(({ c, sentence }) => {
@@ -655,7 +723,7 @@ function addTensions(request: string, st: Structure, findings: Finding[], cands:
       [{ start: scopeVague.spans[0]!.start, end: scopeVague.spans[0]!.end }, { start: first, end: last }],
       'The request calls the project simple but lists several large features.'));
   }
-  const speed = findings.find((f) => f.kind === 'vague' && f.decision === 'deadline');
+  const speed = findings.find((f) => f.kind === 'vague' && f.decision === 'deadline' && !/^(?:no rush|no hurry|not urgent|whenever|flexible)/i.test(f.value));
   const notReady = findings.find((f) => f.decision === 'content' && f.label === 'unclear' && f.kind === 'item');
   if (speed && notReady) {
     out.push(make(request, 'deadline', 'tension', 'unclear', `${speed.value} while content is not ready`,

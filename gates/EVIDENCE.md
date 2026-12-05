@@ -1,6 +1,6 @@
 # BriefReady Round 2 Verification Evidence
 
-- **Recorded:** 2026-12-05 ~20:15 IST
+- **Recorded:** 2026-12-05 ~20:54 IST
 - **Node.js:** `v24.20.0` (`npm` `11.19.0`)
 - **Preview URL tested locally:** `http://localhost:4173/` (Vite production build with strict CSP)
 - **Live deployment target:** `https://thanmaybd-maker.github.io/briefready/` (GitHub repo `https://github.com/thanmaybd-maker/briefready`)
@@ -8,27 +8,29 @@
 ## 1. Automated Verification (`npm run verify`)
 
 - **`npm run typecheck`:** Passed (`tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit`, TypeScript `7.0.2`, `strict`, `noUncheckedIndexedAccess`, `noUnusedLocals`, `noUnusedParameters`, zero `@ts-ignore`).
-- **`npm run check:static`:** Passed (`31 source files checked, 0 violations` across `src/` excluding test suites; zero `dangerouslySetInnerHTML`, `innerHTML =`, `eval`, `new Function`, `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, external URLs, `any`, `console.log`, and inline `style={{...}}`).
-- **`npm test` (Vitest `5.1.2`):** **5 test files, 86/86 tests passed**:
+- **`npm run check:static`:** Passed (`32 source files checked, 0 violations` across `src/` excluding test suites; zero `dangerouslySetInnerHTML`, `innerHTML =`, `eval`, `new Function`, `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, external URLs, `any`, `console.log`, and inline `style={{...}}`).
+- **`npm test` (Vitest `5.1.2`):** **6 test files, 118/118 tests passed**:
   - `src/engine/__tests__/gate2.test.ts`: 19/19 passed (Gate 2 cases 1–12 engine checks, pottery rehearsal, Markdown multi-line/marker escaping, blank-row filtering, `[10:15]` & `Dr.` speaker handling, `removeQuestion`, `rebaseDraft` title sync, 50,000-char latency check).
-  - `src/engine/__tests__/labelled.test.ts`: 45/45 passed (**`labelled set: 44 inputs, 80 mandatory items, 0 misses, 0 false confirmations`**, including all adversarial probes covering label-colon negation, em-dash negation boundaries, `"don't have"`/`"already have"`, bare budgets `25k`/`50k`/`50,000`/`1.5 lakh`/`2 lakhs`, turnover/hosting-cost/shipping-threshold rejections, hedged statements, interrogatives, removals, past/competitor context, SaaS/Shopify false deliverables, lowercase multi-page lists, `"signup/login"` dedupe, `"Version 2.0"`, `"nice to have"`, past dates, date ranges, cross-sentence contradictions, and ordinary English false-positive guards).
+  - `src/engine/__tests__/labelled.test.ts`: 72/72 passed (**`labelled set: 70 inputs, 99 mandatory items, 0 misses, 0 false confirmations`**, including all Round 2 adversarial probes, Claude's 21-case second pass, and Gemini's final pass covering existing Shopify store integrations, lax timing `"No rush, maybe February"`, lowercase pre-`"pages"` lists, and `"about pages"` false-positive guards).
+  - `src/utils/motion.test.ts`: 5/5 passed (`prefersReducedMotion` detection, `shakeElement` and `withViewTransition` motion-off guards).
   - `src/utils/utils.test.ts`: 9/9 passed (clipboard resolve/reject/insecure context, deep-validated `sessionStorage` save/load/clear rejecting `[null]` corruption & throwing storage, speaker-preserving `ledgerRuns`, date formatter).
   - `src/ui/state.test.ts`: 8/8 passed (blank error, `50,000`-char freeze guard + `REVIEW_TRUNCATED`, canonical review, edit/reset, `rebaseDraft` preserving edits, stale detection, Clear, question reorder/toggle/add/remove, ARIA tab switching, sample-change confirmation).
   - `src/ui/components.test.tsx`: 5/5 passed (ProofLedger literal `<script>` & shared-span cycling, BriefPanel `Still open (11)` expand/Edit/Reset focus return, ExportBar stale disable & manual fallback, `ReadinessStrip` semantic `<ul><li><button>` with zero `button[role="listitem"]`, zero checkboxes on exclusion rows, App integration).
-- **`npm run build` (Vite `8.4.1`):** Clean build (`dist/index.html` `1.02 kB`, JS `376.46 kB` / `114.66 kB` gzip, CSS `26.92 kB` / `4.98 kB` gzip, 10 local `@fontsource` files).
+- **`npm run build` (Vite `8.4.1`):** Clean build (`dist/index.html` `2.09 kB` / `0.86 kB` gzip, JS `383.01 kB` / `116.91 kB` gzip, CSS `30.40 kB` / `5.70 kB` gzip, 10 local `@fontsource` files, plus `public/favicon.svg` and `public/og.png`).
 
 ## 2. Hallmark Design & Slop-Lint Check
 
 - **Command:** `node "C:\Users\skc\.agents\skills\hallmark\scripts\sloplint.mjs" src index.html --scope app --genre editorial`
 - **Static tier result:** `sloplint: clean. 0 FAIL, 0 REFLEX, 0 WARN across 20 file(s).`
-- **Render tier note:** `sloplint --render` does not run locally because `puppeteer-core` is not installed. Runtime DOM layout, CSP, contrast, `>= 44 px` bounding-box target checks, `forced-colors: active` underline differentiation (`solid` vs `dashed`), keyboard Tab order, and viewport height checks were verified directly in headless Chromium via Playwright instead.
+- **Render tier note:** `sloplint --render` does not run locally because `puppeteer-core` is not installed. Runtime DOM layout, CSP, contrast, `>= 44 px` bounding-box target checks, `forced-colors: active` underline differentiation (`solid` vs `dashed`), keyboard Tab order, reduced-motion enforcement, and viewport height checks were verified directly in headless Chromium via Playwright instead.
 
 ## 3. End-to-End Browser Verification (`npm run test:e2e`)
 
 - **Command:** `npm run test:e2e` (Playwright `1.65.2`, Chromium across `desktop` `1440x900` and `mobile` `375x812`)
-- **Result:** **17 passed, 1 skipped** (mobile skips the desktop-only `1440x900` height check):
+- **Result:** **35 passed, 1 skipped** (mobile skips the desktop-only `1440x900` height check):
   - `e2e/smoke.spec.ts` (desktop + mobile): Loads under production CSP with `0` console errors, `0` page errors, and `0` post-load network requests.
   - `e2e/workflow.spec.ts #1`–`#8` (desktop + mobile): Canonical edit→copy, Pottery Studio unseen rehearsal (including `1` Tab stop from `#readiness-heading` to `Copy brief`, zero `button[role="listitem"]`, zero checkboxes on exclusions), clipboard-denied manual fallback, stale guard + Clear → Photographer isolation, blank/unrecognised/tabs/`>= 44×44` hit boxes/`<= 7` questions/`0` overflow at `375px` & `1440px`, Dental Clinic unseen rehearsal, desktop `.pane-results` height `< 1400px`, internal `#proof-ledger` scroll without `window.scrollY` jump, `Back to finding`, corrupted `[null]` `sessionStorage` recovery, conflict `Resolve in brief` guard, sample confirmation, and `60,000`-char non-freezing paste guard + `"Review trimmed text"`.
+  - `e2e/motion.spec.ts` (desktop + mobile, 9 specs × 2 viewports = 18): Copy confirmation check swap only after clipboard success (never when denied), directional tab enter (`next`/`prev`), chip stagger on new review without replay on Confirm, ink-sweep trace animation, blank-submit shake with focus retained, question reorder via View Transitions, `og:image` + `twitter:card` meta tags + `/og.png` and `/favicon.svg` served `200`, and `prefers-reduced-motion: reduce` enforcing `<= 1 ms` animation duration across the full journey.
 
 ## 4. Browser Timing & Output Benchmark (`http://localhost:4173/`, Desktop `1440x900`)
 

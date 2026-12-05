@@ -53,11 +53,18 @@
   --color-unclear-bg: oklch(89.5% 0.042 84);
   --color-unclear-rule: oklch(50% 0.12 72);
 
-  --color-missing-ink: oklch(36% 0.125 32);
-  --color-missing-bg: oklch(90% 0.024 38);
-  --color-missing-rule: oklch(44% 0.13 32);
+  /* Missing is absence, not alarm: neutral ink, never the accent hue */
+  --color-missing-ink: oklch(36% 0.012 60);
+  --color-missing-bg: oklch(91% 0.008 85);
+  --color-missing-rule: oklch(52% 0.012 70);
+
+  /* The red pencil: the one accent. "Act here" and "your marks" only */
+  --color-accent-strong: oklch(38% 0.13 32);
+  --color-pencil-tint: oklch(91% 0.035 40);
+  --color-error-bg: oklch(91% 0.03 27);
 
   --color-spotlight-bg: oklch(84% 0.072 84);
+  --color-ink-sweep: oklch(97% 0.03 90 / 0.9);
 
   --font-display: "Zilla Slab", ui-serif, Georgia, serif;
   --font-body: "Spectral", ui-serif, Georgia, serif;

@@ -1346,19 +1346,19 @@
     transform 150ms var(--ease-out);
 }
 
-.btn-swap__done {
+.js .btn-swap__done {
   opacity: 0;
   filter: blur(2px);
   transform: translateY(2px);
 }
 
-.btn-swap[data-done="true"] .btn-swap__idle {
+.js .btn-swap[data-done="true"] .btn-swap__idle {
   opacity: 0;
   filter: blur(2px);
   transform: translateY(-2px);
 }
 
-.btn-swap[data-done="true"] .btn-swap__done {
+.js .btn-swap[data-done="true"] .btn-swap__done {
   opacity: 1;
   filter: none;
   transform: none;
@@ -1369,7 +1369,7 @@
   background-image: linear-gradient(
     100deg,
     transparent 35%,
-    oklch(97% 0.03 90 / 0.9) 50%,
+    var(--color-ink-sweep) 50%,
     transparent 65%
   );
   background-size: 250% 100%;
@@ -1482,4 +1482,68 @@
     animation: none;
     background-image: none;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Theme: proof desk (60 / 30 / 10)
+   60 paper, 30 ink and wells, 10 red pencil. The pencil marks only where to
+   act and what the user changed. Green and amber are evidence highlighters
+   (data). Missing is neutral: an absence to ask about, not an error.
+   All pairs checked to WCAG AA (text >= 6.2:1, borders >= 4.6:1).
+   --------------------------------------------------------------------------- */
+
+/* The one primary action at a time wears the pencil */
+.btn--primary {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  border-color: var(--color-accent);
+}
+
+@media (hover: hover) {
+  .btn--primary:hover:not(:disabled) {
+    background: var(--color-accent-strong);
+    border-color: var(--color-accent-strong);
+  }
+}
+
+/* The user's own marks are pencil marks, not "unclear" amber */
+.tag-inline--edited {
+  background: var(--color-pencil-tint);
+  border-color: var(--color-accent);
+  color: var(--color-accent-strong);
+}
+
+/* The traced finding carries the pencil outline as a selection, focus or not */
+.finding-row--selected {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Programmatic focus (after Review, after a trace) shows no ring for mouse users;
+   keyboard users still get the ring through :focus-visible */
+.readiness-title:focus,
+.decision-group__title:focus,
+.finding-row:focus {
+  outline: none;
+}
+
+.readiness-title:focus-visible,
+.decision-group__title:focus-visible,
+.finding-row:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+/* Priority is ink weight, not alarm colour */
+.tier-tag--P0 {
+  background: transparent;
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+/* Errors keep their own red family now that Missing is neutral */
+.notice-well--error {
+  background: var(--color-error-bg);
+  border-color: var(--color-error);
 }
