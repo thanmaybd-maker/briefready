@@ -1,0 +1,183 @@
+/**
+ * BriefReady engine contract (Round 2, written 5 Dec 2026 inside the build window).
+ *
+ * Owner: Claude (src/engine/**). Changes to this file need a note in
+ * coordination/ and are merged by Codex (ruling 2.4 in BRIEFREADY_COORDINATION.md).
+ *
+ * Rule this contract exists to enforce: a point is Confirmed only when every
+ * span it carries matches the original request exactly, and its wording is
+ * definite. Everything the engine cannot prove stays Unclear or Missing.
+ */
+
+/** The three labels. Missing findings never carry spans. */
+export type Label = 'confirmed' | 'unclear' | 'missing';
+
+/** The 12 decisions the readiness score counts (ruling 2.3). */
+export type DecisionKey =
+  | 'deliverable'
+  | 'pages'
+  | 'features'
+  | 'integrations'
+  | 'exclusions'
+  | 'content'
+  | 'assets'
+  | 'platform'
+  | 'hosting'
+  | 'deadline'
+  | 'budget'
+  | 'acceptance';
+
+/** Which text a span points into. Round 2 only uses 'request'; replies arrive in Round 3. */
+export type SpanDoc = 'request' | `reply-${number}`;
+
+/** An exact slice of the source text: text === source.slice(start, end). */
+export interface SourceSpan {
+  doc: SpanDoc;
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** What kind of point a finding is. */
+export type FindingKind =
+  | 'item' // a requested thing: deliverable, page, feature, integration, platform, date, amount...
+  | 'exclusion' // something the client explicitly does not want
+  | 'vague' // a word with no measurable meaning ("modern", "ASAP")
+  | 'hedge' // a requested thing stated tentatively ("maybe a blog")
+  | 'alternative' // two options offered ("WordPress or Webflow", "3 or 4 pages")
+  | 'conflict' // two different values for one decision ("10 Dec" and "end of month")
+  | 'tension' // two quoted cues that pull against each other ("simple" + a large feature list)
+  | 'missing'; // a decision the request does not mention
+
+export type FindingSource = 'rules' | 'ai' | 'user';
+
+export interface Finding {
+  id: string;
+  decision: DecisionKey;
+  kind: FindingKind;
+  label: Label;
+  /** Short normalised value, e.g. "3 pages", "Contact form", "2026-12-10". */
+  value: string;
+  /** Exact quotes. Empty only for kind 'missing'. Two or more for conflicts and tensions. */
+  spans: SourceSpan[];
+  /** Plain-language reason for the label. */
+  reason: string;
+  source: FindingSource;
+  isExclusion?: boolean;
+  /** Set by the UI when the person confirms or dismisses a finding. Never changes spans. */
+  userConfirmed?: boolean;
+  dismissed?: boolean;
+}
+
+export type QuestionTier = 'P0' | 'P1' | 'P2';
+
+export interface DecisionMeta {
+  key: DecisionKey;
+  title: string;
+  tier: QuestionTier;
+  /** Position in the fixed question order (ruling 2.5); lower asks first. */
+  order: number;
+}
+
+export interface DecisionStatus extends DecisionMeta {
+  label: Label;
+  findingIds: string[];
+}
+
+export interface ClientQuestion {
+  id: string;
+  decision: DecisionKey;
+  tier: QuestionTier;
+  text: string;
+  /** The client's own words the question cites (may be empty for Missing decisions). */
+  quotes: string[];
+}
+
+export interface BriefField {
+  key: DecisionKey;
+  title: string;
+  /** Built from Confirmed findings only. null means "To be confirmed". */
+  value: string | null;
+  /** True when some of this decision is Confirmed but other points are still open. */
+  partial: boolean;
+  findingIds: string[];
+}
+
+export type ChecklistKind = 'deliverable' | 'page' | 'feature' | 'integration' | 'exclusion' | 'open';
+
+export interface ChecklistItem {
+  id: string;
+  kind: ChecklistKind;
+  text: string;
+  /** Confirmed items are backed by findings; 'open' items are To be confirmed slots. */
+  open: boolean;
+  findingIds: string[];
+}
+
+export interface GroundingReport {
+  /** Spans checked across Confirmed and Unclear findings. */
+  checked: number;
+  /** Spans whose text matches the request exactly at [start, end]. */
+  matched: number;
+  /** Brief fields with a value that no Confirmed finding supports. Must be 0. */
+  invented: number;
+  ok: boolean;
+}
+
+export interface Review {
+  request: string;
+  isEmpty: boolean;
+  findings: Finding[];
+  decisions: DecisionStatus[];
+  readiness: { confirmed: number; total: 12 };
+  brief: BriefField[];
+  checklist: ChecklistItem[];
+  questions: ClientQuestion[];
+  grounding: GroundingReport;
+  /** Chat speaker prefixes ("sarah:", "Sarah Chen:") recognised and excluded from analysis. */
+  speakers: SourceSpan[];
+}
+
+/* ---------------- Editable draft (the UI edits this, never the Review) ---------------- */
+
+export interface DraftField {
+  key: DecisionKey;
+  title: string;
+  /** Current text. null renders as "To be confirmed". */
+  value: string | null;
+  /** The engine's original value, for "Reset". */
+  original: string | null;
+  edited: boolean;
+}
+
+export interface DraftChecklistItem {
+  id: string;
+  kind: ChecklistKind;
+  text: string;
+  original: string;
+  open: boolean;
+  done: boolean;
+  edited: boolean;
+  /** True for items the person added by hand. */
+  added: boolean;
+}
+
+export interface DraftQuestion {
+  id: string;
+  decision: DecisionKey | null;
+  tier: QuestionTier | null;
+  text: string;
+  original: string;
+  included: boolean;
+  edited: boolean;
+  added: boolean;
+}
+
+export interface Draft {
+  title: string;
+  fields: DraftField[];
+  checklist: DraftChecklistItem[];
+  questions: DraftQuestion[];
+}
+
+export const TO_BE_CONFIRMED = 'To be confirmed';

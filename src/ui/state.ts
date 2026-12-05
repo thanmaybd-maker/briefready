@@ -1,0 +1,317 @@
+import {
+  addChecklistItem,
+  addQuestion,
+  analyze,
+  applyFindingChanges,
+  createDraft,
+  editChecklistItem,
+  editField,
+  editQuestion,
+  moveQuestion,
+  rebaseDraft,
+  removeChecklistItem,
+  resetField,
+  toggleChecklistItem,
+  toggleQuestion,
+  type DecisionKey,
+  type Draft,
+  type Label,
+  type Review,
+} from '../engine';
+import type { FindingChange, StoredSession } from '../utils/storage';
+
+export interface ReviewedRecord {
+  text: string;
+  findingChanges: FindingChange[];
+}
+
+export interface CopyFeedback {
+  kind: 'idle' | 'copied' | 'manual';
+  targetLabel: string;
+  manualText: string;
+}
+
+export interface AppState {
+  composerText: string;
+  reviewed: ReviewedRecord | null;
+  draft: Draft | null;
+  selectedFindingId: string | null;
+  returnToFindingId: string | null;
+  blankError: string | null;
+  engineError: string | null;
+  copyFeedback: CopyFeedback;
+  confirmingClear: boolean;
+  storageOk: boolean;
+  reviewSeq: number;
+  activeFilter: 'all' | Label;
+}
+
+export type AppAction =
+  | { type: 'SET_COMPOSER'; text: string }
+  | { type: 'LOAD_SAMPLE'; text: string }
+  | { type: 'REVIEW_REQUEST'; keepEdits?: boolean }
+  | { type: 'SELECT_FINDING'; id: string | null; fromLedger?: boolean }
+  | { type: 'SET_FILTER'; filter: 'all' | Label }
+  | { type: 'CONFIRM_FINDING'; id: string }
+  | { type: 'DISMISS_FINDING'; id: string }
+  | { type: 'UNDO_FINDING'; id: string }
+  | { type: 'EDIT_FIELD'; key: DecisionKey; value: string }
+  | { type: 'RESET_FIELD'; key: DecisionKey }
+  | { type: 'TOGGLE_CHECKLIST'; id: string }
+  | { type: 'EDIT_CHECKLIST'; id: string; text: string }
+  | { type: 'ADD_CHECKLIST'; text: string }
+  | { type: 'REMOVE_CHECKLIST'; id: string }
+  | { type: 'EDIT_QUESTION'; id: string; text: string }
+  | { type: 'TOGGLE_QUESTION'; id: string }
+  | { type: 'ADD_QUESTION'; text: string }
+  | { type: 'MOVE_QUESTION'; id: string; delta: -1 | 1 }
+  | { type: 'SET_COPY_FEEDBACK'; feedback: CopyFeedback }
+  | { type: 'DISMISS_COPY_FEEDBACK' }
+  | { type: 'REQUEST_CLEAR' }
+  | { type: 'CANCEL_CLEAR' }
+  | { type: 'CONFIRM_CLEAR' }
+  | { type: 'RESTORE_SESSION'; session: StoredSession }
+  | { type: 'SET_STORAGE_OK'; ok: boolean }
+  | { type: 'DISMISS_ENGINE_ERROR' };
+
+const IDLE_COPY: CopyFeedback = { kind: 'idle', targetLabel: '', manualText: '' };
+
+export const INITIAL_STATE: AppState = {
+  composerText: '',
+  reviewed: null,
+  draft: null,
+  selectedFindingId: null,
+  returnToFindingId: null,
+  blankError: null,
+  engineError: null,
+  copyFeedback: IDLE_COPY,
+  confirmingClear: false,
+  storageOk: true,
+  reviewSeq: 0,
+  activeFilter: 'all',
+};
+
+/** Derives a full Review from a ReviewedRecord without storing Review in sessionStorage. */
+export function deriveReview(reviewed: ReviewedRecord | null): Review | null {
+  if (!reviewed) return null;
+  try {
+    const base = analyze(reviewed.text);
+    return reviewed.findingChanges.length > 0
+      ? applyFindingChanges(base, reviewed.findingChanges)
+      : base;
+  } catch {
+    return null;
+  }
+}
+
+export function isResultStale(state: AppState): boolean {
+  return state.reviewed !== null && state.composerText !== state.reviewed.text;
+}
+
+function upsertFindingChange(
+  list: FindingChange[],
+  next: FindingChange,
+): FindingChange[] {
+  const filtered = list.filter((c) => c.id !== next.id);
+  if (!next.userConfirmed && !next.dismissed) return filtered;
+  return [...filtered, next];
+}
+
+function runFreshReview(text: string): { review: Review; draft: Draft } {
+  const review = analyze(text);
+  const draft = createDraft(review);
+  return { review, draft };
+}
+
+function applyChangeAndRebase(
+  state: AppState,
+  nextChange: FindingChange,
+): AppState {
+  if (!state.reviewed || !state.draft) return state;
+  try {
+    const nextChanges = upsertFindingChange(state.reviewed.findingChanges, nextChange);
+    const nextReview = applyFindingChanges(analyze(state.reviewed.text), nextChanges);
+    const nextDraft = rebaseDraft(state.draft, nextReview);
+    return {
+      ...state,
+      reviewed: { text: state.reviewed.text, findingChanges: nextChanges },
+      draft: nextDraft,
+      copyFeedback: IDLE_COPY,
+      engineError: null,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unexpected analysis error.';
+    return { ...state, engineError: msg };
+  }
+}
+
+function updateDraft(state: AppState, fn: (d: Draft) => Draft): AppState {
+  if (!state.draft) return state;
+  return {
+    ...state,
+    draft: fn(state.draft),
+    copyFeedback: IDLE_COPY,
+    confirmingClear: false,
+  };
+}
+
+export function appReducer(state: AppState, action: AppAction): AppState {
+  switch (action.type) {
+    case 'SET_COMPOSER':
+      return {
+        ...state,
+        composerText: action.text,
+        blankError: action.text.trim() ? null : state.blankError,
+        confirmingClear: false,
+      };
+
+    case 'LOAD_SAMPLE': {
+      try {
+        const { draft } = runFreshReview(action.text);
+        return {
+          ...state,
+          composerText: action.text,
+          reviewed: { text: action.text, findingChanges: [] },
+          draft,
+          selectedFindingId: null,
+          returnToFindingId: null,
+          blankError: null,
+          engineError: null,
+          copyFeedback: IDLE_COPY,
+          confirmingClear: false,
+          reviewSeq: state.reviewSeq + 1,
+          activeFilter: 'all',
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Could not analyse the sample request.';
+        return { ...state, composerText: action.text, engineError: msg };
+      }
+    }
+
+    case 'REVIEW_REQUEST': {
+      if (!state.composerText.trim()) {
+        return {
+          ...state,
+          blankError: 'Paste a client request or choose a sample first.',
+          confirmingClear: false,
+        };
+      }
+      try {
+        const { review, draft } = runFreshReview(state.composerText);
+        const keepEdits = Boolean(action.keepEdits && state.draft);
+        return {
+          ...state,
+          reviewed: { text: state.composerText, findingChanges: [] },
+          draft: keepEdits && state.draft ? rebaseDraft(state.draft, review) : draft,
+          selectedFindingId: null,
+          returnToFindingId: null,
+          blankError: null,
+          engineError: null,
+          copyFeedback: IDLE_COPY,
+          confirmingClear: false,
+          reviewSeq: state.reviewSeq + 1,
+          activeFilter: 'all',
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
+        return { ...state, engineError: msg };
+      }
+    }
+
+    case 'SELECT_FINDING':
+      return {
+        ...state,
+        selectedFindingId: action.id,
+        returnToFindingId: action.fromLedger ? action.id : state.returnToFindingId,
+      };
+
+    case 'SET_FILTER':
+      return { ...state, activeFilter: action.filter };
+
+    case 'CONFIRM_FINDING':
+      return applyChangeAndRebase(state, { id: action.id, userConfirmed: true, dismissed: false });
+
+    case 'DISMISS_FINDING':
+      return applyChangeAndRebase(state, { id: action.id, userConfirmed: false, dismissed: true });
+
+    case 'UNDO_FINDING':
+      return applyChangeAndRebase(state, { id: action.id });
+
+    case 'EDIT_FIELD':
+      return updateDraft(state, (d) => editField(d, action.key, action.value));
+
+    case 'RESET_FIELD':
+      return updateDraft(state, (d) => resetField(d, action.key));
+
+    case 'TOGGLE_CHECKLIST':
+      return updateDraft(state, (d) => toggleChecklistItem(d, action.id));
+
+    case 'EDIT_CHECKLIST':
+      return updateDraft(state, (d) => editChecklistItem(d, action.id, action.text));
+
+    case 'ADD_CHECKLIST':
+      return action.text.trim()
+        ? updateDraft(state, (d) => addChecklistItem(d, action.text.trim()))
+        : state;
+
+    case 'REMOVE_CHECKLIST':
+      return updateDraft(state, (d) => removeChecklistItem(d, action.id));
+
+    case 'EDIT_QUESTION':
+      return updateDraft(state, (d) => editQuestion(d, action.id, action.text));
+
+    case 'TOGGLE_QUESTION':
+      return updateDraft(state, (d) => toggleQuestion(d, action.id));
+
+    case 'ADD_QUESTION':
+      return action.text.trim()
+        ? updateDraft(state, (d) => addQuestion(d, action.text.trim()))
+        : state;
+
+    case 'MOVE_QUESTION':
+      return updateDraft(state, (d) => moveQuestion(d, action.id, action.delta));
+
+    case 'SET_COPY_FEEDBACK':
+      return { ...state, copyFeedback: action.feedback };
+
+    case 'DISMISS_COPY_FEEDBACK':
+      return { ...state, copyFeedback: IDLE_COPY };
+
+    case 'REQUEST_CLEAR':
+      return { ...state, confirmingClear: true };
+
+    case 'CANCEL_CLEAR':
+      return { ...state, confirmingClear: false };
+
+    case 'CONFIRM_CLEAR':
+      return {
+        ...INITIAL_STATE,
+        storageOk: state.storageOk,
+      };
+
+    case 'RESTORE_SESSION': {
+      try {
+        // Verify engine can re-run the restored request before accepting
+        analyze(action.session.request);
+        return {
+          ...INITIAL_STATE,
+          composerText: action.session.request,
+          reviewed: {
+            text: action.session.request,
+            findingChanges: action.session.findingChanges,
+          },
+          draft: action.session.draft,
+          storageOk: state.storageOk,
+        };
+      } catch {
+        return state;
+      }
+    }
+
+    case 'SET_STORAGE_OK':
+      return { ...state, storageOk: action.ok };
+
+    case 'DISMISS_ENGINE_ERROR':
+      return { ...state, engineError: null };
+  }
+}
