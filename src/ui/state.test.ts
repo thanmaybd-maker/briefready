@@ -104,4 +104,27 @@ describe('appReducer', () => {
     const addedQ = appReducer(toggled, { type: 'ADD_QUESTION', text: 'Do you have domain access?' });
     expect(addedQ.draft?.questions.some((q) => q.added && q.text === 'Do you have domain access?')).toBe(true);
   });
+
+  it('switches to findings, clears filter, and increments focusFindingSeq when selecting from ledger', () => {
+    const s1 = appReducer(INITIAL_STATE, {
+      type: 'LOAD_SAMPLE',
+      text: 'Build a modern website quickly',
+    });
+    expect(s1.activeTab).toBe('brief');
+
+    const s2 = appReducer(s1, { type: 'SET_TAB', tab: 'questions' });
+    expect(s2.activeTab).toBe('questions');
+
+    const s3 = appReducer(s2, { type: 'SET_FILTER', filter: 'missing' });
+    const s4 = appReducer(s3, { type: 'SELECT_FINDING', id: 'f-1', fromLedger: true });
+    expect(s4.activeTab).toBe('findings');
+    expect(s4.activeFilter).toBe('all');
+    expect(s4.selectedFindingId).toBe('f-1');
+    expect(s4.focusFindingSeq).toBe(1);
+
+    const s5 = appReducer(s4, { type: 'JUMP_TO_DECISION', key: 'budget' });
+    expect(s5.activeTab).toBe('findings');
+    expect(s5.activeFilter).toBe('all');
+    expect(s5.focusDecision).toEqual({ key: 'budget', seq: 1 });
+  });
 });

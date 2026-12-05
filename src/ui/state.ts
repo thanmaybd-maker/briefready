@@ -31,6 +31,8 @@ export interface CopyFeedback {
   manualText: string;
 }
 
+export type ResultsTab = 'brief' | 'questions' | 'findings';
+
 export interface AppState {
   composerText: string;
   reviewed: ReviewedRecord | null;
@@ -44,13 +46,19 @@ export interface AppState {
   storageOk: boolean;
   reviewSeq: number;
   activeFilter: 'all' | Label;
+  activeTab: ResultsTab;
+  focusFindingSeq: number;
+  focusDecision: { key: DecisionKey; seq: number } | null;
 }
 
 export type AppAction =
   | { type: 'SET_COMPOSER'; text: string }
   | { type: 'LOAD_SAMPLE'; text: string }
   | { type: 'REVIEW_REQUEST'; keepEdits?: boolean }
+  | { type: 'SET_TAB'; tab: ResultsTab }
+  | { type: 'JUMP_TO_DECISION'; key: DecisionKey }
   | { type: 'SELECT_FINDING'; id: string | null; fromLedger?: boolean }
+  | { type: 'BACK_TO_FINDING'; id: string }
   | { type: 'SET_FILTER'; filter: 'all' | Label }
   | { type: 'CONFIRM_FINDING'; id: string }
   | { type: 'DISMISS_FINDING'; id: string }
@@ -89,6 +97,9 @@ export const INITIAL_STATE: AppState = {
   storageOk: true,
   reviewSeq: 0,
   activeFilter: 'all',
+  activeTab: 'brief',
+  focusFindingSeq: 0,
+  focusDecision: null,
 };
 
 /** Derives a full Review from a ReviewedRecord without storing Review in sessionStorage. */
@@ -181,6 +192,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           confirmingClear: false,
           reviewSeq: state.reviewSeq + 1,
           activeFilter: 'all',
+          activeTab: 'brief',
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Could not analyse the sample request.';
@@ -211,6 +223,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           confirmingClear: false,
           reviewSeq: state.reviewSeq + 1,
           activeFilter: 'all',
+          activeTab: 'brief',
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -218,11 +231,37 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       }
     }
 
+    case 'SET_TAB':
+      return {
+        ...state,
+        activeTab: action.tab,
+      };
+
+    case 'JUMP_TO_DECISION':
+      return {
+        ...state,
+        activeTab: 'findings',
+        activeFilter: 'all',
+        focusDecision: { key: action.key, seq: (state.focusDecision?.seq ?? 0) + 1 },
+      };
+
     case 'SELECT_FINDING':
       return {
         ...state,
         selectedFindingId: action.id,
         returnToFindingId: action.fromLedger ? action.id : state.returnToFindingId,
+        activeTab: action.fromLedger ? 'findings' : state.activeTab,
+        activeFilter: action.fromLedger ? 'all' : state.activeFilter,
+        focusFindingSeq: action.fromLedger ? state.focusFindingSeq + 1 : state.focusFindingSeq,
+      };
+
+    case 'BACK_TO_FINDING':
+      return {
+        ...state,
+        selectedFindingId: action.id,
+        activeTab: 'findings',
+        activeFilter: 'all',
+        focusFindingSeq: state.focusFindingSeq + 1,
       };
 
     case 'SET_FILTER':
@@ -302,6 +341,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           },
           draft: action.session.draft,
           storageOk: state.storageOk,
+          activeTab: state.activeTab,
         };
       } catch {
         return state;

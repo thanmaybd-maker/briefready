@@ -22,6 +22,8 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       page.getByRole('heading', { name: /Review: 1 of 12 decisions settled/i }),
     ).toBeVisible();
 
+    // Settled Deliverable is immediately editable; open fields live under Still open (11)
+    await expect(page.getByRole('heading', { name: /Still open \(11\)/i })).toBeVisible();
     const deliverableBox = page.getByLabel('Deliverable', { exact: true });
     await deliverableBox.fill('Website (5 core pages)');
 
@@ -36,7 +38,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(ledgerText).toBe('Build a modern website quickly');
   });
 
-  test('2. unseen pottery rehearsal: exclusions, dual-span conflict, checklist edit, reload, reset, and .md download', async ({
+  test('2. unseen pottery rehearsal: tabs, Still open, highlight-to-finding focus, dual-span conflict, edit, reload, reset, and .md download', async ({
     page,
     context,
   }, testInfo) => {
@@ -64,33 +66,35 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await composer.fill(POTTERY_REQUEST);
     await page.getByRole('button', { name: 'Review request' }).click();
 
-    await expect(
-      page.getByRole('heading', { name: /Review:/i }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Review:/i })).toBeVisible();
 
-    // Payments under exclusions, shop not in confirmed scope
+    // Tab 1 (Brief and checklist): Website & Workshop calendar confirmed, Payments excluded, Deadline in Still open
+    const briefTab = page.getByRole('tab', { name: 'Brief and checklist' });
+    const findingsTab = page.getByRole('tab', { name: /Findings/i });
+    await expect(briefTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#brief-section').getByText(/Still open/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit Deadline' })).toBeVisible();
+
     const checklistSection = page.locator('#checklist-section');
     await expect(checklistSection.getByText('Not included')).toBeVisible();
-    await expect(
-      checklistSection.locator('input[value*="Online payments"]'),
-    ).toBeVisible();
-    await expect(
-      checklistSection.locator('input[value*="Online store"]'),
-    ).toHaveCount(0);
+    await expect(checklistSection.locator('input[value*="Online payments"]')).toBeVisible();
+    await expect(checklistSection.locator('input[value*="Online store"]')).toHaveCount(0);
 
-    // Select deadline finding and verify BOTH conflicting spans highlight
-    const deadlineGroup = page.locator('#decision-deadline');
-    await deadlineGroup.locator('.quote-pill-btn').first().click();
+    // Clicking a highlighted quote in ProofLedger switches to Findings tab and focuses the matching finding
+    const march12Btn = page.locator('#proof-ledger button', { hasText: '12 March' });
+    await march12Btn.click();
+    await expect(findingsTab).toHaveAttribute('aria-selected', 'true');
+
     const activeMarks = page.locator('#proof-ledger .quote-mark--active');
     await expect(activeMarks).toHaveCount(2);
-    const activeTexts = await activeMarks.allTextContents();
-    expect(activeTexts).toEqual(['12 March', '19 March']);
-
-    // Deadline stays open, budget missing
-    expect(await page.getByLabel('Deadline', { exact: true }).inputValue()).toBe('');
+    expect(await activeMarks.allTextContents()).toEqual(['12 March', '19 March']);
+    await expect(page.locator('#findings-section .finding-row--selected')).toBeFocused();
     await expect(page.locator('#decision-budget')).toContainText('Missing');
 
-    // Edit calendar item in checklist and verify clipboard
+    // Switch back to Brief and checklist tab, edit calendar item, and verify clipboard
+    await briefTab.click();
+    await expect(briefTab).toHaveAttribute('aria-selected', 'true');
+
     const calendarInput = checklistSection.locator('input[value*="Workshop calendar"]');
     await calendarInput.fill('Workshop calendar with Saturday classes');
     await page.getByRole('button', { name: 'Copy brief' }).click();
@@ -125,7 +129,6 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(mdContent).toContain('Workshop calendar with Saturday classes');
     expect(mdContent).toContain('To be confirmed');
 
-    // Save screenshots per project for visual inspection
     await page.screenshot({
       path: `C:/Users/skc/.gemini/antigravity/brain/e558f14e-90d3-4a95-bc8d-8e069ca4ee7b/scratch/e2e-${testInfo.project.name}.png`,
       fullPage: false,
@@ -174,12 +177,10 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       .locator('#checklist-section input[value*="Workshop calendar"]')
       .fill('Workshop calendar with Saturday classes');
 
-    // Editing composer marks result stale and disables copy
     await composer.fill(`${POTTERY_REQUEST} Also add a gallery.`);
     await expect(page.getByText(/request changed since this review/i)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy brief' })).toBeDisabled();
 
-    // Clear with 1-step confirm -> second request
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
     await page.getByRole('button', { name: 'Yes, clear all' }).click();
     expect(await composer.inputValue()).toBe('');
@@ -193,7 +194,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(clip).not.toMatch(/pottery|Saturday|12 March|19 March/i);
   });
 
-  test('5. blank submit, unrecognised text, keyboard focus, 44px hit boxes, max 7 questions, zero overflow', async ({
+  test('5. blank submit, unrecognised text, keyboard focus, tabs, 44px hit boxes, max 7 questions, zero overflow', async ({
     page,
   }) => {
     await page.goto('/');
@@ -210,30 +211,42 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await expect(page.getByText(/did not recognise project details/i)).toBeVisible();
     await expect(page.locator('#readiness-heading')).toBeFocused();
 
-    // Canonical request -> check max 7 questions, 44px buttons, zero horizontal overflow
+    // Canonical request -> verify tabs, <=7 questions, 44px buttons across tabs, and 0 overflow
     await page.getByLabel('Sample request').selectOption('canonical');
+
+    const checkViewportBounds = async () => {
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow).toBe(false);
+
+      const smallButtons = await page.evaluate(() => {
+        const bad: string[] = [];
+        for (const btn of document.querySelectorAll('button')) {
+          const style = window.getComputedStyle(btn);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          const r = btn.getBoundingClientRect();
+          if (r.width === 0 && r.height === 0) continue;
+          if (r.width < 43.5 || r.height < 43.5) {
+            bad.push(
+              `${btn.textContent?.trim() || btn.getAttribute('aria-label')}: ${r.width.toFixed(1)}x${r.height.toFixed(1)}`,
+            );
+          }
+        }
+        return bad;
+      });
+      expect(smallButtons).toEqual([]);
+    };
+
+    await checkViewportBounds();
+
+    await page.getByRole('tab', { name: /Client questions/i }).click();
     const questionRows = page.locator('#questions-section .question-row');
     expect(await questionRows.count()).toBeLessThanOrEqual(7);
+    await checkViewportBounds();
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth,
-    );
-    expect(overflow).toBe(false);
-
-    const smallButtons = await page.evaluate(() => {
-      const bad: string[] = [];
-      for (const btn of document.querySelectorAll('button')) {
-        const style = window.getComputedStyle(btn);
-        if (style.display === 'none' || style.visibility === 'hidden') continue;
-        const r = btn.getBoundingClientRect();
-        if (r.width === 0 && r.height === 0) continue;
-        if (r.width < 43.5 || r.height < 43.5) {
-          bad.push(`${btn.textContent?.trim() || btn.getAttribute('aria-label')}: ${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
-        }
-      }
-      return bad;
-    });
-    expect(smallButtons).toEqual([]);
+    await page.getByRole('tab', { name: /Findings/i }).click();
+    await checkViewportBounds();
   });
 
   test('6. unseen clinic request with milestone split, budget, exclusions, and edit-to-copy', async ({
@@ -253,7 +266,6 @@ test.describe('BriefReady end-to-end judge workflow', () => {
 
     await expect(page.getByRole('heading', { name: /Review:/i })).toBeVisible();
 
-    // Confirmed deliverables, pages, features, exclusions, budget, and launch milestone
     expect(await page.getByLabel('Deliverable', { exact: true }).inputValue()).toContain('Website');
     expect(await page.getByLabel('Pages or screens', { exact: true }).inputValue()).toContain('4 pages');
     const featuresVal = await page.getByLabel('Core features', { exact: true }).inputValue();
@@ -261,17 +273,14 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(featuresVal).toContain('Booking and appointments');
     expect(await page.getByLabel('Budget', { exact: true }).inputValue()).toContain('₹35,000');
 
-    // Launch 25 Jan is confirmed without colliding with copy due 10 Jan
     const deadlineVal = await page.getByLabel('Deadline', { exact: true }).inputValue();
     expect(deadlineVal).toContain('25 Jan');
     expect(deadlineVal).not.toContain('10 Jan');
 
-    // Online payments under Not included
     const checklistSection = page.locator('#checklist-section');
     await expect(checklistSection.getByText('Not included')).toBeVisible();
     await expect(checklistSection.locator('input[value*="Online payments"]')).toBeVisible();
 
-    // Edit budget and copy to clipboard while ProofLedger stays untouched
     await page.getByLabel('Budget', { exact: true }).fill('₹35,000 fixed (50% advance)');
     await page.getByRole('button', { name: 'Copy brief' }).click();
     await expect(page.getByText('Brief copied')).toBeVisible();
@@ -280,5 +289,27 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(clip).toContain('Budget: ₹35,000 fixed (50% advance)');
     expect(await page.locator('#proof-ledger .proof-text').textContent()).toBe(CLINIC_REQUEST);
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('7. desktop results column stays compact under 1400px on canonical and pottery requests', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Desktop height budget check at 1440x900');
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'One-line request' }).click();
+    await expect(page.getByRole('heading', { name: /Review: 1 of 12/i })).toBeVisible();
+
+    const canonicalBox = await page.locator('.pane-results').boundingBox();
+    expect(canonicalBox).toBeTruthy();
+    expect(canonicalBox!.height).toBeLessThan(1400);
+
+    await page.getByLabel('Client request').fill(POTTERY_REQUEST);
+    await page.getByRole('button', { name: 'Review request' }).click();
+    await expect(page.getByRole('heading', { name: /Review: 2 of 12/i })).toBeVisible();
+
+    const potteryBox = await page.locator('.pane-results').boundingBox();
+    expect(potteryBox).toBeTruthy();
+    expect(potteryBox!.height).toBeLessThan(1400);
   });
 });

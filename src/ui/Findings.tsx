@@ -1,4 +1,5 @@
-import { DISPLAY_ORDER, type Finding, type Label, type Review } from '../engine';
+import { useEffect } from 'react';
+import { DISPLAY_ORDER, type DecisionKey, type Finding, type Label, type Review } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
 import { StatusIcon } from './Icons';
 
@@ -6,6 +7,9 @@ interface FindingsProps {
   review: Review;
   activeFilter: 'all' | Label;
   selectedFindingId: string | null;
+  focusFindingSeq: number;
+  focusDecision: { key: DecisionKey; seq: number } | null;
+  isActiveTab: boolean;
   onSetFilter: (filter: 'all' | Label) => void;
   onSelectQuote: (findingId: string) => void;
   onConfirmFinding: (findingId: string) => void;
@@ -27,12 +31,43 @@ export function Findings({
   review,
   activeFilter,
   selectedFindingId,
+  focusFindingSeq,
+  focusDecision,
+  isActiveTab,
   onSetFilter,
   onSelectQuote,
   onConfirmFinding,
   onDismissFinding,
   onUndoFinding,
 }: FindingsProps) {
+  useEffect(() => {
+    if (!isActiveTab || focusFindingSeq === 0 || !selectedFindingId) return;
+    const frame = window.requestAnimationFrame(() => {
+      const el = document.getElementById(`finding-${selectedFindingId}`);
+      if (el) {
+        if (typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        el.focus();
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isActiveTab, focusFindingSeq, selectedFindingId]);
+
+  useEffect(() => {
+    if (!isActiveTab || !focusDecision) return;
+    const frame = window.requestAnimationFrame(() => {
+      const heading = document.getElementById(`decision-heading-${focusDecision.key}`);
+      if (heading) {
+        if (typeof heading.scrollIntoView === 'function') {
+          heading.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        heading.focus();
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isActiveTab, focusDecision]);
+
   const activeCounts = {
     all: review.findings.filter((f) => !f.dismissed).length,
     confirmed: review.findings.filter((f) => !f.dismissed && effectiveLabel(f) === 'confirmed').length,
@@ -88,7 +123,9 @@ export function Findings({
         return (
           <div key={key} id={`decision-${key}`} className="decision-group">
             <div className="decision-group__head">
-              <h3>{decision.title}</h3>
+              <h3 id={`decision-heading-${key}`} tabIndex={-1} className="decision-group__title">
+                {decision.title}
+              </h3>
               <span className={`status-badge status-badge--${decision.label}`}>
                 <StatusIcon label={decision.label} />
                 <span>{LABEL_WORD[decision.label]}</span>
@@ -104,7 +141,7 @@ export function Findings({
 
                 if (f.dismissed) {
                   return (
-                    <li key={f.id} className="finding-row">
+                    <li key={f.id} id={`finding-${f.id}`} tabIndex={-1} className="finding-row">
                       <div className="finding-row__badges">
                         <span className="tag-inline">Dismissed: {primaryValue}</span>
                         <button
@@ -123,6 +160,7 @@ export function Findings({
                   <li
                     key={f.id}
                     id={`finding-${f.id}`}
+                    tabIndex={-1}
                     className={`finding-row finding-row--${eff}${
                       isSelected ? ' finding-row--selected' : ''
                     }`}
