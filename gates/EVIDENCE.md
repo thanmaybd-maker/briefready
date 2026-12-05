@@ -23,6 +23,7 @@
 - **Command:** `node "C:\Users\skc\.agents\skills\hallmark\scripts\sloplint.mjs" src index.html --scope app --genre editorial`
 - **Static tier result:** `sloplint: clean. 0 FAIL, 0 REFLEX, 0 WARN across 20 file(s).`
 - **Render tier note:** `sloplint --render` does not run locally because `puppeteer-core` is not installed. Runtime DOM layout, CSP, contrast, `>= 44 px` bounding-box target checks, `forced-colors: active` underline differentiation (`solid` vs `dashed`), keyboard Tab order, reduced-motion enforcement, and viewport height checks were verified directly in headless Chromium via Playwright instead.
+- **Proof-desk 60/30/10 colour hierarchy:** Updated tokens and theme rules reserve editor red-pencil accent (`--color-accent`) for the single active primary CTA (`Copy brief` / `Review request`), `"Edited by you"` tags, traced findings, and `:focus-visible` keyboard focus rings (suppressing mouse-click focus outlines on programmatic targets), shift `Missing` chips/badges to neutral paper-grey and `P0` tags to bold ink weight, and keep green/amber strictly for `Confirmed`/`Unclear` evidence. All theme pairs meet WCAG AA (`>= 6.2:1` text, `>= 4.6:1` borders).
 
 ## 3. End-to-End Browser Verification (`npm run test:e2e`)
 
@@ -38,12 +39,12 @@ Measured end-to-end inside Chromium from Review click to rendered `#readiness-he
 
 | Synthetic Request | Length (chars) | Browser Review Time | Settled Decisions | Quotes Matched | Results Height | Client Questions |
 | --- | --- | --- | --- | --- | --- | --- |
-| One-line request (canonical) | 30 | `65.9 ms` | `1 / 12` | `3 / 3` (`0` unsupported) | `1088 px` | `7` |
-| Messy chat (sample) | 341 | `45.5 ms` | `2 / 12` | `11 / 11` (`0` unsupported) | `1366 px` | `7` |
-| Email with conflicts (sample) | 443 | `46.8 ms` | `5 / 12` | `16 / 16` (`0` unsupported) | `1728 px` | `7` |
-| Well-scoped brief (sample) | 553 | `46.4 ms` | `12 / 12` | `21 / 21` (`0` unsupported) | `2153 px` | `0` |
-| Pottery studio (unseen rehearsal) | 168 | `36.4 ms` | `2 / 12` | `6 / 6` (`0` unsupported) | `1310 px` | `7` |
-| Dental clinic (unseen rehearsal) | 200 | `29.9 ms` | `6 / 12` | `10 / 10` (`0` unsupported) | `1643 px` | `6` |
+| One-line request (canonical) | 30 | `70.6 ms` | `1 / 12` | `3 / 3` (`0` unsupported) | `1088 px` | `7` |
+| Messy chat (sample) | 341 | `60.4 ms` | `2 / 12` | `11 / 11` (`0` unsupported) | `1366 px` | `7` |
+| Email with conflicts (sample) | 443 | `46.6 ms` | `5 / 12` | `16 / 16` (`0` unsupported) | `1728 px` | `7` |
+| Well-scoped brief (sample) | 553 | `46.3 ms` | `12 / 12` | `21 / 21` (`0` unsupported) | `2153 px` | `0` |
+| Pottery studio (unseen rehearsal) | 168 | `43.5 ms` | `2 / 12` | `6 / 6` (`0` unsupported) | `1310 px` | `7` |
+| Dental clinic (unseen rehearsal) | 200 | `50.1 ms` | `6 / 12` | `10 / 10` (`0` unsupported) | `1643 px` | `6` |
 
 - **Forced-colors (`forcedColors: 'active'`) verification in Chromium:** `.quote-mark--confirmed` computed `textDecorationStyle: "solid"`, `.quote-mark--unclear` computed `textDecorationStyle: "dashed"`.
-- **Evaluation boundary note:** Manual baseline comparison shows a manual pass typically takes several minutes of re-reading and manual list formatting, whereas BriefReady surfaces grounded quotes, exclusions, conflicts, draft, and copyable client questions in under `70 ms` locally. External human user testing with independent freelancers is planned for Round 3 per the Round 1 PDF milestone schedule.
+- **Evaluation boundary note:** Manual baseline comparison shows a manual pass typically takes several minutes of re-reading and manual list formatting, whereas BriefReady surfaces grounded quotes, exclusions, conflicts, draft, and copyable client questions in under `75 ms` locally (`43.5–70.6 ms` across all 6 benchmark inputs). External human user testing with independent freelancers is planned for Round 3 per the Round 1 PDF milestone schedule.
