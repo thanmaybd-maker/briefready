@@ -129,7 +129,10 @@ export function BriefPanel({
                   : null;
 
               return (
-                <div key={field.key} className="brief-field">
+                <div
+                  key={field.key}
+                  className={`brief-field${expandedKeys.has(field.key) ? ' brief-field--opened' : ''}`}
+                >
                   <div className="brief-field__head">
                     <label htmlFor={`brief-${field.key}`} className="brief-field__label">
                       {field.title}

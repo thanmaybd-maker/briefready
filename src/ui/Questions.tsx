@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { META, questionsMessage, type Draft, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
+import { withViewTransition } from '../utils/motion';
 import type { CopyFeedback } from './state';
 
 interface QuestionsProps {
@@ -116,7 +117,7 @@ export function Questions({
                       className="btn btn--quiet"
                       disabled={idx === 0}
                       aria-label={`Move "${topicTitle}" question up`}
-                      onClick={() => onMoveQuestion(q.id, -1)}
+                      onClick={() => withViewTransition(() => onMoveQuestion(q.id, -1))}
                     >
                       Up
                     </button>
@@ -125,7 +126,7 @@ export function Questions({
                       className="btn btn--quiet"
                       disabled={idx === draft.questions.length - 1}
                       aria-label={`Move "${topicTitle}" question down`}
-                      onClick={() => onMoveQuestion(q.id, 1)}
+                      onClick={() => withViewTransition(() => onMoveQuestion(q.id, 1))}
                     >
                       Down
                     </button>

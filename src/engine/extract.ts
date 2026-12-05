@@ -92,6 +92,8 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     // Explicit removal directives ("Please remove the blog") are exclusions, never additions.
     if (c.kind === 'item' && EXCLUDABLE.has(c.decision) && c.decision !== 'deadline') {
       const lead = request.slice(clause.start, c.start);
+      // "Drop the blog from the website": the website is where it is removed from, not removed itself.
+      if (REMOVAL_RE.test(lead) && /\bfrom\s+(?:the\s+|our\s+|my\s+|this\s+)?(?:current\s+|existing\s+|old\s+)?$/i.test(lead)) continue;
       if (REMOVAL_RE.test(lead) && !/\bdrop\s+(?:by|in|us|me|a line)\b/i.test(clauseText)) {
         findings.push({
           ...make(request, 'exclusions', 'exclusion', 'confirmed', c.value, [{ start: c.start, end: c.end }],
@@ -115,6 +117,20 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
         continue;
       }
       findings.push(make(request, c.decision, 'item', c.label ?? 'confirmed', c.value, [{ start: c.start, end: c.end }], c.reason ?? ''));
+      continue;
+    }
+
+    // "Connect to our existing Shopify store": an integration with something they own, not a new build.
+    if (c.kind === 'item' && (c.decision === 'deliverable' || c.decision === 'features')
+      && INTEGRATE_VERB_RE.test(clauseText)
+      && /\b(?:our|my|existing|current)\s+(?:\w+\s+)?$/i.test(request.slice(clause.start, c.start))) continue;
+
+    // "Shop: later", "Blog: maybe" — an answer after a label colon qualifies the item before it.
+    const colonHedge = colonAnswerAfter(request, c, clause, COLON_HEDGE_RE);
+    if (c.kind === 'item' && colonHedge) {
+      const deferred = DEFER_RE.test(request.slice(colonHedge.start, colonHedge.end));
+      findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [union(colonHedge, c)],
+        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.'));
       continue;
     }
 
@@ -343,6 +359,17 @@ function collect(st: Structure, now: Date): Candidate[] {
 }
 
 const PAGE_LIST_CUE_RE = /\b(?:pages?|sections?)\s+(?:for|including|include|such as|like)\s+|\b(?:pages?|sections?)\s*:\s*/gi;
+const INTEGRATE_VERB_RE = /\b(?:connect(?:ed|ing)?|integrat(?:e|ed|ion|ing)|sync(?:ed|ing)?|link(?:ed)? (?:to|with)|plug(?:ged)? into|hook(?:ed)? up)\b/i;
+const COLON_HEDGE_RE = /[*_]*\s*[:\-–—]\s*[*_]*(?:later|maybe|perhaps|optional|tbd|tbc|not sure|nice to have|undecided|if possible|phase (?:2|two|ii)|future|eventually)\b/gi;
+
+/** A label answer such as ": later" directly after the item, within its clause. */
+function colonAnswerAfter(text: string, c: Candidate, clause: Range, re: RegExp): Range | null {
+  re.lastIndex = c.end;
+  const m = re.exec(text);
+  if (!m || m.index + m[0].length > clause.end) return null;
+  if (!/^[\s*_)]*$/.test(text.slice(c.end, m.index))) return null;
+  return { start: m.index, end: m.index + m[0].length };
+}
 const PAGE_STOP_RE = /\b(?:with|that|where|need|want|budget|launch|deadline|should|plus|also)\b/i;
 
 function pageNames(st: Structure): Candidate[] {
@@ -376,6 +403,10 @@ function pageNames(st: Structure): Candidate[] {
     let cursor = listStart;
     const listSlice = text.slice(listStart, listEnd);
     const sepRe = /\s*(?:,|&|\band\b|\bor\b)\s*/gi;
+    // "Landing page for our coffee brand": a singular cue with one item names a purpose, not a page list.
+    const plural = /\b(?:pages|sections)\b/i.test(m[0]) || m[0].includes(':');
+    const itemsInList = listSlice.split(/\s*(?:,|&|\band\b|\bor\b)\s*/i).filter((x) => x.trim()).length;
+    if (!plural && itemsInList < 2) continue;
     const pushItem = (rawStart: number, rawEnd: number) => {
       const r = trimRange(text, { start: rawStart, end: rawEnd });
       if (r.start >= r.end) return;
@@ -389,6 +420,7 @@ function pageNames(st: Structure): Candidate[] {
         return;
       }
       if (/^(?:more|etc\.?|others?|soon)$/i.test(chunk)) return;
+      if (/^(?:our|my|your|their|his|her|its|the|a|an)\b/i.test(chunk)) return; // "for our fans" is a purpose
       const val = chunk.charAt(0).toUpperCase() + chunk.slice(1).toLowerCase();
       const value = /\bpages?$/i.test(val) ? val : `${val} page`;
       explicit.push({ decision: 'pages', value, start: r.start, end: r.end, kind: 'pagename' });

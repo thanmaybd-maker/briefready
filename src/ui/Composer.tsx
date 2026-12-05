@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { SAMPLES } from '../engine';
 import { copyText } from '../utils/clipboard';
+import { shake } from '../utils/motion';
 
 interface ComposerProps {
   composerText: string;
@@ -51,6 +52,7 @@ export function Composer({
     if (!composerText.trim()) {
       onReview(false);
       inputRef.current?.focus();
+      shake(inputRef.current);
       return;
     }
     onReview(false);

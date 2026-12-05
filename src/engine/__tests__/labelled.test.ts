@@ -16,6 +16,7 @@ const NOW = new Date('2026-12-05T12:00:00+05:30');
 interface Case {
   name: string;
   text: string;
+  mustNotExclude?: string[];
   mustConfirm?: string[];
   mustExclude?: string[];
   mustNotConfirm?: string[];
@@ -128,6 +129,28 @@ Priya: let's aim for end of March`,
     open: ['features', 'integrations', 'pages', 'deadline'] },
   { name: 'timestamped and titled chat speakers', text: '[10:15] Priya: hi we need a website\nDr. Priya Nair: include a contact form',
     mustConfirm: ['Website', 'Contact form'] },
+  // Claude's second adversarial pass (5 Dec, 20:45 IST): fresh variants, not the audit's exact sentences.
+  { name: 'label answer: not required', text: 'Login: not required', mustExclude: ['User login and accounts'], mustNotConfirm: ['User login and accounts'] },
+  { name: 'label answer: N/A', text: 'E-commerce: N/A', mustExclude: ['Online store'], mustNotConfirm: ['Online store'] },
+  { name: 'label answer: later', text: 'Shop: later', mustNotConfirm: ['Online shop'] },
+  { name: 'label answer: yes', text: 'Contact form: yes', mustConfirm: ['Contact form'] },
+  { name: "don't bother with", text: "Don't bother with a login.", mustExclude: ['User login and accounts'], mustNotConfirm: ['User login and accounts'] },
+  { name: 'rent is not the budget', text: 'Our rent is ₹30,000 a month.', mustNotConfirm: ['₹30,000'], open: ['budget'] },
+  { name: 'past platform', text: 'Previously we used Wix.', mustNotConfirm: ['Wix'], open: ['platform'] },
+  { name: 'past feature', text: 'Last year we had a booking system.', mustNotConfirm: ['Booking and appointments'] },
+  { name: 'old app feature', text: 'The old app had payments.', mustNotConfirm: ['Online payments'] },
+  { name: 'tool already in use', text: 'We already use Razorpay for invoices.', mustNotConfirm: ['Razorpay'] },
+  { name: 'removal container survives', text: 'Drop the blog section from the website.', mustExclude: ['Blog'], mustNotExclude: ['Website'] },
+  { name: 'removal from current site', text: 'Please remove the blog from the current site.', mustExclude: ['Blog'], mustNotExclude: ['Website'] },
+  { name: 'page purpose is not a page', text: 'Landing page for our coffee brand.', mustConfirm: ['Landing page'], mustNotConfirm: ['Our coffee brand page'] },
+  { name: 'page for an audience is not a page', text: 'Make a page for our fans.', mustNotConfirm: ['Our fans page'] },
+  { name: 'SaaS landing page', text: 'Need a landing page for our SaaS product launch on 15th January.', mustConfirm: ['Landing page'], mustNotConfirm: ['Our saas product page', 'Web app'] },
+  { name: 'existing store integration', text: 'Connect to our existing Shopify store.', mustNotConfirm: ['Online store', 'Online shop'] },
+  { name: 'integrate store is not a shop feature', text: 'Integrate with our Shopify store.', mustNotConfirm: ['Online shop', 'Online store'] },
+  { name: 'bare cap budget', text: 'max 30k', mustConfirm: ['30k'] },
+  { name: 'whole-thing budget', text: 'Can do 15k for the whole thing', mustConfirm: ['15k'] },
+  { name: 'unit-less range start', text: 'around 50-60k budget', mustNotConfirm: ['60k', '50-60k'], open: ['budget'] },
+  { name: 'lowercase page list', text: 'Pages for home, about us, menu and contact.', mustConfirm: ['Home page', 'About page', 'Menu page', 'Contact page'] },
 ];
 
 function confirmedValues(r: Review): string[] {
@@ -152,6 +175,9 @@ describe('labelled set', () => {
         .map((f) => f.value.toLowerCase());
       for (const v of c.mustExclude ?? []) {
         expect(excluded, `missed exclusion "${v}"`).toContain(v.toLowerCase());
+      }
+      for (const v of c.mustNotExclude ?? []) {
+        expect(excluded, `unsupported exclusion "${v}"`).not.toContain(v.toLowerCase());
       }
       // Exclusions are confirmed as exclusions; mustNotConfirm guards positive items only.
       const positive = r.findings.filter((f) => f.label === 'confirmed' && f.kind !== 'exclusion').map((f) => f.value.toLowerCase());

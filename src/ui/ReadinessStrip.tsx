@@ -35,7 +35,11 @@ export function ReadinessStrip({ review, reviewSeq, exportSlot, onJumpToDecision
           tabIndex={-1}
           className="readiness-title"
         >
-          Review: <span className="agate">{review.readiness.confirmed}</span> of{' '}
+          Review:{' '}
+          <span key={review.readiness.confirmed} className="agate readiness-count">
+            {review.readiness.confirmed}
+          </span>{' '}
+          of{' '}
           <span className="agate">{review.readiness.total}</span> decisions settled
         </h2>
       </div>
@@ -49,7 +53,11 @@ export function ReadinessStrip({ review, reviewSeq, exportSlot, onJumpToDecision
 
       {exportSlot}
 
-      <ul className="decision-grid" aria-label="12 scoping decisions">
+      <ul
+        key={reviewSeq}
+        className={`decision-grid${reviewSeq > 0 ? ' decision-grid--enter' : ''}`}
+        aria-label="12 scoping decisions"
+      >
         {DISPLAY_ORDER.map((key) => {
           const d = byKey.get(key);
           if (!d) return null;

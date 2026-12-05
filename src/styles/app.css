@@ -1323,3 +1323,163 @@
     border-width: 2px;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Motion layer
+   Rules: transform and opacity only, 120–180ms (one 520ms ink sweep),
+   ease-out to enter, never on typing, checkbox ticks or session restore.
+   base.css switches every animation off under prefers-reduced-motion;
+   JS-driven motion (shake, view transitions) checks it in utils/motion.ts.
+   --------------------------------------------------------------------------- */
+
+/* Copy confirmation: the label crossfades to a check, width stays fixed */
+.btn-swap {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.btn-swap > span {
+  grid-area: 1 / 1;
+  transition:
+    opacity 150ms var(--ease-out),
+    filter 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+}
+
+.btn-swap__done {
+  opacity: 0;
+  filter: blur(2px);
+  transform: translateY(2px);
+}
+
+.btn-swap[data-done="true"] .btn-swap__idle {
+  opacity: 0;
+  filter: blur(2px);
+  transform: translateY(-2px);
+}
+
+.btn-swap[data-done="true"] .btn-swap__done {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+/* Trace: one ink sweep across the quote the user just selected */
+.quote-mark--active {
+  background-image: linear-gradient(
+    100deg,
+    transparent 35%,
+    oklch(97% 0.03 90 / 0.9) 50%,
+    transparent 65%
+  );
+  background-size: 250% 100%;
+  background-repeat: no-repeat;
+  background-position: -150% 0;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: ink-sweep 520ms var(--ease-out);
+}
+
+@keyframes ink-sweep {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+
+/* Readiness: the settled count rolls instead of swapping */
+.readiness-count {
+  display: inline-block;
+  animation: count-roll 180ms var(--ease-out);
+}
+
+@keyframes count-roll {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+
+/* Readiness chips arrive as one staggered event on a new review only */
+.decision-grid--enter .decision-grid__item {
+  animation: chip-in 140ms var(--ease-out) backwards;
+}
+
+.decision-grid--enter .decision-grid__item:nth-child(2) { animation-delay: 10ms; }
+.decision-grid--enter .decision-grid__item:nth-child(3) { animation-delay: 20ms; }
+.decision-grid--enter .decision-grid__item:nth-child(4) { animation-delay: 30ms; }
+.decision-grid--enter .decision-grid__item:nth-child(5) { animation-delay: 40ms; }
+.decision-grid--enter .decision-grid__item:nth-child(6) { animation-delay: 50ms; }
+.decision-grid--enter .decision-grid__item:nth-child(7) { animation-delay: 60ms; }
+.decision-grid--enter .decision-grid__item:nth-child(8) { animation-delay: 70ms; }
+.decision-grid--enter .decision-grid__item:nth-child(9) { animation-delay: 80ms; }
+.decision-grid--enter .decision-grid__item:nth-child(10) { animation-delay: 90ms; }
+.decision-grid--enter .decision-grid__item:nth-child(11) { animation-delay: 100ms; }
+.decision-grid--enter .decision-grid__item:nth-child(12) { animation-delay: 110ms; }
+
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Tabs: the panel enters from the side the user moved towards */
+.results-panel:not([hidden]) {
+  animation: panel-in-next 140ms var(--ease-out);
+}
+
+.results-panel[data-enter="prev"]:not([hidden]) {
+  animation-name: panel-in-prev;
+}
+
+@keyframes panel-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+}
+
+@keyframes panel-in-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+/* A field opened from "Still open" eases into place */
+.brief-field--opened {
+  animation: field-open 180ms var(--ease-out);
+}
+
+@keyframes field-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Question reorder: rows slide to their new place (View Transitions) */
+@supports (view-transition-name: match-element) {
+  :root {
+    view-transition-name: none;
+  }
+
+  .question-row {
+    view-transition-name: match-element;
+  }
+}
+
+::view-transition-group(*) {
+  animation-duration: 180ms;
+  animation-timing-function: var(--ease-in-out);
+}
+
+@media (forced-colors: active) {
+  .quote-mark--active {
+    animation: none;
+    background-image: none;
+  }
+}

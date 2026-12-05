@@ -35,7 +35,15 @@ const FIELD_LABELS = new Set([
   'logo', 'domain', 'seo', 'priority', 'status', 'type', 'name', 'q', 'a', 'question', 'answer',
   'warning', 'tip', 'todo', 'nb', 'fyi', 'stage', 'round', 'milestone', 'milestones', 'output',
   'not', 'no', 'out', 'exclude', 'excluded', 'exclusions', 'without', 'skip', 'avoid', 'remove', 'in',
+  'login', 'logins', 'signup', 'sign-up', 'accounts', 'e-commerce', 'ecommerce', 'store', 'booking', 'bookings',
+  'cms', 'analytics', 'newsletter', 'search', 'chat', 'whatsapp', 'map', 'maps', 'language', 'languages',
+  'integration', 'integrations', 'copy', 'photos', 'images', 'assets', 'launch', 'delivery', 'maintenance',
+  'support', 'admin', 'dashboard', 'checkout', 'cart', 'app', 'mobile', 'android', 'ios', 'theme', 'colours',
+  'colors', 'fonts', 'style', 'must', 'nice', 'later', 'extras', 'optional', 'mvp',
 ]);
+
+/** "Login: not required", "Shop: later" — a value-shaped answer after the colon marks a field label. */
+const LABEL_ANSWER_RE = /^\s*(?:no|nope|none|yes|n\/a|na|not\b|later|maybe|optional|tbd|tbc|required|needed|must|nice to have|phase\b|skip|\d)/i;
 
 const SPEAKER_RE =
   /^([ \t]*)((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?(?:[A-Z][\w'’.-]*|[a-z][\w'’.-]*)(?: [A-Z][\w'’.-]*){0,2}))[ \t]*:[ \t]+(?=\S)/;
@@ -80,7 +88,8 @@ function findSpeakers(text: string): Range[] {
         FIELD_LABELS.has(first) ||
         FIELD_LABELS.has(name.toLowerCase()) ||
         /^(?:not |out of |no )/i.test(name) ||
-        /[*_`]/.test(fullLead);
+        /[*_`]/.test(fullLead) ||
+        LABEL_ANSWER_RE.test(line.slice(m[0].length));
       const twoLowerWords = /^[a-z]+ [a-z]/.test(cleaned);
       if (!isLabel && !twoLowerWords && name.length <= 30) {
         const start = lineStart + (m[1]?.length ?? 0);

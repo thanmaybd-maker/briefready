@@ -239,7 +239,7 @@ export const MONEY_RE = new RegExp(
   'gi',
 );
 export const BARE_BUDGET_RE =
-  /(?:\b\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?)(?:\s?(?:-|–|to)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?))?\b|\b\d{1,3}(?:,\d{2,3})+(?:\s?(?:-|–|to)\s?\d{1,3}(?:,\d{2,3})+)?\b|(?<=\bbudget(?:\s*(?:is|of|:|around|about|roughly|approx\.?|approximately|up to|max(?:imum)?))?\s+)\d{4,7}(?:\s?(?:-|–|to)\s?\d{4,7})?\b)/gi;
+  /(?:\b\d[\d,]*(?:\.\d+)?\s?(?:-|–|to)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?)\b|\b\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?)(?:\s?(?:-|–|to)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?))?\b|\b\d{1,3}(?:,\d{2,3})+(?:\s?(?:-|–|to)\s?\d{1,3}(?:,\d{2,3})+)?\b|(?<=\bbudget(?:\s*(?:is|of|:|around|about|roughly|approx\.?|approximately|up to|max(?:imum)?))?\s+)\d{4,7}(?:\s?(?:-|–|to)\s?\d{4,7})?\b)/gi;
 
 /* ----------------------------------------------------------------------------
  * Deadlines (chrono-node finds the date; a cue makes it a deadline).
@@ -252,22 +252,22 @@ export const DATE_SUBJECT_RE = /\b(?:(?<content>copy|content|text|wording|write-
 
 /** A money mention in a clause like this is a price, turnover, running cost or cart threshold, not the project budget. */
 export const PRICE_CONTEXT_RE =
-  /\b(?:each|apiece|a piece|per (?:ticket|item|unit|person|head|night|plate|kg|piece|class|session|seat|guest)|tickets?|admission|entry fee|entrance|priced at|prices? (?:is|are|at|of|from|start)|sells? (?:for|at)|selling|mrp|menu|products? (?:cost|at|from|range)|costs? (?=₹|rs|inr|\$|€|£)|turnover|revenue|annual sales|valuation|funding|raised|profit|income|arr|mrr|gmv|free (?:shipping|delivery)|shipping|delivery|minimum order|min\.? order|orders? (?:over|above|under|below)|discount|coupon|voucher|cashback|(?:hosting|server|domain|ssl|maintenance|plugin|subscription|plan|tool|licen[cs]e)s?\s+(?:costs?|is|are|fees?|charges?|at|starts?)|(?:costs?|charges?|fees?)\s+(?:₹|rs\.?|inr|\$|€|£)?\s*\d[\d,.]*\s*(?:\/|per)\s*(?:month|mo|year|yr|week|user|seat))\b/i;
+  /\b(?:each|apiece|a piece|per (?:ticket|item|unit|person|head|night|plate|kg|piece|class|session|seat|guest)|tickets?|admission|entry fee|entrance|priced at|prices? (?:is|are|at|of|from|start)|sells? (?:for|at)|selling|mrp|menu|products? (?:cost|at|from|range)|costs? (?=₹|rs|inr|\$|€|£)|turnover|revenue|annual sales|valuation|funding|raised|profit|income|rent|salar(?:y|ies)|wages?|emi|loan|electricity|payroll|expenses?|(?:a|per) (?:month|year)|monthly|yearly|annually|arr|mrr|gmv|free (?:shipping|delivery)|shipping|delivery|minimum order|min\.? order|orders? (?:over|above|under|below)|discount|coupon|voucher|cashback|(?:hosting|server|domain|ssl|maintenance|plugin|subscription|plan|tool|licen[cs]e)s?\s+(?:costs?|is|are|fees?|charges?|at|starts?)|(?:costs?|charges?|fees?)\s+(?:₹|rs\.?|inr|\$|€|£)?\s*\d[\d,.]*\s*(?:\/|per)\s*(?:month|mo|year|yr|week|user|seat))\b/i;
 /** Wording that ties a money mention to the project itself. */
-export const BUDGET_CUE_RE = /\b(?:budget|spend|afford|quote|total|fee|pay (?:you|up to|around|about|for (?:the|this))|can pay|willing to pay|for (?:the|this) (?:site|website|project|app|store|build|work)|cost of (?:the|this) (?:site|website|project|app))\b/i;
+export const BUDGET_CUE_RE = /\b(?:budget|spend|afford|quote|total|fee|max(?:imum)?|can do|whole thing|all[- ]in|in total|upper limit|ceiling|not more than|up ?to|pay (?:you|up to|around|about|for (?:the|this))|can pay|willing to pay|for (?:the|this) (?:site|website|project|app|store|build|work)|cost of (?:the|this) (?:site|website|project|app))\b/i;
 
 /** Hedge words that defer an item to a later phase (subset of HEDGE_RE). */
 export const DEFER_RE = /\b(?:later|eventually|in (?:the )?future|down the line|phase (?:2|two|ii)|second phase|next phase|later phase|(?<!(?:build|launch|release|redesign|create|develop|our|the)\s+)(?:v2|version 2)(?!\.\d)|post[- ]launch|after (?:the )?launch)\b/i;
 
 /** A clause that describes how things work today rather than asking for something. */
-export const CURRENT_STATE_RE = /\b(?:right now|currently|at the moment|at present|these days|so far|until now|happens? (?:on|through|via|over)|(?:we|i) (?:use|run|manage|handle|take (?:orders|bookings)) (?:it |everything |orders |bookings )?(?:on|through|via|over))\b/i;
+export const CURRENT_STATE_RE = /\b(?:right now|currently|at the moment|at present|these days|so far|until now|already (?:use|using|run|running|have|working with)|happens? (?:on|through|via|over)|(?:we|i) (?:use|run|manage|handle|take (?:orders|bookings)) (?:it |everything |orders |bookings )?(?:on|through|via|over))\b/i;
 /** Wording that asks for something; it overrides CURRENT_STATE_RE. */
 export const REQUEST_VERB_RE = /\b(?:need|want|would like|'d like|include|add|build|make|create|should|must|require|set up)\b/i;
 
 export const DEADLINE_CUE_RE = /\b(?:by|before|deadline|due|launch(?:ed|ing)?|live|go[- ]live|ready|deliver(?:ed|y)?|finish(?:ed)?|complete(?:d)?|need (?:it|this|the (?:site|website|app|store))|until|within|in \d+|no later than|turnaround|timeline|done)\b/i;
 
 /** Non-request sentence cues (past/competitor sites, removals, revision markers). */
-export const PAST_OR_COMPETITOR_RE = /\b(?:our (?:old|previous|former|last|current) (?:site|website|app|store)|used to have|competitor(?:s|'s)?|rival(?:s|'s)?|another agency)\b/i;
+export const PAST_OR_COMPETITOR_RE = /\b(?:(?:our|the|my) (?:old|previous|former|last|current) (?:site|website|app|store|system|portal)|used to have|competitor(?:s|'s)?|rival(?:s|'s)?|another agency|previously|formerly|in the past|last (?:year|month|season|time)|(?:we|i|they) (?:had|used|were using|was using)(?! to\b))\b/i;
 export const REMOVAL_RE = /\b(?:remove|delete|drop|strip out|get rid of|take down|disable|turn off)\b/i;
 export const ALREADY_OR_NO_HAVE_RE = /\b(?:(?:don'?t|do not|doesn'?t) have|already have)\s+(?:a |an |any |our |my )?$/i;
 export const POLITE_REQUEST_Q_RE = /^\s*(?:can|could|would|will) (?:you|we|someone)\b/i;
@@ -304,7 +304,7 @@ export const SPEED_CONTEXT_RE = /\b(?:build|built|make|made|create|deliver|done|
  * ------------------------------------------------------------------------- */
 export const HEDGE_RE = /\b(?:maybe|perhaps|probably|possibly|might|ideally|optional(?:ly)?|if possible|if (?:the )?(?:budget|time) allows|if (?:needed|required)|would be nice|nice to have|not sure|unsure|thinking (?:of|about)|considering|i think|i guess|i suppose|kind of|sort of|something like|roughly|approximately|approx\.?|around(?= ?[₹$€£\d])|about(?= ?[₹$€£\d])|later|eventually|in (?:the )?future|down the line|phase (?:2|two|ii)|second phase|next phase|later phase|(?<!(?:build|launch|release|redesign|create|develop|our|the)\s+)(?:v2|version 2)(?!\.\d)|post[- ]launch|after (?:the )?launch|tbd|tbc|may (?:be|need|want|add|have|include|also)|could (?:also )?(?:add|have|include|use|be))\b/gi;
 
-export const NEGATION_PRE_RE = /\b(?:no(?! later| more| less| matter| one)(?=\s+[a-z])|without|exclud(?:e|ing|ed)|skip(?:ping)?|avoid(?:ing)?|hold off(?: on)?|neither|nor|instead of|rather than|don'?t (?:need|want|build|make|create|add|include|launch)|do not (?:need|want|build|make|create|add|include|launch)|never launch|doesn'?t need|does not need|won'?t need|will not need|no need for|not looking for|not including)\b|(?:[*_]{0,2})(?:not needed|not required|not wanted|not included|out of scope|excluded|exclude|no need)(?:[*_]{0,2})\s*:/gi;
+export const NEGATION_PRE_RE = /\b(?:no(?! later| more| less| matter| one)(?=\s+[a-z])|without|exclud(?:e|ing|ed)|skip(?:ping)?|avoid(?:ing)?|hold off(?: on)?|neither|nor|instead of|rather than|don'?t (?:need|want|build|make|create|add|include|launch)|don'?t bother(?: with)?|no need to (?:add|have|include|build|make)|not interested in|leave out|(?:we )?can skip|forget(?: about)?|not necessary|do not (?:need|want|build|make|create|add|include|launch)|never launch|doesn'?t need|does not need|won'?t need|will not need|no need for|not looking for|not including)\b|(?:[*_]{0,2})(?:not needed|not required|not wanted|not included|out of scope|excluded|exclude|no need)(?:[*_]{0,2})\s*:/gi;
 export const NEGATION_POST_RE = /\b(?:(?:is|are)\s+)?(?:not|n't)\s+(?:needed|required|necessary|wanted|included|in scope)\b|\b(?:isn|aren)'?t (?:needed|required|necessary)\b|\bout of scope\b/gi;
 export const NEGATION_COLON_POST_RE = /[*_]*\s*:\s*[*_]*(?:no|none|nope|n\/a|not needed|not required|not included|excluded|skip)\b/gi;
 

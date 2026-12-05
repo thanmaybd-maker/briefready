@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   briefPlainText,
   checklistPlainText,
@@ -11,6 +11,22 @@ import {
 import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
 import type { CopyFeedback } from './state';
+
+type ExportKey = 'brief' | 'checklist' | 'questions' | 'markdown' | 'download';
+
+const FLASH_MS = 1500;
+
+/** Label that crossfades to a confirmation; the accessible name stays the idle label. */
+function SwapLabel({ idle, done, active }: { idle: string; done: string; active: boolean }) {
+  return (
+    <span className="btn-swap" data-done={active ? 'true' : 'false'}>
+      <span className="btn-swap__idle">{idle}</span>
+      <span className="btn-swap__done" aria-hidden="true">
+        {done}
+      </span>
+    </span>
+  );
+}
 
 interface ExportBarProps {
   draft: Draft;
@@ -30,6 +46,17 @@ export function ExportBar({
   onDismissFeedback,
 }: ExportBarProps) {
   const manualRef = useRef<HTMLTextAreaElement>(null);
+  const [flashKey, setFlashKey] = useState<ExportKey | null>(null);
+
+  useEffect(() => {
+    if (!flashKey) return;
+    const timer = window.setTimeout(() => setFlashKey(null), FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [flashKey]);
+
+  useEffect(() => {
+    if (isStale) setFlashKey(null);
+  }, [isStale]);
 
   useEffect(() => {
     if (copyFeedback.kind === 'manual' && manualRef.current) {
@@ -38,11 +65,13 @@ export function ExportBar({
     }
   }, [copyFeedback.kind, copyFeedback.manualText]);
 
-  const handleCopy = async (label: string, text: string) => {
+  const handleCopy = async (key: ExportKey, label: string, text: string) => {
     const res = await copyText(text);
     if (res === 'copied') {
+      setFlashKey(key);
       onCopyFeedback({ kind: 'copied', targetLabel: label, manualText: '' });
     } else {
+      setFlashKey(null);
       onCopyFeedback({ kind: 'manual', targetLabel: label, manualText: text });
     }
   };
@@ -51,6 +80,7 @@ export function ExportBar({
     const md = reviewPackMarkdown(draft, review);
     const ok = downloadTextFile(fileName(draft), md);
     if (ok) {
+      setFlashKey('download');
       onCopyFeedback({ kind: 'copied', targetLabel: 'Markdown downloaded', manualText: '' });
     } else {
       onCopyFeedback({ kind: 'manual', targetLabel: 'Markdown export', manualText: md });
@@ -67,36 +97,36 @@ export function ExportBar({
           type="button"
           className={copyBriefClass}
           disabled={isStale}
-          onClick={() => handleCopy('Brief copied', briefPlainText(draft, review))}
+          onClick={() => handleCopy('brief', 'Brief copied', briefPlainText(draft, review))}
         >
-          Copy brief
+          <SwapLabel idle="Copy brief" done="✓ Copied" active={flashKey === 'brief'} />
         </button>
 
         <button
           type="button"
           className="btn btn--quiet"
           disabled={isStale}
-          onClick={() => handleCopy('Checklist copied', checklistPlainText(draft))}
+          onClick={() => handleCopy('checklist', 'Checklist copied', checklistPlainText(draft))}
         >
-          Copy checklist
+          <SwapLabel idle="Copy checklist" done="✓ Copied" active={flashKey === 'checklist'} />
         </button>
 
         <button
           type="button"
           className="btn btn--quiet"
           disabled={isStale}
-          onClick={() => handleCopy('Client questions copied', questionsMessage(draft))}
+          onClick={() => handleCopy('questions', 'Client questions copied', questionsMessage(draft))}
         >
-          Copy questions
+          <SwapLabel idle="Copy questions" done="✓ Copied" active={flashKey === 'questions'} />
         </button>
 
         <button
           type="button"
           className="btn btn--quiet"
           disabled={isStale}
-          onClick={() => handleCopy('Markdown copied', reviewPackMarkdown(draft, review))}
+          onClick={() => handleCopy('markdown', 'Markdown copied', reviewPackMarkdown(draft, review))}
         >
-          Copy Markdown
+          <SwapLabel idle="Copy Markdown" done="✓ Copied" active={flashKey === 'markdown'} />
         </button>
 
         <button
@@ -105,7 +135,7 @@ export function ExportBar({
           disabled={isStale}
           onClick={handleDownload}
         >
-          Download .md
+          <SwapLabel idle="Download .md" done="✓ Saved" active={flashKey === 'download'} />
         </button>
       </div>
 

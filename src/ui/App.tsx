@@ -37,8 +37,21 @@ function revealLedgerSpan(): void {
   }
 }
 
+const TAB_ORDER: ResultsTab[] = ['brief', 'questions', 'findings'];
+
 export function App() {
   const [state, dispatch] = useReducer(appReducer, INITIAL_STATE);
+  // Derived from the previous render (React's "storing information from previous renders" pattern).
+  const [tabMotion, setTabMotion] = useState<{ tab: ResultsTab; dir: 'next' | 'prev' }>({
+    tab: state.activeTab,
+    dir: 'next',
+  });
+  if (tabMotion.tab !== state.activeTab) {
+    setTabMotion({
+      tab: state.activeTab,
+      dir: TAB_ORDER.indexOf(state.activeTab) >= TAB_ORDER.indexOf(tabMotion.tab) ? 'next' : 'prev',
+    });
+  }
   const [focusFieldDecision, setFocusFieldDecision] = useState<{ key: DecisionKey; seq: number } | null>(null);
   const didRestore = useRef(false);
 
@@ -229,7 +242,7 @@ export function App() {
                   onSelectTab={(tab) => dispatch({ type: 'SET_TAB', tab })}
                 />
 
-                <div id="panel-brief" role="tabpanel" aria-labelledby="tab-brief" hidden={state.activeTab !== 'brief'}>
+                <div id="panel-brief" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-brief" hidden={state.activeTab !== 'brief'}>
                   <BriefPanel
                     draft={state.draft}
                     review={review}
@@ -243,7 +256,7 @@ export function App() {
                   />
                 </div>
 
-                <div id="panel-questions" role="tabpanel" aria-labelledby="tab-questions" hidden={state.activeTab !== 'questions'}>
+                <div id="panel-questions" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-questions" hidden={state.activeTab !== 'questions'}>
                   <Questions
                     draft={state.draft}
                     review={review}
@@ -257,7 +270,7 @@ export function App() {
                   />
                 </div>
 
-                <div id="panel-findings" role="tabpanel" aria-labelledby="tab-findings" hidden={state.activeTab !== 'findings'}>
+                <div id="panel-findings" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-findings" hidden={state.activeTab !== 'findings'}>
                   <Findings
                     review={review}
                     activeFilter={state.activeFilter}
