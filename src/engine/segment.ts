@@ -34,12 +34,15 @@ const FIELD_LABELS = new Set([
   'link', 'email', 'phone', 'date', 'time', 'price', 'cost', 'payment', 'payments', 'brand',
   'logo', 'domain', 'seo', 'priority', 'status', 'type', 'name', 'q', 'a', 'question', 'answer',
   'warning', 'tip', 'todo', 'nb', 'fyi', 'stage', 'round', 'milestone', 'milestones', 'output',
+  'not', 'no', 'out', 'exclude', 'excluded', 'exclusions', 'without', 'skip', 'avoid', 'remove', 'in',
 ]);
 
-const SPEAKER_RE = /^([ \t]*)((?:[A-Z][\w'’.-]*|[a-z][\w'’.-]*)(?: [A-Z][\w'’.-]*)?)[ \t]*:[ \t]+(?=\S)/;
+const SPEAKER_RE =
+  /^([ \t]*)((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?(?:[A-Z][\w'’.-]*|[a-z][\w'’.-]*)(?: [A-Z][\w'’.-]*){0,2}))[ \t]*:[ \t]+(?=\S)/;
 
-const SENTENCE_SEP = /\.{3}|…|[.!?]+(?=\s|$)|\n+/g;
-const CLAUSE_SEP = /;|\bbut\b|\bhowever\b|\balthough\b|\bthough\b|\bwhereas\b|(?:,|\band\b)\s+(?=(?:we|i|you|they|he|she|the client)\b)/gi;
+const SENTENCE_SEP = /\.{3}|…|(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?]+(?=\s|$)|\n+/gi;
+const CLAUSE_SEP =
+  /;|\bbut\b|\bhowever\b|\balthough\b|\bthough\b|\bwhereas\b|—|(?<=\s)–(?=\s)|(?=\brather than\b|\binstead of\b)|,\s+(?=(?:just|only|instead|rather|include|add|build|make|create|design|use)\b)|(?:,|\band\b)\s+(?=(?:we|i|you|they|he|she|the client)\b)(?!(?:we|i)\s+(?:think|guess|suppose|believe)\s*,)/gi;
 const PHRASE_SEP = /,|\band\b|&|\bplus\b|\bwith\b|\balso\b|\bas well as\b|\bor\b|\/|—|–|:|\(|\)/gi;
 
 export function segment(text: string): Structure {
@@ -69,13 +72,19 @@ function findSpeakers(text: string): Range[] {
   for (const line of lines) {
     const m = SPEAKER_RE.exec(line);
     if (m) {
-      const name = (m[2] ?? '').trim();
-      const first = name.split(' ')[0]!.toLowerCase().replace(/[.']/g, '');
-      const isLabel = FIELD_LABELS.has(first) || FIELD_LABELS.has(name.toLowerCase());
-      const twoLowerWords = /^[a-z]+ [a-z]/.test(name);
+      const fullLead = (m[2] ?? '').trim();
+      const name = (m[3] ?? '').trim();
+      const cleaned = name.replace(/^(?:Dr|Mr|Mrs|Ms|Prof)\.\s+/i, '');
+      const first = cleaned.split(' ')[0]!.toLowerCase().replace(/[.']/g, '');
+      const isLabel =
+        FIELD_LABELS.has(first) ||
+        FIELD_LABELS.has(name.toLowerCase()) ||
+        /^(?:not |out of |no )/i.test(name) ||
+        /[*_`]/.test(fullLead);
+      const twoLowerWords = /^[a-z]+ [a-z]/.test(cleaned);
       if (!isLabel && !twoLowerWords && name.length <= 30) {
         const start = lineStart + (m[1]?.length ?? 0);
-        const colon = line.indexOf(':', (m[1]?.length ?? 0));
+        const colon = m[0].lastIndexOf(':');
         out.push({ start, end: lineStart + colon + 1 });
       }
     }
@@ -118,16 +127,54 @@ export function rangeAt(ranges: Range[], pos: number): Range | null {
 export function phraseAround(st: Structure, clause: Range, start: number, end: number): Range {
   let pStart = clause.start;
   let pEnd = clause.end;
-  for (const b of st.breaks) {
-    if (b.end <= start && b.start >= clause.start && b.end > pStart) pStart = b.end;
-    if (b.start >= end && b.end <= clause.end && b.start < pEnd) pEnd = b.start;
+  const breaks = st.breaks;
+  // Last break with b.end <= start
+  let lo = 0;
+  let hi = breaks.length - 1;
+  let beforeIdx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (breaks[mid]!.end <= start) {
+      beforeIdx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (beforeIdx >= 0 && breaks[beforeIdx]!.start >= clause.start && breaks[beforeIdx]!.end > pStart) {
+    pStart = breaks[beforeIdx]!.end;
+  }
+  // First break with b.start >= end
+  lo = 0;
+  hi = breaks.length - 1;
+  let afterIdx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (breaks[mid]!.start >= end) {
+      afterIdx = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  if (afterIdx >= 0 && breaks[afterIdx]!.end <= clause.end && breaks[afterIdx]!.start < pEnd) {
+    pEnd = breaks[afterIdx]!.start;
   }
   return { start: pStart, end: pEnd };
 }
 
-/** True when [a, b) overlaps any range in `ranges`. */
+/** True when [a, b) overlaps any range in sorted or small `ranges`. */
 export function overlapsAny(ranges: Range[], a: number, b: number): boolean {
-  return ranges.some((r) => a < r.end && b > r.start);
+  let lo = 0;
+  let hi = ranges.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const r = ranges[mid]!;
+    if (b <= r.start) hi = mid - 1;
+    else if (a >= r.end) lo = mid + 1;
+    else return true;
+  }
+  return false;
 }
 
 /** Shrinks a range so it starts and ends on non-space, non-separator characters. */

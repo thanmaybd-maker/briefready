@@ -39,7 +39,7 @@ export function applyFindingChanges(review: Review, changes: { id: string; userC
 }
 
 export { buildReview, verifyGrounding } from './build';
-export { createDraft, rebaseDraft, editField, resetField, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, moveQuestion } from './draft';
+export { createDraft, rebaseDraft, editField, resetField, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, removeQuestion, moveQuestion } from './draft';
 export { briefMarkdown, briefPlainText, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
 export { highlightSegments, type HighlightSegment } from './partition';
 export { SAMPLES, type Sample } from './samples';

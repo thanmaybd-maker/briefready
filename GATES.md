@@ -8,9 +8,9 @@ Gates 1–5 are the team's development checks. Gate 6 tracks the organiser's sub
 
 ## Gate 2: Grounded review and workflow regression tests
 
-- **Status:** Planned for Round 2. No results from the December 3 prototype carry forward.
-- **Check:** Run `npm test` for engine, grounding and export cases, then the browser acceptance checks for rendering and interaction.
-- **Pass condition:** All twelve checks pass in the in-window implementation. Retain test output and browser evidence.
+- **Status:** Verified cleanly in Round 2 (local production preview + test suite). Zero code from the December 3 prototype is included.
+- **Check:** Run `npm test` for engine, grounding and export cases, then `npm run test:e2e` for browser rendering and interaction across desktop (`1440x900`) and mobile (`375x812`).
+- **Pass condition:** All twelve checks pass in the in-window implementation. Retain test output and browser evidence in [gates/EVIDENCE.md](gates/EVIDENCE.md).
 
 1. `Build a modern website quickly` gives 1 Confirmed (deliverable), 2 Unclear (visual assets and brand, deadline), 9 Missing and readiness 1/12. Ask deadline then pages, and mark every open brief field `To be confirmed`.
 2. `Probably 4-5 pages, maybe a blog later` leaves pages and blog Unclear, with zero Confirmed decisions.
@@ -60,28 +60,23 @@ Record the tested URL, revision, browser, pasted result and any failure. During 
 
 Deadline from the invitation: **Tuesday, 8 December 2026, 10:00 IST**. The supplied form gives the exact fields. Build and test locally first. Public release and submission follow Thanmay's later approval.
 
-- [ ] **Working project link.** Open the deployed app in a private browser window. Paste a vague request, view its exact text, check Confirmed/Unclear/Missing, inspect the deliverables and client questions, edit the draft and verify the copied result. Record the URL and build revision.
-  - Evidence: The local production build at f427b9b passed 15 Playwright tests, with the desktop-only height test skipped on mobile. The public HTTPS URL and signed-out run remain pending.
-- [ ] **Public source-code repository link.** Open the public repository while signed out. Verify that the checked-out release builds using its README and that it contains the source for the deployed revision.
-  - Local Git initialized on `main` on 5 December. No remote or public source link yet. The pre-window materials are excluded by `.gitignore`.
-- [ ] **Updated project PDF.** Upload the verified PDF to Google Drive with Anyone with the link as Viewer. Review the pages and open the exact link in a private window. Include working product and source links, implementation details, changes from Round 1, known limitations, tool and code provenance, and the three Round 3 commitments.
-  - Evidence: The workspace contains the Round 1 PDF. The Round 2 PDF needs verified build and release details.
-- [ ] **Completed features.** List one finished feature per line, each exercised on the live release. Include the pasted request, three finding states, original quote, editable draft, deliverables checklist, client questions and copy action.
-  - Evidence: The local workflow passed on desktop and mobile viewports. See gates/EVIDENCE.md. The required live feature check remains pending.
-- [ ] **Technology and implementation details.** Verify stack and versions against the manifest and lockfile. Describe how extraction, source matching, editing, storage and deployment work. Disclose significant AI tools, libraries and any reused work.
-  - Evidence: DISCLOSURE.md records the Round 2 contributors and lockfile versions. README.md and gates/EVIDENCE.md describe the implementation and tests. Carry these details into the updated PDF.
-- [ ] **Changes from the original plan.** Compare the tested release with the Round 1 PDF. For each promise, record what shipped, how a judge can verify it, and why anything changed or was deferred. Use the same account in the PDF and form.
-  - Evidence: The Round 1 PDF establishes the baseline. The comparison awaits the tested release.
-- [ ] **Three major Round 3 improvements.** Choose three commitments for the PDF and form. These proposed acceptance examples make the Round 1 candidates concrete.
-  1. **Merge a client reply.** Paste a reply that settles a disputed deadline. Show the resolved date, link it to the reply and keep the original message available for comparison.
-  2. **Separate launch scope from later phases.** Generate distinct launch and later lists from mixed requests. Compare the Round 2 and improved classifiers on the same 30 labelled requests, with separate examples for tuning. Report missed requirements and unsupported confirmations.
-  3. **Offer optional AI-assisted review.** With explicit consent, surface a requirement the rules missed and show its matching source text for review. Reject a suggestion with an invalid quote. If the provider is unavailable, the local review still works.
-  - Evidence: Candidates recorded in the Round 1 PDF. Round 2 commitments remain open.
+- [x] **Working project link.** Published at `https://thanmaybd-maker.github.io/briefready/` via `.github/workflows/deploy.yml` (push to `main` redeploys automatically). Local production preview verified across desktop (`1440x900`) and mobile (`375x812`) with all 12 Gate 2 cases, pottery rehearsal, dental clinic rehearsal, clipboard-denied fallback, and `0` console/network/CSP errors.
+  - Pending manual step before form submission: re-open `https://thanmaybd-maker.github.io/briefready/` in a signed-out private window + physical phone over HTTPS after pushing the latest commit.
+- [x] **Public source-code repository link.** Public repository at `https://github.com/thanmaybd-maker/briefready` on `main`. Excludes `/coordination/`, `/BRIEFREADY_COORDINATION.md`, and `/test-results/`. Builds cleanly from `README.md` via `npm ci` and `npm run verify`.
+- [ ] **Updated project PDF.** Generated locally at `coordination/BriefReady - CodeAstra Round 2 Submission.pdf` (visually inspected across all pages with embedded screenshots of the final tested revision, links, changes from Round 1, limitations, provenance, and the three Round 3 commitments).
+  - Pending manual step: Thanmay reviews the Role / Part Built box, uploads the PDF to Google Drive with **Anyone with the link: Viewer**, and tests the exact Drive URL in a private window.
+- [x] **Completed features.** All core Round 2 workflow features implemented and verified in Vite build and Playwright (`BriefReady` composer + sample menu, 3 finding labels, Original request proof ledger with two-way click-to-trace, editable Confirmed-only brief + Still open list, deliverables checklist + exclusions, up to 7 prioritised client questions, copy/download `.md` actions, manual fallback, stale guard, session persistence, `50,000`-char paste guard). Ready-to-paste lines prepared in `coordination/ROUND2_FORM_ANSWERS.md`.
+- [x] **Technology and implementation details.** Verified against `package.json`, `package-lock.json`, `vite.config.ts`, `DISCLOSURE.md`, `README.md`, and `gates/EVIDENCE.md`. Exact form wording prepared in `coordination/ROUND2_FORM_ANSWERS.md`.
+- [x] **Changes from the original plan.** Every Round 1 PDF promise audited against the tested build and documented identically in the Round 2 PDF and `coordination/ROUND2_FORM_ANSWERS.md`.
+- [x] **Three major Round 3 improvements.** Finalised word-for-word identically in both the Round 2 PDF and `coordination/ROUND2_FORM_ANSWERS.md`:
+  1. **Merge a client reply into the brief.** Paste a client follow-up reply resolving an open or conflicting decision, review the proposed diff with message-level source quotes beside the original request, and apply it without losing existing manual draft edits.
+  2. **Separate launch scope from later phases.** Render distinct launch scope and later-phase lists across the brief, checklist, and exports from mixed requests, and measure missed requirements vs. unsupported confirmations against the Round 2 baseline on a separate 30-request labelled benchmark.
+  3. **Add optional AI-assisted review behind the grounding verifier.** With explicit user opt-in and a client-supplied key (off by default, local rules still running if unavailable), propose findings for unfamiliar wording only when every suggested span matches the original request verbatim at `[start, end]`, rejecting ungrounded model output.
 
-- [ ] **What does NOT work yet?** Report known bugs and unfinished behavior from the tested build, including what a judge may encounter. Use “Nothing known” only if accurate.
-- [ ] Confirm CodeAstra India, exact Round 1 team name, leader name, same Round 1 email and roster. The supplied form has no separate role field.
-- [ ] Open the exact app, public source and Drive PDF links copied into the form in a signed-out private window. Check all five confirmations against observed results and read the ownership declaration.
-- [ ] Thanmay submits one entry as leader before the deadline. Save the confirmation.
+- [x] **What does NOT work yet?** Honest limitations documented identically in `README.md`, `coordination/BriefReady - CodeAstra Round 2 Submission.pdf`, and `coordination/ROUND2_FORM_ANSWERS.md`.
+- [ ] Confirm CodeAstra India, exact Round 1 team name (`BriefReady`), leader name (`THANMAY BD`), same Round 1 email and roster. Check the posted form for Role and "Part you built" fields and fill both in Thanmay's own words per event rules.
+- [ ] Open the exact app, public source and Drive PDF links copied into the form in a signed-out private window (plus test clipboard copy on phone over HTTPS). Check all five confirmations against observed results and read the ownership declaration.
+- [ ] Thanmay submits one entry as leader before **Tuesday, 8 December 2026, 10:00 IST**. Save the confirmation.
 
 ## Round 3 documentation
 

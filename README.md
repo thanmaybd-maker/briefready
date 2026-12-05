@@ -2,6 +2,11 @@
 
 BriefReady is a browser-local project brief review tool for freelancers and small teams. Paste one client chat or email, inspect what is **Confirmed**, **Unclear**, or **Missing** beside the exact original text, edit a draft brief and deliverables checklist built strictly from confirmed facts, and copy up to seven prioritised client questions.
 
+- **Live app:** https://thanmaybd-maker.github.io/briefready/
+- **Public source repository:** https://github.com/thanmaybd-maker/briefready
+
+![BriefReady desktop workspace reviewing a pottery studio request](docs/briefready-desktop.png)
+
 ## Quick start
 
 - **Node.js:** `v24.20.0` (requires Node `>=22`)
@@ -29,10 +34,11 @@ npm run test:e2e    # run Playwright desktop (1440x900) and mobile (375x812) tes
 
 ## Known limitations
 
-- **English only:** Rules and vocabulary cover common website, web app, mobile app, and online store requests. Unfamiliar feature wording is left **Missing** rather than guessed as **Confirmed**.
-- **Date parsing:** Dates are read day-first (`en-GB`, so `03/04` means 3 April). A date without a year receives the next future year as a secondary reference; relative phrases like `"soon"` or `"next month"` remain **Unclear**.
-- **Budget parsing:** Supports currency-marked figures (`₹`, `Rs`, `INR`, `$`, `€`, `£`, e.g. `₹30,000`, `INR 50k`, `₹1.5L`, `$500`). Bare numbers without a currency symbol or code (including bare `50k` or `2 lakhs`) are not read as budgets.
-- **Current-state heuristics & page capitalization:** Phrases describing current tools (`"right now everything happens on WhatsApp"`) rely on heuristic cues; bare page names need capitalization or a `"page"`/`"section"` context word to avoid false positives.
+- **English only:** Rules and vocabulary cover common website, web app, mobile app, and online store requests. Unfamiliar feature wording is left **Missing** or **Unclear** rather than guessed as **Confirmed**.
+- **Date parsing:** Dates are read day-first (`en-GB`, so `03/04` means 3 April). Dates in a future launch year get the next matching year as secondary context; past dates without a historical verb stay **Unclear** for confirmation, and relative durations (`"within 2 weeks"`, `"soon"`) remain **Unclear**.
+- **Budget parsing:** Supports currency-marked figures (`₹`, `Rs`, `INR`, `$`, `€`, `£`) as well as bare budget amounts when tied to a budget cue (`"Budget is 50k"`, `"Budget is 50,000"`, `"Budget is 1.5 lakh"`). Bare numbers without a currency or budget cue, business turnover, hosting fees, ticket prices, and order thresholds are excluded.
+- **Current-state heuristics & context:** Phrases describing current setups (`"right now everything happens on WhatsApp"`, `"our old site had a blog"`) and polite questions depend on phrasing heuristics.
+- **Input size guard:** Single-pass browser review accepts up to `50,000` characters at once so extreme pastes never stall the tab; oversized pastes prompt to trim or review the first `50,000` characters.
 - **Templates & later-phase lists:** Client questions use grounded templates citing the client's wording; deferred `"later"`/`"phase two"` items stay out of launch scope without a separate Phase 2 section yet.
 
 ## Development disclosure

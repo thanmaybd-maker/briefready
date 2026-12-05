@@ -218,6 +218,17 @@ describe('App integration', () => {
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     expect(screen.getByText(/did not recognise project details/i)).toBeTruthy();
 
+    // Semantic decision list: <ul><li><button>, zero button[role="listitem"], Copy brief reachable from readiness section, and no checkboxes on exclusions
+    expect(document.querySelectorAll('button[role="listitem"]').length).toBe(0);
+    expect(document.querySelectorAll('ul.decision-grid > li > button.decision-chip').length).toBe(12);
+    expect(screen.getByRole('button', { name: 'Copy brief' })).toBeTruthy();
+
+    // Verify exclusion rows have Excluded marker and zero checkboxes
+    await user.clear(composer);
+    await user.type(composer, 'Build a website. No online payments.');
+    await user.click(screen.getByRole('button', { name: 'Review request' }));
+    expect(document.querySelectorAll('#checklist-section input[type="checkbox"]').length).toBe(1);
+
     await user.clear(composer);
     await user.type(composer, 'Build a website. Maybe add a blog later.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));

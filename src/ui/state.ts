@@ -10,6 +10,7 @@ import {
   moveQuestion,
   rebaseDraft,
   removeChecklistItem,
+  removeQuestion,
   resetField,
   toggleChecklistItem,
   toggleQuestion,
@@ -19,6 +20,8 @@ import {
   type Review,
 } from '../engine';
 import type { FindingChange, StoredSession } from '../utils/storage';
+
+export const MAX_REQUEST_CHARS = 50_000;
 
 export interface ReviewedRecord {
   text: string;
@@ -40,6 +43,7 @@ export interface AppState {
   selectedFindingId: string | null;
   returnToFindingId: string | null;
   blankError: string | null;
+  tooLongError: string | null;
   engineError: string | null;
   copyFeedback: CopyFeedback;
   confirmingClear: boolean;
@@ -59,6 +63,7 @@ export type AppAction =
   | { type: 'CANCEL_LOAD_SAMPLE' }
   | { type: 'CONFIRM_LOAD_SAMPLE' }
   | { type: 'REVIEW_REQUEST'; keepEdits?: boolean }
+  | { type: 'REVIEW_TRUNCATED' }
   | { type: 'SET_TAB'; tab: ResultsTab }
   | { type: 'JUMP_TO_DECISION'; key: DecisionKey }
   | { type: 'SELECT_FINDING'; id: string | null; fromLedger?: boolean }
@@ -76,6 +81,7 @@ export type AppAction =
   | { type: 'EDIT_QUESTION'; id: string; text: string }
   | { type: 'TOGGLE_QUESTION'; id: string }
   | { type: 'ADD_QUESTION'; text: string }
+  | { type: 'REMOVE_QUESTION'; id: string }
   | { type: 'MOVE_QUESTION'; id: string; delta: -1 | 1 }
   | { type: 'SET_COPY_FEEDBACK'; feedback: CopyFeedback }
   | { type: 'DISMISS_COPY_FEEDBACK' }
@@ -95,6 +101,7 @@ export const INITIAL_STATE: AppState = {
   selectedFindingId: null,
   returnToFindingId: null,
   blankError: null,
+  tooLongError: null,
   engineError: null,
   copyFeedback: IDLE_COPY,
   confirmingClear: false,
@@ -178,6 +185,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         composerText: action.text,
         blankError: action.text.trim() ? null : state.blankError,
+        tooLongError: action.text.length <= MAX_REQUEST_CHARS ? null : state.tooLongError,
         confirmingClear: false,
         pendingSampleText: null,
       };
@@ -211,6 +219,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           selectedFindingId: null,
           returnToFindingId: null,
           blankError: null,
+          tooLongError: null,
           engineError: null,
           copyFeedback: IDLE_COPY,
           confirmingClear: false,
@@ -230,6 +239,16 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         return {
           ...state,
           blankError: 'Paste a client request or choose a sample first.',
+          tooLongError: null,
+          confirmingClear: false,
+          pendingSampleText: null,
+        };
+      }
+      if (state.composerText.length > MAX_REQUEST_CHARS) {
+        return {
+          ...state,
+          blankError: null,
+          tooLongError: `This request is ${state.composerText.length.toLocaleString('en-US')} characters long. BriefReady reviews up to ${MAX_REQUEST_CHARS.toLocaleString('en-US')} characters at once so your browser stays responsive. Trim the message or review the first ${MAX_REQUEST_CHARS.toLocaleString('en-US')} characters.`,
           confirmingClear: false,
           pendingSampleText: null,
         };
@@ -244,6 +263,35 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           selectedFindingId: null,
           returnToFindingId: null,
           blankError: null,
+          tooLongError: null,
+          engineError: null,
+          copyFeedback: IDLE_COPY,
+          confirmingClear: false,
+          pendingSampleText: null,
+          reviewSeq: state.reviewSeq + 1,
+          activeFilter: 'all',
+          activeTab: 'brief',
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
+        return { ...state, engineError: msg };
+      }
+    }
+
+    case 'REVIEW_TRUNCATED': {
+      const sliced = state.composerText.slice(0, MAX_REQUEST_CHARS);
+      if (!sliced.trim()) return state;
+      try {
+        const { draft } = runFreshReview(sliced);
+        return {
+          ...state,
+          composerText: sliced,
+          reviewed: { text: sliced, findingChanges: [] },
+          draft,
+          selectedFindingId: null,
+          returnToFindingId: null,
+          blankError: null,
+          tooLongError: null,
           engineError: null,
           copyFeedback: IDLE_COPY,
           confirmingClear: false,
@@ -333,6 +381,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return action.text.trim()
         ? updateDraft(state, (d) => addQuestion(d, action.text.trim()))
         : state;
+
+    case 'REMOVE_QUESTION':
+      return updateDraft(state, (d) => removeQuestion(d, action.id));
 
     case 'MOVE_QUESTION':
       return updateDraft(state, (d) => moveQuestion(d, action.id, action.delta));

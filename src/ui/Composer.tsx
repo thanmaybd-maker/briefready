@@ -8,10 +8,12 @@ interface ComposerProps {
   isStale: boolean;
   hasEdits: boolean;
   blankError: string | null;
+  tooLongError: string | null;
   confirmingClear: boolean;
   pendingSampleText: string | null;
   onChangeText: (text: string) => void;
   onReview: (keepEdits?: boolean) => void;
+  onReviewTruncated: () => void;
   onLoadSample: (text: string) => void;
   onRequestLoadSample: (text: string) => void;
   onCancelLoadSample: () => void;
@@ -28,10 +30,12 @@ export function Composer({
   isStale,
   hasEdits,
   blankError,
+  tooLongError,
   confirmingClear,
   pendingSampleText,
   onChangeText,
   onReview,
+  onReviewTruncated,
   onLoadSample,
   onRequestLoadSample,
   onCancelLoadSample,
@@ -86,6 +90,7 @@ export function Composer({
   };
 
   const reviewBtnClass = !hasReview || isStale ? 'btn btn--primary' : 'btn btn--secondary';
+  const fieldError = blankError ?? tooLongError;
 
   return (
     <section className="pane-composer" aria-label="Request composer">
@@ -106,17 +111,28 @@ export function Composer({
           onChange={(e) => onChangeText(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Paste one client message, email, or chat thread here…"
-          aria-invalid={blankError ? 'true' : undefined}
+          aria-invalid={fieldError ? 'true' : undefined}
           aria-describedby="composer-helper"
         />
 
         <p
           id="composer-helper"
-          className={blankError ? 'field-helper field-helper--error' : 'field-helper'}
-          role={blankError ? 'alert' : undefined}
+          className={fieldError ? 'field-helper field-helper--error' : 'field-helper'}
+          role={fieldError ? 'alert' : undefined}
         >
-          {blankError ?? 'Stays in your browser tab only. Nothing is sent over the network.'}
+          {fieldError ?? 'Stays in your browser tab only. Nothing is sent over the network.'}
         </p>
+
+        {tooLongError ? (
+          <div className="notice-well notice-well--warn" role="region" aria-label="Trim long input option">
+            <span>Review the first 50,000 characters now, or shorten the message above.</span>
+            <div className="notice-well__actions">
+              <button type="button" className="btn btn--secondary" onClick={onReviewTruncated}>
+                Review trimmed text
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="composer__actions">
           <div className="composer__action-group">

@@ -67,6 +67,10 @@ export function addQuestion(d: Draft, text: string): Draft {
   return { ...d, questions: [...d.questions, q] };
 }
 
+export function removeQuestion(d: Draft, id: string): Draft {
+  return { ...d, questions: d.questions.filter((q) => q.id !== id) };
+}
+
 export function moveQuestion(d: Draft, id: string, delta: -1 | 1): Draft {
   const i = d.questions.findIndex((q) => q.id === id);
   const j = i + delta;
@@ -102,5 +106,5 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original });
   }
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
-  return { ...next, title: prev.title, fields, checklist, questions: kept };
+  return { ...next, title: next.title, fields, checklist, questions: kept };
 }

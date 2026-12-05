@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  addQuestion, analyze, applyFindingChanges, briefMarkdown, briefPlainText, createDraft, editField, highlightSegments, rebaseDraft, toggleQuestion,
+  addQuestion, analyze, applyFindingChanges, briefMarkdown, briefPlainText, createDraft, editField, highlightSegments, rebaseDraft, removeQuestion, toggleQuestion,
   questionsMessage, reviewPackMarkdown, SAMPLES, TO_BE_CONFIRMED, type DecisionKey, type Review,
 } from '../index';
 
@@ -243,9 +243,10 @@ describe('edits and exports', () => {
     expect(r2.findings.find((f) => f.id === blog.id)!.spans).toEqual(blog.spans);
   });
 
-  it('rebaseDraft keeps user edits when a finding is confirmed', () => {
+  it('rebaseDraft keeps user edits and updates title when a deliverable is confirmed', () => {
     const r = run('Probably 4-5 pages, maybe a blog later. Launch by 10 Jan.');
     let d = createDraft(r);
+    expect(d.title).toBe('Project brief');
     d = editField(d, 'deadline', '10 Jan, soft launch');
     d = addQuestion(d, 'Do you have a domain?');
     d = toggleQuestion(d, d.questions[0]!.id);
@@ -256,6 +257,37 @@ describe('edits and exports', () => {
     expect(d2.fields.find((f) => f.key === 'features')!.value).toContain('confirmed by you');
     expect(d2.questions.some((q) => q.added && q.text === 'Do you have a domain?')).toBe(true);
     expect(d2.questions.find((q) => q.id === d.questions[0]!.id)?.included).toBe(false);
+    const dAfterRemove = removeQuestion(d2, d2.questions.find((q) => q.added)!.id);
+    expect(dAfterRemove.questions.some((q) => q.added)).toBe(false);
+  });
+
+  it('escapes multi-line edits and leading list markers in Markdown and filters blank rows', () => {
+    const r = run('Build a website');
+    let d = createDraft(r);
+    d = editField(d, 'deliverable', 'Website\n- injected item\n> quote');
+    const md = briefMarkdown(d, r);
+    const outsideFence = md.split(/```+text[\s\S]*?```+/).join('');
+    expect(outsideFence).not.toMatch(/^\s*- injected item/m);
+    expect(outsideFence).toContain('Website - injected item \\> quote');
+    d = {
+      ...d,
+      checklist: [...d.checklist, { id: 'blank-c', kind: 'feature', text: '   ', original: '   ', open: false, done: false, edited: false, added: true }],
+      questions: [...d.questions, { id: 'blank-q', decision: null, tier: null, text: '  ', original: ' ', included: true, edited: false, added: true }],
+    };
+    const pack = reviewPackMarkdown(d, r);
+    expect(pack).not.toMatch(/^- \[ \] \s*$/m);
+    expect(pack).not.toMatch(/^\d+\. \s*$/m);
+  });
+
+  it('parses [10:15] and Dr. speaker prefixes cleanly and runs 50k chars quickly', () => {
+    const r = run('[10:15] Priya: hello\nDr. Priya Nair: build a website');
+    expect(r.speakers.map((s) => s.text)).toEqual(['[10:15] Priya:', 'Dr. Priya Nair:']);
+    const big = `${'Background studio context without requirements.\n'.repeat(1050)}Build a website with a contact form.`;
+    const t0 = performance.now();
+    const bigRes = run(big);
+    const elapsed = performance.now() - t0;
+    expect(bigRes.grounding.ok).toBe(true);
+    expect(elapsed).toBeLessThan(1500);
   });
 
   it('questions message is ready to paste', () => {

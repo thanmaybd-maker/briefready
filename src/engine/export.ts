@@ -13,6 +13,12 @@ export function escapeMd(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/[<>]/g, (c) => `\\${c}`).replace(/([*_`[\]#|])/g, '\\$1');
 }
 
+/** Escapes single-line list/field text so user-edited newlines or leading markers cannot create Markdown structure. */
+function escapeMdInline(s: string): string {
+  const flat = s.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
+  return escapeMd(flat).replace(/^([-+>])(?=\s)/, '\\$1');
+}
+
 function fence(text: string): string {
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
   const f = '`'.repeat(longest + 1);
@@ -20,33 +26,34 @@ function fence(text: string): string {
 }
 
 const val = (v: string | null) => (v && v.trim() ? v : TO_BE_CONFIRMED);
+const singleLine = (s: string) => s.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function briefMarkdown(draft: Draft, review: Review): string {
   const lines: string[] = [];
-  lines.push(`# ${escapeMd(draft.title)}`, '');
+  lines.push(`# ${escapeMdInline(draft.title)}`, '');
   lines.push(`_Draft made with BriefReady. Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Check before sending._`, '');
   lines.push('## Original request', '', fence(review.request), '');
   lines.push('## Brief', '');
-  for (const f of draft.fields) lines.push(`- **${escapeMd(f.title)}:** ${escapeMd(val(f.value))}${f.edited ? ' _(edited)_' : ''}`);
+  for (const f of draft.fields) lines.push(`- **${escapeMdInline(f.title)}:** ${escapeMdInline(val(f.value))}${f.edited ? ' _(edited)_' : ''}`);
   lines.push('', checklistMarkdown(draft), '', '## Questions for the client', '');
-  draft.questions.filter((q) => q.included).forEach((q, i) => lines.push(`${i + 1}. ${escapeMd(q.text)}`));
+  draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${escapeMdInline(q.text)}`));
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
 
 export function checklistMarkdown(draft: Draft): string {
-  const items = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion');
-  const excl = draft.checklist.filter((c) => c.kind === 'exclusion');
-  const open = draft.checklist.filter((c) => c.open);
+  const items = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion' && c.text.trim());
+  const excl = draft.checklist.filter((c) => c.kind === 'exclusion' && c.text.replace(/^Not included:\s*/, '').trim());
+  const open = draft.checklist.filter((c) => c.open && c.text.trim());
   const lines = ['## Deliverables checklist', ''];
   if (!items.length) lines.push(`- [ ] ${TO_BE_CONFIRMED}`);
-  for (const c of items) lines.push(`- [${c.done ? 'x' : ' '}] ${escapeMd(c.text)}`);
+  for (const c of items) lines.push(`- [${c.done ? 'x' : ' '}] ${escapeMdInline(c.text)}`);
   if (excl.length) {
     lines.push('', '### Not included');
-    for (const c of excl) lines.push(`- ${escapeMd(c.text.replace(/^Not included:\s*/, ''))}`);
+    for (const c of excl) lines.push(`- ${escapeMdInline(c.text.replace(/^Not included:\s*/, ''))}`);
   }
   if (open.length) {
     lines.push('', `### ${TO_BE_CONFIRMED}`);
-    for (const c of open) lines.push(`- ${escapeMd(c.text)}`);
+    for (const c of open) lines.push(`- ${escapeMdInline(c.text)}`);
   }
   return lines.join('\n');
 }
@@ -54,28 +61,28 @@ export function checklistMarkdown(draft: Draft): string {
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Draft - check before sending.`, ''];
   lines.push('ORIGINAL REQUEST', review.request, '', 'BRIEF');
-  for (const f of draft.fields) lines.push(`${f.title}: ${val(f.value)}`);
+  for (const f of draft.fields) lines.push(`${f.title}: ${singleLine(val(f.value))}`);
   lines.push('', checklistPlainText(draft), '', 'QUESTIONS FOR THE CLIENT');
-  draft.questions.filter((q) => q.included).forEach((q, i) => lines.push(`${i + 1}. ${q.text}`));
+  draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
   return lines.join('\n').trim() + '\n';
 }
 
 export function checklistPlainText(draft: Draft): string {
   const lines = ['DELIVERABLES CHECKLIST'];
-  const items = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion');
+  const items = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion' && c.text.trim());
   if (!items.length) lines.push(`[ ] ${TO_BE_CONFIRMED}`);
-  for (const c of items) lines.push(`[${c.done ? 'x' : ' '}] ${c.text}`);
-  for (const c of draft.checklist.filter((x) => x.kind === 'exclusion')) lines.push(c.text);
-  for (const c of draft.checklist.filter((x) => x.open)) lines.push(c.text);
+  for (const c of items) lines.push(`[${c.done ? 'x' : ' '}] ${singleLine(c.text)}`);
+  for (const c of draft.checklist.filter((x) => x.kind === 'exclusion' && x.text.replace(/^Not included:\s*/, '').trim())) lines.push(singleLine(c.text));
+  for (const c of draft.checklist.filter((x) => x.open && x.text.trim())) lines.push(singleLine(c.text));
   return lines.join('\n');
 }
 
 /** A message ready to paste into WhatsApp or email. */
 export function questionsMessage(draft: Draft): string {
-  const qs = draft.questions.filter((q) => q.included);
+  const qs = draft.questions.filter((q) => q.included && q.text.trim());
   if (!qs.length) return 'Thanks for the details. I have everything I need to prepare a quote.\n';
   const lines = ['Hi, thanks for sharing the project details. Before I prepare a quote, could you confirm a few things?', ''];
-  qs.forEach((q, i) => lines.push(`${i + 1}. ${q.text}`));
+  qs.forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
   lines.push('', 'Thanks!');
   return lines.join('\n') + '\n';
 }

@@ -79,6 +79,13 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await expect(checklistSection.getByText('Not included')).toBeVisible();
     await expect(checklistSection.locator('input[value*="Online payments"]')).toBeVisible();
     await expect(checklistSection.locator('input[value*="Online store"]')).toHaveCount(0);
+    // Semantic <ul><li><button> chips, 1-Tab from #readiness-heading to Copy brief, zero checkboxes on exclusions
+    await expect(page.locator('button[role="listitem"]')).toHaveCount(0);
+    await expect(page.locator('ul.decision-grid > li > button.decision-chip')).toHaveCount(12);
+    await page.locator('#readiness-heading').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toBeFocused();
+    await expect(checklistSection.locator('input[type="checkbox"]')).toHaveCount(2);
 
     // Clicking a highlighted quote in ProofLedger switches to Findings tab and focuses the matching finding
     const march12Btn = page.locator('#proof-ledger button', { hasText: '12 March' });
@@ -373,5 +380,13 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
     await page.getByRole('button', { name: 'Yes, clear all' }).click();
     expect(page.url()).not.toContain('tab=');
+
+    // Oversized paste guard warns without freezing and allows reviewing first 50,000 characters
+    const huge = `${'Studio background notes without requirements. '.repeat(1300)}Build a website.`;
+    await page.getByLabel('Client request').fill(huge);
+    await page.getByRole('button', { name: 'Review request' }).click();
+    await expect(page.getByRole('alert')).toContainText('50,000');
+    await page.getByRole('button', { name: 'Review trimmed text' }).click();
+    await expect(page.getByRole('heading', { name: /Review:/i })).toBeVisible();
   });
 });

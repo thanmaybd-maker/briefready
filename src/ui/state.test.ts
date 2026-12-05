@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appReducer, deriveReview, INITIAL_STATE, isResultStale } from './state';
+import { appReducer, deriveReview, INITIAL_STATE, isResultStale, MAX_REQUEST_CHARS } from './state';
 
 describe('appReducer', () => {
   it('flags blank submit with an inline error and keeps no review', () => {
@@ -102,7 +102,24 @@ describe('appReducer', () => {
     expect(toggled.draft?.questions.find((q) => q.id === q0.id)?.included).toBe(false);
 
     const addedQ = appReducer(toggled, { type: 'ADD_QUESTION', text: 'Do you have domain access?' });
-    expect(addedQ.draft?.questions.some((q) => q.added && q.text === 'Do you have domain access?')).toBe(true);
+    const custom = addedQ.draft?.questions.find((q) => q.added && q.text === 'Do you have domain access?');
+    expect(custom).toBeTruthy();
+
+    const removedQ = appReducer(addedQ, { type: 'REMOVE_QUESTION', id: custom!.id });
+    expect(removedQ.draft?.questions.some((q) => q.id === custom!.id)).toBe(false);
+  });
+
+  it('guards oversized input without freezing and reviews truncated slice on demand', () => {
+    const oversized = `${'a'.repeat(MAX_REQUEST_CHARS + 50)} Build a website`;
+    const s1 = appReducer(INITIAL_STATE, { type: 'SET_COMPOSER', text: oversized });
+    const s2 = appReducer(s1, { type: 'REVIEW_REQUEST' });
+    expect(s2.tooLongError).toContain('50,000');
+    expect(s2.reviewed).toBeNull();
+
+    const s3 = appReducer(s2, { type: 'REVIEW_TRUNCATED' });
+    expect(s3.tooLongError).toBeNull();
+    expect(s3.composerText.length).toBe(MAX_REQUEST_CHARS);
+    expect(s3.reviewed).not.toBeNull();
   });
 
   it('switches to findings, clears filter, and increments focusFindingSeq when selecting from ledger', () => {

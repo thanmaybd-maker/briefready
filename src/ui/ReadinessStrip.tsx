@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { DISPLAY_ORDER, type DecisionKey, type Review } from '../engine';
 import { StatusIcon } from './Icons';
 
 interface ReadinessStripProps {
   review: Review;
   reviewSeq: number;
+  exportSlot?: ReactNode;
   onJumpToDecision: (key: DecisionKey) => void;
 }
 
@@ -14,7 +15,7 @@ const LABEL_TEXT = {
   missing: 'Missing',
 } as const;
 
-export function ReadinessStrip({ review, reviewSeq, onJumpToDecision }: ReadinessStripProps) {
+export function ReadinessStrip({ review, reviewSeq, exportSlot, onJumpToDecision }: ReadinessStripProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -46,27 +47,29 @@ export function ReadinessStrip({ review, reviewSeq, onJumpToDecision }: Readines
         brief fields (verifies exact text matches, not judgment accuracy).
       </p>
 
-      <div className="decision-grid" role="list" aria-label="12 scoping decisions">
+      {exportSlot}
+
+      <ul className="decision-grid" aria-label="12 scoping decisions">
         {DISPLAY_ORDER.map((key) => {
           const d = byKey.get(key);
           if (!d) return null;
           return (
-            <button
-              key={d.key}
-              type="button"
-              role="listitem"
-              className={`decision-chip decision-chip--${d.label}`}
-              onClick={() => onJumpToDecision(d.key)}
-            >
-              <span className="decision-chip__name">{d.title}</span>
-              <span className="decision-chip__status">
-                <StatusIcon label={d.label} />
-                <span>{LABEL_TEXT[d.label]}</span>
-              </span>
-            </button>
+            <li key={d.key} className="decision-grid__item">
+              <button
+                type="button"
+                className={`decision-chip decision-chip--${d.label}`}
+                onClick={() => onJumpToDecision(d.key)}
+              >
+                <span className="decision-chip__name">{d.title}</span>
+                <span className="decision-chip__status">
+                  <StatusIcon label={d.label} />
+                  <span>{LABEL_TEXT[d.label]}</span>
+                </span>
+              </button>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </section>
   );
 }

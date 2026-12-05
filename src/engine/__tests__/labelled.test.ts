@@ -17,6 +17,7 @@ interface Case {
   name: string;
   text: string;
   mustConfirm?: string[];
+  mustExclude?: string[];
   mustNotConfirm?: string[];
   open?: DecisionKey[];
   readiness?: number;
@@ -74,6 +75,59 @@ Priya: let's aim for end of March`,
   { name: 'relative date stays open', text: 'We want it soon', open: ['deadline'], readiness: 0 },
   { name: 'pottery (private-window test)', text: 'Build a website for our pottery studio. Include a workshop calendar. No online payments. Maybe add a shop later. Launch by 12 March. Our flyer says 19 March for launch.',
     mustConfirm: ['Website', 'Workshop calendar', 'Online payments'], mustNotConfirm: ['Online shop', '12 March (2027-03-12)', '19 March (2027-03-19)'], open: ['deadline', 'budget'] },
+
+  /* Round 2 adversarial audit regression cases */
+  { name: 'label colon and markdown negation', text: 'Build a website. Payments: no. Blog: yes. **Not needed:** shop. Out of scope: analytics.',
+    mustConfirm: ['Website'], mustExclude: ['Online payments', 'Online shop', 'Analytics'], mustNotConfirm: ['Online payments', 'Online shop', 'Analytics'] },
+  { name: 'negation stops at em-dash', text: 'No, we do not want a website — build a mobile app.',
+    mustConfirm: ['Mobile app'], mustExclude: ['Website'], mustNotConfirm: ['Website'] },
+  { name: 'negated fancy design with positive clause', text: 'No need for a fancy design, just a contact form.',
+    mustConfirm: ['Contact form'], mustNotConfirm: ['Website'] },
+  { name: 'does not have and already have', text: "We don't have a website yet and need a logo design. We already have a website? Wait: actually we already have a booking system and just need SEO.",
+    mustConfirm: ['Logo design', 'SEO'], mustNotConfirm: ['Website'] },
+  { name: 'do not launch date excluded', text: 'Build a website. Do not launch on 15 March.',
+    mustConfirm: ['Website'], mustExclude: ['on 15 March (2027-03-15)'], mustNotConfirm: ['15 March (2027-03-15)', 'on 15 March (2027-03-15)'], open: ['deadline'] },
+  { name: 'contrastive replacements and holds', text: "Instead of a mobile app, build a website. Use Webflow rather than WordPress. Exclude the blog. Hold off on booking. Neither login nor payments. Don't build a portal, just a landing page.",
+    mustConfirm: ['Website', 'Webflow', 'Landing page'], mustExclude: ['Mobile app', 'WordPress', 'Blog', 'Booking and appointments', 'User login and accounts', 'Online payments', 'Web app'],
+    mustNotConfirm: ['Mobile app', 'WordPress', 'Blog', 'Booking and appointments', 'User login and accounts', 'Online payments', 'Web app'] },
+  { name: 'parenthetical we think inside negation', text: "We don't need login, we think, or payments.",
+    mustExclude: ['User login and accounts', 'Online payments'], mustNotConfirm: ['User login and accounts', 'Online payments'] },
+  { name: 'hedged and negated statements', text: "Build a website. Maybe I'll provide the copy and logo later. We might already have hosting on GoDaddy. Maybe 2 rounds of revisions if needed. We don't have our final copy yet.",
+    mustConfirm: ['Website'], mustNotConfirm: ['Client provides the text', 'Client provides logo and images', 'Acceptance conditions stated'],
+    open: ['content', 'assets', 'hosting', 'acceptance'] },
+  { name: 'bare budget 1.5 lakh accepted and conflicting bare budgets stay open', text: 'Build a website. Budget is 50k. Actually budget is 1.5 lakh.',
+    mustConfirm: ['Website'], mustNotConfirm: ['50k', '1.5 lakh'], open: ['budget'] },
+  { name: 'bare budget 1.5 lakh accepted', text: 'Build a website. Budget is 1.5 lakh.',
+    mustConfirm: ['Website', '1.5 lakh'] },
+  { name: 'bare budget 25k accepted', text: 'Build a website. Budget is 25k.',
+    mustConfirm: ['Website', '25k'] },
+  { name: 'date range between months stays single open deadline', text: 'Build a website. Launch between January and March.',
+    mustConfirm: ['Website'], open: ['deadline'] },
+  { name: 'budget 50,000 accepted', text: 'Build a website. Budget is 50,000.',
+    mustConfirm: ['Website', '50,000'] },
+  { name: 'budget 2 lakhs accepted', text: 'Build a website. Budget is 2 lakhs.',
+    mustConfirm: ['Website', '2 lakhs'] },
+  { name: 'turnover hosting cost and shipping threshold rejected as budget', text: 'Build an online store. Our turnover is ₹2 crore. Hosting costs ₹500/month. Offer free shipping over ₹999.',
+    mustConfirm: ['Online store'], mustNotConfirm: ['₹2', '₹2 crore', '₹500', '₹500/month', '₹999'], open: ['budget'] },
+  { name: 'past competitor removal and interrogatives rejected', text: 'Our old site had a blog. Our competitor has an online shop and a blog. Please remove the analytics. Do we need online payments? Is ₹50,000 enough?',
+    mustExclude: ['Analytics'], mustNotConfirm: ['Website', 'Blog', 'Online shop', 'Analytics', 'Online payments', '₹50,000'],
+    open: ['deliverable', 'features', 'budget'] },
+  { name: 'deliverable precision food app landing saas shopify integration', text: 'Food delivery app (Android + iOS). Also a landing page for our SaaS, and integrate with our Shopify store.',
+    mustConfirm: ['Mobile app', 'Landing page', 'Shopify'], mustNotConfirm: ['Web app', 'Online store'] },
+  { name: 'complete lowercase page list and signup/login dedupe', text: 'Our school needs a website with pages for admissions, faculty, events, gallery, contact, and signup/login.',
+    mustConfirm: ['Website', 'Admissions page', 'Faculty page', 'Events page', 'Gallery page', 'Contact page', 'User login and accounts'],
+    mustNotConfirm: ['User login and accounts or User login and accounts'] },
+  { name: 'version 2.0 and nice to have and past date and date range', text: 'Build Version 2.0 of our website. Online payments are nice to have. Launch by 12 March 2025.',
+    mustConfirm: ['Website'], mustNotConfirm: ['Online payments', '12 March 2025 (2025-03-12)'], open: ['assets', 'features', 'deadline'] },
+  { name: 'cross sentence contradictions platform deliverable budget pages', text: 'Build a mobile app for our clinic in WordPress. Actually build a website instead and switch to Webflow. We need 5 pages. Actually maybe 3 pages. Budget is ₹30,000. Actually maybe ₹20,000.',
+    mustNotConfirm: ['Mobile app', 'Website', 'WordPress', 'Webflow', '5 pages', '3 pages', '₹30,000', '₹20,000'],
+    open: ['deliverable', 'platform', 'pages', 'budget'] },
+  { name: 'ordinary English non-technical false positives avoided', text: 'Build a website for a flower shop. We run a construction site safety consultancy and need a logo design. Send leads to admin@company.com where buttons react smoothly and tally the survey responses for the new calendar year. About our bakery: Services include cakes and Contact Priya for orders. Deliver within 2 weeks. Our studio opened on 12 March 2020 and is now ready for a website.',
+    mustConfirm: ['Website', 'Logo design'],
+    mustNotConfirm: ['Online shop', 'Admin dashboard', 'React', 'Tally forms', 'Calendar', 'About page', 'Services page', 'Contact page', '12 March 2020 (2020-03-12)'],
+    open: ['features', 'integrations', 'pages', 'deadline'] },
+  { name: 'timestamped and titled chat speakers', text: '[10:15] Priya: hi we need a website\nDr. Priya Nair: include a contact form',
+    mustConfirm: ['Website', 'Contact form'] },
 ];
 
 function confirmedValues(r: Review): string[] {
@@ -92,6 +146,12 @@ describe('labelled set', () => {
         tally.mandatory++;
         if (!confirmed.includes(v.toLowerCase())) tally.misses++;
         expect(confirmed, `missed mandatory "${v}"`).toContain(v.toLowerCase());
+      }
+      const excluded = r.findings
+        .filter((f) => f.kind === 'exclusion' && f.label === 'confirmed')
+        .map((f) => f.value.toLowerCase());
+      for (const v of c.mustExclude ?? []) {
+        expect(excluded, `missed exclusion "${v}"`).toContain(v.toLowerCase());
       }
       // Exclusions are confirmed as exclusions; mustNotConfirm guards positive items only.
       const positive = r.findings.filter((f) => f.label === 'confirmed' && f.kind !== 'exclusion').map((f) => f.value.toLowerCase());

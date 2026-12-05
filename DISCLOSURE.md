@@ -6,9 +6,14 @@ Claude assisted with research and planning. Gemini / Antigravity reviewed the pl
 
 ## Round 2 implementation
 
-The locally verified app at `f427b9b` was built on 5 December 2026 during the Round 2 window. Claude assisted with the rules and grounding engine, the engine tests and the labelled evaluation set. Gemini / Antigravity assisted with the React app, Newsprint interface, browser utilities, build and deployment configuration, and browser verification. Codex prepared the product and acceptance plan, checked the resulting build and documented its provenance. Thanmay leads the entry and decides what to publish and submit.
+The verified Round 2 build (`5 December 2026`, built strictly inside the Round 2 build window) combines work directed by Thanmay BD with three AI coding assistants:
 
-The implementation carries forward workflow decisions and acceptance cases from Round 1. The archived December 3 prototype is excluded from the judged implementation. Analysis runs in the browser using rules and exact source spans. No AI model or provider runs as part of the product. The app stores the active draft in browser session storage.
+- **Claude:** Drafted the Round 2 deterministic engine (`src/engine/**`), source-span contract (`src/engine/types.ts`), initial engine/labelled test suites, and conducted an adversarial review against ~85 edge inputs and the live Pages deployment.
+- **Gemini / Antigravity:** Built the React application, Newsprint CSS design system, browser boundary utilities (`src/ui/**`, `src/styles/**`, `src/utils/**`), CI/deployment workflow, UI/Playwright E2E test suites, and implemented the engine hardening, accessibility, forced-colors, and Round 2 submission package updates surfaced in review.
+- **Codex:** Prepared the initial Round 2 coordination plan, independent build checks, lockfile inventory, and Round 1 PDF.
+- **Thanmay BD:** Leads the solo entry, defined workflow rules and priorities, reviewed all decisions, and approves publication and submission.
+
+The implementation carries forward workflow decisions and acceptance cases from Round 1. The archived December 3 prototype is excluded from the judged implementation. Analysis runs in the browser using rules and exact source spans. No AI model or provider runs as part of the product. The app stores the active draft in browser session storage (`briefready:v1`).
 
 ## Direct dependencies in the verified lockfile
 

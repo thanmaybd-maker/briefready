@@ -10,6 +10,7 @@ interface QuestionsProps {
   onEditQuestion: (id: string, text: string) => void;
   onToggleQuestion: (id: string) => void;
   onAddQuestion: (text: string) => void;
+  onRemoveQuestion: (id: string) => void;
   onMoveQuestion: (id: string, delta: -1 | 1) => void;
   onCopyFeedback: (feedback: CopyFeedback) => void;
 }
@@ -21,6 +22,7 @@ export function Questions({
   onEditQuestion,
   onToggleQuestion,
   onAddQuestion,
+  onRemoveQuestion,
   onMoveQuestion,
   onCopyFeedback,
 }: QuestionsProps) {
@@ -127,6 +129,16 @@ export function Questions({
                     >
                       Down
                     </button>
+                    {q.added ? (
+                      <button
+                        type="button"
+                        className="btn btn--quiet"
+                        aria-label={`Remove "${topicTitle}" question`}
+                        onClick={() => onRemoveQuestion(q.id)}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 

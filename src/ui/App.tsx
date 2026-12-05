@@ -149,10 +149,12 @@ export function App() {
             isStale={stale}
             hasEdits={editsExist}
             blankError={state.blankError}
+            tooLongError={state.tooLongError}
             confirmingClear={state.confirmingClear}
             pendingSampleText={state.pendingSampleText}
             onChangeText={(text) => dispatch({ type: 'SET_COMPOSER', text })}
             onReview={(keepEdits) => dispatch({ type: 'REVIEW_REQUEST', keepEdits })}
+            onReviewTruncated={() => dispatch({ type: 'REVIEW_TRUNCATED' })}
             onLoadSample={(text) => dispatch({ type: 'LOAD_SAMPLE', text })}
             onRequestLoadSample={(text) => dispatch({ type: 'REQUEST_LOAD_SAMPLE', text })}
             onCancelLoadSample={() => dispatch({ type: 'CANCEL_LOAD_SAMPLE' })}
@@ -208,15 +210,16 @@ export function App() {
                   review={review}
                   reviewSeq={state.reviewSeq}
                   onJumpToDecision={(key) => dispatch({ type: 'JUMP_TO_DECISION', key })}
-                />
-
-                <ExportBar
-                  draft={state.draft}
-                  review={review}
-                  isStale={stale}
-                  copyFeedback={state.copyFeedback}
-                  onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
-                  onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
+                  exportSlot={(
+                    <ExportBar
+                      draft={state.draft}
+                      review={review}
+                      isStale={stale}
+                      copyFeedback={state.copyFeedback}
+                      onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
+                      onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
+                    />
+                  )}
                 />
 
                 <ResultsTabs
@@ -248,6 +251,7 @@ export function App() {
                     onEditQuestion={(id, text) => dispatch({ type: 'EDIT_QUESTION', id, text })}
                     onToggleQuestion={(id) => dispatch({ type: 'TOGGLE_QUESTION', id })}
                     onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
+                    onRemoveQuestion={(id) => dispatch({ type: 'REMOVE_QUESTION', id })}
                     onMoveQuestion={(id, delta) => dispatch({ type: 'MOVE_QUESTION', id, delta })}
                     onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                   />

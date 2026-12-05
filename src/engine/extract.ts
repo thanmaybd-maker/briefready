@@ -5,9 +5,11 @@
 import * as chrono from 'chrono-node';
 import type { DecisionKey, Finding, FindingKind, Label, SourceSpan } from './types';
 import {
-  BUDGET_CUE_RE, CURRENT_STATE_RE, DATE_SUBJECT_RE, REQUEST_VERB_RE, DEADLINE_CUE_RE, DEFER_RE, HEDGE_RE, PRICE_CONTEXT_RE, HOSTING_OWNER_RE, HOSTING_RE, ITEM_PATTERNS, MONEY_RE,
-  NEGATION_POST_RE, NEGATION_PRE_RE, OPTIONS_CUE_RE, PAGE_COUNT_RE, PAGE_NAMES, PAGE_RANGE_RE,
-  SPEED_CONTEXT_RE, STATEMENT_PATTERNS, VAGUE_TERMS, toNumber,
+  ALREADY_OR_NO_HAVE_RE, BARE_BUDGET_RE, BUDGET_CUE_RE, CURRENT_STATE_RE, DATE_SUBJECT_RE,
+  REQUEST_VERB_RE, DEADLINE_CUE_RE, DEFER_RE, HEDGE_RE, PRICE_CONTEXT_RE, HOSTING_OWNER_RE, HOSTING_RE,
+  ITEM_PATTERNS, MONEY_RE, NEGATION_COLON_POST_RE, NEGATION_POST_RE, NEGATION_PRE_RE, OPTIONS_CUE_RE,
+  PAGE_COUNT_RE, PAGE_NAMES, PAGE_RANGE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
+  REVISION_CUE_RE, SPEED_CONTEXT_RE, STATEMENT_PATTERNS, VAGUE_TERMS, toNumber,
 } from './lexicon';
 import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, type Structure } from './segment';
 
@@ -29,8 +31,8 @@ interface Candidate {
   key?: string;
 }
 
-/** Decisions whose items can be excluded by a negation ("no login"). */
-const EXCLUDABLE = new Set<DecisionKey>(['deliverable', 'pages', 'features', 'integrations', 'platform']);
+/** Decisions whose items can be excluded by a negation ("no login", "do not launch on 15 March"). */
+const EXCLUDABLE = new Set<DecisionKey>(['deliverable', 'pages', 'features', 'integrations', 'platform', 'deadline']);
 
 export interface ExtractResult {
   findings: Finding[];
@@ -49,14 +51,21 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   const hedges = matches(request, HEDGE_RE);
   const negPre = matches(request, NEGATION_PRE_RE);
   const negPost = matches(request, NEGATION_POST_RE);
+  const negColonPost = matches(request, NEGATION_COLON_POST_RE);
 
   const findings: Finding[] = [];
   const itemFindings: { f: Finding; c: Candidate; clause: Range }[] = [];
 
   for (const c of cands) {
     const clause = rangeAt(st.clauses, c.start) ?? { start: 0, end: request.length };
+    const sentence = rangeAt(st.sentences, c.start) ?? clause;
+    const phrase = phraseAround(st, clause, c.start, c.end);
     const clauseText = request.slice(clause.start, clause.end);
+    const sentenceText = request.slice(sentence.start, sentence.end);
+    const endPunct = request.slice(sentence.end, Math.min(request.length, sentence.end + 2));
+    const isQuestion = endPunct.includes('?') && !POLITE_REQUEST_Q_RE.test(sentenceText);
     const describesToday = CURRENT_STATE_RE.test(clauseText) && !REQUEST_VERB_RE.test(clauseText);
+
     if (describesToday && c.kind === 'vague') continue; // "Right now everything happens on WhatsApp"
     if (describesToday && c.kind === 'item' && (c.decision === 'features' || c.decision === 'integrations' || c.decision === 'platform')) {
       findings.push(make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }], 'Described as how things work today, not asked for.'));
@@ -66,13 +75,9 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
       findings.push(make(request, c.decision, 'vague', 'unclear', c.value, [{ start: c.start, end: c.end }], c.reason ?? 'Vague wording.'));
       continue;
     }
-    if (c.kind === 'statement') {
-      findings.push(make(request, c.decision, 'item', c.label ?? 'confirmed', c.value, [{ start: c.start, end: c.end }], c.reason ?? ''));
-      continue;
-    }
 
-    const hedge = hedgeFor(st, clause, c, hedges);
-    const negated = EXCLUDABLE.has(c.decision) && isNegated(clause, c, negPre, negPost);
+    const hedge = hedgeFor(st, clause, phrase, c, hedges, c.kind === 'statement');
+    const negated = EXCLUDABLE.has(c.decision) && isNegated(request, clause, phrase, c, negPre, negPost, negColonPost);
 
     if (negated) {
       const sp = hedge ? [union(hedge, c)] : [{ start: c.start, end: c.end }];
@@ -83,17 +88,71 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
       });
       continue;
     }
+
+    // Explicit removal directives ("Please remove the blog") are exclusions, never additions.
+    if (c.kind === 'item' && EXCLUDABLE.has(c.decision) && c.decision !== 'deadline') {
+      const lead = request.slice(clause.start, c.start);
+      if (REMOVAL_RE.test(lead) && !/\bdrop\s+(?:by|in|us|me|a line)\b/i.test(clauseText)) {
+        findings.push({
+          ...make(request, 'exclusions', 'exclusion', 'confirmed', c.value, [{ start: c.start, end: c.end }],
+            'The client asked to remove this rather than include it.'),
+          isExclusion: true,
+        });
+        continue;
+      }
+    }
+
+    if (c.kind === 'statement') {
+      if (c.label !== 'unclear' && hedge) {
+        const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
+        findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
+          deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so confirm before relying on it.'));
+        continue;
+      }
+      if (c.label !== 'unclear' && isQuestion) {
+        findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
+          'Asked as a question rather than confirmed.'));
+        continue;
+      }
+      findings.push(make(request, c.decision, 'item', c.label ?? 'confirmed', c.value, [{ start: c.start, end: c.end }], c.reason ?? ''));
+      continue;
+    }
+
     if (c.kind === 'pagerange') {
       findings.push(make(request, 'pages', 'alternative', 'unclear', c.value, [hedge ? union(hedge, c) : { start: c.start, end: c.end }],
         'A range or choice of page counts, not one number.'));
       continue;
     }
+
+    // Current-possession or past/competitor references ("We don't have a website yet", "Our old site had a blog")
+    if (c.kind === 'item' && c.value !== 'Website redesign') {
+      const phraseLead = request.slice(phrase.start, c.start);
+      const hasRedesign = /\b(?:re-?design|revamp|re-?buil[dt]|redo|upgrade|updat(?:e|ing))\b/i.test(clauseText);
+      if (!hasRedesign && ALREADY_OR_NO_HAVE_RE.test(phraseLead)) {
+        findings.push(make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }],
+          'Described as current status rather than a new item to build.'));
+        continue;
+      }
+      if (!hasRedesign && PAST_OR_COMPETITOR_RE.test(clauseText) && !REQUEST_VERB_RE.test(clauseText)) {
+        findings.push(make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }],
+          'Mentioned as past or competitor context, not requested.'));
+        continue;
+      }
+    }
+
     if (hedge) {
       const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
       findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [union(hedge, c)],
         deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.'));
       continue;
     }
+
+    if (isQuestion && (c.label ?? 'confirmed') === 'confirmed') {
+      findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
+        'Asked as a question rather than confirmed.'));
+      continue;
+    }
+
     const label: Label = c.label ?? 'confirmed';
     const f = make(request, c.decision, 'item', label, c.value, [{ start: c.start, end: c.end }], c.reason ?? 'Stated in the request.');
     itemFindings.push({ f, c, clause });
@@ -101,7 +160,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
 
   findings.push(...groupAlternatives(request, st, itemFindings));
   let out = resolveIncludeExclude(request, st, findings);
-  out = resolveConflicts(request, out);
+  out = resolveConflicts(request, st, out);
   out = addTensions(request, st, out, cands);
   out = dedupe(out);
   return { findings: out, speakers };
@@ -149,7 +208,10 @@ function collect(st: Structure, now: Date): Candidate[] {
     }
   }
 
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   for (const r of chrono.en.GB.parse(text, now, { forwardDate: true })) {
+    const rawDate = r.text.trim();
+    if (/^(?:right\s+)?now$/i.test(rawDate)) continue;
     const certainDay = r.start.isCertain('day') || r.start.isCertain('weekday');
     if (!certainDay && !r.start.isCertain('month')) continue;
     let start = r.index;
@@ -160,7 +222,7 @@ function collect(st: Structure, now: Date): Candidate[] {
     const clause = rangeAt(st.clauses, r.index) ?? { start: 0, end: text.length };
     const clauseText = text.slice(clause.start, clause.end);
     const nearby = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 20));
-    const isDuration = /^(?:within|in)\b/i.test(r.text) || /\bfrom now\b/i.test(r.text);
+    const isDuration = /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate);
     if (!isDuration && !DEADLINE_CUE_RE.test(clauseText) && !DEADLINE_CUE_RE.test(nearby)) continue;
     const subject = lastSubject(text.slice(clause.start, start));
     if (subject && subject.group !== 'launch') {
@@ -176,24 +238,67 @@ function collect(st: Structure, now: Date): Candidate[] {
       }
       continue;
     }
+    if (isDuration) {
+      out.push({
+        decision: 'deadline',
+        value: text.slice(start, end),
+        start, end, kind: 'date', key: `duration:${rawDate.toLowerCase()}`,
+        label: 'unclear',
+        reason: 'A relative duration without a fixed calendar launch date.',
+      });
+      continue;
+    }
     const d = r.start.date();
+    const isPastDate = r.start.isCertain('year') && d < today;
+    if (isPastDate && /\b(?:opened|founded|started|established|created|was built|since)\b/i.test(text.slice(clause.start, start))) {
+      continue;
+    }
+    if (r.end) {
+      out.push({
+        decision: 'deadline',
+        value: text.slice(start, end),
+        start, end, kind: 'date', key: `range:${text.slice(start, end).toLowerCase()}`,
+        label: 'unclear',
+        reason: 'A date range is given, not one fixed date.',
+      });
+      continue;
+    }
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     out.push({
       decision: 'deadline',
       value: `${text.slice(start, end)} (${certainDay ? iso : iso.slice(0, 7)})`,
       start, end, kind: 'date', key: certainDay ? iso : iso.slice(0, 7),
-      label: certainDay ? 'confirmed' : 'unclear',
-      reason: certainDay ? 'A date is stated.' : 'Only a month is given, not a date.',
+      label: isPastDate || !certainDay ? 'unclear' : 'confirmed',
+      reason: isPastDate
+        ? 'This date is in the past; confirm the intended launch year.'
+        : certainDay
+          ? 'A date is stated.'
+          : 'Only a month is given, not a date.',
     });
   }
 
+  const moneyRanges: Range[] = [];
   for (const m of text.matchAll(MONEY_RE)) {
     const raw = m[0].trim();
     const clause = rangeAt(st.clauses, m.index) ?? { start: 0, end: text.length };
     const clauseText = text.slice(clause.start, clause.end);
     if (PRICE_CONTEXT_RE.test(clauseText) && !BUDGET_CUE_RE.test(clauseText)) continue; // "Tickets cost ₹500 each"
+    const end = m.index + raw.length;
+    moneyRanges.push({ start: m.index, end });
+    out.push({ decision: 'budget', value: raw, start: m.index, end, kind: 'money', key: raw.toLowerCase().replace(/\s+/g, '') });
+  }
 
-    out.push({ decision: 'budget', value: raw, start: m.index, end: m.index + raw.length, kind: 'money', key: raw.toLowerCase().replace(/\s+/g, '') });
+  for (const m of text.matchAll(BARE_BUDGET_RE)) {
+    const start = m.index;
+    const raw = m[0].trim();
+    const end = start + raw.length;
+    if (overlapsAny(moneyRanges, start, end)) continue;
+    const after = text.slice(end, end + 24);
+    if (/^\s*(?:pages?|screens?|products?|items?|users?|members?|days?|weeks?|months?|years?|rounds?|revisions?|hours?|%|px|mb|gb)\b/i.test(after)) continue;
+    const clause = rangeAt(st.clauses, start) ?? { start: 0, end: text.length };
+    const clauseText = text.slice(clause.start, clause.end);
+    if (!BUDGET_CUE_RE.test(clauseText) || PRICE_CONTEXT_RE.test(clauseText)) continue;
+    out.push({ decision: 'budget', value: raw, start, end, kind: 'money', key: raw.toLowerCase().replace(/\s+/g, '') });
   }
 
   for (const p of STATEMENT_PATTERNS) {
@@ -237,6 +342,9 @@ function collect(st: Structure, now: Date): Candidate[] {
   return out;
 }
 
+const PAGE_LIST_CUE_RE = /\b(?:pages?|sections?)\s+(?:for|including|include|such as|like)\s+|\b(?:pages?|sections?)\s*:\s*/gi;
+const PAGE_STOP_RE = /\b(?:with|that|where|need|want|budget|launch|deadline|should|plus|also)\b/i;
+
 function pageNames(st: Structure): Candidate[] {
   const text = st.text;
   const raw: { c: Candidate; sentence: Range }[] = [];
@@ -252,12 +360,46 @@ function pageNames(st: Structure): Candidate[] {
         const capital = /^[A-Z]/.test(word);
         const qualified = /\b(?:page|section|us|me)\b/i.test(word);
         if (!capital && !qualified) continue;
+        if (!qualified && !/^\s*(?:$|[,;/&|\n.)]|(?:and|or)\b)/.test(after)) continue;
       }
       const sentence = rangeAt(st.sentences, start) ?? { start: 0, end: text.length };
       raw.push({ c: { decision: 'pages', value: p.value, start, end, kind: 'pagename' }, sentence });
     }
   }
-  return raw
+  const explicit: Candidate[] = [];
+  for (const m of text.matchAll(PAGE_LIST_CUE_RE)) {
+    const listStart = m.index + m[0].length;
+    const clause = rangeAt(st.clauses, listStart) ?? { start: listStart, end: text.length };
+    const slice = text.slice(listStart, clause.end);
+    const stop = PAGE_STOP_RE.exec(slice);
+    const listEnd = stop ? listStart + stop.index : clause.end;
+    let cursor = listStart;
+    const listSlice = text.slice(listStart, listEnd);
+    const sepRe = /\s*(?:,|&|\band\b|\bor\b)\s*/gi;
+    const pushItem = (rawStart: number, rawEnd: number) => {
+      const r = trimRange(text, { start: rawStart, end: rawEnd });
+      if (r.start >= r.end) return;
+      const chunk = text.slice(r.start, r.end).trim();
+      if (!chunk || chunk.length > 35 || chunk.split(/\s+/).length > 3) return;
+      if (/^(?:a|an|the)\s+(?:contact|booking|enquiry|inquiry|order|registration|sign-?up|search|login)\b/i.test(chunk)) return;
+      if (raw.some((x) => x.c.start < r.end && x.c.end > r.start)) return;
+      const named = PAGE_NAMES.find((p) => new RegExp(`^(?:${p.re.source})$`, 'i').test(chunk));
+      if (named) {
+        explicit.push({ decision: 'pages', value: named.value, start: r.start, end: r.end, kind: 'pagename' });
+        return;
+      }
+      if (/^(?:more|etc\.?|others?|soon)$/i.test(chunk)) return;
+      const val = chunk.charAt(0).toUpperCase() + chunk.slice(1).toLowerCase();
+      const value = /\bpages?$/i.test(val) ? val : `${val} page`;
+      explicit.push({ decision: 'pages', value, start: r.start, end: r.end, kind: 'pagename' });
+    };
+    for (const s of listSlice.matchAll(sepRe)) {
+      pushItem(cursor, listStart + s.index);
+      cursor = listStart + s.index + s[0].length;
+    }
+    pushItem(cursor, listEnd);
+  }
+  const filtered = raw
     .filter(({ c, sentence }) => {
       const s = text.slice(sentence.start, sentence.end);
       if (/\b(?:pages?|sections?|navigation|menu|structure|sitemap)\b/i.test(s)) return true;
@@ -266,17 +408,17 @@ function pageNames(st: Structure): Candidate[] {
       return sameSentence.length >= 1;
     })
     .map(({ c }) => c);
+  return [...filtered, ...explicit];
 }
 
 /* ------------------------------------------------------------- context rules */
 
-function hedgeFor(st: Structure, clause: Range, c: Candidate, hedges: Range[]): Range | null {
+function hedgeFor(st: Structure, clause: Range, phrase: Range, c: Candidate, hedges: Range[], includeInside = false): Range | null {
   const text = st.text;
-  const phrase = phraseAround(st, clause, c.start, c.end);
   let lead: Range | null = null;
   let best: Range | null = null;
   for (const h of hedges) {
-    if (h.start >= c.start && h.end <= c.end) continue; // hedge word inside the item itself
+    if (!includeInside && h.start >= c.start && h.end <= c.end) continue; // hedge word inside the item itself
     if (h.start < clause.start || h.end > clause.end) continue;
     if (h.start >= phrase.start && h.end <= phrase.end) {
       best = best ? union(best, h) : h;
@@ -288,12 +430,34 @@ function hedgeFor(st: Structure, clause: Range, c: Candidate, hedges: Range[]): 
   return best ?? lead;
 }
 
-function isNegated(clause: Range, c: Candidate, pre: Range[], post: Range[]): boolean {
+function isNegated(
+  text: string,
+  clause: Range,
+  phrase: Range,
+  c: Candidate,
+  pre: Range[],
+  post: Range[],
+  colonPost: Range[],
+): boolean {
+  const isLabelPostNegation = (n: Range) => /:\s*$/.test(text.slice(n.start, n.end));
   for (const n of pre) {
-    if (n.end <= c.start && n.start >= clause.start) return true;
+    if (n.end <= c.start && n.start >= clause.start) {
+      // Colon labels like "**Not needed:** shop" or "Out of scope: payments" apply to items after ':' in this clause.
+      if (isLabelPostNegation(n) && n.start < clause.start) continue;
+      return true;
+    }
   }
   for (const n of post) {
-    if (n.start >= c.end && n.end <= clause.end) return true;
+    if (n.start >= c.end && n.end <= clause.end) {
+      // Avoid negating an earlier phrase when post-negation is attached after a comma/and to a later phrase,
+      // unless they belong to the same phrase or only join via "or" / "and".
+      if (n.start <= phrase.end || !/[,;]/.test(text.slice(c.end, n.start))) return true;
+    }
+  }
+  for (const n of colonPost) {
+    if (n.start >= c.end && n.end <= clause.end && /^[\s*_)]*$/.test(text.slice(c.end, n.start))) {
+      return true;
+    }
   }
   return false;
 }
@@ -328,11 +492,17 @@ function groupAlternatives(request: string, st: Structure, items: { f: Finding; 
     for (const ch of chains) {
       const clauseText = request.slice(ch[0]!.clause.start, ch[0]!.clause.end);
       const options = decision === 'platform' && OPTIONS_CUE_RE.test(clauseText);
-      if (ch.length >= 2 || options) {
+      const uniqueVals = [...new Set(ch.map((x) => x.f.value))];
+      if (ch.length >= 2 && uniqueVals.length === 1 && !options) {
+        ch.forEach((x) => used.add(x.f));
+        const first = ch[0]!.c.start;
+        const last = ch[ch.length - 1]!.c.end;
+        out.push(make(request, decision, 'item', ch[0]!.f.label, uniqueVals[0]!, [{ start: first, end: last }], ch[0]!.f.reason));
+      } else if (ch.length >= 2 || options) {
         ch.forEach((x) => used.add(x.f));
         const spans = ch.map((x) => ({ start: x.c.start, end: x.c.end }));
-        const value = ch.map((x) => x.f.value).join(' or ');
-        out.push(make(request, decision, 'alternative', 'unclear', options && ch.length === 1 ? `${value} (or another option)` : value, spans,
+        const value = uniqueVals.join(' or ');
+        out.push(make(request, decision, 'alternative', 'unclear', options && uniqueVals.length === 1 ? `${value} (or another option)` : value, spans,
           options ? 'Options are offered rather than one choice.' : 'Two or more options are given, not one choice.'));
       }
     }
@@ -361,14 +531,18 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
   return [...findings.filter((f) => !removed.has(f)), ...added];
 }
 
-/** Different confirmed values for one decision become a single Unclear conflict. */
-function resolveConflicts(request: string, findings: Finding[]): Finding[] {
+/** Different confirmed or revised values for one decision become a single Unclear conflict. */
+function resolveConflicts(request: string, st: Structure, findings: Finding[]): Finding[] {
   const out: Finding[] = [];
   const keyed = new Map<DecisionKey, Finding[]>();
   const conflictable = new Set<DecisionKey>(['deadline', 'pages', 'budget']);
+  const revConflictable = new Set<DecisionKey>(['deliverable', 'platform']);
   for (const f of findings) {
-    const hedgedDate = f.decision === 'deadline' && f.kind === 'hedge'; // "10 Jan, maybe 15 Jan"
-    if (conflictable.has(f.decision) && ((f.kind === 'item' && f.label === 'confirmed') || hedgedDate) && isComparable(f)) {
+    const hedgedComparable = f.kind === 'hedge' && conflictable.has(f.decision) && isComparable(f);
+    const sameClauseMonthRange =
+      f.decision === 'deadline' && f.label === 'unclear' && /\(\d{4}-\d{2}\)$/.test(f.value);
+    if ((conflictable.has(f.decision) && ((f.kind === 'item' && f.label === 'confirmed') || hedgedComparable || sameClauseMonthRange) && isComparable(f))
+      || (revConflictable.has(f.decision) && f.kind === 'item' && f.label === 'confirmed')) {
       keyed.set(f.decision, [...(keyed.get(f.decision) ?? []), f]);
     } else out.push(f);
   }
@@ -378,12 +552,43 @@ function resolveConflicts(request: string, findings: Finding[]): Finding[] {
       const k = compareKey(f);
       if (!distinct.has(k)) distinct.set(k, f);
     }
-    if (distinct.size >= 2) {
-      const parts = [...distinct.values()].sort((a, b) => a.spans[0]!.start - b.spans[0]!.start);
+    const parts = [...distinct.values()].sort((a, b) => a.spans[0]!.start - b.spans[0]!.start);
+    if (parts.length >= 2) {
+      if (revConflictable.has(decision)) {
+        const laterHasRev = parts.slice(1).some((p) => {
+          const s = rangeAt(st.sentences, p.spans[0]!.start) ?? rangeAt(st.clauses, p.spans[0]!.start);
+          return s ? REVISION_CUE_RE.test(request.slice(s.start, s.end)) : false;
+        });
+        if (!laterHasRev) {
+          out.push(...list);
+          continue;
+        }
+      }
+      // If two vague month mentions are joined as "between X and Y" in one clause, make it a range.
+      if (decision === 'deadline' && parts.length === 2 && parts.every((p) => /\(\d{4}-\d{2}\)$/.test(p.value))) {
+        const c0 = rangeAt(st.clauses, parts[0]!.spans[0]!.start);
+        const c1 = rangeAt(st.clauses, parts[1]!.spans[0]!.start);
+        const between = request.slice(parts[0]!.spans[0]!.end, parts[1]!.spans[0]!.start);
+        if (c0 && c1 && c0.start === c1.start && /^\s*(?:and|to|-|–)\s*$/i.test(between)) {
+          const start = parts[0]!.spans[0]!.start;
+          const end = parts[1]!.spans[0]!.end;
+          out.push(make(request, 'deadline', 'alternative', 'unclear', request.slice(start, end), [{ start, end }],
+            'A date range is given, not one fixed date.'));
+          continue;
+        }
+      }
       const spans = parts.flatMap((f) => f.spans);
       const value = parts.map((f) => f.spans[0]!.text).join(' or ');
-      out.push(make(request, decision, 'conflict', 'unclear', value, spans.map((s) => ({ start: s.start, end: s.end })),
-        decision === 'deadline' ? 'The request gives two different dates.' : decision === 'pages' ? 'The request gives two different page counts.' : 'The request gives two different amounts.'));
+      const reason = decision === 'deadline'
+        ? 'The request gives two different dates.'
+        : decision === 'pages'
+          ? 'The request gives two different page counts.'
+          : decision === 'budget'
+            ? 'The request gives two different amounts.'
+            : decision === 'platform'
+              ? 'The request switches or contradicts the platform choice.'
+              : 'The request contradicts or changes the deliverable.';
+      out.push(make(request, decision, 'conflict', 'unclear', value, spans.map((s) => ({ start: s.start, end: s.end })), reason));
     } else out.push(...list);
   }
   return out;
@@ -391,6 +596,7 @@ function resolveConflicts(request: string, findings: Finding[]): Finding[] {
 
 function isComparable(f: Finding): boolean {
   if (f.decision === 'pages') return /^\d+ pages?$/.test(f.value);
+  if (f.decision === 'deadline') return f.kind === 'item' || f.kind === 'hedge';
   return true;
 }
 

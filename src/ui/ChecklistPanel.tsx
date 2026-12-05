@@ -97,21 +97,12 @@ export function ChecklistPanel({
               const originalExclusion = item.original.replace(/^Not included:\s*/i, '');
               return (
                 <li key={item.id} className="checklist-row">
-                  <label className="check-target">
-                    <input
-                      id={`chk-${item.id}`}
-                      type="checkbox"
-                      className="checklist-row__check"
-                      checked={item.done}
-                      aria-label={`Acknowledge exclusion "${displayExclusion}"`}
-                      onChange={() => onToggleChecklist(item.id)}
-                    />
-                  </label>
+                  <span className="exclusion-marker" aria-hidden="true">
+                    Excluded
+                  </span>
                   <input
                     type="text"
-                    className={`field-input checklist-row__input${
-                      item.done ? ' checklist-row__input--done' : ''
-                    }`}
+                    className="field-input checklist-row__input"
                     aria-label={`Edit exclusion: ${displayExclusion}`}
                     value={displayExclusion}
                     onChange={(e) => {
