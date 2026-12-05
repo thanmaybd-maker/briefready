@@ -218,21 +218,24 @@ describe('App integration', () => {
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     expect(screen.getByText(/did not recognise project details/i)).toBeTruthy();
 
-    // Semantic decision list: <ul><li><button>, zero button[role="listitem"], Copy brief reachable from readiness section, and no checkboxes on exclusions
+    // Semantic decision list: <ul><li><button>, zero button[role="listitem"], Copy brief present, and no checkboxes on exclusions
     expect(document.querySelectorAll('button[role="listitem"]').length).toBe(0);
-    expect(document.querySelectorAll('ul.decision-grid > li > button.decision-chip').length).toBe(12);
+    expect(document.querySelectorAll('ul.decision-list > li > button.decision-row').length).toBe(12);
     expect(screen.getByRole('button', { name: 'Copy brief' })).toBeTruthy();
 
-    // Verify exclusion rows have Excluded marker and zero checkboxes
-    await user.clear(composer);
-    await user.type(composer, 'Build a website. No online payments.');
+    // Open Request editor to enter next request (Verify exclusion rows have Excluded marker and zero checkboxes)
+    await user.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);
+    await user.clear(screen.getByLabelText('Client request'));
+    await user.type(screen.getByLabelText('Client request'), 'Build a website. No online payments.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     expect(document.querySelectorAll('#checklist-section input[type="checkbox"]').length).toBe(1);
 
-    await user.clear(composer);
-    await user.type(composer, 'Build a website. Maybe add a blog later.');
+    await user.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);
+    await user.clear(screen.getByLabelText('Client request'));
+    await user.type(screen.getByLabelText('Client request'), 'Build a website. Maybe add a blog later.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
-    expect(screen.getByRole('heading', { name: /1 of 12 decisions settled/i })).toBeTruthy();
+    expect(document.getElementById('review-details')?.textContent).toMatch(/1\s+of 12 decisions settled/i);
+    expect(screen.getByRole('heading', { name: 'Next client question' })).toBeTruthy();
 
     // Keyboard tab navigation: Brief -> Questions -> Findings
     const briefTab = screen.getByRole('tab', { name: 'Brief and checklist' });
@@ -265,6 +268,7 @@ describe('App integration', () => {
     expect(screen.getByRole('button', { name: /blog later/i })).toBeTruthy();
 
     // Sample switching with edits prompts confirmation
+    await user.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);
     await user.selectOptions(screen.getByLabelText('Sample request'), 'conflict');
     expect(screen.getByText(/Replace your current draft edits/i)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Yes, load sample' }));

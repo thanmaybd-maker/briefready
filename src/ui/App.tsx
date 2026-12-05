@@ -24,7 +24,7 @@ function revealLedgerSpan(): void {
   const span = document.getElementById('selected-ledger-span');
   if (!span) return;
   const ledger = document.getElementById('proof-ledger');
-  const isDesktop = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 64rem)').matches;
+  const isDesktop = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 53.75rem)').matches;
   if (isDesktop && ledger && ledger.scrollHeight > ledger.clientHeight) {
     const lRect = ledger.getBoundingClientRect();
     const sRect = span.getBoundingClientRect();
@@ -52,7 +52,12 @@ export function App() {
       dir: TAB_ORDER.indexOf(state.activeTab) >= TAB_ORDER.indexOf(tabMotion.tab) ? 'next' : 'prev',
     });
   }
+
   const [focusFieldDecision, setFocusFieldDecision] = useState<{ key: DecisionKey; seq: number } | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [mobileOriginalOpen, setMobileOriginalOpen] = useState(false);
+  const [returnBriefFocusId, setReturnBriefFocusId] = useState<string | null>(null);
+  const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const didRestore = useRef(false);
 
   useEffect(() => {
@@ -69,6 +74,15 @@ export function App() {
       if (urlTab) dispatch({ type: 'SET_TAB', tab: urlTab });
     }
   }, []);
+
+  useEffect(() => {
+    if (state.reviewSeq > 0) {
+      setComposerOpen(false);
+      setMobileOriginalOpen(false);
+      setReturnBriefFocusId(null);
+      draftHeadingRef.current?.focus();
+    }
+  }, [state.reviewSeq]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -114,16 +128,112 @@ export function App() {
     () => (state.draft ? state.draft.questions.filter((q) => q.included).length : 0),
     [state.draft],
   );
+  const nextQuestion = useMemo(
+    () => (state.draft ? state.draft.questions.find((q) => q.included) ?? null : null),
+    [state.draft],
+  );
+
+  const showComposer =
+    !review ||
+    composerOpen ||
+    stale ||
+    Boolean(state.blankError) ||
+    Boolean(state.tooLongError) ||
+    state.confirmingClear ||
+    Boolean(state.pendingSampleText);
 
   const handleSelectQuoteFromFindings = (findingId: string) => {
+    setReturnBriefFocusId(null);
+    setMobileOriginalOpen(true);
     dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
     window.requestAnimationFrame(revealLedgerSpan);
+  };
+
+  const handleTraceFromBrief = (findingId: string, returnElId: string) => {
+    setReturnBriefFocusId(returnElId);
+    setMobileOriginalOpen(true);
+    dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
+    window.requestAnimationFrame(revealLedgerSpan);
+  };
+
+  const handleBackFromLedger = (findingId: string) => {
+    if (returnBriefFocusId) {
+      const targetId = returnBriefFocusId;
+      setReturnBriefFocusId(null);
+      window.requestAnimationFrame(() => {
+        const el = document.getElementById(targetId);
+        if (el) {
+          if (typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          el.focus();
+        }
+      });
+      return;
+    }
+    dispatch({ type: 'BACK_TO_FINDING', id: findingId });
+  };
+
+  const handleOpenOriginalMobile = () => {
+    setReturnBriefFocusId('mobile-view-original-btn');
+    setMobileOriginalOpen(true);
+    window.requestAnimationFrame(() => {
+      const heading = document.getElementById('ledger-heading');
+      if (heading) {
+        if (typeof heading.scrollIntoView === 'function') {
+          heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        heading.focus();
+      }
+    });
+  };
+
+  const handleOpenEditRequest = () => {
+    setComposerOpen(true);
+    window.requestAnimationFrame(() => {
+      const input = document.getElementById('client-request-input');
+      if (input) {
+        if (typeof input.scrollIntoView === 'function') {
+          input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        input.focus();
+      }
+    });
   };
 
   const handleEditInBrief = (key: DecisionKey) => {
     dispatch({ type: 'SET_TAB', tab: 'brief' });
     setFocusFieldDecision((prev) => ({ key, seq: (prev?.seq ?? 0) + 1 }));
   };
+
+  const composerNode = (
+    <Composer
+      composerText={state.composerText}
+      hasReview={Boolean(review)}
+      isStale={stale}
+      hasEdits={editsExist}
+      blankError={state.blankError}
+      tooLongError={state.tooLongError}
+      confirmingClear={state.confirmingClear}
+      pendingSampleText={state.pendingSampleText}
+      onChangeText={(text) => dispatch({ type: 'SET_COMPOSER', text })}
+      onReview={(keepEdits) => dispatch({ type: 'REVIEW_REQUEST', keepEdits })}
+      onReviewTruncated={() => dispatch({ type: 'REVIEW_TRUNCATED' })}
+      onLoadSample={(text) => dispatch({ type: 'LOAD_SAMPLE', text })}
+      onRequestLoadSample={(text) => dispatch({ type: 'REQUEST_LOAD_SAMPLE', text })}
+      onCancelLoadSample={() => dispatch({ type: 'CANCEL_LOAD_SAMPLE' })}
+      onConfirmLoadSample={() => dispatch({ type: 'CONFIRM_LOAD_SAMPLE' })}
+      onRequestClear={() => dispatch({ type: 'REQUEST_CLEAR' })}
+      onCancelClear={() => dispatch({ type: 'CANCEL_CLEAR' })}
+      onConfirmClear={() => dispatch({ type: 'CONFIRM_CLEAR' })}
+      onManualCopyText={(text) =>
+        dispatch({
+          type: 'SET_COPY_FEEDBACK',
+          feedback: { kind: 'manual', targetLabel: 'Typed request', manualText: text },
+        })
+      }
+    />
+  );
 
   return (
     <div className="app-shell">
@@ -135,10 +245,9 @@ export function App() {
             <span className="masthead__subtitle">Evidence-first project brief review</span>
           </div>
           <div className="masthead__actions">
-            <span className="masthead__subtitle">Browser-local only</span>
+            <span className="masthead__subtitle">Private in this tab</span>
           </div>
         </div>
-        <hr className="rule-double" aria-hidden="true" />
       </header>
 
       <main id="main-workspace" className="container desk">
@@ -155,36 +264,11 @@ export function App() {
           onDismissError={() => dispatch({ type: 'DISMISS_ENGINE_ERROR' })}
         />
 
-        <div className="workspace-grid">
-          <Composer
-            composerText={state.composerText}
-            hasReview={Boolean(review)}
-            isStale={stale}
-            hasEdits={editsExist}
-            blankError={state.blankError}
-            tooLongError={state.tooLongError}
-            confirmingClear={state.confirmingClear}
-            pendingSampleText={state.pendingSampleText}
-            onChangeText={(text) => dispatch({ type: 'SET_COMPOSER', text })}
-            onReview={(keepEdits) => dispatch({ type: 'REVIEW_REQUEST', keepEdits })}
-            onReviewTruncated={() => dispatch({ type: 'REVIEW_TRUNCATED' })}
-            onLoadSample={(text) => dispatch({ type: 'LOAD_SAMPLE', text })}
-            onRequestLoadSample={(text) => dispatch({ type: 'REQUEST_LOAD_SAMPLE', text })}
-            onCancelLoadSample={() => dispatch({ type: 'CANCEL_LOAD_SAMPLE' })}
-            onConfirmLoadSample={() => dispatch({ type: 'CONFIRM_LOAD_SAMPLE' })}
-            onRequestClear={() => dispatch({ type: 'REQUEST_CLEAR' })}
-            onCancelClear={() => dispatch({ type: 'CANCEL_CLEAR' })}
-            onConfirmClear={() => dispatch({ type: 'CONFIRM_CLEAR' })}
-            onManualCopyText={(text) =>
-              dispatch({
-                type: 'SET_COPY_FEEDBACK',
-                feedback: { kind: 'manual', targetLabel: 'Typed request', manualText: text },
-              })
-            }
-          />
+        {!review || !state.draft ? (
+          <div className="workspace-grid workspace-grid--empty">
+            {composerNode}
 
-          <section className="pane-results" aria-label="Review results">
-            {!review || !state.draft ? (
+            <section className="pane-results" aria-label="Review results">
               <div className="empty-well">
                 <h2>Turn one client message into an honest brief</h2>
                 <p className="section-intro">
@@ -203,28 +287,97 @@ export function App() {
                   ))}
                 </div>
               </div>
-            ) : (
-              <>
-                {stale ? (
-                  <div className="notice-well notice-well--warn" role="status">
-                    <span>The request changed since this review. Select Review request to update before copying.</span>
-                  </div>
-                ) : null}
-
-                {!hasCitedFindings ? (
-                  <div className="notice-well" role="status">
-                    <span>
-                      BriefReady did not recognise project details in this text. All 12 decisions stay open, and the questions below can help clarify scope.
-                    </span>
-                  </div>
-                ) : null}
-
-                <ReadinessStrip
+            </section>
+          </div>
+        ) : (
+          <div className="workspace-grid workspace-grid--reviewed">
+            <section className="pane-results pane-sheet" aria-label="Review results">
+              <div className="draft-sheet-head">
+                <h2
+                  id="brief-heading"
+                  ref={draftHeadingRef}
+                  tabIndex={-1}
+                  className="draft-sheet-title"
+                >
+                  Draft brief
+                </h2>
+                <ExportBar
+                  mode="primary"
+                  draft={state.draft}
                   review={review}
-                  reviewSeq={state.reviewSeq}
-                  onJumpToDecision={(key) => dispatch({ type: 'JUMP_TO_DECISION', key })}
-                  exportSlot={(
+                  isStale={stale}
+                  copyFeedback={state.copyFeedback}
+                  onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
+                  onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
+                />
+              </div>
+
+              <ExportBar
+                mode="feedback"
+                draft={state.draft}
+                review={review}
+                isStale={stale}
+                copyFeedback={state.copyFeedback}
+                onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
+                onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
+              />
+
+              {stale ? (
+                <div className="notice-well notice-well--warn" role="status">
+                  <span>The request changed since this review. Select Review request to update before copying.</span>
+                </div>
+              ) : null}
+
+              {!hasCitedFindings ? (
+                <div className="notice-well" role="status">
+                  <span>
+                    BriefReady did not recognise project details in this text. All 12 decisions stay open, and the questions below can help clarify scope.
+                  </span>
+                </div>
+              ) : null}
+
+              <ResultsTabs
+                activeTab={state.activeTab}
+                includedQuestionsCount={includedQuestionsCount}
+                activeFindingsCount={activeFindingsCount}
+                onSelectTab={(tab) => dispatch({ type: 'SET_TAB', tab })}
+              />
+
+              <div id="panel-brief" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-brief" hidden={state.activeTab !== 'brief'}>
+                <BriefPanel
+                  draft={state.draft}
+                  review={review}
+                  focusFieldDecision={focusFieldDecision}
+                  nextQuestion={nextQuestion}
+                  includedQuestionsCount={includedQuestionsCount}
+                  onOpenQuestionsTab={() => dispatch({ type: 'SET_TAB', tab: 'questions' })}
+                  onTraceFinding={handleTraceFromBrief}
+                  mobileUtilitySlot={(
+                    <div className="mobile-only-bar">
+                      <button
+                        id="mobile-view-original-btn"
+                        type="button"
+                        className="btn btn--quiet"
+                        aria-expanded={mobileOriginalOpen}
+                        onClick={() => {
+                          if (mobileOriginalOpen) setMobileOriginalOpen(false);
+                          else handleOpenOriginalMobile();
+                        }}
+                      >
+                        {mobileOriginalOpen ? 'Hide original' : 'View original'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--quiet"
+                        onClick={handleOpenEditRequest}
+                      >
+                        Edit request
+                      </button>
+                    </div>
+                  )}
+                  moreExportsSlot={(
                     <ExportBar
+                      mode="secondary"
                       draft={state.draft}
                       review={review}
                       isStale={stale}
@@ -233,73 +386,84 @@ export function App() {
                       onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
                     />
                   )}
+                  reviewDetailsSlot={(
+                    <ReadinessStrip
+                      review={review}
+                      reviewSeq={state.reviewSeq}
+                      onJumpToDecision={(key) => dispatch({ type: 'JUMP_TO_DECISION', key })}
+                    />
+                  )}
+                  onEditField={(key, value) => dispatch({ type: 'EDIT_FIELD', key, value })}
+                  onResetField={(key) => dispatch({ type: 'RESET_FIELD', key })}
+                  onToggleChecklist={(id) => dispatch({ type: 'TOGGLE_CHECKLIST', id })}
+                  onEditChecklist={(id, text) => dispatch({ type: 'EDIT_CHECKLIST', id, text })}
+                  onAddChecklist={(text) => dispatch({ type: 'ADD_CHECKLIST', text })}
+                  onRemoveChecklist={(id) => dispatch({ type: 'REMOVE_CHECKLIST', id })}
                 />
+              </div>
 
-                <ResultsTabs
-                  activeTab={state.activeTab}
-                  includedQuestionsCount={includedQuestionsCount}
-                  activeFindingsCount={activeFindingsCount}
-                  onSelectTab={(tab) => dispatch({ type: 'SET_TAB', tab })}
+              <div id="panel-questions" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-questions" hidden={state.activeTab !== 'questions'}>
+                <Questions
+                  draft={state.draft}
+                  review={review}
+                  isStale={stale}
+                  onEditQuestion={(id, text) => dispatch({ type: 'EDIT_QUESTION', id, text })}
+                  onToggleQuestion={(id) => dispatch({ type: 'TOGGLE_QUESTION', id })}
+                  onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
+                  onRemoveQuestion={(id) => dispatch({ type: 'REMOVE_QUESTION', id })}
+                  onMoveQuestion={(id, delta) => dispatch({ type: 'MOVE_QUESTION', id, delta })}
+                  onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                 />
+              </div>
 
-                <div id="panel-brief" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-brief" hidden={state.activeTab !== 'brief'}>
-                  <BriefPanel
-                    draft={state.draft}
-                    review={review}
-                    focusFieldDecision={focusFieldDecision}
-                    onEditField={(key, value) => dispatch({ type: 'EDIT_FIELD', key, value })}
-                    onResetField={(key) => dispatch({ type: 'RESET_FIELD', key })}
-                    onToggleChecklist={(id) => dispatch({ type: 'TOGGLE_CHECKLIST', id })}
-                    onEditChecklist={(id, text) => dispatch({ type: 'EDIT_CHECKLIST', id, text })}
-                    onAddChecklist={(text) => dispatch({ type: 'ADD_CHECKLIST', text })}
-                    onRemoveChecklist={(id) => dispatch({ type: 'REMOVE_CHECKLIST', id })}
-                  />
-                </div>
+              <div id="panel-findings" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-findings" hidden={state.activeTab !== 'findings'}>
+                <Findings
+                  review={review}
+                  activeFilter={state.activeFilter}
+                  selectedFindingId={state.selectedFindingId}
+                  focusFindingSeq={state.focusFindingSeq}
+                  focusDecision={state.focusDecision}
+                  isActiveTab={state.activeTab === 'findings'}
+                  onSetFilter={(filter) => dispatch({ type: 'SET_FILTER', filter })}
+                  onSelectQuote={handleSelectQuoteFromFindings}
+                  onConfirmFinding={(id) => dispatch({ type: 'CONFIRM_FINDING', id })}
+                  onDismissFinding={(id) => dispatch({ type: 'DISMISS_FINDING', id })}
+                  onUndoFinding={(id) => dispatch({ type: 'UNDO_FINDING', id })}
+                  onEditInBrief={handleEditInBrief}
+                />
+              </div>
+            </section>
 
-                <div id="panel-questions" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-questions" hidden={state.activeTab !== 'questions'}>
-                  <Questions
-                    draft={state.draft}
-                    review={review}
-                    isStale={stale}
-                    onEditQuestion={(id, text) => dispatch({ type: 'EDIT_QUESTION', id, text })}
-                    onToggleQuestion={(id) => dispatch({ type: 'TOGGLE_QUESTION', id })}
-                    onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
-                    onRemoveQuestion={(id) => dispatch({ type: 'REMOVE_QUESTION', id })}
-                    onMoveQuestion={(id, delta) => dispatch({ type: 'MOVE_QUESTION', id, delta })}
-                    onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
-                  />
-                </div>
+            <div className="pane-source-col">
+              <ProofLedger
+                review={review}
+                selectedFindingId={state.selectedFindingId}
+                returnToFindingId={state.returnToFindingId}
+                returnLabel={returnBriefFocusId ? 'Back to brief' : 'Back to finding'}
+                mobileExpanded={mobileOriginalOpen}
+                onCloseMobile={() => setMobileOriginalOpen(false)}
+                onSelectFinding={(id) => {
+                  setReturnBriefFocusId(null);
+                  dispatch({ type: 'SELECT_FINDING', id, fromLedger: true });
+                }}
+                onBackToFinding={handleBackFromLedger}
+              />
 
-                <div id="panel-findings" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-findings" hidden={state.activeTab !== 'findings'}>
-                  <Findings
-                    review={review}
-                    activeFilter={state.activeFilter}
-                    selectedFindingId={state.selectedFindingId}
-                    focusFindingSeq={state.focusFindingSeq}
-                    focusDecision={state.focusDecision}
-                    isActiveTab={state.activeTab === 'findings'}
-                    onSetFilter={(filter) => dispatch({ type: 'SET_FILTER', filter })}
-                    onSelectQuote={handleSelectQuoteFromFindings}
-                    onConfirmFinding={(id) => dispatch({ type: 'CONFIRM_FINDING', id })}
-                    onDismissFinding={(id) => dispatch({ type: 'DISMISS_FINDING', id })}
-                    onUndoFinding={(id) => dispatch({ type: 'UNDO_FINDING', id })}
-                    onEditInBrief={handleEditInBrief}
-                  />
-                </div>
-              </>
-            )}
-          </section>
+              <div className="source-actions-bar">
+                <button
+                  type="button"
+                  className="btn btn--quiet"
+                  aria-expanded={showComposer}
+                  onClick={() => setComposerOpen((prev) => !prev)}
+                >
+                  {showComposer ? 'Hide request editor' : 'Edit request'}
+                </button>
+              </div>
 
-          {review ? (
-            <ProofLedger
-              review={review}
-              selectedFindingId={state.selectedFindingId}
-              returnToFindingId={state.returnToFindingId}
-              onSelectFinding={(id) => dispatch({ type: 'SELECT_FINDING', id, fromLedger: true })}
-              onBackToFinding={(id) => dispatch({ type: 'BACK_TO_FINDING', id })}
-            />
-          ) : null}
-        </div>
+              {showComposer ? composerNode : null}
+            </div>
+          </div>
+        )}
       </main>
 
       <footer className="colophon">

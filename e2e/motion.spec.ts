@@ -6,7 +6,7 @@ const POTTERY_REQUEST =
 async function review(page: Page, text: string) {
   await page.getByLabel('Client request').fill(text);
   await page.getByRole('button', { name: 'Review request' }).click();
-  await expect(page.getByRole('heading', { name: /decisions settled/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 }
 
 /** Longest active animation duration on the page, in ms (CSS animations, transitions and WAAPI). */
@@ -64,22 +64,26 @@ test.describe('Motion layer', () => {
     await expect(page.locator('#panel-brief')).toHaveAttribute('data-enter', 'prev');
   });
 
-  test('chips stagger in on a new review but not after a confirm', async ({ page }) => {
+  test('decision rows inside Review details stagger in on a new review but not after a confirm', async ({ page }) => {
     await page.goto('/');
     await review(page, POTTERY_REQUEST);
-    await expect(page.locator('.decision-grid')).toHaveClass(/decision-grid--enter/);
+    await page.locator('#review-details > summary').click();
+    await expect(page.locator('.decision-list')).toHaveClass(/decision-list--enter/);
 
-    await page.locator('.decision-grid').evaluate((el) => el.setAttribute('data-mark', 'same-node'));
+    await page.locator('.decision-list').evaluate((el) => el.setAttribute('data-mark', 'same-node'));
     await page.getByRole('tab', { name: /Findings/ }).click();
     await page.getByRole('button', { name: 'Confirm' }).first().click();
     // Same DOM node: the list was not remounted, so the stagger does not replay
-    await expect(page.locator('.decision-grid')).toHaveAttribute('data-mark', 'same-node');
+    await expect(page.locator('.decision-list')).toHaveAttribute('data-mark', 'same-node');
   });
 
-  test('ledger trace starts an ink sweep on the selected quote', async ({ page }) => {
+  test('ledger trace starts an ink sweep on the selected quote', async ({ page }, testInfo) => {
     await page.goto('/');
     await review(page, POTTERY_REQUEST);
-    await page.getByRole('button', { name: /19 March/ }).first().click();
+    if (testInfo.project.name === 'mobile') {
+      await page.getByRole('button', { name: 'View original' }).click();
+    }
+    await page.locator('#proof-ledger button', { hasText: '19 March' }).first().click();
     const name = await page
       .locator('.quote-mark--active')
       .first()
@@ -124,7 +128,7 @@ test.describe('Motion layer', () => {
 test.describe('Motion layer with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('no animation runs longer than 1ms anywhere in the journey', async ({ page, context }) => {
+  test('no animation runs longer than 1ms anywhere in the journey', async ({ page, context }, testInfo) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
 
@@ -134,7 +138,10 @@ test.describe('Motion layer with reduced motion', () => {
     await review(page, POTTERY_REQUEST);
     expect(await longestAnimationMs(page)).toBeLessThanOrEqual(1);
 
-    await page.getByRole('button', { name: /19 March/ }).first().click();
+    if (testInfo.project.name === 'mobile') {
+      await page.getByRole('button', { name: 'View original' }).click();
+    }
+    await page.locator('#proof-ledger button', { hasText: '19 March' }).first().click();
     expect(await longestAnimationMs(page)).toBeLessThanOrEqual(1);
 
     await page.getByRole('tab', { name: /Client questions/ }).click();

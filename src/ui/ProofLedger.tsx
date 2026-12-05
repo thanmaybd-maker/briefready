@@ -6,6 +6,9 @@ interface ProofLedgerProps {
   review: Review;
   selectedFindingId: string | null;
   returnToFindingId: string | null;
+  returnLabel?: string;
+  mobileExpanded?: boolean;
+  onCloseMobile?: () => void;
   onSelectFinding: (id: string) => void;
   onBackToFinding: (id: string) => void;
 }
@@ -53,6 +56,9 @@ export function ProofLedger({
   review,
   selectedFindingId,
   returnToFindingId,
+  returnLabel = 'Back to finding',
+  mobileExpanded = false,
+  onCloseMobile,
   onSelectFinding,
   onBackToFinding,
 }: ProofLedgerProps) {
@@ -71,12 +77,14 @@ export function ProofLedger({
   return (
     <section
       id="proof-ledger"
-      className="pane-ledger"
+      className={`pane-ledger${mobileExpanded ? '' : ' pane-ledger--collapsed'}`}
       aria-labelledby="ledger-heading"
     >
       <div className="proof-well">
         <div className="proof-well__head">
-          <h2 id="ledger-heading">Original request</h2>
+          <h2 id="ledger-heading" tabIndex={-1}>
+            Original request
+          </h2>
           <div className="proof-well__legend">
             <span className="legend-swatch">
               <span className="legend-bar legend-bar--confirmed" aria-hidden="true" />
@@ -92,7 +100,16 @@ export function ProofLedger({
                 className="btn btn--link"
                 onClick={() => onBackToFinding(returnToFindingId)}
               >
-                Back to finding
+                {returnLabel}
+              </button>
+            ) : null}
+            {mobileExpanded && onCloseMobile ? (
+              <button
+                type="button"
+                className="btn btn--quiet mobile-only-bar"
+                onClick={onCloseMobile}
+              >
+                Hide original
               </button>
             ) : null}
           </div>

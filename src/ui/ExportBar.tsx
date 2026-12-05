@@ -35,6 +35,7 @@ interface ExportBarProps {
   copyFeedback: CopyFeedback;
   onCopyFeedback: (feedback: CopyFeedback) => void;
   onDismissFeedback: () => void;
+  mode?: 'full' | 'primary' | 'secondary' | 'feedback';
 }
 
 export function ExportBar({
@@ -44,6 +45,7 @@ export function ExportBar({
   copyFeedback,
   onCopyFeedback,
   onDismissFeedback,
+  mode = 'full',
 }: ExportBarProps) {
   const manualRef = useRef<HTMLTextAreaElement>(null);
   const [flashKey, setFlashKey] = useState<ExportKey | null>(null);
@@ -90,56 +92,60 @@ export function ExportBar({
   // Single primary button rule: Copy brief is primary only when review is fresh.
   const copyBriefClass = isStale ? 'btn btn--secondary' : 'btn btn--primary';
 
-  return (
-    <section className="export-bar" aria-label="Copy and export">
-      <div className="export-bar__buttons">
-        <button
-          type="button"
-          className={copyBriefClass}
-          disabled={isStale}
-          onClick={() => handleCopy('brief', 'Brief copied', briefPlainText(draft, review))}
-        >
-          <SwapLabel idle="Copy brief" done="✓ Copied" active={flashKey === 'brief'} />
-        </button>
+  const primaryButton = (
+    <button
+      type="button"
+      className={copyBriefClass}
+      disabled={isStale}
+      onClick={() => handleCopy('brief', 'Brief copied', briefPlainText(draft, review))}
+    >
+      <SwapLabel idle="Copy brief" done="✓ Copied" active={flashKey === 'brief'} />
+    </button>
+  );
 
-        <button
-          type="button"
-          className="btn btn--quiet"
-          disabled={isStale}
-          onClick={() => handleCopy('checklist', 'Checklist copied', checklistPlainText(draft))}
-        >
-          <SwapLabel idle="Copy checklist" done="✓ Copied" active={flashKey === 'checklist'} />
-        </button>
+  const secondaryButtons = (
+    <div className="export-bar__buttons">
+      <button
+        type="button"
+        className="btn btn--quiet"
+        disabled={isStale}
+        onClick={() => handleCopy('checklist', 'Checklist copied', checklistPlainText(draft))}
+      >
+        <SwapLabel idle="Copy checklist" done="✓ Copied" active={flashKey === 'checklist'} />
+      </button>
 
-        <button
-          type="button"
-          className="btn btn--quiet"
-          disabled={isStale}
-          onClick={() => handleCopy('questions', 'Client questions copied', questionsMessage(draft))}
-        >
-          <SwapLabel idle="Copy questions" done="✓ Copied" active={flashKey === 'questions'} />
-        </button>
+      <button
+        type="button"
+        className="btn btn--quiet"
+        disabled={isStale}
+        onClick={() => handleCopy('questions', 'Client questions copied', questionsMessage(draft))}
+      >
+        <SwapLabel idle="Copy questions" done="✓ Copied" active={flashKey === 'questions'} />
+      </button>
 
-        <button
-          type="button"
-          className="btn btn--quiet"
-          disabled={isStale}
-          onClick={() => handleCopy('markdown', 'Markdown copied', reviewPackMarkdown(draft, review))}
-        >
-          <SwapLabel idle="Copy Markdown" done="✓ Copied" active={flashKey === 'markdown'} />
-        </button>
+      <button
+        type="button"
+        className="btn btn--quiet"
+        disabled={isStale}
+        onClick={() => handleCopy('markdown', 'Markdown copied', reviewPackMarkdown(draft, review))}
+      >
+        <SwapLabel idle="Copy Markdown" done="✓ Copied" active={flashKey === 'markdown'} />
+      </button>
 
-        <button
-          type="button"
-          className="btn btn--quiet"
-          disabled={isStale}
-          onClick={handleDownload}
-        >
-          <SwapLabel idle="Download .md" done="✓ Saved" active={flashKey === 'download'} />
-        </button>
-      </div>
+      <button
+        type="button"
+        className="btn btn--quiet"
+        disabled={isStale}
+        onClick={handleDownload}
+      >
+        <SwapLabel idle="Download .md" done="✓ Saved" active={flashKey === 'download'} />
+      </button>
+    </div>
+  );
 
-      <p className="export-status" aria-live="polite">
+  const feedbackBlock = (
+    <>
+      <p className="export-status" aria-live="polite" role="status">
         {isStale
           ? 'Exports are paused because the client request changed. Select Review request to update.'
           : copyFeedback.kind === 'copied'
@@ -166,6 +172,38 @@ export function ExportBar({
           />
         </div>
       ) : null}
+    </>
+  );
+
+  if (mode === 'primary') {
+    return <div className="export-primary-wrap">{primaryButton}</div>;
+  }
+
+  if (mode === 'feedback') {
+    return <div>{feedbackBlock}</div>;
+  }
+
+  if (mode === 'secondary') {
+    return (
+      <details id="more-exports-disclosure" className="disclosure">
+        <summary className="disclosure__summary">
+          <span>More exports</span>
+          <span className="disclosure__meta">Checklist, questions, Markdown (.md)</span>
+        </summary>
+        <div className="disclosure__body export-bar">
+          {secondaryButtons}
+        </div>
+      </details>
+    );
+  }
+
+  return (
+    <section className="export-bar" aria-label="Copy and export">
+      <div className="export-bar__buttons">
+        {primaryButton}
+        {secondaryButtons}
+      </div>
+      {feedbackBlock}
     </section>
   );
 }

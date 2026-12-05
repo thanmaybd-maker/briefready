@@ -6,10 +6,10 @@
   --space-sm: 12px;
   --space-md: 16px;
   --space-lg: 24px;
-  --space-xl: 40px;
-  --space-2xl: 64px;
-  --space-3xl: 96px;
-  --space-4xl: 144px;
+  --space-xl: 36px;
+  --space-2xl: 56px;
+  --space-3xl: 76px;
+  --space-4xl: 120px;
 
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
@@ -19,8 +19,8 @@
   --text-2xl: 1.728rem;
   --text-3xl: 2.074rem;
   --text-display-s: 1.44rem;
-  --text-display: 1.728rem;
-  --text-section: 1.2rem;
+  --text-display: 1.75rem;
+  --text-section: 1.25rem;
   --text-title: 1rem;
   --text-lead: 1rem;
 
@@ -31,55 +31,57 @@
   --dur-short: 220ms;
   --dur-long: 420ms;
 
-  --color-paper: oklch(94% 0.011 92);
-  --color-paper-2: oklch(90.5% 0.015 88);
-  --color-paper-3: oklch(87% 0.017 86);
-  --color-ink: oklch(17% 0.012 60);
-  --color-ink-2: oklch(27% 0.012 58);
-  --color-muted: oklch(41% 0.014 60);
-  --color-rule: oklch(68% 0.016 75);
-  --color-rule-2: oklch(34% 0.012 60);
-  --color-accent: oklch(44% 0.13 32);
-  --color-accent-ink: oklch(95% 0.012 90);
-  --color-focus: oklch(48% 0.17 32);
-  --color-error: oklch(45% 0.17 27);
-  --color-success: oklch(34% 0.10 148);
+  /* Proof desk palette (START-HERE.md): #F5F5F0 canvas, crisp tinted sheet, #182B2A ink, #126454 action, #81511A ambiguity */
+  --color-paper: #f5f5f0;
+  --color-sheet: #fcfcf9;
+  --color-paper-2: #eeeee8;
+  --color-paper-3: #e4e8e3;
+  --color-ink: #182b2a;
+  --color-ink-2: #2b403f;
+  --color-muted: #4b5d5b;
+  --color-rule: #ccd4cc;
+  --color-rule-2: #9caeaa;
 
-  --color-confirmed-ink: oklch(29% 0.095 148);
-  --color-confirmed-bg: oklch(89.5% 0.026 148);
-  --color-confirmed-rule: oklch(44% 0.10 148);
+  --color-accent: #126454;
+  --color-accent-strong: #0d4e42;
+  --color-accent-ink: #fafaf6;
+  --color-focus: #126454;
+  --color-error: #9c2b2b;
+  --color-error-tint: #f8e8e8;
+  --color-success: #126454;
 
-  --color-unclear-ink: oklch(32% 0.095 68);
-  --color-unclear-bg: oklch(89.5% 0.042 84);
-  --color-unclear-rule: oklch(50% 0.12 72);
+  --color-confirmed-ink: #114c40;
+  --color-confirmed-bg: #dfede6;
+  --color-confirmed-rule: #126454;
 
-  /* Missing is absence, not alarm: neutral ink, never the accent hue */
-  --color-missing-ink: oklch(36% 0.012 60);
-  --color-missing-bg: oklch(91% 0.008 85);
-  --color-missing-rule: oklch(52% 0.012 70);
+  --color-unclear-ink: #6b4212;
+  --color-unclear-bg: #f6f2e6;
+  --color-unclear-rule: #81511a;
 
-  /* The red pencil: the one accent. "Act here" and "your marks" only */
-  --color-accent-strong: oklch(38% 0.13 32);
-  --color-pencil-tint: oklch(91% 0.035 40);
-  --color-error-bg: oklch(91% 0.03 27);
+  --color-missing-ink: #3d4f4d;
+  --color-missing-bg: #f0f2ef;
+  --color-missing-rule: #8d9c98;
 
-  --color-spotlight-bg: oklch(84% 0.072 84);
-  --color-ink-sweep: oklch(97% 0.03 90 / 0.9);
+  --color-pencil-tint: #e4f1ec;
+  --color-spotlight-bg: #efe3be;
+  --color-ink-sweep: oklch(97% 0.02 100 / 0.9);
 
   --font-display: "Zilla Slab", ui-serif, Georgia, serif;
-  --font-body: "Spectral", ui-serif, Georgia, serif;
-  --font-outlier: "Libre Franklin", ui-sans-serif, sans-serif;
+  --font-body: "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: "Spectral", ui-serif, Georgia, serif;
 
   --radius-card: 0;
+  --radius-btn: 5px;
+  --radius-input: 3px;
   --radius-pill: 0;
   --rule-hair: 1px;
   --shadow-card: none;
   --tracking-display: -0.02em;
   --display-weight: 700;
 
-  --container: 1440px;
-  --gutter: 40px;
-  --gap-columns: 32px;
+  --container: 1272px;
+  --gutter: 32px;
+  --gap-columns: 36px;
   --section-gap-s: 120px;
   --section-gap: 144px;
   --section-gap-l: 176px;
@@ -101,7 +103,7 @@
   }
 }
 
-@media (max-width: 40rem) {
+@media (max-width: 47.5rem) {
   :root {
     --gutter: 16px;
     --gap-columns: 16px;
