@@ -1,0 +1,147 @@
+/**
+ * Main-thread controller for the lazy on-device AI Web Worker.
+ *
+ * Guarantees:
+ *   - Does not construct a Worker until the user explicitly enables on-device AI.
+ *   - Automatically selects 'compact' memory profile on mobile / <= 4 GB RAM devices
+ *     and 'warm' on 8 GB+ laptops.
+ *   - Discards stale worker responses if a newer request is analysed first.
+ */
+import type { Review } from '../engine/types';
+import type { NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
+import type { WorkerInboundMessage, WorkerOutboundMessage } from './worker';
+
+export interface NeuralEnhanceResponse {
+  review: Review;
+  bundle: NeuralBundle;
+}
+
+interface NavigatorWithMemory extends Navigator {
+  deviceMemory?: number;
+}
+
+export function detectMemoryProfile(): NeuralMemoryProfile {
+  if (typeof navigator === 'undefined') return 'warm';
+  const nav = navigator as NavigatorWithMemory;
+  const mem = nav.deviceMemory;
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  if (isMobileUa || (typeof mem === 'number' && mem <= 4)) return 'compact';
+  return 'warm';
+}
+
+export class NeuralAiClient {
+  private worker: Worker | null = null;
+  private nextRequestId = 1;
+  private latestRequestId = 0;
+  private pending = new Map<
+    number,
+    { resolve: (res: NeuralEnhanceResponse) => void; reject: (err: Error) => void }
+  >();
+  private warmupPromise: Promise<void> | null = null;
+  private warmupResolvers: { resolve: () => void; reject: (err: Error) => void } | null = null;
+  private progressListeners = new Set<(ev: NeuralProgressEvent) => void>();
+  public readonly memoryProfile: NeuralMemoryProfile;
+
+  constructor(memoryProfile: NeuralMemoryProfile = detectMemoryProfile()) {
+    this.memoryProfile = memoryProfile;
+  }
+
+  onProgress(listener: (ev: NeuralProgressEvent) => void): () => void {
+    this.progressListeners.add(listener);
+    return () => {
+      this.progressListeners.delete(listener);
+    };
+  }
+
+  private emitProgress(ev: NeuralProgressEvent): void {
+    for (const fn of this.progressListeners) fn(ev);
+  }
+
+  private ensureWorker(): Worker {
+    if (this.worker) return this.worker;
+    const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    w.addEventListener('message', (ev: MessageEvent<WorkerOutboundMessage>) => {
+      const msg = ev.data;
+      if (msg.type === 'progress') {
+        this.emitProgress(msg.event);
+        return;
+      }
+      if (msg.type === 'ready') {
+        this.warmupResolvers?.resolve();
+        this.warmupResolvers = null;
+        return;
+      }
+      if (msg.type === 'result') {
+        const entry = this.pending.get(msg.requestId);
+        if (entry) {
+          this.pending.delete(msg.requestId);
+          entry.resolve({ review: msg.review, bundle: msg.bundle });
+        }
+        return;
+      }
+      if (msg.type === 'error') {
+        const err = new Error(msg.message);
+        if (typeof msg.requestId === 'number') {
+          const entry = this.pending.get(msg.requestId);
+          if (entry) {
+            this.pending.delete(msg.requestId);
+            entry.reject(err);
+          }
+        } else {
+          this.warmupResolvers?.reject(err);
+          this.warmupResolvers = null;
+          this.warmupPromise = null;
+        }
+        this.emitProgress({ stage: 'error', status: msg.message });
+      }
+    });
+    w.addEventListener('error', (ev) => {
+      const err = new Error(ev.message || 'On-device AI worker crashed.');
+      this.warmupResolvers?.reject(err);
+      this.warmupResolvers = null;
+      this.warmupPromise = null;
+      for (const [, p] of this.pending) p.reject(err);
+      this.pending.clear();
+      this.emitProgress({ stage: 'error', status: err.message });
+    });
+    this.worker = w;
+    return w;
+  }
+
+  private post(msg: WorkerInboundMessage): void {
+    this.ensureWorker().postMessage(msg);
+  }
+
+  warmup(): Promise<void> {
+    if (this.warmupPromise) return this.warmupPromise;
+    this.warmupPromise = new Promise<void>((resolve, reject) => {
+      this.warmupResolvers = { resolve, reject };
+      this.post({ type: 'warmup', memoryProfile: this.memoryProfile });
+    });
+    return this.warmupPromise;
+  }
+
+  enhance(review: Review): Promise<NeuralEnhanceResponse> {
+    const requestId = this.nextRequestId++;
+    this.latestRequestId = requestId;
+    return new Promise<NeuralEnhanceResponse>((resolve, reject) => {
+      this.pending.set(requestId, { resolve, reject });
+      this.post({ type: 'enhance', requestId, review, memoryProfile: this.memoryProfile });
+    });
+  }
+
+  isLatest(requestId: number): boolean {
+    return requestId === this.latestRequestId;
+  }
+
+  dispose(): void {
+    if (this.worker) {
+      this.worker.postMessage({ type: 'dispose' } satisfies WorkerInboundMessage);
+      this.worker.terminate();
+      this.worker = null;
+    }
+    this.warmupPromise = null;
+    this.warmupResolvers = null;
+    this.pending.clear();
+  }
+}

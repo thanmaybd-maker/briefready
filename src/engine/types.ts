@@ -47,9 +47,37 @@ export type FindingKind =
   | 'alternative' // two options offered ("WordPress or Webflow", "3 or 4 pages")
   | 'conflict' // two different values for one decision ("10 Dec" and "end of month")
   | 'tension' // two quoted cues that pull against each other ("simple" + a large feature list)
+  | 'review' // a definite request the rules could not map; quoted so it never disappears (Needs your review)
   | 'missing'; // a decision the request does not mention
 
 export type FindingSource = 'rules' | 'ai' | 'user';
+
+/**
+ * What a clause is doing, decided before familiar nouns are matched (repair, 5 Dec).
+ * "The existing website is for reference only" is context even though "website" is a known word.
+ */
+export type ClauseRole = 'request' | 'exclusion' | 'tentative' | 'context' | 'question' | 'unresolved';
+
+/** One clause of the request with its role. text === request.slice(start, end). */
+export interface ClauseReading {
+  start: number;
+  end: number;
+  text: string;
+  role: ClauseRole;
+}
+
+/** The structured shape of a finding read from a whole clause rather than a single noun. */
+export type FindingFacet = 'requirement' | 'responsibility' | 'acceptance' | 'constraint';
+
+/** A measurable limit. "under 2 MB" is '<' (exactly 2 MB fails); "at most 2 MB" is '<='. */
+export interface Constraint {
+  object: string;
+  comparator: '<' | '<=' | '>' | '>=' | '=' | 'between';
+  value: number;
+  /** Upper bound for 'between'. */
+  max?: number;
+  unit: string;
+}
 
 export interface Finding {
   id: string;
@@ -64,6 +92,10 @@ export interface Finding {
   reason: string;
   source: FindingSource;
   isExclusion?: boolean;
+  /** Set when the finding was read from a whole clause: an actor's ability, an owner, a sign-off or a limit. */
+  facet?: FindingFacet;
+  /** Set for facet 'constraint'. */
+  constraint?: Constraint;
   /** Set by the UI when the person confirms or dismisses a finding. Never changes spans. */
   userConfirmed?: boolean;
   dismissed?: boolean;
@@ -103,7 +135,11 @@ export interface BriefField {
   findingIds: string[];
 }
 
-export type ChecklistKind = 'deliverable' | 'page' | 'feature' | 'integration' | 'exclusion' | 'open';
+/**
+ * 'responsibility' (who supplies what, by when) and 'constraint' (a measurable limit) were added
+ * in the repair; both are Confirmed rows and print in their own export sections.
+ */
+export type ChecklistKind = 'deliverable' | 'page' | 'feature' | 'integration' | 'responsibility' | 'constraint' | 'exclusion' | 'open';
 
 export interface ChecklistItem {
   id: string;
@@ -136,6 +172,8 @@ export interface Review {
   grounding: GroundingReport;
   /** Chat speaker prefixes ("sarah:", "Sarah Chen:") recognised and excluded from analysis. */
   speakers: SourceSpan[];
+  /** Every clause with its role. Optional so stored sessions from before the repair still load. */
+  clauses?: ClauseReading[];
 }
 
 /* ---------------- Editable draft (the UI edits this, never the Review) ---------------- */

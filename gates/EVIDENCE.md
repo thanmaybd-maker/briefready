@@ -48,3 +48,22 @@ Measured end-to-end inside Chromium from Review click to rendered `#readiness-he
 
 - **Forced-colors (`forcedColors: 'active'`) verification in Chromium:** `.quote-mark--confirmed` computed `textDecorationStyle: "solid"`, `.quote-mark--unclear` computed `textDecorationStyle: "dashed"`.
 - **Evaluation boundary note:** Manual baseline comparison shows a manual pass typically takes several minutes of re-reading and manual list formatting, whereas BriefReady surfaces grounded quotes, exclusions, conflicts, draft, and copyable client questions in under `75 ms` locally (`43.5–70.6 ms` across all 6 benchmark inputs). External human user testing with independent freelancers is planned for Round 3 per the Round 1 PDF milestone schedule.
+
+
+## 5. Engine Repair UI Integration Pass (`2026-12-05 ~22:34 IST`, Gemini UI/styles/tests only; `src/engine/**` untouched)
+
+### Changes made
+1. **Needs your review (`src/ui/App.tsx`, `src/ui/Findings.tsx`, `src/ui/FindingItem.tsx`, `src/ui/ProofLedger.tsx`, `src/ui/state.ts`, `src/styles/app.css`):** Rendered every `kind === 'review'` finding in a dedicated **Needs your review** block placed directly above `<ResultsTabs>` (never hidden behind a tab or disclosure) and at the top of Findings (`#decision-review`) with its exact quote, two-way source trace button, Confirm/Dismiss controls, and a visible **"What does this mean?"** input that live-adds/updates a checklist row via `addChecklistItem` / `editChecklistItem`.
+2. **Missing-decision copy & "Point to it" (`src/ui/FindingItem.tsx`, `src/ui/Findings.tsx`, `src/ui/ProofLedger.tsx`, `src/ui/App.tsx`):** Replaced `"No quote: The request does not mention this."` with `"No <decision title> found in the request"` (e.g. `"No budget found in the request"`) and added a **"Point to it"** action that lets the user select text in **Original request** and apply it via `editField(draft, key, selectedText)` marked `"Edited by you"`, leaving `review.findings` and `spans` untouched.
+3. **Checklist grouping & constraint comparator words (`src/ui/ChecklistPanel.tsx`, `src/utils/formatters.ts`):** Grouped rows cleanly into **Deliverables** (`deliverable|page|feature|integration`), **Responsibilities** (`responsibility`), **Limits and checks** (`constraint`, displaying comparator words like `"must be less than 2 MB"` via `formatConstraintWords`), and **Not included** (`exclusion`, zero checkboxes), preserving edit, reset, done, and source trace on every row.
+4. **Context clauses (`src/utils/ledgerRuns.ts`, `src/ui/ProofLedger.tsx`, `src/styles/app.css`):** Styled `Review.clauses` entries with `role === 'context'` in muted dotted-underline style (`.ledger-context`) with tooltip `"Mentioned as reference or current state, not scope"` while guarding cleanly when `Review.clauses` is `undefined`.
+5. **Layout & E2E portability (`e2e/layout.spec.ts`, `e2e/workflow.spec.ts`, `src/ui/components.test.tsx`):** Verified above-the-fold first editable deliverable at `375x812` and `1352x636`, collapsed `ReadinessStrip` into `Review details`, measured individual text node bounds via `Range.getClientRects()` across `320/375/768/1024/1352px` with zero clipping/overflow, and replaced the hard-coded screenshot path in `e2e/workflow.spec.ts` with `testInfo.outputPath(...)`.
+
+### Live verification evidence
+- **`node docs/repair/acceptance.mjs`:** **7 PASS, 0 FAIL**
+- **`npm run typecheck`:** Passed (`tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit`, `0` errors)
+- **`npm run check:static`:** Passed (`33 source files checked, 0 violations`)
+- **`npm test` (Vitest `5.1.2`):** **7 test files, 164/164 tests passed** (`state.test.ts` 8, `repair.test.ts` 42, `labelled.test.ts` 72 / `70 inputs, 99 mandatory items, 0 misses, 0 false confirmations`, `gate2.test.ts` 19, `motion.test.ts` 5, `utils.test.ts` 9, `components.test.tsx` 9)
+- **`npm run build` (Vite `8.4.1`):** Clean build (`dist/index.html` `2.09 kB` / `0.86 kB` gzip, JS `431.88 kB` / `132.00 kB` gzip, CSS `33.54 kB` / `6.12 kB` gzip)
+- **Hallmark `sloplint`:** `0 FAIL, 0 REFLEX, 1 WARN across 21 file(s)` (the 1 `WARN 41` is from unimported `src/styles/theme.css`)
+- **`npx playwright test`:** **43 passed, 7 skipped, 0 failed** (`0` console errors across desktop and mobile; `smoke.spec.ts`, `workflow.spec.ts` #1–#9, `motion.spec.ts`, and 5-viewport `layout.spec.ts`)

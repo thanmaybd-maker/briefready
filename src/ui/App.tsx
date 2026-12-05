@@ -57,6 +57,8 @@ export function App() {
   const [composerOpen, setComposerOpen] = useState(false);
   const [mobileOriginalOpen, setMobileOriginalOpen] = useState(false);
   const [returnBriefFocusId, setReturnBriefFocusId] = useState<string | null>(null);
+  const [pointingDecision, setPointingDecision] = useState<DecisionKey | null>(null);
+  const [reviewClarifications, setReviewClarifications] = useState<Record<string, string>>({});
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const didRestore = useRef(false);
 
@@ -80,6 +82,8 @@ export function App() {
       setComposerOpen(false);
       setMobileOriginalOpen(false);
       setReturnBriefFocusId(null);
+      setPointingDecision(null);
+      setReviewClarifications({});
       draftHeadingRef.current?.focus();
     }
   }, [state.reviewSeq]);
@@ -131,6 +135,10 @@ export function App() {
   const nextQuestion = useMemo(
     () => (state.draft ? state.draft.questions.find((q) => q.included) ?? null : null),
     [state.draft],
+  );
+  const reviewItems = useMemo(
+    () => (review ? review.findings.filter((f) => f.kind === 'review' && !f.dismissed && !f.userConfirmed) : []),
+    [review],
   );
 
   const showComposer =
@@ -204,6 +212,45 @@ export function App() {
   const handleEditInBrief = (key: DecisionKey) => {
     dispatch({ type: 'SET_TAB', tab: 'brief' });
     setFocusFieldDecision((prev) => ({ key, seq: (prev?.seq ?? 0) + 1 }));
+  };
+
+  const handleApplyPointedText = (key: DecisionKey, text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    dispatch({ type: 'EDIT_FIELD', key, value: trimmed });
+    setPointingDecision(null);
+    dispatch({ type: 'SET_TAB', tab: 'brief' });
+    setFocusFieldDecision((prev) => ({ key, seq: (prev?.seq ?? 0) + 1 }));
+  };
+
+  const handlePointToIt = (key: DecisionKey) => {
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const ledgerText = document.querySelector('#proof-ledger .proof-text');
+      const sel = window.getSelection();
+      const selected = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+      if (
+        selected &&
+        ledgerText &&
+        sel?.anchorNode &&
+        sel?.focusNode &&
+        ledgerText.contains(sel.anchorNode) &&
+        ledgerText.contains(sel.focusNode)
+      ) {
+        handleApplyPointedText(key, selected);
+        return;
+      }
+    }
+    setPointingDecision(key);
+    setMobileOriginalOpen(true);
+    window.requestAnimationFrame(() => {
+      const heading = document.getElementById('ledger-heading');
+      if (heading) {
+        if (typeof heading.scrollIntoView === 'function') {
+          heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        heading.focus();
+      }
+    });
   };
 
   const composerNode = (
@@ -336,6 +383,74 @@ export function App() {
                 </div>
               ) : null}
 
+              {reviewItems.length > 0 ? (
+                <section id="needs-review-section" className="needs-review-box" aria-labelledby="needs-review-heading">
+                  <div className="pane-head">
+                    <h3 id="needs-review-heading">Needs your review ({reviewItems.length})</h3>
+                    <span className="pane-head__meta">Quoted wording the rules could not classify automatically</span>
+                  </div>
+                  <ul className="needs-review-list">
+                    {reviewItems.map((item) => {
+                      const clarified = reviewClarifications[item.id] ?? '';
+                      const isAdded = Boolean(state.reviewChecklistIds[item.id]);
+                      const srcBtnId = `source-review-${item.id}`;
+                      const quoteText = item.spans[0]?.text ?? item.value;
+                      return (
+                        <li key={item.id} className="needs-review-item">
+                          <div className="needs-review-item__head">
+                            {item.spans.length > 0 ? (
+                              <button
+                                id={srcBtnId}
+                                type="button"
+                                className="quote-pill-btn"
+                                onClick={() => handleTraceFromBrief(item.id, srcBtnId)}
+                              >
+                                &ldquo;{quoteText}&rdquo;
+                              </button>
+                            ) : (
+                              <span className="tag-inline">&ldquo;{quoteText}&rdquo;</span>
+                            )}
+                            <span className="needs-review-item__reason">{item.reason}</span>
+                          </div>
+                          <label htmlFor={`review-clarify-${item.id}`} className="needs-review-label">
+                            What does this mean?
+                          </label>
+                          <input
+                            id={`review-clarify-${item.id}`}
+                            type="text"
+                            className="field-input"
+                            placeholder="Explain what should be built or checked (adds to checklist)…"
+                            value={clarified}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              setReviewClarifications((prev) => ({ ...prev, [item.id]: next }));
+                              dispatch({ type: 'CLARIFY_REVIEW_ITEM', findingId: item.id, text: next });
+                            }}
+                          />
+                          <div className="needs-review-actions">
+                            {isAdded ? <span className="tag-inline tag-inline--edited">Added to checklist</span> : null}
+                            <button
+                              type="button"
+                              className="btn btn--quiet"
+                              onClick={() => dispatch({ type: 'CONFIRM_FINDING', id: item.id })}
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn--quiet"
+                              onClick={() => dispatch({ type: 'DISMISS_FINDING', id: item.id })}
+                            >
+                              Dismiss
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
+
               <ResultsTabs
                 activeTab={state.activeTab}
                 includedQuestionsCount={includedQuestionsCount}
@@ -430,6 +545,7 @@ export function App() {
                   onDismissFinding={(id) => dispatch({ type: 'DISMISS_FINDING', id })}
                   onUndoFinding={(id) => dispatch({ type: 'UNDO_FINDING', id })}
                   onEditInBrief={handleEditInBrief}
+                  onPointToIt={handlePointToIt}
                 />
               </div>
             </section>
@@ -441,6 +557,9 @@ export function App() {
                 returnToFindingId={state.returnToFindingId}
                 returnLabel={returnBriefFocusId ? 'Back to brief' : 'Back to finding'}
                 mobileExpanded={mobileOriginalOpen}
+                pointingDecision={pointingDecision}
+                onApplyPointedText={handleApplyPointedText}
+                onCancelPointing={() => setPointingDecision(null)}
                 onCloseMobile={() => setMobileOriginalOpen(false)}
                 onSelectFinding={(id) => {
                   setReturnBriefFocusId(null);

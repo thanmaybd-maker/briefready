@@ -91,9 +91,15 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     const old = prev.fields.find((o) => o.key === f.key);
     return old?.edited ? { ...f, value: old.value, edited: old.value !== f.original } : f;
   });
+  // Ids carry character offsets, so after the request is edited a different item can reuse an id.
+  // An edit follows the engine wording it was made on: same id and same original text, or, failing
+  // that, the one unclaimed item of the same kind whose original text is identical.
+  const claimed = new Set<DraftChecklistItem>();
   const checklist: DraftChecklistItem[] = next.checklist.map((c) => {
-    const old = prev.checklist.find((o) => o.id === c.id);
+    const old = prev.checklist.find((o) => !o.added && !claimed.has(o) && o.id === c.id && o.original === c.original)
+      ?? prev.checklist.find((o) => !o.added && !claimed.has(o) && o.kind === c.kind && o.original === c.original);
     if (!old) return c;
+    claimed.add(old);
     return { ...c, done: old.done, text: old.edited ? old.text : c.text, edited: old.edited && old.text !== c.original };
   });
   for (const old of prev.checklist) if (old.added) checklist.push(old);

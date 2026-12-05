@@ -40,13 +40,26 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
 
+/** Rows printed in their own sections rather than as deliverables. */
+const SIDE_KINDS = new Set(['exclusion', 'responsibility', 'constraint']);
+const SIDE_SECTIONS: [string, string, string][] = [
+  ['responsibility', 'Responsibilities', 'RESPONSIBILITIES'],
+  ['constraint', 'Limits and checks', 'LIMITS AND CHECKS'],
+];
+
 export function checklistMarkdown(draft: Draft): string {
-  const items = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion' && c.text.trim());
+  const items = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && c.text.trim());
   const excl = draft.checklist.filter((c) => c.kind === 'exclusion' && c.text.replace(/^Not included:\s*/, '').trim());
   const open = draft.checklist.filter((c) => c.open && c.text.trim());
   const lines = ['## Deliverables checklist', ''];
   if (!items.length) lines.push(`- [ ] ${TO_BE_CONFIRMED}`);
   for (const c of items) lines.push(`- [${c.done ? 'x' : ' '}] ${escapeMdInline(c.text)}`);
+  for (const [kind, title] of SIDE_SECTIONS) {
+    const rows = draft.checklist.filter((c) => c.kind === kind && c.text.trim());
+    if (!rows.length) continue;
+    lines.push('', `### ${title}`);
+    for (const c of rows) lines.push(`- [${c.done ? 'x' : ' '}] ${escapeMdInline(c.text)}`);
+  }
   if (excl.length) {
     lines.push('', '### Not included');
     for (const c of excl) lines.push(`- ${escapeMdInline(c.text.replace(/^Not included:\s*/, ''))}`);
@@ -69,9 +82,15 @@ export function briefPlainText(draft: Draft, review: Review): string {
 
 export function checklistPlainText(draft: Draft): string {
   const lines = ['DELIVERABLES CHECKLIST'];
-  const items = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion' && c.text.trim());
+  const items = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && c.text.trim());
   if (!items.length) lines.push(`[ ] ${TO_BE_CONFIRMED}`);
   for (const c of items) lines.push(`[${c.done ? 'x' : ' '}] ${singleLine(c.text)}`);
+  for (const [kind, , heading] of SIDE_SECTIONS) {
+    const rows = draft.checklist.filter((c) => c.kind === kind && c.text.trim());
+    if (!rows.length) continue;
+    lines.push(heading);
+    for (const c of rows) lines.push(`[${c.done ? 'x' : ' '}] ${singleLine(c.text)}`);
+  }
   for (const c of draft.checklist.filter((x) => x.kind === 'exclusion' && x.text.replace(/^Not included:\s*/, '').trim())) lines.push(singleLine(c.text));
   for (const c of draft.checklist.filter((x) => x.open && x.text.trim())) lines.push(singleLine(c.text));
   return lines.join('\n');

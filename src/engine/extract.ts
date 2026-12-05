@@ -3,7 +3,7 @@
  * original text; nothing here invents a value the text does not state.
  */
 import * as chrono from 'chrono-node';
-import type { DecisionKey, Finding, FindingKind, Label, SourceSpan } from './types';
+import type { ClauseReading, DecisionKey, Finding, FindingKind, Label, SourceSpan } from './types';
 import {
   ALREADY_OR_NO_HAVE_RE, BARE_BUDGET_RE, BUDGET_CUE_RE, CURRENT_STATE_RE, DATE_SUBJECT_RE,
   REQUEST_VERB_RE, DEADLINE_CUE_RE, DEFER_RE, HEDGE_RE, PRICE_CONTEXT_RE, HOSTING_OWNER_RE, HOSTING_RE,
@@ -12,24 +12,10 @@ import {
   REVISION_CUE_RE, SPEED_CONTEXT_RE, STATEMENT_PATTERNS, VAGUE_TERMS, toNumber,
 } from './lexicon';
 import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, type Structure } from './segment';
+import { finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
 
 const ACCEPTANCE_RE = new RegExp(STATEMENT_PATTERNS.find((p) => p.decision === 'acceptance')!.re.source, 'i');
 
-type CandKind = 'item' | 'pagecount' | 'pagerange' | 'pagename' | 'date' | 'money' | 'statement' | 'vague';
-
-interface Candidate {
-  decision: DecisionKey;
-  value: string;
-  start: number;
-  end: number;
-  kind: CandKind;
-  complex?: boolean;
-  label?: Label;
-  reason?: string;
-  category?: string;
-  /** Normalised comparison key for conflicts (ISO date, page count, amount). */
-  key?: string;
-}
 
 /** Decisions whose items can be excluded by a negation ("no login", "do not launch on 15 March"). */
 const EXCLUDABLE = new Set<DecisionKey>(['deliverable', 'pages', 'features', 'integrations', 'platform', 'deadline']);
@@ -37,15 +23,21 @@ const EXCLUDABLE = new Set<DecisionKey>(['deliverable', 'pages', 'features', 'in
 export interface ExtractResult {
   findings: Finding[];
   speakers: SourceSpan[];
+  /** Every clause with what it is doing (request, exclusion, tentative, context, question, unresolved). */
+  clauses: ClauseReading[];
 }
 
 export function extract(request: string, now: Date = new Date()): ExtractResult {
   const st = segment(request);
   const speakers: SourceSpan[] = st.speakers.map((r) => span(request, r));
-  if (!request.trim()) return { findings: [], speakers };
+  if (!request.trim()) return { findings: [], speakers, clauses: [] };
 
   let cands = collect(st, now);
   cands = cands.filter((c) => !overlapsAny(st.speakers, c.start, c.end));
+  // Decide what each clause is doing before trusting familiar nouns, then read whole-clause shapes.
+  const pre = preliminaryRoles(st);
+  const reading = interpret(st, pre, cands);
+  cands = [...cands.filter((c) => !reading.drop.has(c)), ...reading.add];
   cands = resolveOverlaps(cands);
 
   const hedges = matches(request, HEDGE_RE);
@@ -57,6 +49,10 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   const itemFindings: { f: Finding; c: Candidate; clause: Range }[] = [];
 
   for (const c of cands) {
+    if (c.kind === 'review') {
+      findings.push(tag(make(request, c.decision, 'review', 'unclear', c.value, [{ start: c.start, end: c.end }], c.reason ?? 'Needs your review.'), c));
+      continue;
+    }
     const clause = rangeAt(st.clauses, c.start) ?? { start: 0, end: request.length };
     const sentence = rangeAt(st.sentences, c.start) ?? clause;
     const phrase = phraseAround(st, clause, c.start, c.end);
@@ -107,16 +103,16 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     if (c.kind === 'statement') {
       if (c.label !== 'unclear' && hedge) {
         const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
-        findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
-          deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so confirm before relying on it.'));
+        findings.push(tag(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
+          deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so confirm before relying on it.'), c));
         continue;
       }
       if (c.label !== 'unclear' && isQuestion) {
-        findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
-          'Asked as a question rather than confirmed.'));
+        findings.push(tag(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
+          'Asked as a question rather than confirmed.'), c));
         continue;
       }
-      findings.push(make(request, c.decision, 'item', c.label ?? 'confirmed', c.value, [{ start: c.start, end: c.end }], c.reason ?? ''));
+      findings.push(tag(make(request, c.decision, 'item', c.label ?? 'confirmed', c.value, [{ start: c.start, end: c.end }], c.reason ?? ''), c));
       continue;
     }
 
@@ -159,8 +155,8 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
 
     if (hedge) {
       const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
-      findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [union(hedge, c)],
-        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.'));
+      findings.push(tag(make(request, c.decision, 'hedge', 'unclear', c.value, [union(hedge, c)],
+        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.'), c));
       continue;
     }
 
@@ -171,7 +167,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     }
 
     const label: Label = c.label ?? 'confirmed';
-    const f = make(request, c.decision, 'item', label, c.value, [{ start: c.start, end: c.end }], c.reason ?? 'Stated in the request.');
+    const f = tag(make(request, c.decision, 'item', label, c.value, [{ start: c.start, end: c.end }], c.reason ?? 'Stated in the request.'), c);
     itemFindings.push({ f, c, clause });
   }
 
@@ -180,7 +176,14 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   out = resolveConflicts(request, st, out);
   out = addTensions(request, st, out, cands);
   out = dedupe(out);
-  return { findings: out, speakers };
+  return { findings: out, speakers, clauses: finalRoles(pre, cands) };
+}
+
+/** Carries the clause-level shape (ability, owner, limit) from a candidate onto its finding. */
+function tag(f: Finding, c: Candidate): Finding {
+  if (c.facet) f.facet = c.facet;
+  if (c.constraint) f.constraint = c.constraint;
+  return f;
 }
 
 /* ------------------------------------------------------------------ collect */
@@ -229,6 +232,11 @@ function collect(st: Structure, now: Date): Candidate[] {
   for (const r of chrono.en.GB.parse(text, now, { forwardDate: true })) {
     const rawDate = r.text.trim();
     if (/^(?:right\s+)?now$/i.test(rawDate)) continue;
+    // "book a tractor by the hour", "paid by the day": a rate, not a date.
+    if (/^(?:the\s+)?(?:hour|day|week|month|minute|night)$/i.test(rawDate)) continue;
+    // "cancel up to 2 hours before the slot", "the evening before": an offset from an event, not a launch date.
+    if (/^(?:\d+|an?|one|two|three)\s*(?:minutes?|mins?|hours?|hrs?)\s+(?:before|after|earlier|later|prior)\b/i.test(rawDate)
+      || /^(?:the\s+)?(?:evening|night|morning|day)\s+(?:before|after)$/i.test(rawDate)) continue;
     const certainDay = r.start.isCertain('day') || r.start.isCertain('weekday');
     if (!certainDay && !r.start.isCertain('month')) continue;
     let start = r.index;
@@ -241,13 +249,18 @@ function collect(st: Structure, now: Date): Candidate[] {
     const nearby = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 20));
     const isDuration = /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate);
     if (!isDuration && !DEADLINE_CUE_RE.test(clauseText) && !DEADLINE_CUE_RE.test(nearby)) continue;
+    // "Meera will send the jingle file by 9 Nov": the date belongs to a handoff, not to the launch.
+    // Only the stretch of the clause that leads to this date counts: "Photos will be shared by 20 Dec and the site must be live by 10 Jan".
+    const leadText = text.slice(clause.start, start);
+    const cut = [...leadText.matchAll(/[,;]|\b(?:but|while|then|and (?=the|our|we|i|it|launch|go|site|app))\b/gi)].pop();
+    if (!isDuration && isHandoff(cut ? leadText.slice((cut.index ?? 0) + cut[0].length) : leadText)) continue;
     const subject = lastSubject(text.slice(clause.start, start));
     if (subject && subject.group !== 'launch') {
       // A date for the text, images, a draft or a payment is a milestone, not the launch deadline.
       if (subject.group === 'content' || subject.group === 'assets') {
         const s0 = clause.start + subject.index;
         out.push({
-          decision: subject.group, value: text.slice(s0, end), start: s0, end, kind: 'statement', label: 'unclear',
+          decision: subject.group, value: text.slice(s0, end), start: s0, end, kind: 'statement', label: 'unclear', category: 'milestone',
           reason: subject.group === 'content'
             ? 'A date for the text is given, but not who writes it.'
             : 'A date for images or brand files is given, but not who provides them.',
@@ -736,7 +749,7 @@ function addTensions(request: string, st: Structure, findings: Finding[], cands:
 /* ------------------------------------------------------------------ helpers */
 
 function resolveOverlaps(cands: Candidate[]): Candidate[] {
-  const groupOf = (c: Candidate) => (c.kind === 'vague' ? `v:${c.decision}` : c.kind === 'statement' ? `s:${c.decision}` : `i:${c.decision}`);
+  const groupOf = (c: Candidate) => (c.kind === 'vague' ? `v:${c.decision}` : c.kind === 'statement' ? `s:${c.decision}` : c.kind === 'review' ? `r:${c.decision}` : `i:${c.decision}`);
   const sorted = [...cands].sort((a, b) => (b.end - b.start) - (a.end - a.start) || a.start - b.start);
   const kept: Candidate[] = [];
   for (const c of sorted) {

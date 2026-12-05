@@ -1,4 +1,4 @@
-import { highlightSegments, type Finding, type Label, type SourceSpan } from '../engine';
+import { highlightSegments, type ClauseReading, type Finding, type Label, type SourceSpan } from '../engine';
 
 export interface LedgerRun {
   key: string;
@@ -8,17 +8,80 @@ export interface LedgerRun {
   label: Exclude<Label, 'missing'> | null;
   findingIds: string[];
   isSpeaker: boolean;
+  isContext: boolean;
+}
+
+interface OffsetRange {
+  start: number;
+  end: number;
+}
+
+function splitByRanges(
+  request: string,
+  base: LedgerRun,
+  ranges: OffsetRange[],
+  flag: 'isSpeaker' | 'isContext',
+  suffix: string,
+): LedgerRun[] {
+  if (ranges.length === 0 || base.label !== null || base.isSpeaker) return [base];
+
+  const out: LedgerRun[] = [];
+  let cursor = base.start;
+  for (const r of ranges) {
+    if (r.end <= base.start || r.start >= base.end) continue;
+    const s = Math.max(base.start, r.start);
+    const e = Math.min(base.end, r.end);
+    if (s > cursor) {
+      out.push({
+        key: `${cursor}-${s}`,
+        start: cursor,
+        end: s,
+        text: request.slice(cursor, s),
+        label: null,
+        findingIds: [],
+        isSpeaker: false,
+        isContext: base.isContext,
+      });
+    }
+    if (e > s) {
+      out.push({
+        key: `${s}-${e}-${suffix}`,
+        start: s,
+        end: e,
+        text: request.slice(s, e),
+        label: null,
+        findingIds: [],
+        isSpeaker: flag === 'isSpeaker',
+        isContext: flag === 'isContext' ? true : base.isContext,
+      });
+      cursor = e;
+    }
+  }
+  if (cursor < base.end) {
+    out.push({
+      key: `${cursor}-${base.end}`,
+      start: cursor,
+      end: base.end,
+      text: request.slice(cursor, base.end),
+      label: null,
+      findingIds: [],
+      isSpeaker: false,
+      isContext: base.isContext,
+    });
+  }
+  return out;
 }
 
 /**
- * Combines engine highlightSegments with review.speakers so chat speaker
- * prefixes render in muted ink while preserving exact UTF-16 equality:
- * runs.map(r => r.text).join('') === request.
+ * Combines engine highlightSegments with review.speakers and context clauses so chat
+ * speaker prefixes and reference/current-state clauses render in muted ink while
+ * preserving exact UTF-16 equality: runs.map(r => r.text).join('') === request.
  */
 export function buildLedgerRuns(
   request: string,
   findings: Finding[],
   speakers: SourceSpan[] = [],
+  clauses?: ClauseReading[],
 ): LedgerRun[] {
   const segs = highlightSegments(request, findings);
   if (segs.length === 0) return [];
@@ -27,75 +90,27 @@ export function buildLedgerRuns(
     .filter((s) => s.doc === 'request' && s.start >= 0 && s.end <= request.length && s.end > s.start)
     .sort((a, b) => a.start - b.start);
 
-  if (validSpeakers.length === 0) {
-    return segs.map((s) => ({
-      key: `${s.start}-${s.end}`,
-      start: s.start,
-      end: s.end,
-      text: s.text,
-      label: s.label,
-      findingIds: s.findingIds,
-      isSpeaker: false,
-    }));
-  }
+  const validContext = (clauses ?? [])
+    .filter((c) => c.role === 'context' && c.start >= 0 && c.end <= request.length && c.end > c.start)
+    .sort((a, b) => a.start - b.start);
 
-  const runs: LedgerRun[] = [];
-  for (const seg of segs) {
-    if (seg.label !== null) {
-      runs.push({
-        key: `${seg.start}-${seg.end}`,
-        start: seg.start,
-        end: seg.end,
-        text: seg.text,
-        label: seg.label,
-        findingIds: seg.findingIds,
-        isSpeaker: false,
-      });
-      continue;
-    }
+  const baseRuns: LedgerRun[] = segs.map((s) => ({
+    key: `${s.start}-${s.end}`,
+    start: s.start,
+    end: s.end,
+    text: s.text,
+    label: s.label,
+    findingIds: s.findingIds,
+    isSpeaker: false,
+    isContext: false,
+  }));
 
-    let cursor = seg.start;
-    for (const sp of validSpeakers) {
-      if (sp.end <= seg.start || sp.start >= seg.end) continue;
-      const spStart = Math.max(seg.start, sp.start);
-      const spEnd = Math.min(seg.end, sp.end);
-      if (spStart > cursor) {
-        runs.push({
-          key: `${cursor}-${spStart}`,
-          start: cursor,
-          end: spStart,
-          text: request.slice(cursor, spStart),
-          label: null,
-          findingIds: [],
-          isSpeaker: false,
-        });
-      }
-      if (spEnd > spStart) {
-        runs.push({
-          key: `${spStart}-${spEnd}-sp`,
-          start: spStart,
-          end: spEnd,
-          text: request.slice(spStart, spEnd),
-          label: null,
-          findingIds: [],
-          isSpeaker: true,
-        });
-        cursor = spEnd;
-      }
-    }
+  const afterSpeakers =
+    validSpeakers.length === 0
+      ? baseRuns
+      : baseRuns.flatMap((run) => splitByRanges(request, run, validSpeakers, 'isSpeaker', 'sp'));
 
-    if (cursor < seg.end) {
-      runs.push({
-        key: `${cursor}-${seg.end}`,
-        start: cursor,
-        end: seg.end,
-        text: request.slice(cursor, seg.end),
-        label: null,
-        findingIds: [],
-        isSpeaker: false,
-      });
-    }
-  }
+  if (validContext.length === 0) return afterSpeakers;
 
-  return runs;
+  return afterSpeakers.flatMap((run) => splitByRanges(request, run, validContext, 'isContext', 'ctx'));
 }

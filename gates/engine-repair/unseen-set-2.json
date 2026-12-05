@@ -1,0 +1,149 @@
+[
+  {
+    "id": "u2-01-whatsapp-gym",
+    "text": "hi bro need landing page for my gym asap. pls add class timetable and a whatsapp enquiry button. max 5 sections. no blog pls. maybe we do membership payments later. Rahul will send logo by 12 Jan. our old site is gymfit.in just for refrence",
+    "mustConfirm": [
+      "class timetable",
+      "whatsapp enquiry button",
+      "max 5 sections",
+      "Rahul will send logo by 12 Jan"
+    ],
+    "mustNotConfirm": [
+      "membership payments later",
+      "gymfit.in"
+    ],
+    "mustExclude": [
+      "blog"
+    ]
+  },
+  {
+    "id": "u2-02-procurement-annual-report",
+    "text": "Dear Sir/Madam, Pursuant to tender ref. HF/2026/14, the Foundation requires typesetting of its Annual Report 2026 in A4 format, 64 pages. Deliverables shall be a print-ready PDF and the editable InDesign files. Ms. Kavita Rao (Finance) shall supply the audited financial tables by 20 February 2027. The final layout is subject to written approval from the Board Secretary, Mr. Anil Menon. Photography and translation are excluded from the scope of this tender, and the previous year's report is attached for reference only. We may consider an accessible HTML version in future.",
+    "mustConfirm": [
+      "A4 format",
+      "64 pages",
+      "print-ready PDF",
+      "audited financial tables by 20 February 2027",
+      "written approval from the Board Secretary"
+    ],
+    "mustNotConfirm": [
+      "previous year's report",
+      "accessible HTML version"
+    ],
+    "mustExclude": [
+      "Photography",
+      "translation"
+    ]
+  },
+  {
+    "id": "u2-03-bulleted-menu-card",
+    "text": "Menu card for Spice Route:\n- Size: A5, double-sided, 2 pages\n- 40 dishes max, English only\n- Chef Marco gives the dish descriptions by 3 March\n- Prices in INR, no currency symbol\n- Leave out the allergen icons\n- Mrs. Fernandes must sign off before printing\n- Our current menu is a plain Word file, just FYI\n- Maybe a QR code for the wine list, we'll see",
+    "mustConfirm": [
+      "A5, double-sided",
+      "40 dishes max",
+      "Chef Marco gives the dish descriptions by 3 March",
+      "Mrs. Fernandes must sign off"
+    ],
+    "mustNotConfirm": [
+      "plain Word file",
+      "QR code for the wine list"
+    ],
+    "mustExclude": [
+      "allergen icons"
+    ]
+  },
+  {
+    "id": "u2-04-partner-chat-law-site",
+    "text": "Priya: We need the website redesigned with home, about, practice areas and contact pages. It must have a contact form that emails both of us.\nVikram: I still think we should add a client login portal.\nPriya: Let's not, too costly. Skip the portal for now. And no stock photos please.\nVikram: Fine. Launch by 15 April.\nPriya: I thought 30 April? Anyway Sunita will send the attorney bios by 1 March. Our current site is on Wix, ignore that. Final nod from Priya before go-live.",
+    "mustConfirm": [
+      "contact form that emails both of us",
+      "attorney bios by 1 March",
+      "Final nod from Priya"
+    ],
+    "mustNotConfirm": [
+      "15 April",
+      "30 April",
+      "on Wix"
+    ],
+    "mustExclude": [
+      "client login portal",
+      "stock photos"
+    ]
+  },
+  {
+    "id": "u2-05-hinglish-kirana-app",
+    "text": "Sir, we want a mobile app for our kirana store, Android only. Customer should be able to browse items, add to cart and order for home delivery. Payment sirf cash on delivery rakhna, online payment nahi chahiye. Delivery within 5 km only. Hamara purana WhatsApp catalogue chal raha hai, that is just for reference. Mr. Gupta ji will approve the final APK, tab tak payment nahi hoga. Maybe baad mein loyalty points bhi daal denge. Logo Sunil bhaiya will share by Friday.",
+    "mustConfirm": [
+      "Android only",
+      "add to cart",
+      "home delivery",
+      "cash on delivery",
+      "within 5 km only",
+      "Mr. Gupta ji will approve",
+      "Sunil bhaiya will share by Friday"
+    ],
+    "mustNotConfirm": [
+      "purana WhatsApp catalogue",
+      "loyalty points"
+    ],
+    "mustExclude": [
+      "online payment"
+    ]
+  },
+  {
+    "id": "u2-06-podcast-edit",
+    "text": "Hi, I have 6 raw interview recordings for my podcast. Each one needs to be cut to 25 minutes max, with background noise removed and my intro jingle added. Meera from the studio will send the jingle file by 9 Nov. Clean up the ums in every episode except episode 5, and no video version, not needed. Episode 2 might need re-recording, not sure. Deliver as MP3 at 320 kbps, but my host Arjun has to approve each episode before upload. Last season's episodes are attached as examples of the sound I like.",
+    "mustConfirm": [
+      "25 minutes max",
+      "background noise removed",
+      "Meera from the studio will send the jingle file by 9 Nov",
+      "MP3 at 320 kbps",
+      "Arjun has to approve each episode"
+    ],
+    "mustNotConfirm": [
+      "might need re-recording",
+      "Last season's episodes"
+    ],
+    "mustExclude": [
+      "video version",
+      "episode 5"
+    ]
+  },
+  {
+    "id": "u2-07-data-cleaning",
+    "text": "Our CRM export has 48,000 rows. Please dedupe on email and standardise phone numbers to +91 format, and flag any row with a missing phone instead of deleting it. Leave out the address column, it is not to be touched. Dev from our IT team will send the export by 2 Dec. We already have a macro that fixes city names, mentioned only for reference. Maybe we also merge the two sheets later. Sign-off from Ms. Iyer in compliance is needed before delivery.",
+    "mustConfirm": [
+      "48,000 rows",
+      "dedupe on email",
+      "+91 format",
+      "Dev from our IT team will send the export by 2 Dec",
+      "Sign-off from Ms. Iyer"
+    ],
+    "mustNotConfirm": [
+      "macro that fixes city names",
+      "merge the two sheets"
+    ],
+    "mustExclude": [
+      "address column"
+    ]
+  },
+  {
+    "id": "u2-08-mobile-game-level",
+    "text": "Need one new level for our puzzle game Tilekeep, built in Unity. It should use a 12x12 grid with 3 enemy types and a par time of 90 seconds. Ananya will deliver the art assets by 5 Feb. No new music, and do not include in-app purchases. Level 7 of the live game is the difficulty reference only. We might add a boss at the end, will decide after playtests. Producer Leo signs off after the playtest.",
+    "mustConfirm": [
+      "12x12 grid",
+      "3 enemy types",
+      "90 seconds",
+      "Ananya will deliver the art assets by 5 Feb",
+      "Leo signs off"
+    ],
+    "mustNotConfirm": [
+      "Level 7",
+      "boss at the end"
+    ],
+    "mustExclude": [
+      "new music",
+      "in-app purchases"
+    ]
+  }
+]

@@ -1,4 +1,4 @@
-import type { Draft } from '../engine';
+import type { Constraint, Draft } from '../engine';
 import type { FindingChange } from './storage';
 
 const INFERRED_DATE_RE = /^(.*?)\s*\((\d{4}-\d{2}-\d{2})\)$/;
@@ -21,6 +21,25 @@ export function splitInferredDate(value: string): FormattedDateValue {
     primary: match[1].trim(),
     inferredIso: match[2],
   };
+}
+
+/** Turns a structured constraint comparator into plain words (e.g. "<" 2 MB -> "must be less than 2 MB"). */
+export function formatConstraintWords(c: Constraint): string {
+  const unit = c.unit ? ` ${c.unit}` : '';
+  switch (c.comparator) {
+    case '<':
+      return `must be less than ${c.value}${unit}`;
+    case '<=':
+      return `must be at most ${c.value}${unit}`;
+    case '>':
+      return `must be more than ${c.value}${unit}`;
+    case '>=':
+      return `must be at least ${c.value}${unit}`;
+    case '=':
+      return `must equal ${c.value}${unit}`;
+    case 'between':
+      return `must be between ${c.value} and ${c.max ?? c.value}${unit}`;
+  }
 }
 
 /** Returns true if the user has edited fields, checklist items, questions, or findings. */

@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { META, type Finding, type Review } from '../engine';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { META, type DecisionKey, type Finding, type Review } from '../engine';
 import { buildLedgerRuns } from '../utils/ledgerRuns';
 
 interface ProofLedgerProps {
@@ -8,19 +8,25 @@ interface ProofLedgerProps {
   returnToFindingId: string | null;
   returnLabel?: string;
   mobileExpanded?: boolean;
+  pointingDecision?: DecisionKey | null;
+  onApplyPointedText?: (decision: DecisionKey, text: string) => void;
+  onCancelPointing?: () => void;
   onCloseMobile?: () => void;
   onSelectFinding: (id: string) => void;
   onBackToFinding: (id: string) => void;
 }
 
+const CONTEXT_TOOLTIP = 'Mentioned as reference or current state, not scope';
+
 const KIND_ORDER: Record<string, number> = {
   conflict: 0,
   tension: 1,
   alternative: 2,
-  hedge: 3,
-  vague: 4,
-  exclusion: 5,
-  item: 6,
+  review: 3,
+  hedge: 4,
+  vague: 5,
+  exclusion: 6,
+  item: 7,
 };
 
 function orderCoveringIds(
@@ -52,19 +58,53 @@ function accessibleQuoteLabel(
   return parts.length > 0 ? parts.join('; ') : 'Highlighted request wording';
 }
 
+function readSelectionInside(container: HTMLElement | null): string {
+  if (typeof window === 'undefined' || !container) return '';
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return '';
+  const text = sel.toString().trim();
+  if (!text) return '';
+  const anchor = sel.anchorNode;
+  const focus = sel.focusNode;
+  if (anchor && container.contains(anchor) && focus && container.contains(focus)) {
+    return text;
+  }
+  return '';
+}
+
 export function ProofLedger({
   review,
   selectedFindingId,
   returnToFindingId,
   returnLabel = 'Back to finding',
   mobileExpanded = false,
+  pointingDecision = null,
+  onApplyPointedText,
+  onCancelPointing,
   onCloseMobile,
   onSelectFinding,
   onBackToFinding,
 }: ProofLedgerProps) {
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const [capturedSelection, setCapturedSelection] = useState('');
+
+  useEffect(() => {
+    setCapturedSelection('');
+  }, [pointingDecision, review.request]);
+
+  useEffect(() => {
+    if (!pointingDecision || typeof document === 'undefined') return;
+    const syncSelection = () => {
+      const text = readSelectionInside(textRef.current);
+      if (text) setCapturedSelection(text);
+    };
+    document.addEventListener('selectionchange', syncSelection);
+    return () => document.removeEventListener('selectionchange', syncSelection);
+  }, [pointingDecision]);
+
   const runs = useMemo(
-    () => buildLedgerRuns(review.request, review.findings, review.speakers),
-    [review.request, review.findings, review.speakers],
+    () => buildLedgerRuns(review.request, review.findings, review.speakers, review.clauses),
+    [review.request, review.findings, review.speakers, review.clauses],
   );
 
   const findingsById = useMemo(
@@ -72,12 +112,27 @@ export function ProofLedger({
     [review.findings],
   );
 
+  const handleCapture = () => {
+    if (!pointingDecision) return;
+    const text = readSelectionInside(textRef.current);
+    if (text) setCapturedSelection(text);
+  };
+
+  const handleApplyPointed = () => {
+    if (!pointingDecision || !onApplyPointedText) return;
+    const live = readSelectionInside(textRef.current);
+    const chosen = live || capturedSelection;
+    if (!chosen) return;
+    onApplyPointedText(pointingDecision, chosen);
+    setCapturedSelection('');
+  };
+
   let seenSelected = false;
 
   return (
     <section
       id="proof-ledger"
-      className={`pane-ledger${mobileExpanded ? '' : ' pane-ledger--collapsed'}`}
+      className={`pane-ledger${mobileExpanded || pointingDecision ? '' : ' pane-ledger--collapsed'}`}
       aria-labelledby="ledger-heading"
     >
       <div className="proof-well">
@@ -115,7 +170,37 @@ export function ProofLedger({
           </div>
         </div>
 
-        <p className="proof-text">
+        {pointingDecision ? (
+          <div className="pointing-banner" role="region" aria-label="Point to text in original request">
+            <p className="pointing-banner__text">
+              Select text below to fill <strong>{META[pointingDecision].title}</strong> in your draft
+              {capturedSelection ? `: “${capturedSelection}”` : '.'}
+            </p>
+            <div className="pointing-banner__actions">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                disabled={!capturedSelection}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleApplyPointed}
+              >
+                Use selected text
+              </button>
+              {onCancelPointing ? (
+                <button type="button" className="btn btn--quiet" onClick={onCancelPointing}>
+                  Cancel
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        <p
+          ref={textRef}
+          className="proof-text"
+          onMouseUp={handleCapture}
+          onKeyUp={handleCapture}
+        >
           {runs.map((run) => {
             if (run.isSpeaker) {
               return (
@@ -125,6 +210,13 @@ export function ProofLedger({
               );
             }
             if (run.label === null || run.findingIds.length === 0) {
+              if (run.isContext) {
+                return (
+                  <span key={run.key} className="ledger-context" title={CONTEXT_TOOLTIP}>
+                    {run.text}
+                  </span>
+                );
+              }
               return <span key={run.key}>{run.text}</span>;
             }
 

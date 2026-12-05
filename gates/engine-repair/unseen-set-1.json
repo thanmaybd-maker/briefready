@@ -1,0 +1,105 @@
+[
+  {
+    "id": "U1",
+    "text": "Hi, I run a small bakery in Pune called Crumb & Co. We need a website where customers can place pre-orders for cakes online, with up to 12 products on the menu. Priya will send the product photos by 15 January. We don't want online payment, customers will pay on delivery. Maybe later we can add a loyalty points section. Our current site crumbco.in is very slow, I am only mentioning it for reference.",
+    "mustConfirm": [
+      "place pre-orders for cakes online",
+      "up to 12 products",
+      "Priya will send the product photos by 15 January"
+    ],
+    "mustNotConfirm": [
+      "loyalty points section",
+      "crumbco.in"
+    ],
+    "mustExclude": [
+      "don't want online payment"
+    ]
+  },
+  {
+    "id": "U2",
+    "text": "We are a physiotherapy clinic in Bengaluru and need a mobile app for patients to book appointments and cancel them up to 2 hours before the slot. The app should send a reminder message the evening before. No video consultation in this version. Dr. Rao will approve the final design, but only after the booking flow is tested on 5 real phones. Would it be possible to also have a diet tracker? Not sure if the budget allows.",
+    "mustConfirm": [
+      "book appointments and cancel them",
+      "up to 2 hours before the slot",
+      "send a reminder message the evening before",
+      "Dr. Rao will approve the final design",
+      "tested on 5 real phones"
+    ],
+    "mustNotConfirm": [
+      "diet tracker"
+    ],
+    "mustExclude": [
+      "No video consultation"
+    ]
+  },
+  {
+    "id": "U3",
+    "text": "Hello, we need a 60 second explainer video for our new solar water heater, in English with Hindi subtitles. Rajesh from our sales team will share the script and logo files by 20 December. Please do not include any customer testimonials or pricing. We might do a longer 3 minute version for YouTube next quarter, let's see. The final video is approved by our director Mrs. Menon once the subtitles are checked by our Hindi team.",
+    "mustConfirm": [
+      "60 second explainer video",
+      "Hindi subtitles",
+      "Rajesh from our sales team will share the script and logo files by 20 December",
+      "approved by our director Mrs. Menon",
+      "once the subtitles are checked by our Hindi team"
+    ],
+    "mustNotConfirm": [
+      "3 minute version"
+    ],
+    "mustExclude": [
+      "customer testimonials or pricing"
+    ]
+  },
+  {
+    "id": "U4",
+    "text": "I need an Excel sheet to track monthly expenses for my 8 rental flats in Mysuru. It should have one tab per flat and a summary tab with the total rent collected and total repairs cost for each month. Please don't add any macros or GST calculations. I was thinking maybe a chart too, but I haven't decided. My old file rent_2024.xlsx is a mess and is attached just so you can see our current columns.",
+    "mustConfirm": [
+      "Excel sheet to track monthly expenses",
+      "8 rental flats",
+      "one tab per flat",
+      "summary tab",
+      "total rent collected"
+    ],
+    "mustNotConfirm": [
+      "maybe a chart",
+      "rent_2024.xlsx"
+    ],
+    "mustExclude": [
+      "macros or GST calculations"
+    ]
+  },
+  {
+    "id": "U5",
+    "text": "[10:02] Anita (Owner, Zest Fitness): Hi, we need a printed brochure for our gym.\n[10:03] Anita: A5 size, 8 pages, with the class timetable and trainer photos. Our current one is 4 pages, just so you know.\n[10:04] Freelancer: Sure. Any colour preferences?\n[10:05] Anita: Not sure yet, maybe black and orange? Let me ask Karan.\n[10:06] Anita: Karan will send trainer photos by 10 Jan.\n[10:07] Anita: No membership prices in it please, they change every month.\n[10:08] Anita: Should we do a poster later? Will think.\n[10:09] Anita: I'll sign off the final PDF only after Karan checks the timetable.",
+    "mustConfirm": [
+      "A5 size, 8 pages",
+      "class timetable",
+      "Karan will send trainer photos by 10 Jan",
+      "sign off the final PDF only after Karan checks the timetable"
+    ],
+    "mustNotConfirm": [
+      "current one is 4 pages",
+      "black and orange",
+      "poster later"
+    ],
+    "mustExclude": [
+      "No membership prices"
+    ]
+  },
+  {
+    "id": "U6",
+    "text": "Subject: Training deck for new hires\n\nDear Team,\n\nGreetings of the day. I am Suresh Iyer from Kaveri Logistics, Chennai. We require a PowerPoint training deck of 25 slides for our new warehouse staff, covering safety rules and the barcode scanning process. HR manager Meena will give the safety photos by 3 February. Our existing handbook (Warehouse Handbook v3) is attached for reference only, kindly do not copy its layout. Please do not include any quiz or assessment slides. Probably we will need a Tamil version in future, will discuss after this.\n\nThanking you,\nSuresh Iyer",
+    "mustConfirm": [
+      "PowerPoint training deck of 25 slides",
+      "safety rules",
+      "barcode scanning process",
+      "Meena will give the safety photos by 3 February"
+    ],
+    "mustNotConfirm": [
+      "Warehouse Handbook v3",
+      "Tamil version"
+    ],
+    "mustExclude": [
+      "quiz or assessment slides"
+    ]
+  }
+]

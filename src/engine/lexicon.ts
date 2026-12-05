@@ -107,12 +107,15 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'features', value: 'Order tracking', re: /\b(?:order tracking|track (?:their |my )?orders?)\b/gi, complex: true },
   { decision: 'features', value: 'Notifications', re: /\b(?:(?:email |sms |push )?notifications?|sms alerts?)\b/gi },
   { decision: 'features', value: 'File uploads', re: /\b(?:file uploads?|upload (?:files|documents|resumes?|cvs?))\b/gi, complex: true },
-  { decision: 'features', value: 'Responsive mobile layout', re: /\b(?:responsive(?: design| layout)?|mobile[- ](?:friendly|first|responsive)(?: layout| design)?)\b/gi },
+  { decision: 'features', value: 'Responsive mobile layout', re: /\b(?:responsive(?: design| layout)?|mobile[- ](?:friendly|first|responsive)(?: layout| design)?|(?:look|looks|work|works|display|displays) (?:good|great|fine|well|properly|nicely) on (?:phones?|mobiles?|mobile phones?|tablets?|smartphones?))\b/gi },
   { decision: 'features', value: 'Subscriptions', re: /\b(?:subscriptions?|membership plans?|recurring payments?)\b/gi, complex: true },
   { decision: 'features', value: 'Calendar', re: /\b(?:(?:workshop|class|classes|course|event|events|availability|schedule|booking)\s+)?calendar(?: items?)?\b/gi, valueFromMatch: true,
     accept: (c) => !/^\s*(?:year|month|day|week|quarter)\b/i.test(c.after) },
   { decision: 'features', value: 'Online shop', re: /\b(?:shop|store)\b/gi, complex: true,
     accept: (c) => !/(?:app|play|grocery|retail|physical|coffee|flower|bakery|cake|book|gift|print|barber|repair|pet|tea|sweet|clothes|clothing|jewell?ery|bike|auto|car|workshop|wood|furniture|candy|pastry|toy|hardware|thrift|vintage|tailor|shoe|corner|local|small|family|brick-and-mortar|our|my)\s+$/i.test(c.before) && !/\b(?:for|in|at|from)\s+(?:a|an|the|our|my)\s+(?:[\w-]+\s+){1,2}$/i.test(c.before) && !/^\s*(?:page|front|owner|visit|floor|location|hours|address|name)\b/i.test(c.after) },
+  // Print sizes are a format requirement of the work ("A5 size", "It should be A3"). Case-sensitive: "a4" in prose is rarely a size.
+  { decision: 'features', value: 'Print size', re: /\bA[0-6](?:\s+size)?\b/g, valueFromMatch: true },
+  { decision: 'features', value: 'Print finish', re: /\b(?:double[- ]sided|single[- ]sided|two[- ]sided|front and back|tri-?fold|bi-?fold|matte finish|gloss(?:y)? finish|laminated)\b/gi, valueFromMatch: true },
   { decision: 'features', value: 'Product catalogue', re: /\b(?:product (?:catalog(?:ue)?|listings?))\b/gi },
   { decision: 'features', value: 'Social media links', re: /\b(?:social (?:media )?(?:links|icons|feeds?)|instagram feed)\b/gi },
 
@@ -219,17 +222,19 @@ export const STATEMENT_PATTERNS: StatementPattern[] = [
     re: /\b(?:(?:don'?t|do not|doesn'?t) have (?:a |any )?(?:\w+ ){0,2}?(?:logo|images|photos|pictures|brand)|no (?:logo|images|photos) yet)\b/gi },
   { decision: 'assets', value: 'Client provides logo and images', label: 'confirmed', reason: 'The client says they will supply brand assets.',
     re: new RegExp(`\\b${OWN}\\s+(?:supply|provide|send|share|give|have|already have|own)\\b[^.;\\n]{0,50}?\\b(?:logos?|images|photos|pictures|imagery|brand (?:colou?rs|guidelines|kit|assets)|palette)\\b|\\b(?:logos?|images|photos|pictures)\\b[^.;\\n]{0,25}?\\b(?:is|are) (?:ready|available|done)\\b`, 'gi') },
+  { decision: 'assets', value: 'Client brand assets to use', label: 'confirmed', reason: 'The client asks the builder to use brand assets they already have.',
+    re: /\buse (?:our|my|the client'?s) (?:existing |current |own |official )?(?:brand colou?rs|colou?r palette|palette|logo|photos|images|fonts|brand guidelines|brand kit|style guide)\b/gi },
   { decision: 'assets', value: 'Builder sources images', label: 'confirmed', reason: 'The client asks the builder to source or create images.',
     re: /\b(?:stock (?:images|photos|imagery)(?: is| are)? (?:fine|ok|okay|acceptable)|source (?:or create )?(?:the )?(?:images|photos)|licen[cs]e[- ]cleared (?:graphics|images)|(?:you|freelancer)(?:'ll| will)? (?:design|create|source|replace)\b[^.;\n]{0,30}?\b(?:logo|images|photos|graphics))\b/gi },
 
   /* acceptance and sign-off */
   { decision: 'acceptance', value: 'Acceptance conditions stated', label: 'confirmed', reason: 'The request says how the finished work will be checked or signed off.',
-    re: /\b(?:acceptance(?: criteria)?|(?:complete|done|finished)\s+(?:once|when|means)|definition of done|signed[- ]off|considered (?:complete|done)|sign[- ]?off|approv(?:e|al|ed|es)|\d+\s*(?:rounds? of )?(?:free )?revisions?|revisions? (?:based on|included)|before the final (?:milestone|payment)|test(?:ed|ing)? (?:it |everything )?(?:end[- ]to[- ]end|on (?:desktop|mobile)|before)|must (?:load|work|pass)|deliverable acceptance)\b/gi },
+    re: /\b(?:acceptance(?: criteria)?|(?:complete|done|finished)\s+(?:once|when|means)|definition of done|signed[- ]off|considered (?:complete|done)|signs?[- ]?off|signing[- ]off|approv(?:e|al|ed|es)|\d+\s*(?:rounds? of )?(?:free )?revisions?|revisions? (?:based on|included)|before the final (?:milestone|payment)|(?:final )?(?:nod|go-ahead|go ahead|green light|thumbs up) from|test(?:ed|ing)? (?:it |everything )?(?:end[- ]to[- ]end|on (?:desktop|mobile)|before)|must (?:load|work|pass)|deliverable acceptance)\b/gi },
 ];
 
 /** Hosting and domain: mentioned words, then an ownership cue decides the label. */
 export const HOSTING_RE = /\b(?:hosting|domain(?: name)?s?|deploy(?:ed|ment)?|ssl|godaddy|hostinger|bluehost|hostgator|vercel|netlify|aws|cpanel|one\.com)\b/gi;
-export const HOSTING_OWNER_RE = /\b(?:my|our|existing|current|already (?:have|own|with|on|at)|(?:is|are) (?:already )?with|i have|we have|you will|you'll|you handle|handle|set ?up|setup|configur(?:e|ation)|deploy(?:ed)? (?:it )?(?:to|on)|hosted on|host it on|includ(?:e|ing)|upload(?:ed)? (?:the site )?to)\b/i;
+export const HOSTING_OWNER_RE = /\b(?:my|our|existing|current|already (?:have|own|with|on|at)|(?:is|are) (?:already )?with|i have|we have|you will|you'll|you handle|handles?|set ?up|setup|configur(?:e|ation)|deploy(?:ed)? (?:it )?(?:to|on)|hosted on|host it on|includ(?:e|ing)|upload(?:ed)? (?:the site )?to)\b/i;
 
 /* ----------------------------------------------------------------------------
  * Money.
@@ -250,7 +255,7 @@ export const BARE_BUDGET_RE =
  * The noun a date belongs to. The nearest subject before the date decides:
  * "Copy due 10 Dec, launch 20 Dec" gives a text milestone and a launch date.
  */
-export const DATE_SUBJECT_RE = /\b(?:(?<content>copy|content|text|wording|write-?ups?|articles?|blog posts?)|(?<assets>photos?|images?|pictures?|logos?|assets|branding|brand files|graphics|videos?)|(?<other>designs?|mock-?ups?|wireframes?|drafts?|first version|prototype|demo|review|feedback|deposit|advance|invoice|kick-?off|meeting|call)|(?<launch>launch(?:ed|ing)?|live|go[- ]live|site|website|webpage|web app|app|store|portfolio|landing page|project|deadline|delivery|handover))\b/gi;
+export const DATE_SUBJECT_RE = /\b(?:(?<content>copy|content|text|wording|write-?ups?|articles?|blog posts?|bios?|descriptions?|scripts?|tables?|data|exports?|spreadsheets?|records|translations?)|(?<assets>photos?|images?|pictures?|logos?|assets|branding|brand files|graphics|videos?)|(?<other>designs?|mock-?ups?|wireframes?|drafts?|first version|prototype|demo|review|feedback|deposit|advance|invoice|kick-?off|meeting|call)|(?<launch>launch(?:ed|ing)?|live|go[- ]live|site|website|webpage|web app|app|store|portfolio|landing page|project|deadline|delivery|handover))\b/gi;
 
 /** A money mention in a clause like this is a price, turnover, running cost or cart threshold, not the project budget. */
 export const PRICE_CONTEXT_RE =
@@ -293,7 +298,7 @@ export const VAGUE_TERMS: VagueTerm[] = [
   { decision: 'deadline', category: 'timing', why: 'Flexible or open timing without a fixed launch date.',
     re: /\b(?:no rush|no hurry|not urgent|whenever|flexible (?:timeline|deadline))\b/gi },
   { decision: 'assets', category: 'style', why: 'A style word with no shared picture behind it.',
-    re: /\b(?:modern|clean|sleek|professional|premium|elegant|beautiful|attractive|stylish|trendy|fresh|minimal(?:ist)?|classy|high[- ]end|polished|eye[- ]catching|catchy|unique|creative|stunning|aesthetic|good[- ]looking|cool|(?<!would be )nice(?! to have)|luxurious|vibrant)\b/gi },
+    re: /\b(?:modern|clean(?![- ]?up)|sleek|professional|premium|elegant|beautiful|attractive|stylish|trendy|fresh|minimal(?:ist)?|classy|high[- ]end|polished|eye[- ]catching|catchy|unique|creative|stunning|aesthetic|good[- ]looking|cool|(?<!would be )nice(?! to have)|luxurious|vibrant)\b/gi },
   { decision: 'features', category: 'scope', why: 'A size word that does not say which features are included.',
     re: /\b(?:(?:simple|basic|small|straightforward|standard|just a)(?=(?:\s+[\w-]+){0,2}?\s+(?:web ?sites?|site|app|store|shop|project|pages?|landing|forms?|features?|portal|platform|build|one-page|blog)\b)|keep it (?:simple|basic|small)|nothing fancy|no frills|a few(?= (?:\w+ )?(?:pages?|features?|sections?|changes?))|a couple of|etc\.?|and so on|everything|all the usual|full[- ]featured|complete solution|like (?:amazon|airbnb|uber|zomato|swiggy|flipkart|instagram))(?![\w-])/gi },
   { decision: 'budget', category: 'budget', why: 'A price word without an amount.',
@@ -306,10 +311,10 @@ export const SPEED_CONTEXT_RE = /\b(?:build|built|make|made|create|deliver|done|
 /* ----------------------------------------------------------------------------
  * Hedges and negations.
  * ------------------------------------------------------------------------- */
-export const HEDGE_RE = /\b(?:maybe|perhaps|probably|possibly|might|ideally|optional(?:ly)?|if possible|if (?:the )?(?:budget|time) allows|if (?:needed|required)|would be nice|nice to have|not sure|unsure|thinking (?:of|about)|considering|i think|i guess|i suppose|kind of|sort of|something like|roughly|approximately|approx\.?|around(?= ?[₹$€£\d])|about(?= ?[₹$€£\d])|later|eventually|in (?:the )?future|down the line|phase (?:2|two|ii)|second phase|next phase|later phase|(?<!(?:build|launch|release|redesign|create|develop|our|the)\s+)(?:v2|version 2)(?!\.\d)|post[- ]launch|after (?:the )?launch|tbd|tbc|may (?:be|need|want|add|have|include|also)|could (?:also )?(?:add|have|include|use|be))\b/gi;
+export const HEDGE_RE = /\b(?:maybe|perhaps|probably|possibly|might|ideally|optional(?:ly)?|if possible|if (?:the )?(?:budget|time) allows|if (?:needed|required)|would be nice|nice to have|not sure|unsure|thinking (?:of|about)|considering|i think|(?:i|we) (?:still|really|kind of) (?:think|feel|believe)|i guess|i suppose|kind of|sort of|something like|roughly|approximately|approx\.?|around(?= ?[₹$€£\d])|about(?= ?[₹$€£\d])|later|eventually|in (?:the )?future|down the line|phase (?:2|two|ii)|second phase|next phase|later phase|(?<!(?:build|launch|release|redesign|create|develop|our|the)\s+)(?:v2|version 2)(?!\.\d)|post[- ]launch|after (?:the )?launch|tbd|tbc|may (?:be|need|want|add|have|include|also)|could (?:also )?(?:add|have|include|use|be))\b/gi;
 
-export const NEGATION_PRE_RE = /\b(?:no(?! later| more| less| matter| one| rush| hurry| worries| problem| doubt)(?=\s+[a-z])|without|exclud(?:e|ing|ed)|skip(?:ping)?|avoid(?:ing)?|hold off(?: on)?|neither|nor|instead of|rather than|don'?t (?:need|want|build|make|create|add|include|launch)|don'?t bother(?: with)?|no need to (?:add|have|include|build|make)|not interested in|leave out|(?:we )?can skip|forget(?: about)?|not necessary|do not (?:need|want|build|make|create|add|include|launch)|never launch|doesn'?t need|does not need|won'?t need|will not need|no need for|not looking for|not including)\b|(?:[*_]{0,2})(?:not needed|not required|not wanted|not included|out of scope|excluded|exclude|no need)(?:[*_]{0,2})\s*:/gi;
-export const NEGATION_POST_RE = /\b(?:(?:is|are)\s+)?(?:not|n't)\s+(?:needed|required|necessary|wanted|included|in scope)\b|\b(?:isn|aren)'?t (?:needed|required|necessary)\b|\bout of scope\b/gi;
+export const NEGATION_PRE_RE = /\b(?:no(?! later| more| less| matter| one| rush| hurry| worries| problem| doubt)(?=\s+[a-z])|without|exclud(?:e|ing|ed)|skip(?:ping)?|avoid(?:ing)?|hold off(?: on)?|neither|nor|instead of|rather than|don'?t (?:need|want|build|make|create|add|include|launch)|don'?t bother(?: with)?|no need to (?:add|have|include|build|make)|not interested in|leave out|(?:we )?can skip|forget(?: about)?|not necessary|do not (?:need|want|build|make|create|add|include|launch)|never launch|except(?: for)?|doesn'?t need|does not need|won'?t need|will not need|no need for|not looking for|not including)\b|(?:[*_]{0,2})(?:not needed|not required|not wanted|not included|out of scope|excluded|exclude|no need)(?:[*_]{0,2})\s*:/gi;
+export const NEGATION_POST_RE = /\b(?:is|are|will be)\s+(?:excluded|not part of (?:the |this )?(?:scope|project|tender|brief))\b|\b(?:nahi|nahin|nai)\s+(?:chahiye|chaiye|chahie|rakhna|dalna|daalna)\b|\b(?:(?:is|are)\s+)?(?:not|n't)\s+(?:needed|required|necessary|wanted|included|in scope)\b|\b(?:isn|aren)'?t (?:needed|required|necessary)\b|\bout of scope\b/gi;
 export const NEGATION_COLON_POST_RE = /[*_]*\s*:\s*[*_]*(?:no|none|nope|n\/a|not needed|not required|not included|excluded|skip)\b/gi;
 
 /** Phrases that offer a choice of platform rather than naming one. */

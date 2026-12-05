@@ -18,8 +18,8 @@ export interface AnalyzeOptions {
 
 export function analyze(request: string, options: AnalyzeOptions = {}): Review {
   const text = request ?? '';
-  const { findings, speakers } = extract(text, options.now ?? new Date());
-  return buildReview(text, renumber(findings), speakers);
+  const { findings, speakers, clauses } = extract(text, options.now ?? new Date());
+  return buildReview(text, renumber(findings), speakers, clauses);
 }
 
 /**
@@ -35,7 +35,7 @@ export function applyFindingChanges(review: Review, changes: { id: string; userC
       if (!c) return f;
       return { ...f, ...(c.userConfirmed !== undefined ? { userConfirmed: c.userConfirmed } : {}), ...(c.dismissed !== undefined ? { dismissed: c.dismissed } : {}) };
     });
-  return buildReview(review.request, findings, review.speakers);
+  return buildReview(review.request, findings, review.speakers, review.clauses);
 }
 
 export { buildReview, verifyGrounding } from './build';

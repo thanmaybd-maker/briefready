@@ -16,6 +16,7 @@ interface FindingsProps {
   onDismissFinding: (findingId: string) => void;
   onUndoFinding: (findingId: string) => void;
   onEditInBrief: (decision: DecisionKey) => void;
+  onPointToIt?: (decision: DecisionKey) => void;
 }
 
 const LABEL_WORD: Record<Label, string> = {
@@ -41,6 +42,7 @@ export function Findings({
   onDismissFinding,
   onUndoFinding,
   onEditInBrief,
+  onPointToIt,
 }: FindingsProps) {
   useEffect(() => {
     if (!isActiveTab || focusFindingSeq === 0 || !selectedFindingId) return;
@@ -79,6 +81,16 @@ export function Findings({
 
   const questionsByDecision = new Map(review.questions.map((q) => [q.decision, q]));
   const decisionsByKey = new Map(review.decisions.map((d) => [d.key, d]));
+  const reviewGroupFindings = review.findings.filter((f) => {
+    if (f.kind !== 'review') return false;
+    if (f.dismissed) return true;
+    return activeFilter === 'all' || effectiveLabel(f) === activeFilter;
+  });
+  const activeReviewFindings = reviewGroupFindings.filter((f) => !f.dismissed);
+  const reviewGroupLabel: Label =
+    activeReviewFindings.length > 0 && activeReviewFindings.every((f) => effectiveLabel(f) === 'confirmed')
+      ? 'confirmed'
+      : 'unclear';
 
   return (
     <section id="findings-section" className="result-section" aria-labelledby="findings-heading">
@@ -108,11 +120,43 @@ export function Findings({
         ))}
       </div>
 
+      {reviewGroupFindings.length > 0 ? (
+        <div id="decision-review" className="decision-group">
+          <div className="decision-group__head">
+            <h3 id="decision-heading-review" tabIndex={-1} className="decision-group__title">
+              Needs your review
+            </h3>
+            <span className={`status-badge status-badge--${reviewGroupLabel}`}>
+              <StatusIcon label={reviewGroupLabel} />
+              <span>{LABEL_WORD[reviewGroupLabel]}</span>
+            </span>
+          </div>
+
+          <ul className="finding-list">
+            {reviewGroupFindings.map((f) => (
+              <FindingItem
+                key={f.id}
+                finding={f}
+                isSelected={selectedFindingId === f.id}
+                openQuestionText={questionsByDecision.get(f.decision)?.text}
+                onSelectQuote={onSelectQuote}
+                onConfirmFinding={onConfirmFinding}
+                onDismissFinding={onDismissFinding}
+                onUndoFinding={onUndoFinding}
+                onEditInBrief={onEditInBrief}
+                onPointToIt={onPointToIt}
+              />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {DISPLAY_ORDER.map((key) => {
         const decision = decisionsByKey.get(key);
         if (!decision) return null;
 
         const groupFindings = review.findings.filter((f) => {
+          if (f.kind === 'review') return false;
           if (f.decision !== key) return false;
           if (f.dismissed) return true;
           return activeFilter === 'all' || effectiveLabel(f) === activeFilter;
@@ -145,6 +189,7 @@ export function Findings({
                   onDismissFinding={onDismissFinding}
                   onUndoFinding={onUndoFinding}
                   onEditInBrief={onEditInBrief}
+                  onPointToIt={onPointToIt}
                 />
               ))}
             </ul>

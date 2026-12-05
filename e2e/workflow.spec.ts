@@ -76,7 +76,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await expect(page.getByRole('heading', { name: 'Next client question' })).toBeVisible();
 
     const checklistSection = page.locator('#checklist-section');
-    await expect(checklistSection.getByRole('heading', { name: 'Excluded' })).toBeVisible();
+    await expect(checklistSection.getByRole('heading', { name: 'Not included' })).toBeVisible();
     await expect(checklistSection.locator('input[value*="Online payments"]')).toBeVisible();
     await expect(checklistSection.locator('input[value*="Online store"]')).toHaveCount(0);
     // Semantic <ul><li><button> decision rows inside Review details, 1-Tab from #brief-heading to Copy brief, zero checkboxes on exclusions
@@ -142,7 +142,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(mdContent).toContain('To be confirmed');
 
     await page.screenshot({
-      path: `C:/Users/skc/.gemini/antigravity/brain/e558f14e-90d3-4a95-bc8d-8e069ca4ee7b/scratch/e2e-${testInfo.project.name}.png`,
+      path: testInfo.outputPath(`e2e-${testInfo.project.name}.png`),
       fullPage: false,
     });
 
@@ -292,7 +292,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(deadlineVal).not.toContain('10 Jan');
 
     const checklistSection = page.locator('#checklist-section');
-    await expect(checklistSection.getByRole('heading', { name: 'Excluded' })).toBeVisible();
+    await expect(checklistSection.getByRole('heading', { name: 'Not included' })).toBeVisible();
     await expect(checklistSection.locator('input[value*="Online payments"]')).toBeVisible();
 
     await page.getByLabel('Budget', { exact: true }).fill('₹35,000 fixed (50% advance)');
@@ -397,5 +397,61 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await expect(page.getByRole('alert')).toContainText('50,000');
     await page.getByRole('button', { name: 'Review trimmed text' }).click();
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
+  });
+
+  test('9. repaired engine UI integration: groups Responsibilities, Limits and checks, Excluded, and surfaces Needs your review', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+
+    const req =
+      'Build a website with a contact form. Visitors must be able to reserve a wheel for two hours. Mira supplies the product photos by 12 March. Launch by 20 March. Each uploaded photo must be under 2 MB. No online payments. Our usual handover process must be followed.';
+    await page.getByLabel('Client request').fill(req);
+    await page.getByRole('button', { name: 'Review request' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
+
+    // Deliverables contains wheel reservation; Responsibilities and Limits and checks are grouped separately
+    const deliverablesList = page.getByRole('list', { name: 'Deliverables' });
+    await expect(deliverablesList.locator('input[value*="reserve a wheel for two hours"]')).toBeVisible();
+
+    const respGroup = page.locator('#responsibilities-group');
+    await expect(respGroup.getByRole('heading', { name: 'Responsibilities' })).toBeVisible();
+    await expect(respGroup.locator('input[value*="Mira supplies the product photos by 12 March"]')).toBeVisible();
+
+    const limitsGroup = page.locator('#constraints-group');
+    await expect(limitsGroup.getByRole('heading', { name: 'Limits and checks' })).toBeVisible();
+    await expect(limitsGroup.locator('input[value*="under 2 MB"]')).toBeVisible();
+    await expect(limitsGroup.getByText('must be less than 2 MB')).toBeVisible();
+
+    const exclGroup = page.locator('#exclusions-group');
+    await expect(exclGroup.getByRole('heading', { name: 'Not included' })).toBeVisible();
+    await expect(exclGroup.locator('input[value*="Online payments"]')).toBeVisible();
+    await expect(exclGroup.locator('input[type="checkbox"]')).toHaveCount(0);
+
+    // Needs your review sits above tabs, lets user type in "What does this mean?" to add a checklist row
+    const needsReview = page.locator('#needs-review-section');
+    await expect(needsReview.getByRole('heading', { name: /Needs your review \(1\)/i })).toBeVisible();
+    const clarifyInput = needsReview.getByLabel('What does this mean?');
+    await clarifyInput.fill('Follow client handover checklist');
+    await expect(deliverablesList.locator('input[value="Follow client handover checklist"]')).toBeVisible();
+
+    // Still visible after switching to Findings tab; Findings shows field-specific Missing wording
+    await page.getByRole('tab', { name: /Findings/i }).click();
+    await expect(page.locator('#needs-review-section')).toBeVisible();
+    await expect(page.locator('#decision-review')).toContainText('Needs your review');
+    await expect(page.locator('#decision-budget')).toContainText('No budget found in the request');
+
+    // Copy brief includes Responsibilities, Limits and checks, and the clarified item
+    await page.getByRole('button', { name: 'Copy brief' }).click();
+    await expect(page.getByText('Brief copied')).toBeVisible();
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    expect(clip).toContain('RESPONSIBILITIES');
+    expect(clip).toContain('Mira supplies the product photos by 12 March');
+    expect(clip).toContain('LIMITS AND CHECKS');
+    expect(clip).toContain('Each uploaded photo must be under 2 MB');
+    expect(clip).toContain('Follow client handover checklist');
   });
 });

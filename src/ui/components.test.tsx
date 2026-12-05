@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { analyze, createDraft, TO_BE_CONFIRMED } from '../engine';
 import { App } from './App';
 import { BriefPanel } from './BriefPanel';
+import { ChecklistPanel } from './ChecklistPanel';
 import { ExportBar } from './ExportBar';
 import { ProofLedger } from './ProofLedger';
 
@@ -278,5 +279,144 @@ describe('App integration', () => {
     const deadlineGroup = document.getElementById('decision-deadline')!;
     expect(within(deadlineGroup).queryByRole('button', { name: 'Confirm' })).toBeNull();
     expect(within(deadlineGroup).getByRole('button', { name: 'Resolve in brief' })).toBeTruthy();
+  });
+
+  it('groups Responsibilities and Limits and checks in ChecklistPanel with comparator words, separate from Deliverables and Not included', () => {
+    const req =
+      'Build a website. Mira supplies the product photos by 12 March. Each uploaded photo must be under 2 MB. No online payments.';
+    const review = analyze(req);
+    const draft = createDraft(review);
+
+    render(
+      <ChecklistPanel
+        draft={draft}
+        review={review}
+        onToggleChecklist={() => {}}
+        onEditChecklist={() => {}}
+        onAddChecklist={() => {}}
+        onRemoveChecklist={() => {}}
+      />,
+    );
+
+    const deliverables = screen.getByRole('list', { name: 'Deliverables' });
+    expect(within(deliverables).getByDisplayValue('Website')).toBeTruthy();
+    expect(within(deliverables).queryByDisplayValue(/Mira supplies/i)).toBeNull();
+    expect(within(deliverables).queryByDisplayValue(/under 2 MB/i)).toBeNull();
+
+    const responsibilities = screen.getByRole('list', { name: 'Responsibilities' });
+    expect(within(responsibilities).getByDisplayValue(/Mira supplies the product photos by 12 March/i)).toBeTruthy();
+
+    const limits = screen.getByRole('list', { name: 'Limits and checks' });
+    expect(within(limits).getByDisplayValue(/Each uploaded photo must be under 2 MB/i)).toBeTruthy();
+    expect(within(limits).getByText('must be less than 2 MB')).toBeTruthy();
+
+    const excluded = screen.getByRole('list', { name: 'Not included' });
+    expect(within(excluded).getByDisplayValue('Online payments')).toBeTruthy();
+    expect(excluded.querySelectorAll('input[type="checkbox"]').length).toBe(0);
+  });
+
+  it('renders Needs your review outside tabs so typing in "What does this mean?" adds a checklist row', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const composer = screen.getByLabelText('Client request');
+    await user.type(composer, 'Build a website. Our usual handover process must be followed.');
+    await user.click(screen.getByRole('button', { name: 'Review request' }));
+
+    const reviewSection = document.getElementById('needs-review-section')!;
+    expect(reviewSection).toBeTruthy();
+    expect(within(reviewSection).getByRole('heading', { name: /Needs your review \(1\)/i })).toBeTruthy();
+    expect(within(reviewSection).getByRole('button', { name: /Our usual handover process must be followed/i })).toBeTruthy();
+
+    // Still visible even after switching to Findings tab (never hidden behind a tab)
+    await user.click(screen.getByRole('tab', { name: /Findings/i }));
+    expect(document.getElementById('needs-review-section')).toBeTruthy();
+
+    const reviewGroup = document.getElementById('decision-review')!;
+    expect(reviewGroup).toBeTruthy();
+    expect(within(reviewGroup).getByRole('heading', { name: 'Needs your review' })).toBeTruthy();
+    const matchingHandoverRows = [...document.querySelectorAll('#findings-section .finding-row__value')].filter(
+      (el) => /handover process/i.test(el.textContent ?? ''),
+    );
+    expect(matchingHandoverRows.length).toBe(1);
+
+    // Typing in "What does this mean?" adds one live checklist row via addChecklistItem
+    const clarifyInput = within(document.getElementById('needs-review-section')!).getByLabelText('What does this mean?');
+    await user.type(clarifyInput, 'Complete standard handover checklist');
+
+    await user.click(screen.getByRole('tab', { name: 'Brief and checklist' }));
+    const deliverables = screen.getByRole('list', { name: 'Deliverables' });
+    expect(within(deliverables).getByDisplayValue('Complete standard handover checklist')).toBeTruthy();
+  });
+
+  it('shows field-specific Missing wording and supports Point to it without changing review findings', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Client request'), 'Build a website. Pocket limit is forty grand.');
+    await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await user.click(screen.getByRole('tab', { name: /Findings/i }));
+
+    const budgetGroup = document.getElementById('decision-budget')!;
+    expect(within(budgetGroup).getByText('No budget found in the request')).toBeTruthy();
+
+    // Click Point to it -> select text in original request -> Use selected text
+    await user.click(within(budgetGroup).getByRole('button', { name: 'Point to it' }));
+    const proofText = document.querySelector('#proof-ledger .proof-text')!;
+    const textNode = [...proofText.childNodes]
+      .flatMap((n) => (n.nodeType === Node.TEXT_NODE ? [n] : [...n.childNodes]))
+      .find((n) => n.textContent?.includes('forty grand'))!;
+    const range = document.createRange();
+    const idx = textNode.textContent!.indexOf('forty grand');
+    range.setStart(textNode, idx);
+    range.setEnd(textNode, idx + 'forty grand'.length);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+
+    await user.click(screen.getByRole('button', { name: 'Use selected text' }));
+
+    // Draft Budget field now holds "forty grand" and is marked Edited by you
+    const budgetInput = screen.getByLabelText('Budget', { exact: true }) as HTMLTextAreaElement;
+    expect(budgetInput.value).toBe('forty grand');
+    expect(screen.getByText('Edited by you')).toBeTruthy();
+
+    // Findings stays unchanged (Budget is still Missing in review.findings)
+    await user.click(screen.getByRole('tab', { name: /Findings/i }));
+    expect(within(document.getElementById('decision-budget')!).getByText('No budget found in the request')).toBeTruthy();
+  });
+
+  it('mutes reference context clauses with tooltip, excludes Website from film checklist, and guards missing clauses', async () => {
+    const user = userEvent.setup();
+    const filmReq = 'Deliver a 75-second film with captions in 1080p. The existing website is for reference only.';
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Client request'), filmReq);
+    await user.click(screen.getByRole('button', { name: 'Review request' }));
+
+    const ctxSpan = document.querySelector('#proof-ledger .ledger-context');
+    expect(ctxSpan).toBeTruthy();
+    expect(ctxSpan?.textContent).toContain('The existing website is for reference only');
+    expect(ctxSpan?.getAttribute('title')).toBe('Mentioned as reference or current state, not scope');
+
+    const deliverables = screen.getByRole('list', { name: 'Deliverables' });
+    expect(within(deliverables).queryByDisplayValue(/^Website$/i)).toBeNull();
+    expect(within(deliverables).getByDisplayValue(/75-second film/i)).toBeTruthy();
+
+    // Guard: ProofLedger renders cleanly when Review.clauses is undefined (old session)
+    cleanup();
+    const legacyReview = { ...analyze(filmReq), clauses: undefined };
+    render(
+      <ProofLedger
+        review={legacyReview}
+        selectedFindingId={null}
+        returnToFindingId={null}
+        onSelectFinding={() => {}}
+        onBackToFinding={() => {}}
+      />,
+    );
+    expect(document.querySelector('#proof-ledger .proof-text')?.textContent).toBe(filmReq);
+    expect(document.querySelector('#proof-ledger .ledger-context')).toBeNull();
   });
 });

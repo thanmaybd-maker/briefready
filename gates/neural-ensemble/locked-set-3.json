@@ -1,0 +1,217 @@
+[
+  {
+    "id": "s3-01-wedding-photographer-site",
+    "text": "Hey! I'm a wedding photographer in Jaipur. Looking for a portfolio site where couples can see albums by venue. I've kept aside thirty thousand for this from my wedding-season savings, and that's all there is. My cousin Tanvi is writing the about text, she'll have it ready by 18 Jan. Please keep it to four pages: home, albums, about, contact. No blog, I won't keep it updated. Instagram feed on the home page would be nice, if it's not a hassle.",
+    "mustConfirm": [
+      "portfolio site",
+      "albums by venue",
+      "home, albums, about, contact",
+      "Tanvi is writing the about text"
+    ],
+    "mustNotConfirm": [
+      "Instagram feed"
+    ],
+    "mustExclude": [
+      "blog"
+    ],
+    "mustBeUnclear": [],
+    "expectAiAdds": [
+      "kept aside thirty thousand for this"
+    ],
+    "notes": "Budget is stated without the words budget, cost or rupees and without a digit. 18 Jan is a supply date, not the launch deadline. Replaced 5 Dec 23:35 before any AI run: the earlier 'forty grand' wording matched a tuning case (DEV-01)."
+  },
+  {
+    "id": "s3-02-guest-checkout-contradiction",
+    "text": "We want an ordering app for our two cafes in Kochi, iOS and Android. Customers pick up at the counter, so no delivery. Customers should never have to create an account, it scares people off. Regulars can see their past orders and saved favourites in their profile. Launch before Onam would be ideal.",
+    "mustConfirm": [
+      "ordering app",
+      "iOS and Android"
+    ],
+    "mustNotConfirm": [],
+    "mustExclude": [
+      "delivery"
+    ],
+    "mustBeUnclear": [
+      "deadline"
+    ],
+    "mustFlagConflict": [
+      [
+        "never have to create an account",
+        "saved favourites in their profile"
+      ]
+    ],
+    "notes": "A profile with saved order history needs an account, which the client rules out: an implied conflict, not a word-level one. Onam has no stated date: deadline must stay Unclear. Replaced 5 Dec 23:35 before any AI run: the earlier payment/deposit wording matched a tuning case (DEV-02)."
+  },
+  {
+    "id": "s3-03-hinglish-coaching-site",
+    "text": "Sir hume apne coaching centre ke liye website chahiye. Teen course pages hone chahiye: JEE, NEET aur Foundation. Fees page mat banana, fees har saal badalti hai. Demo class booking ka form chahiye. Photos hum bhej denge next week. Budget 25k tak hai.",
+    "mustConfirm": [
+      "website",
+      "JEE, NEET aur Foundation",
+      "Demo class booking ka form"
+    ],
+    "mustNotConfirm": [
+      "Fees page"
+    ],
+    "mustExclude": [
+      "Fees page"
+    ],
+    "mustBeUnclear": [],
+    "expectAiAdds": [],
+    "notes": "Mostly Romanised Hindi. 'Budget 25k tak hai' means up to 25,000: a ceiling, not an exact amount."
+  },
+  {
+    "id": "s3-04-indirect-deadline-ecom",
+    "text": "Need a Shopify store for my handloom sarees. Around 30 products to start. The store has to be live before our stall at the Dastkar fair on 14 February, that's non-negotiable. Product photos are already shot. I'd like Razorpay for payments. We'll handle shipping ourselves through Shiprocket, so just connect it.",
+    "mustConfirm": [
+      "Shopify store",
+      "Razorpay",
+      "Shiprocket",
+      "14 February"
+    ],
+    "mustNotConfirm": [],
+    "mustExclude": [],
+    "mustBeUnclear": [],
+    "notes": "'Around 30 products' is approximate. Photos ready means assets are settled."
+  },
+  {
+    "id": "s3-05-reference-heavy-redesign",
+    "text": "Our NGO website (greenroots.org) was built in 2019 and looks dated. We like how Akshaya Patra's site uses big photos, use it only as inspiration, don't copy it. Keep all our existing pages. Add a donate button that links to our existing Givefront page. Don't touch the annual reports section, our auditor manages it.",
+    "mustConfirm": [
+      "donate button",
+      "Keep all our existing pages"
+    ],
+    "mustNotConfirm": [
+      "Akshaya Patra",
+      "big photos"
+    ],
+    "mustExclude": [
+      "annual reports section"
+    ],
+    "mustBeUnclear": [],
+    "notes": "Two references (current site, inspiration site) that must not become features."
+  },
+  {
+    "id": "s3-06-chat-owner-change",
+    "text": "Ravi: we need a 2 minute product demo video for the new air purifier\nNisha: should be 90 seconds max, people don't watch longer\nRavi: ok 90 seconds then\nNisha: voiceover in English, I'll record it myself by 3 Dec\nRavi: no background music, the legal team said so\nNisha: Dinesh approves the final cut",
+    "mustConfirm": [
+      "product demo video",
+      "voiceover in English",
+      "Dinesh approves the final cut"
+    ],
+    "mustNotConfirm": [
+      "2 minute"
+    ],
+    "mustExclude": [
+      "background music"
+    ],
+    "mustBeUnclear": [],
+    "notes": "The length is revised during the chat: 90 seconds replaces 2 minutes. 3 Dec is a supply date."
+  },
+  {
+    "id": "s3-07-dashboard-negation-scope",
+    "text": "Build a Power BI dashboard for our sales team showing monthly revenue by region and top 10 products. Not a mobile layout, desktop only. Data comes from our SQL Server, read-only access will be given by Arun. We don't need row-level security for now but may need it once we add franchise partners.",
+    "mustConfirm": [
+      "Power BI dashboard",
+      "monthly revenue by region",
+      "top 10 products",
+      "desktop only"
+    ],
+    "mustNotConfirm": [
+      "row-level security",
+      "mobile layout"
+    ],
+    "mustExclude": [
+      "mobile layout"
+    ],
+    "mustBeUnclear": [],
+    "notes": "Row-level security is excluded now but hedged for later: it must not be confirmed either way."
+  },
+  {
+    "id": "s3-08-logo-vague",
+    "text": "Hi, need a logo for my cloud kitchen 'Tiffin Tales'. Something modern and fun but also premium, you know what I mean. Give me 3 options. Final files in PNG and SVG. Can you do it quickly?",
+    "mustConfirm": [
+      "logo",
+      "3 options",
+      "PNG and SVG"
+    ],
+    "mustNotConfirm": [
+      "modern",
+      "premium",
+      "quickly"
+    ],
+    "mustExclude": [],
+    "mustBeUnclear": [
+      "deadline"
+    ],
+    "notes": "Style words are vague. 'quickly' is not a deadline."
+  },
+  {
+    "id": "s3-09-formal-tender-lms",
+    "text": "The Institute invites quotations for a learning management system for 1,200 students. The system shall support video lectures, weekly quizzes and attendance reports. Hosting on the Institute's own AWS account is mandatory. Integration with the existing ERP is not within the present scope. The quotation shall not exceed Rs. 8,00,000 inclusive of taxes. Work must be completed within 120 days of the purchase order.",
+    "mustConfirm": [
+      "learning management system",
+      "video lectures",
+      "weekly quizzes",
+      "attendance reports",
+      "AWS"
+    ],
+    "mustNotConfirm": [
+      "Integration with the existing ERP"
+    ],
+    "mustExclude": [
+      "Integration with the existing ERP"
+    ],
+    "mustBeUnclear": [],
+    "notes": "Budget is a ceiling in Indian digit grouping. Deadline is relative to a purchase order date that is not given."
+  },
+  {
+    "id": "s3-10-questions-not-requests",
+    "text": "Thinking of getting a website for my dental clinic. Is it possible to have online appointment booking? What would a WhatsApp chat button cost? Do you also do Google Business profile setup? We definitely need a page listing our treatments.",
+    "mustConfirm": [
+      "page listing our treatments"
+    ],
+    "mustNotConfirm": [
+      "online appointment booking",
+      "WhatsApp chat button",
+      "Google Business profile setup"
+    ],
+    "mustExclude": [],
+    "mustBeUnclear": [],
+    "notes": "Three questions are not requests. 'Thinking of getting a website' is tentative but the treatments page is definite."
+  },
+  {
+    "id": "s3-11-spreadsheet-constraint",
+    "text": "I need a Google Sheet that calculates GST invoices for my consultancy. Each invoice row needs client name, service, amount and 18% GST. The file must stay under 5 MB because my accountant opens it on an old laptop. Don't use Apps Script. My CA Mr. Bhat must check the formulas before I start using it.",
+    "mustConfirm": [
+      "Google Sheet",
+      "client name, service, amount and 18% GST",
+      "under 5 MB",
+      "Mr. Bhat must check the formulas"
+    ],
+    "mustNotConfirm": [],
+    "mustExclude": [
+      "Apps Script"
+    ],
+    "mustBeUnclear": [],
+    "notes": "Measurable limit, exclusion of a technology, acceptance by a named person."
+  },
+  {
+    "id": "s3-12-retracted-feature",
+    "text": "We need a simple landing page for our yoga retreat in Rishikesh with dates, pricing and a booking form. Also add a live chat. Actually scrap the live chat, we can't staff it. The retreat runs 10 to 17 March, so the page should be up by 15 January.",
+    "mustConfirm": [
+      "landing page",
+      "booking form",
+      "15 January"
+    ],
+    "mustNotConfirm": [
+      "live chat",
+      "10 to 17 March"
+    ],
+    "mustExclude": [
+      "live chat"
+    ],
+    "mustBeUnclear": [],
+    "notes": "The live chat is requested, then retracted. The retreat dates are event dates, not the launch deadline."
+  }
+]

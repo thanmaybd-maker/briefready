@@ -1,4 +1,4 @@
-import type { DecisionKey, Finding, Label } from '../engine';
+import { META, type DecisionKey, type Finding, type Label } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
 import { StatusIcon } from './Icons';
 
@@ -11,6 +11,7 @@ interface FindingItemProps {
   onDismissFinding: (findingId: string) => void;
   onUndoFinding: (findingId: string) => void;
   onEditInBrief: (decision: DecisionKey) => void;
+  onPointToIt?: (decision: DecisionKey) => void;
 }
 
 const LABEL_WORD: Record<Label, string> = {
@@ -42,6 +43,7 @@ export function FindingItem({
   onDismissFinding,
   onUndoFinding,
   onEditInBrief,
+  onPointToIt,
 }: FindingItemProps) {
   const eff = effectiveLabel(f);
   const dateMeta = f.decision === 'deadline' ? splitInferredDate(f.value) : null;
@@ -64,6 +66,8 @@ export function FindingItem({
     f.label === 'unclear' &&
     (f.kind === 'conflict' || f.kind === 'tension' || f.kind === 'alternative');
 
+  const missingCopy = `No ${META[f.decision].title.toLowerCase()} found in the request`;
+
   return (
     <li
       id={`finding-${f.id}`}
@@ -76,6 +80,7 @@ export function FindingItem({
           <span>{LABEL_WORD[eff]}</span>
         </span>
         {f.userConfirmed ? <span className="tag-inline tag-inline--edited">Confirmed by you</span> : null}
+        {f.kind === 'review' && !f.userConfirmed ? <span className="tag-inline">Needs your review</span> : null}
         {f.isExclusion ? <span className="tag-inline">Exclusion</span> : null}
       </div>
 
@@ -87,7 +92,7 @@ export function FindingItem({
       ) : null}
 
       <p className="finding-row__reason">
-        {f.kind === 'missing' ? `No quote: ${f.reason}` : f.reason}
+        {f.kind === 'missing' ? missingCopy : f.reason}
       </p>
 
       {f.kind === 'missing' && openQuestionText ? (
@@ -106,6 +111,18 @@ export function FindingItem({
               &ldquo;{span.text}&rdquo;
             </button>
           ))}
+        </div>
+      ) : null}
+
+      {f.kind === 'missing' && onPointToIt ? (
+        <div className="finding-row__actions">
+          <button
+            type="button"
+            className="btn btn--quiet"
+            onClick={() => onPointToIt(f.decision)}
+          >
+            Point to it
+          </button>
         </div>
       ) : null}
 

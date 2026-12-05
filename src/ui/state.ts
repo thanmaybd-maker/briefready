@@ -54,6 +54,7 @@ export interface AppState {
   activeTab: ResultsTab;
   focusFindingSeq: number;
   focusDecision: { key: DecisionKey; seq: number } | null;
+  reviewChecklistIds: Record<string, string>;
 }
 
 export type AppAction =
@@ -77,6 +78,7 @@ export type AppAction =
   | { type: 'TOGGLE_CHECKLIST'; id: string }
   | { type: 'EDIT_CHECKLIST'; id: string; text: string }
   | { type: 'ADD_CHECKLIST'; text: string }
+  | { type: 'CLARIFY_REVIEW_ITEM'; findingId: string; text: string }
   | { type: 'REMOVE_CHECKLIST'; id: string }
   | { type: 'EDIT_QUESTION'; id: string; text: string }
   | { type: 'TOGGLE_QUESTION'; id: string }
@@ -112,6 +114,7 @@ export const INITIAL_STATE: AppState = {
   activeTab: 'brief',
   focusFindingSeq: 0,
   focusDecision: null,
+  reviewChecklistIds: {},
 };
 
 /** Derives a full Review from a ReviewedRecord without storing Review in sessionStorage. */
@@ -227,6 +230,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           reviewSeq: state.reviewSeq + 1,
           activeFilter: 'all',
           activeTab: 'brief',
+          reviewChecklistIds: {},
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Could not analyse the sample request.';
@@ -271,6 +275,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           reviewSeq: state.reviewSeq + 1,
           activeFilter: 'all',
           activeTab: 'brief',
+          reviewChecklistIds: {},
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -299,6 +304,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           reviewSeq: state.reviewSeq + 1,
           activeFilter: 'all',
           activeTab: 'brief',
+          reviewChecklistIds: {},
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -367,6 +373,40 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return action.text.trim()
         ? updateDraft(state, (d) => addChecklistItem(d, action.text.trim()))
         : state;
+
+    case 'CLARIFY_REVIEW_ITEM': {
+      if (!state.draft) return state;
+      const existingId = state.reviewChecklistIds[action.findingId];
+      const hasExisting = Boolean(
+        existingId && state.draft.checklist.some((c) => c.id === existingId),
+      );
+      if (!action.text.trim()) {
+        if (!hasExisting || !existingId) return state;
+        const nextMap = { ...state.reviewChecklistIds };
+        delete nextMap[action.findingId];
+        return {
+          ...state,
+          draft: removeChecklistItem(state.draft, existingId),
+          reviewChecklistIds: nextMap,
+          copyFeedback: IDLE_COPY,
+          confirmingClear: false,
+        };
+      }
+      if (hasExisting && existingId) {
+        return updateDraft(state, (d) => editChecklistItem(d, existingId, action.text));
+      }
+      const nextDraft = addChecklistItem(state.draft, action.text);
+      const created = nextDraft.checklist[nextDraft.checklist.length - 1];
+      return {
+        ...state,
+        draft: nextDraft,
+        reviewChecklistIds: created
+          ? { ...state.reviewChecklistIds, [action.findingId]: created.id }
+          : state.reviewChecklistIds,
+        copyFeedback: IDLE_COPY,
+        confirmingClear: false,
+      };
+    }
 
     case 'REMOVE_CHECKLIST':
       return updateDraft(state, (d) => removeChecklistItem(d, action.id));

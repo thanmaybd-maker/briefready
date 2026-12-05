@@ -5,13 +5,14 @@
  * on findings and call `buildReview` again without touching any span.
  */
 import type {
-  BriefField, ChecklistItem, ClientQuestion, DecisionKey, DecisionStatus, Finding, GroundingReport, Label, Review, SourceSpan,
+  BriefField, ChecklistItem, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, Finding, GroundingReport, Label, Review, SourceSpan,
 } from './types';
 import { DECISIONS, DISPLAY_ORDER, META } from './lexicon';
+import { shortName } from './interpret';
 
 const MAX_QUESTIONS = 7;
 
-export function buildReview(request: string, extracted: Finding[], speakers: SourceSpan[] = []): Review {
+export function buildReview(request: string, extracted: Finding[], speakers: SourceSpan[] = [], clauses?: ClauseReading[]): Review {
   const isEmpty = !request.trim();
   const live = extracted.filter((f) => f.kind !== 'missing');
   const findings: Finding[] = [...live];
@@ -32,7 +33,10 @@ export function buildReview(request: string, extracted: Finding[], speakers: Sou
   const questions = isEmpty ? [] : buildQuestions(findings, decisions);
   const grounding = verifyGrounding(request, findings, brief);
 
-  return { request, isEmpty, findings, decisions, readiness: { confirmed, total: 12 }, brief, checklist, questions, grounding, speakers };
+  return {
+    request, isEmpty, findings, decisions, readiness: { confirmed, total: 12 }, brief, checklist, questions, grounding, speakers,
+    ...(clauses ? { clauses } : {}),
+  };
 }
 
 /* --------------------------------------------------------------- decisions */
@@ -93,6 +97,9 @@ function buildChecklist(findings: Finding[], decisions: DecisionStatus[]): Check
   for (const f of confirmed('pages')) add('page', f, displayValue(f));
   for (const f of confirmed('features')) add('feature', f, displayValue(f));
   for (const f of confirmed('integrations')) add('integration', f, displayValue(f));
+  // Who supplies what, and measurable limits, travel with the checklist so they survive copy and export.
+  for (const f of findings.filter((x) => x.facet === 'responsibility' && counts(x) === 'confirmed')) add('responsibility', f, displayValue(f));
+  for (const f of findings.filter((x) => x.facet === 'constraint' && counts(x) === 'confirmed')) add('constraint', f, displayValue(f));
   for (const f of confirmed('exclusions')) add('exclusion', f, `Not included: ${displayValue(f)}`);
 
   for (const key of ['deliverable', 'pages', 'features', 'integrations'] as DecisionKey[]) {
@@ -140,16 +147,52 @@ const VAGUE_Q: Record<string, (q: string) => string> = {
   budget: (q) => `You wrote "${q}". What budget range have you set?`,
 };
 
-const PRIORITY: Record<string, number> = { conflict: 0, tension: 1, alternative: 2, hedge: 3, item: 4, vague: 5, exclusion: 6 };
+const PRIORITY: Record<string, number> = { conflict: 0, tension: 1, alternative: 2, review: 2.5, hedge: 3, item: 4, vague: 5, exclusion: 6 };
+
+/** Deliverables that make page, hosting, platform and integration questions relevant. */
+const WEB_DELIVERABLE_RE = /^(?:website|website redesign|landing page|online store|web app|portfolio website|mobile app)$/i;
+const WEB_HEAD_RE = /\b(?:web ?sites?|site|app|application|portal|platform|store|shop|page|dashboard|extension|plugin|software|system|tool)\b/i;
+
+/**
+ * 'web' when a confirmed deliverable is a site or app, 'other' when every confirmed deliverable is
+ * something else (a film, a workbook, a brochure), 'unknown' when nothing is confirmed.
+ */
+function medium(findings: Finding[]): { kind: 'web' | 'other' | 'unknown'; name: string } {
+  const ds = findings.filter((f) => f.decision === 'deliverable' && counts(f) === 'confirmed' && (f.kind === 'item'));
+  if (!ds.length) return { kind: 'unknown', name: '' };
+  const web = ds.some((f) => WEB_DELIVERABLE_RE.test(f.value) || WEB_HEAD_RE.test(shortName(f.value)));
+  // A commissioned piece of work keeps the client's own casing ("PowerPoint training deck"); a lexicon value is lowercased.
+  const d = ds[0]!;
+  const quoted = d.spans[0]?.text ?? '';
+  const name = quoted.toLowerCase() === d.value.toLowerCase() ? shortName(quoted) : shortName(d.value).toLowerCase();
+  return { kind: web ? 'web' : 'other', name };
+}
+
+/** Web-only prompts are dropped for a film or a workbook; the rest name the actual deliverable. */
+const OTHER_MEDIUM_SKIP = new Set<DecisionKey>(['pages', 'hosting', 'platform', 'integrations']);
+const OTHER_MISSING_Q: Partial<Record<DecisionKey, (n: string) => string>> = {
+  deadline: (n) => `By what date do you need the ${n} delivered?`,
+  features: (n) => `Beyond what you described, what must the ${n} include?`,
+  content: (n) => `Who will provide the text, data or script for the ${n}, and when will it be ready?`,
+  assets: (n) => `Which source files, images or brand assets will you provide for the ${n}, and when?`,
+  acceptance: (n) => `How will you decide the ${n} is finished, who signs it off, and how many rounds of changes are included?`,
+};
 
 function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): ClientQuestion[] {
   const out: ClientQuestion[] = [];
-  const ordered = [...decisions].sort((a, b) => a.order - b.order);
+  // P0 decisions keep the fixed order. Below P0, a decision the client actually wrote about
+  // (Unclear, with their words to quote) is asked before a generic prompt for a Missing one,
+  // so the seven-question cap never drops "who supplies the photos?" in favour of "which platform?".
+  const rank = (d: DecisionStatus) => (d.tier === 'P0' ? 0 : d.label === 'unclear' ? 1 : 2);
+  const ordered = [...decisions].sort((a, b) => rank(a) - rank(b) || a.order - b.order);
+  const m = medium(findings);
   for (const d of ordered) {
     if (out.length >= MAX_QUESTIONS) break;
     if (d.label === 'confirmed') continue;
     if (d.label === 'missing') {
-      out.push({ id: `q-${d.key}`, decision: d.key, tier: d.tier, text: MISSING_Q[d.key], quotes: [] });
+      if (m.kind === 'other' && OTHER_MEDIUM_SKIP.has(d.key)) continue;
+      const other = m.kind === 'other' ? OTHER_MISSING_Q[d.key] : undefined;
+      out.push({ id: `q-${d.key}`, decision: d.key, tier: d.tier, text: other ? other(m.name) : MISSING_Q[d.key], quotes: [] });
       continue;
     }
     const open = findings
@@ -189,11 +232,14 @@ function questionFor(f: Finding, quotes: string[]): string {
       return (VAGUE_Q[f.decision] ?? ((x: string) => `You wrote "${x}". Can you say exactly what you need here?`))(q);
     case 'exclusion':
       return `You wrote "${q}". Can you confirm this is out of scope?`;
+    case 'review':
+      return `You wrote "${q}". What exactly should this do, and is it part of the first version?`;
     default:
       if (f.decision === 'content') return `You wrote "${q}". Who will write the text, and when will it be ready?`;
       if (f.decision === 'assets') return `You wrote "${q}". Who will provide the logo and images, and when?`;
       if (f.decision === 'hosting') return `You mentioned "${q}". Do you already have a domain and hosting, or should I set them up?`;
       if (f.decision === 'deadline') return `You wrote "${q}". What exact date does this need to go live?`;
+      if (f.decision === 'acceptance') return `You wrote "${q}". Who signs off the finished work, and what must it pass first?`;
       return `You wrote "${q}". Can you confirm exactly what you need here?`;
   }
 }

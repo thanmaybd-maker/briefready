@@ -72,17 +72,24 @@ test.describe('Responsive hierarchy and wrapping checks', () => {
         const clipping: string[] = [];
         const smallControls: string[] = [];
 
+        const textBoundsOf = (el: Element): DOMRect => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const rect = range.getBoundingClientRect();
+          return rect.width > 0 ? rect : el.getBoundingClientRect();
+        };
+
         for (const btn of document.querySelectorAll('.decision-row')) {
           const br = btn.getBoundingClientRect();
           const nameEl = btn.querySelector('.decision-row__name');
           const statusEl = btn.querySelector('.decision-row__status');
           if (!nameEl || !statusEl) continue;
-          const nr = nameEl.getBoundingClientRect();
-          const sr = statusEl.getBoundingClientRect();
+          const nr = textBoundsOf(nameEl);
+          const sr = textBoundsOf(statusEl);
           if (nr.right > sr.left + 1) {
             clipping.push(`overlap:${nameEl.textContent}:${nr.right.toFixed(1)}>${sr.left.toFixed(1)}`);
           }
-          if (sr.right > br.right + 1 || nr.left < br.left - 1) {
+          if (sr.right > br.right + 1 || nr.left < br.left - 1 || nr.bottom > br.bottom + 1) {
             clipping.push(`clip:${nameEl.textContent}:${sr.right.toFixed(1)}>${br.right.toFixed(1)}`);
           }
         }

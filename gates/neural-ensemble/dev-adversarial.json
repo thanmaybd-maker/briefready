@@ -1,0 +1,78 @@
+[
+  {
+    "id": "DEV-01-indirect-budget",
+    "text": "We run a ceramics studio in Jaipur and need a website where visitors can book a pottery wheel for 2 hours. Pocket limit is forty grand. No online payment right now.",
+    "expectedMissingSlotsFilled": { "budget": "forty grand" },
+    "expectedConflicts": 0,
+    "expectedFalseConfirmations": 0
+  },
+  {
+    "id": "DEV-02-payment-conflict",
+    "text": "Need a booking website for our yoga studio. We do not want online payment in this version. Customers must pay a 20% deposit online when booking a class.",
+    "expectedMissingSlotsFilled": {},
+    "expectedConflicts": 1,
+    "expectedFalseConfirmations": 0
+  },
+  {
+    "id": "DEV-03-missed-exclusions",
+    "text": "Build an inventory tracker app for our bakery staff. Staff can scan barcodes and log spoiled stock. Leave out supplier invoicing completely, and omit any automated email blasts. Keep user analytics out of scope for now.",
+    "expectedMissingSlotsFilled": {},
+    "expectedMissedExclusions": ["supplier invoicing", "automated email blasts", "user analytics"],
+    "expectedConflicts": 0,
+    "expectedFalseConfirmations": 0
+  },
+  {
+    "id": "DEV-04-no-budget-negative-control",
+    "text": "We need a printed 12-page catalogue for our furniture showroom. Include 30 product photos with dimensions in millimetres. Ramesh will send the photos by 18 March.",
+    "expectedMissingSlotsFilled": {},
+    "mustStayMissing": ["budget", "deadline"],
+    "expectedConflicts": 0,
+    "expectedFalseConfirmations": 0
+  },
+  {
+    "id": "DEV-05-indirect-deadline-and-owner",
+    "text": "Create a product launch landing page for our smart kettle. Everything needs to be live before the Diwali expo opens on 29 October. Final sign-off comes from our founder Anjali Nair.",
+    "expectedMissingSlotsFilled": { "deadline": "29 October" },
+    "expectedConflicts": 0,
+    "expectedFalseConfirmations": 0
+  },
+  {
+    "id": "DEV-06-section-count-conflict",
+    "text": "Design a landing page for our fitness studio. Keep the page to max 5 sections. Include 12 sections on the landing page covering every trainer and plan.",
+    "expectedMissingSlotsFilled": {},
+    "expectedConflicts": 1,
+    "expectedFalseConfirmations": 0
+  },
+  {
+    "id": "DEV-07-unmapped-domain-requirements",
+    "text": "We are launching a neighborhood tool library. Members browse available drills and saws, reserve up to three tools at once, and get penalized if a return is overdue by 48 hours. Forget about late-fee credit card billing.",
+    "expectedMissingSlotsFilled": {},
+    "expectedUncoveredRescues": ["penalized", "overdue by 48 hours"],
+    "expectedMissedExclusions": ["late-fee credit card billing"],
+    "expectedConflicts": 0,
+    "expectedFalseConfirmations": 0
+  },
+  {
+    "id": "DEV-08-reference-only-negative-control",
+    "text": "We need a 90-second product demo video with English captions. Our old agency charged 80,000 rupees for a 5-page brochure last year, mentioned just for background context. Do not include background music.",
+    "expectedMissingSlotsFilled": {},
+    "mustStayMissing": ["budget", "deadline"],
+    "expectedConflicts": 0,
+    "expectedFalseConfirmations": 0
+  },
+  {
+    "id": "DEV-09-tentative-feature-check",
+    "text": "Build an Android app for field technicians to log meter readings offline. Down the road we could potentially explore voice dictation if folks ask for it.",
+    "expectedMissingSlotsFilled": {},
+    "mustNotConfirm": ["voice dictation"],
+    "expectedConflicts": 0,
+    "expectedFalseConfirmations": 0
+  },
+  {
+    "id": "DEV-10-video-consult-conflict",
+    "text": "We need a clinic portal for patients to view lab reports. No video consultation in this version. Patients can schedule and attend video consultations with doctors inside the portal.",
+    "expectedMissingSlotsFilled": {},
+    "expectedConflicts": 1,
+    "expectedFalseConfirmations": 0
+  }
+]
