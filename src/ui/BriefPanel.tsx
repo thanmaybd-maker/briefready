@@ -226,35 +226,41 @@ export function BriefPanel({
           <>
             <h3 className="checklist-group-title">Not included</h3>
             <ul className="checklist-list">
-              {exclusionItems.map((item) => (
-                <li key={item.id} className="checklist-row">
-                  <input
-                    id={`chk-${item.id}`}
-                    type="checkbox"
-                    className="checklist-row__check"
-                    checked={item.done}
-                    aria-label={`Acknowledge exclusion "${item.text}"`}
-                    onChange={() => onToggleChecklist(item.id)}
-                  />
-                  <input
-                    type="text"
-                    className={`field-input checklist-row__input${
-                      item.done ? ' checklist-row__input--done' : ''
-                    }`}
-                    aria-label={`Edit exclusion: ${item.text}`}
-                    value={item.text}
-                    onChange={(e) => onEditChecklist(item.id, e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn--quiet"
-                    aria-label={`Remove "${item.text}"`}
-                    onClick={() => onRemoveChecklist(item.id)}
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
+              {exclusionItems.map((item) => {
+                const displayExclusion = item.text.replace(/^Not included:\s*/i, '');
+                return (
+                  <li key={item.id} className="checklist-row">
+                    <input
+                      id={`chk-${item.id}`}
+                      type="checkbox"
+                      className="checklist-row__check"
+                      checked={item.done}
+                      aria-label={`Acknowledge exclusion "${displayExclusion}"`}
+                      onChange={() => onToggleChecklist(item.id)}
+                    />
+                    <input
+                      type="text"
+                      className={`field-input checklist-row__input${
+                        item.done ? ' checklist-row__input--done' : ''
+                      }`}
+                      aria-label={`Edit exclusion: ${displayExclusion}`}
+                      value={displayExclusion}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        onEditChecklist(item.id, raw.trim() ? `Not included: ${raw}` : '');
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn--quiet"
+                      aria-label={`Remove "${displayExclusion}"`}
+                      onClick={() => onRemoveChecklist(item.id)}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </>
         ) : null}
