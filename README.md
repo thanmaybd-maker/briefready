@@ -31,7 +31,7 @@ npm run test:e2e    # run Playwright desktop (1440x900) and mobile (375x812) tes
 
 - **English only:** Rules and vocabulary cover common website, web app, mobile app, and online store requests. Unfamiliar feature wording is left **Missing** rather than guessed as **Confirmed**.
 - **Date parsing:** Dates are read day-first (`en-GB`, so `03/04` means 3 April). A date without a year receives the next future year as a secondary reference; relative phrases like `"soon"` or `"next month"` remain **Unclear**.
-- **Budget parsing:** Supports `₹`, `Rs`, `INR`, `$`, `€`, `£`, `50k`, and lakh formats. A bare number without currency or a budget cue is not treated as a budget.
+- **Budget parsing:** Supports currency-marked figures (`₹`, `Rs`, `INR`, `$`, `€`, `£`, e.g. `₹30,000`, `INR 50k`, `₹1.5L`, `$500`). Bare numbers without a currency symbol or code (including bare `50k` or `2 lakhs`) are not read as budgets.
 - **Current-state heuristics & page capitalization:** Phrases describing current tools (`"right now everything happens on WhatsApp"`) rely on heuristic cues; bare page names need capitalization or a `"page"`/`"section"` context word to avoid false positives.
 - **Templates & later-phase lists:** Client questions use grounded templates citing the client's wording; deferred `"later"`/`"phase two"` items stay out of launch scope without a separate Phase 2 section yet.
 

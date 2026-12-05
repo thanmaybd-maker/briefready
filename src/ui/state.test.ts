@@ -126,5 +126,26 @@ describe('appReducer', () => {
     expect(s5.activeTab).toBe('findings');
     expect(s5.activeFilter).toBe('all');
     expect(s5.focusDecision).toEqual({ key: 'budget', seq: 1 });
+
+    // Selecting from Findings (fromLedger: false) still updates returnToFindingId
+    const s6 = appReducer(s5, { type: 'SELECT_FINDING', id: 'f-2', fromLedger: false });
+    expect(s6.returnToFindingId).toBe('f-2');
+  });
+
+  it('holds pendingSampleText behind confirmation and applies or cancels cleanly', () => {
+    const s1 = appReducer(INITIAL_STATE, { type: 'LOAD_SAMPLE', text: 'Build a website' });
+    const s2 = appReducer(s1, { type: 'EDIT_FIELD', key: 'budget', value: '₹40,000' });
+
+    const s3 = appReducer(s2, { type: 'REQUEST_LOAD_SAMPLE', text: 'Build a mobile app' });
+    expect(s3.pendingSampleText).toBe('Build a mobile app');
+    expect(s3.reviewed?.text).toBe('Build a website');
+
+    const cancelled = appReducer(s3, { type: 'CANCEL_LOAD_SAMPLE' });
+    expect(cancelled.pendingSampleText).toBeNull();
+    expect(cancelled.draft?.fields.find((f) => f.key === 'budget')?.value).toBe('₹40,000');
+
+    const confirmed = appReducer(s3, { type: 'CONFIRM_LOAD_SAMPLE' });
+    expect(confirmed.pendingSampleText).toBeNull();
+    expect(confirmed.reviewed?.text).toBe('Build a mobile app');
   });
 });

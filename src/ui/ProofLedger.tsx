@@ -10,15 +10,43 @@ interface ProofLedgerProps {
   onBackToFinding: (id: string) => void;
 }
 
-function accessibleQuoteLabel(
+const KIND_ORDER: Record<string, number> = {
+  conflict: 0,
+  tension: 1,
+  alternative: 2,
+  hedge: 3,
+  vague: 4,
+  exclusion: 5,
+  item: 6,
+};
+
+function orderCoveringIds(
   findingIds: string[],
   findingsById: Map<string, Finding>,
+): string[] {
+  return [...findingIds].sort((a, b) => {
+    const fa = findingsById.get(a);
+    const fb = findingsById.get(b);
+    if (!fa || !fb) return 0;
+    const ua = !fa.userConfirmed && fa.label === 'unclear' ? 0 : 1;
+    const ub = !fb.userConfirmed && fb.label === 'unclear' ? 0 : 1;
+    if (ua !== ub) return ua - ub;
+    return (KIND_ORDER[fa.kind] ?? 9) - (KIND_ORDER[fb.kind] ?? 9);
+  });
+}
+
+function accessibleQuoteLabel(
+  orderedIds: string[],
+  findingsById: Map<string, Finding>,
 ): string {
-  const first = findingIds[0] ? findingsById.get(findingIds[0]) : undefined;
-  if (!first) return 'Highlighted request wording';
-  const status = first.userConfirmed ? 'Confirmed' : first.label === 'unclear' ? 'Unclear' : 'Confirmed';
-  const decisionTitle = META[first.decision].title;
-  return `${status}: ${first.value}, ${decisionTitle}`;
+  const parts = orderedIds
+    .map((id) => findingsById.get(id))
+    .filter((f): f is Finding => Boolean(f))
+    .map((f) => {
+      const status = f.userConfirmed ? 'Confirmed' : f.label === 'unclear' ? 'Unclear' : 'Confirmed';
+      return `${status}: ${f.value}, ${META[f.decision].title}`;
+    });
+  return parts.length > 0 ? parts.join('; ') : 'Highlighted request wording';
 }
 
 export function ProofLedger({
@@ -83,19 +111,19 @@ export function ProofLedger({
               return <span key={run.key}>{run.text}</span>;
             }
 
+            const orderedIds = orderCoveringIds(run.findingIds, findingsById);
             const isSelected = Boolean(
-              selectedFindingId && run.findingIds.includes(selectedFindingId),
+              selectedFindingId && orderedIds.includes(selectedFindingId),
             );
             const anchorId =
               isSelected && !seenSelected ? 'selected-ledger-span' : undefined;
             if (isSelected) seenSelected = true;
 
-            // Prefer selecting the primary finding (unclear before confirmed if overlapping)
+            const currentIdx = selectedFindingId ? orderedIds.indexOf(selectedFindingId) : -1;
             const targetId =
-              run.findingIds.find((id) => {
-                const f = findingsById.get(id);
-                return f && !f.userConfirmed && f.label === 'unclear';
-              }) ?? run.findingIds[0]!;
+              currentIdx >= 0 && orderedIds.length > 1
+                ? orderedIds[(currentIdx + 1) % orderedIds.length]!
+                : orderedIds[0]!;
 
             return (
               <button
@@ -103,7 +131,7 @@ export function ProofLedger({
                 id={anchorId}
                 type="button"
                 className="quote-btn"
-                aria-label={accessibleQuoteLabel(run.findingIds, findingsById)}
+                aria-label={accessibleQuoteLabel(orderedIds, findingsById)}
                 aria-pressed={isSelected}
                 onClick={() => onSelectFinding(targetId)}
               >

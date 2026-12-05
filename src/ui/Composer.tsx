@@ -9,9 +9,13 @@ interface ComposerProps {
   hasEdits: boolean;
   blankError: string | null;
   confirmingClear: boolean;
+  pendingSampleText: string | null;
   onChangeText: (text: string) => void;
   onReview: (keepEdits?: boolean) => void;
   onLoadSample: (text: string) => void;
+  onRequestLoadSample: (text: string) => void;
+  onCancelLoadSample: () => void;
+  onConfirmLoadSample: () => void;
   onRequestClear: () => void;
   onCancelClear: () => void;
   onConfirmClear: () => void;
@@ -25,9 +29,13 @@ export function Composer({
   hasEdits,
   blankError,
   confirmingClear,
+  pendingSampleText,
   onChangeText,
   onReview,
   onLoadSample,
+  onRequestLoadSample,
+  onCancelLoadSample,
+  onConfirmLoadSample,
   onRequestClear,
   onCancelClear,
   onConfirmClear,
@@ -67,8 +75,16 @@ export function Composer({
     }
   };
 
-  // Exactly one filled primary button on the screen (Finish F4):
-  // Review request is primary before review or when stale; Copy brief is primary when review is fresh.
+  const handleSampleChange = (sampleId: string) => {
+    const found = SAMPLES.find((s) => s.id === sampleId);
+    if (!found) return;
+    if (hasEdits) {
+      onRequestLoadSample(found.text);
+    } else {
+      onLoadSample(found.text);
+    }
+  };
+
   const reviewBtnClass = !hasReview || isStale ? 'btn btn--primary' : 'btn btn--secondary';
 
   return (
@@ -109,11 +125,7 @@ export function Composer({
             </button>
 
             {isStale && hasEdits ? (
-              <button
-                type="button"
-                className="btn btn--quiet"
-                onClick={() => onReview(true)}
-              >
+              <button type="button" className="btn btn--quiet" onClick={() => onReview(true)}>
                 Review and keep edits
               </button>
             ) : null}
@@ -153,6 +165,20 @@ export function Composer({
           </div>
         ) : null}
 
+        {pendingSampleText ? (
+          <div className="notice-well notice-well--warn" role="region" aria-label="Confirm sample change">
+            <span>Replace your current draft edits with this sample?</span>
+            <div className="notice-well__actions">
+              <button type="button" className="btn btn--secondary" onClick={onConfirmLoadSample}>
+                Yes, load sample
+              </button>
+              <button type="button" className="btn btn--quiet" onClick={onCancelLoadSample}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         <div className="sample-strip">
           <label htmlFor="sample-select" className="sample-strip__label">
             Sample request
@@ -161,10 +187,7 @@ export function Composer({
             id="sample-select"
             className="field-select"
             value=""
-            onChange={(e) => {
-              const found = SAMPLES.find((s) => s.id === e.target.value);
-              if (found) onLoadSample(found.text);
-            }}
+            onChange={(e) => handleSampleChange(e.target.value)}
           >
             <option value="">Choose a sample…</option>
             {SAMPLES.map((sample) => (

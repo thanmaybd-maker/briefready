@@ -69,9 +69,21 @@ describe('storage utility', () => {
     expect(loadSession(store).data).toBeNull();
   });
 
-  it('discards version-mismatched or malformed payloads without throwing', () => {
+  it('discards version-mismatched, element-corrupted ([null]), or malformed payloads without throwing', () => {
     const store = makeMockStorage();
     store.setItem(STORAGE_KEY, JSON.stringify({ v: 99, request: 'old' }));
+    expect(loadSession(store)).toEqual({ data: null, ok: true });
+
+    store.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        v: 1,
+        request: 'Build a website',
+        draft: { title: 't', fields: [null], checklist: [], questions: [] },
+        findingChanges: [],
+        savedAt: '2026-12-05T12:00:00Z',
+      }),
+    );
     expect(loadSession(store)).toEqual({ data: null, ok: true });
 
     store.setItem(STORAGE_KEY, '{not-valid-json');

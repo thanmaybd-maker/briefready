@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { DISPLAY_ORDER, type DecisionKey, type Finding, type Label, type Review } from '../engine';
-import { splitInferredDate } from '../utils/formatters';
+import { FindingItem } from './FindingItem';
 import { StatusIcon } from './Icons';
 
 interface FindingsProps {
@@ -15,6 +15,7 @@ interface FindingsProps {
   onConfirmFinding: (findingId: string) => void;
   onDismissFinding: (findingId: string) => void;
   onUndoFinding: (findingId: string) => void;
+  onEditInBrief: (decision: DecisionKey) => void;
 }
 
 const LABEL_WORD: Record<Label, string> = {
@@ -39,6 +40,7 @@ export function Findings({
   onConfirmFinding,
   onDismissFinding,
   onUndoFinding,
+  onEditInBrief,
 }: FindingsProps) {
   useEffect(() => {
     if (!isActiveTab || focusFindingSeq === 0 || !selectedFindingId) return;
@@ -117,7 +119,6 @@ export function Findings({
         });
 
         if (groupFindings.length === 0) return null;
-
         const openQuestion = questionsByDecision.get(key);
 
         return (
@@ -133,115 +134,19 @@ export function Findings({
             </div>
 
             <ul className="finding-list">
-              {groupFindings.map((f) => {
-                const eff = effectiveLabel(f);
-                const isSelected = selectedFindingId === f.id;
-                const dateMeta = f.decision === 'deadline' ? splitInferredDate(f.value) : null;
-                const primaryValue = dateMeta ? dateMeta.primary : f.value;
-
-                if (f.dismissed) {
-                  return (
-                    <li key={f.id} id={`finding-${f.id}`} tabIndex={-1} className="finding-row">
-                      <div className="finding-row__badges">
-                        <span className="tag-inline">Dismissed: {primaryValue}</span>
-                        <button
-                          type="button"
-                          className="btn btn--quiet"
-                          onClick={() => onUndoFinding(f.id)}
-                        >
-                          Undo
-                        </button>
-                      </div>
-                    </li>
-                  );
-                }
-
-                return (
-                  <li
-                    key={f.id}
-                    id={`finding-${f.id}`}
-                    tabIndex={-1}
-                    className={`finding-row finding-row--${eff}${
-                      isSelected ? ' finding-row--selected' : ''
-                    }`}
-                  >
-                    <div className="finding-row__badges">
-                      <span className={`status-badge status-badge--${eff}`}>
-                        <StatusIcon label={eff} />
-                        <span>{LABEL_WORD[eff]}</span>
-                      </span>
-                      {f.userConfirmed ? (
-                        <span className="tag-inline tag-inline--edited">Confirmed by you</span>
-                      ) : null}
-                      {f.isExclusion ? <span className="tag-inline">Exclusion</span> : null}
-                    </div>
-
-                    <p className="finding-row__value">{primaryValue}</p>
-                    {dateMeta?.inferredIso ? (
-                      <p className="inferred-date-note">
-                        Inferred calendar date: <span className="agate">{dateMeta.inferredIso}</span>
-                      </p>
-                    ) : null}
-
-                    <p className="finding-row__reason">
-                      {f.kind === 'missing'
-                        ? `No quote: ${f.reason}`
-                        : f.reason}
-                    </p>
-
-                    {f.kind === 'missing' && openQuestion ? (
-                      <p className="finding-row__reason">Suggested question: {openQuestion.text}</p>
-                    ) : null}
-
-                    {!f.userConfirmed && f.spans.length > 0 ? (
-                      <div className="finding-quotes">
-                        {f.spans.map((span, idx) => (
-                          <button
-                            key={`${f.id}-sp-${idx}`}
-                            type="button"
-                            className="quote-pill-btn"
-                            onClick={() => onSelectQuote(f.id)}
-                          >
-                            &ldquo;{span.text}&rdquo;
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {f.kind !== 'missing' ? (
-                      <div className="finding-row__actions">
-                        {f.label === 'unclear' && !f.userConfirmed ? (
-                          <button
-                            type="button"
-                            className="btn btn--quiet"
-                            onClick={() => onConfirmFinding(f.id)}
-                          >
-                            Confirm
-                          </button>
-                        ) : null}
-
-                        {f.userConfirmed ? (
-                          <button
-                            type="button"
-                            className="btn btn--quiet"
-                            onClick={() => onUndoFinding(f.id)}
-                          >
-                            Undo confirm
-                          </button>
-                        ) : null}
-
-                        <button
-                          type="button"
-                          className="btn btn--quiet"
-                          onClick={() => onDismissFinding(f.id)}
-                        >
-                          Dismiss
-                        </button>
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
+              {groupFindings.map((f) => (
+                <FindingItem
+                  key={f.id}
+                  finding={f}
+                  isSelected={selectedFindingId === f.id}
+                  openQuestionText={openQuestion?.text}
+                  onSelectQuote={onSelectQuote}
+                  onConfirmFinding={onConfirmFinding}
+                  onDismissFinding={onDismissFinding}
+                  onUndoFinding={onUndoFinding}
+                  onEditInBrief={onEditInBrief}
+                />
+              ))}
             </ul>
           </div>
         );

@@ -220,22 +220,22 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       );
       expect(overflow).toBe(false);
 
-      const smallButtons = await page.evaluate(() => {
+      const smallTargets = await page.evaluate(() => {
         const bad: string[] = [];
-        for (const btn of document.querySelectorAll('button')) {
-          const style = window.getComputedStyle(btn);
+        for (const el of document.querySelectorAll('button, .check-target, .check-target-inline, .skip-link')) {
+          const style = window.getComputedStyle(el);
           if (style.display === 'none' || style.visibility === 'hidden') continue;
-          const r = btn.getBoundingClientRect();
+          const r = el.getBoundingClientRect();
           if (r.width === 0 && r.height === 0) continue;
           if (r.width < 43.5 || r.height < 43.5) {
             bad.push(
-              `${btn.textContent?.trim() || btn.getAttribute('aria-label')}: ${r.width.toFixed(1)}x${r.height.toFixed(1)}`,
+              `${el.textContent?.trim() || el.getAttribute('aria-label') || el.className}: ${r.width.toFixed(1)}x${r.height.toFixed(1)}`,
             );
           }
         }
         return bad;
       });
-      expect(smallButtons).toEqual([]);
+      expect(smallTargets).toEqual([]);
     };
 
     await checkViewportBounds();
@@ -311,5 +311,67 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const potteryBox = await page.locator('.pane-results').boundingBox();
     expect(potteryBox).toBeTruthy();
     expect(potteryBox!.height).toBeLessThan(1400);
+  });
+
+  test('8. deep UI hardening: desktop ledger scroll stays internal, Back to finding works, corrupt session reloads safely, conflict has no Confirm, Clear resets URL', async ({
+    page,
+  }, testInfo) => {
+    await page.goto('/');
+
+    // Corrupted [null] sessionStorage must not crash App on reload
+    await page.evaluate(() => {
+      window.sessionStorage.setItem(
+        'briefready:v1',
+        JSON.stringify({
+          v: 1,
+          request: 'Build a website',
+          draft: { title: 't', fields: [null], checklist: [], questions: [] },
+          findingChanges: [],
+          savedAt: '2026-12-05T12:00:00Z',
+        }),
+      );
+    });
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    // Multi-line request with conflict + edits
+    const longPrefix = Array.from({ length: 40 }, (_, i) => `Background note ${i + 1}: studio details.`).join('\n');
+    const longRequest = `${longPrefix}\nBuild a website. Launch by 10 Dec. Actually we need it by end of month.`;
+    await page.getByLabel('Client request').fill(longRequest);
+    await page.getByRole('button', { name: 'Review request' }).click();
+
+    await page.getByRole('tab', { name: /Findings/i }).click();
+    // Conflict finding cannot be one-click Confirmed
+    await expect(page.locator('#decision-deadline').getByRole('button', { name: 'Confirm' })).toHaveCount(0);
+
+    const quotePill = page.locator('#decision-deadline .quote-pill-btn').first();
+    await quotePill.scrollIntoViewIfNeeded();
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await quotePill.click();
+    await page.waitForTimeout(250);
+
+    if (testInfo.project.name === 'desktop') {
+      const scrollAfter = await page.evaluate(() => window.scrollY);
+      expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThan(40);
+      const ledgerScrollTop = await page.locator('#proof-ledger').evaluate((el) => el.scrollTop);
+      expect(ledgerScrollTop).toBeGreaterThan(0);
+    }
+
+    // Back to finding button appears when jumping from Findings
+    const backBtn = page.getByRole('button', { name: 'Back to finding' });
+    await expect(backBtn).toBeVisible();
+    await backBtn.click();
+    await expect(page.locator('#findings-section .finding-row--selected')).toBeFocused();
+
+    // Edit a field -> sample dropdown prompts before discarding -> Clear strips ?tab=
+    await page.getByRole('tab', { name: 'Brief and checklist' }).click();
+    await page.getByLabel('Deliverable', { exact: true }).fill('Edited site');
+    await page.getByLabel('Sample request').selectOption('canonical');
+    await expect(page.getByText(/Replace your current draft edits/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await page.getByRole('button', { name: 'Yes, clear all' }).click();
+    expect(page.url()).not.toContain('tab=');
   });
 });

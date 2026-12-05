@@ -84,7 +84,7 @@ export function Questions({
               >
                 <div className="question-row__top">
                   <div className="question-row__meta">
-                    <label className="legend-swatch">
+                    <label className="check-target-inline">
                       <input
                         type="checkbox"
                         className="checklist-row__check"
@@ -99,6 +99,16 @@ export function Questions({
                   </div>
 
                   <div className="question-row__controls">
+                    {q.edited ? (
+                      <button
+                        type="button"
+                        className="btn btn--quiet"
+                        aria-label={`Reset "${topicTitle}" question`}
+                        onClick={() => onEditQuestion(q.id, q.original)}
+                      >
+                        Reset
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="btn btn--quiet"

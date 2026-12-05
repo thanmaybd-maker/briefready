@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { SAMPLES, type DecisionKey } from '../engine';
 import { hasManualChanges } from '../utils/formatters';
 import { clearSession, loadSession, saveSession } from '../utils/storage';
@@ -9,43 +9,39 @@ import { Findings } from './Findings';
 import { ProofLedger } from './ProofLedger';
 import { Questions } from './Questions';
 import { ReadinessStrip } from './ReadinessStrip';
-import {
-  appReducer,
-  deriveReview,
-  INITIAL_STATE,
-  isResultStale,
-  type ResultsTab,
-} from './state';
-
-const TAB_ORDER: ResultsTab[] = ['brief', 'questions', 'findings'];
+import { ResultsTabs } from './ResultsTabs';
+import { appReducer, deriveReview, INITIAL_STATE, isResultStale, type ResultsTab } from './state';
+import { StatusBanners } from './StatusBanners';
 
 function readTabFromUrl(): ResultsTab | null {
   if (typeof window === 'undefined') return null;
   const param = new URLSearchParams(window.location.search).get('tab');
-  if (param === 'brief' || param === 'questions' || param === 'findings') {
-    return param;
-  }
-  return null;
+  return param === 'brief' || param === 'questions' || param === 'findings' ? param : null;
 }
 
-function scrollElementIntoView(id: string): void {
+function revealLedgerSpan(): void {
   if (typeof document === 'undefined') return;
-  const el = document.getElementById(id);
-  if (el && typeof el.scrollIntoView === 'function') {
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const span = document.getElementById('selected-ledger-span');
+  if (!span) return;
+  const ledger = document.getElementById('proof-ledger');
+  const isDesktop = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 64rem)').matches;
+  if (isDesktop && ledger && ledger.scrollHeight > ledger.clientHeight) {
+    const lRect = ledger.getBoundingClientRect();
+    const sRect = span.getBoundingClientRect();
+    const nextTop = ledger.scrollTop + (sRect.top - lRect.top) - ledger.clientHeight / 3;
+    ledger.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
+    return;
+  }
+  if (!isDesktop && typeof span.scrollIntoView === 'function') {
+    span.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
 
 export function App() {
   const [state, dispatch] = useReducer(appReducer, INITIAL_STATE);
+  const [focusFieldDecision, setFocusFieldDecision] = useState<{ key: DecisionKey; seq: number } | null>(null);
   const didRestore = useRef(false);
-  const tabRefs = useRef<Record<ResultsTab, HTMLButtonElement | null>>({
-    brief: null,
-    questions: null,
-    findings: null,
-  });
 
-  // Restore session and ?tab= parameter once on initial mount
   useEffect(() => {
     if (didRestore.current) return;
     didRestore.current = true;
@@ -61,19 +57,18 @@ export function App() {
     }
   }, []);
 
-  // Sync active tab only (never request text) to URL query param
   useEffect(() => {
-    if (typeof window === 'undefined' || !state.reviewed) return;
+    if (typeof window === 'undefined') return;
     try {
       const url = new URL(window.location.href);
-      url.searchParams.set('tab', state.activeTab);
+      if (state.reviewed) url.searchParams.set('tab', state.activeTab);
+      else url.searchParams.delete('tab');
       window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
     } catch {
-      // Ignore history restrictions in constrained contexts
+      // Ignore history restrictions in constrained environments
     }
   }, [state.activeTab, state.reviewed]);
 
-  // Persist current draft and findingOverrides to sessionStorage (never Review)
   useEffect(() => {
     if (!didRestore.current) return;
     if (!state.reviewed || !state.draft) {
@@ -85,9 +80,7 @@ export function App() {
       draft: state.draft,
       findingChanges: state.reviewed.findingChanges,
     });
-    if (!ok && state.storageOk) {
-      dispatch({ type: 'SET_STORAGE_OK', ok: false });
-    }
+    if (!ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
   }, [state.reviewed, state.draft, state.storageOk]);
 
   const review = useMemo(() => deriveReview(state.reviewed), [state.reviewed]);
@@ -96,21 +89,14 @@ export function App() {
     () => hasManualChanges(state.draft, state.reviewed?.findingChanges ?? []),
     [state.draft, state.reviewed],
   );
-
   const hasCitedFindings = useMemo(
-    () =>
-      Boolean(
-        review &&
-          review.findings.some((f) => !f.dismissed && f.kind !== 'missing'),
-      ),
+    () => Boolean(review && review.findings.some((f) => !f.dismissed && f.kind !== 'missing')),
     [review],
   );
-
   const activeFindingsCount = useMemo(
     () => (review ? review.findings.filter((f) => !f.dismissed).length : 0),
     [review],
   );
-
   const includedQuestionsCount = useMemo(
     () => (state.draft ? state.draft.questions.filter((q) => q.included).length : 0),
     [state.draft],
@@ -118,107 +104,43 @@ export function App() {
 
   const handleSelectQuoteFromFindings = (findingId: string) => {
     dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
-    window.requestAnimationFrame(() => {
-      scrollElementIntoView('selected-ledger-span');
-    });
+    window.requestAnimationFrame(revealLedgerSpan);
   };
 
-  const handleSelectSpanFromLedger = (findingId: string) => {
-    dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: true });
-  };
-
-  const handleJumpToDecision = (key: DecisionKey) => {
-    dispatch({ type: 'JUMP_TO_DECISION', key });
-  };
-
-  const handleBackToFinding = (findingId: string) => {
-    dispatch({ type: 'BACK_TO_FINDING', id: findingId });
-  };
-
-  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, current: ResultsTab) => {
-    const idx = TAB_ORDER.indexOf(current);
-    let nextTab: ResultsTab | null = null;
-    if (e.key === 'ArrowRight') nextTab = TAB_ORDER[(idx + 1) % TAB_ORDER.length]!;
-    else if (e.key === 'ArrowLeft') nextTab = TAB_ORDER[(idx - 1 + TAB_ORDER.length) % TAB_ORDER.length]!;
-    else if (e.key === 'Home') nextTab = TAB_ORDER[0]!;
-    else if (e.key === 'End') nextTab = TAB_ORDER[TAB_ORDER.length - 1]!;
-
-    if (nextTab) {
-      e.preventDefault();
-      dispatch({ type: 'SET_TAB', tab: nextTab });
-      tabRefs.current[nextTab]?.focus();
-    }
+  const handleEditInBrief = (key: DecisionKey) => {
+    dispatch({ type: 'SET_TAB', tab: 'brief' });
+    setFocusFieldDecision((prev) => ({ key, seq: (prev?.seq ?? 0) + 1 }));
   };
 
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#main-workspace">
-        Skip to workspace
-      </a>
-
+      <a className="skip-link" href="#main-workspace">Skip to workspace</a>
       <header className="masthead">
         <div className="container masthead__inner">
           <div className="masthead__brand">
             <h1 className="masthead__wordmark">BriefReady</h1>
-            <span className="masthead__subtitle">
-              Evidence-first project brief review
-            </span>
+            <span className="masthead__subtitle">Evidence-first project brief review</span>
           </div>
           <div className="masthead__actions">
-            <span className="masthead__subtitle">
-              Browser-local only
-            </span>
+            <span className="masthead__subtitle">Browser-local only</span>
           </div>
         </div>
         <hr className="rule-double" aria-hidden="true" />
       </header>
 
       <main id="main-workspace" className="container desk">
-        {!state.storageOk ? (
-          <div className="notice-well notice-well--warn" role="status">
-            <span>
-              Browser session storage is unavailable here. Your edits still work in memory until you close this tab.
-            </span>
-          </div>
-        ) : null}
-
-        {state.engineError ? (
-          <div className="notice-well notice-well--error" role="alert">
-            <span>{state.engineError}</span>
-            <div className="notice-well__actions">
-              <button
-                type="button"
-                className="btn btn--secondary"
-                onClick={() => dispatch({ type: 'REVIEW_REQUEST' })}
-              >
-                Try again
-              </button>
-              <button
-                type="button"
-                className="btn btn--quiet"
-                onClick={() =>
-                  dispatch({
-                    type: 'SET_COPY_FEEDBACK',
-                    feedback: {
-                      kind: 'manual',
-                      targetLabel: 'Your pasted request',
-                      manualText: state.composerText,
-                    },
-                  })
-                }
-              >
-                Copy my text
-              </button>
-              <button
-                type="button"
-                className="btn btn--quiet"
-                onClick={() => dispatch({ type: 'DISMISS_ENGINE_ERROR' })}
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        ) : null}
+        <StatusBanners
+          storageOk={state.storageOk}
+          engineError={state.engineError}
+          onRetryReview={() => dispatch({ type: 'REVIEW_REQUEST' })}
+          onCopyRawText={() =>
+            dispatch({
+              type: 'SET_COPY_FEEDBACK',
+              feedback: { kind: 'manual', targetLabel: 'Your pasted request', manualText: state.composerText },
+            })
+          }
+          onDismissError={() => dispatch({ type: 'DISMISS_ENGINE_ERROR' })}
+        />
 
         <div className="workspace-grid">
           <Composer
@@ -228,9 +150,13 @@ export function App() {
             hasEdits={editsExist}
             blankError={state.blankError}
             confirmingClear={state.confirmingClear}
+            pendingSampleText={state.pendingSampleText}
             onChangeText={(text) => dispatch({ type: 'SET_COMPOSER', text })}
             onReview={(keepEdits) => dispatch({ type: 'REVIEW_REQUEST', keepEdits })}
             onLoadSample={(text) => dispatch({ type: 'LOAD_SAMPLE', text })}
+            onRequestLoadSample={(text) => dispatch({ type: 'REQUEST_LOAD_SAMPLE', text })}
+            onCancelLoadSample={() => dispatch({ type: 'CANCEL_LOAD_SAMPLE' })}
+            onConfirmLoadSample={() => dispatch({ type: 'CONFIRM_LOAD_SAMPLE' })}
             onRequestClear={() => dispatch({ type: 'REQUEST_CLEAR' })}
             onCancelClear={() => dispatch({ type: 'CANCEL_CLEAR' })}
             onConfirmClear={() => dispatch({ type: 'CONFIRM_CLEAR' })}
@@ -266,9 +192,7 @@ export function App() {
               <>
                 {stale ? (
                   <div className="notice-well notice-well--warn" role="status">
-                    <span>
-                      The request changed since this review. Select Review request to update before copying.
-                    </span>
+                    <span>The request changed since this review. Select Review request to update before copying.</span>
                   </div>
                 ) : null}
 
@@ -283,7 +207,7 @@ export function App() {
                 <ReadinessStrip
                   review={review}
                   reviewSeq={state.reviewSeq}
-                  onJumpToDecision={handleJumpToDecision}
+                  onJumpToDecision={(key) => dispatch({ type: 'JUMP_TO_DECISION', key })}
                 />
 
                 <ExportBar
@@ -291,133 +215,45 @@ export function App() {
                   review={review}
                   isStale={stale}
                   copyFeedback={state.copyFeedback}
-                  onCopyFeedback={(feedback) =>
-                    dispatch({ type: 'SET_COPY_FEEDBACK', feedback })
-                  }
+                  onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                   onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
                 />
 
-                <div
-                  className="results-tablist"
-                  role="tablist"
-                  aria-label="Review sections"
-                >
-                  <button
-                    ref={(el) => {
-                      tabRefs.current.brief = el;
-                    }}
-                    id="tab-brief"
-                    type="button"
-                    role="tab"
-                    className="results-tab"
-                    aria-selected={state.activeTab === 'brief'}
-                    aria-controls="panel-brief"
-                    tabIndex={state.activeTab === 'brief' ? 0 : -1}
-                    onClick={() => dispatch({ type: 'SET_TAB', tab: 'brief' })}
-                    onKeyDown={(e) => handleTabKeyDown(e, 'brief')}
-                  >
-                    Brief and checklist
-                  </button>
+                <ResultsTabs
+                  activeTab={state.activeTab}
+                  includedQuestionsCount={includedQuestionsCount}
+                  activeFindingsCount={activeFindingsCount}
+                  onSelectTab={(tab) => dispatch({ type: 'SET_TAB', tab })}
+                />
 
-                  <button
-                    ref={(el) => {
-                      tabRefs.current.questions = el;
-                    }}
-                    id="tab-questions"
-                    type="button"
-                    role="tab"
-                    className="results-tab"
-                    aria-selected={state.activeTab === 'questions'}
-                    aria-controls="panel-questions"
-                    tabIndex={state.activeTab === 'questions' ? 0 : -1}
-                    onClick={() => dispatch({ type: 'SET_TAB', tab: 'questions' })}
-                    onKeyDown={(e) => handleTabKeyDown(e, 'questions')}
-                  >
-                    <span>Client questions</span>
-                    <span className="agate">{includedQuestionsCount}</span>
-                  </button>
-
-                  <button
-                    ref={(el) => {
-                      tabRefs.current.findings = el;
-                    }}
-                    id="tab-findings"
-                    type="button"
-                    role="tab"
-                    className="results-tab"
-                    aria-selected={state.activeTab === 'findings'}
-                    aria-controls="panel-findings"
-                    tabIndex={state.activeTab === 'findings' ? 0 : -1}
-                    onClick={() => dispatch({ type: 'SET_TAB', tab: 'findings' })}
-                    onKeyDown={(e) => handleTabKeyDown(e, 'findings')}
-                  >
-                    <span>Findings</span>
-                    <span className="agate">{activeFindingsCount}</span>
-                  </button>
-                </div>
-
-                <div
-                  id="panel-brief"
-                  role="tabpanel"
-                  aria-labelledby="tab-brief"
-                  hidden={state.activeTab !== 'brief'}
-                >
+                <div id="panel-brief" role="tabpanel" aria-labelledby="tab-brief" hidden={state.activeTab !== 'brief'}>
                   <BriefPanel
                     draft={state.draft}
                     review={review}
-                    onEditField={(key, value) =>
-                      dispatch({ type: 'EDIT_FIELD', key, value })
-                    }
+                    focusFieldDecision={focusFieldDecision}
+                    onEditField={(key, value) => dispatch({ type: 'EDIT_FIELD', key, value })}
                     onResetField={(key) => dispatch({ type: 'RESET_FIELD', key })}
-                    onToggleChecklist={(id) =>
-                      dispatch({ type: 'TOGGLE_CHECKLIST', id })
-                    }
-                    onEditChecklist={(id, text) =>
-                      dispatch({ type: 'EDIT_CHECKLIST', id, text })
-                    }
-                    onAddChecklist={(text) =>
-                      dispatch({ type: 'ADD_CHECKLIST', text })
-                    }
-                    onRemoveChecklist={(id) =>
-                      dispatch({ type: 'REMOVE_CHECKLIST', id })
-                    }
+                    onToggleChecklist={(id) => dispatch({ type: 'TOGGLE_CHECKLIST', id })}
+                    onEditChecklist={(id, text) => dispatch({ type: 'EDIT_CHECKLIST', id, text })}
+                    onAddChecklist={(text) => dispatch({ type: 'ADD_CHECKLIST', text })}
+                    onRemoveChecklist={(id) => dispatch({ type: 'REMOVE_CHECKLIST', id })}
                   />
                 </div>
 
-                <div
-                  id="panel-questions"
-                  role="tabpanel"
-                  aria-labelledby="tab-questions"
-                  hidden={state.activeTab !== 'questions'}
-                >
+                <div id="panel-questions" role="tabpanel" aria-labelledby="tab-questions" hidden={state.activeTab !== 'questions'}>
                   <Questions
                     draft={state.draft}
                     review={review}
                     isStale={stale}
-                    onEditQuestion={(id, text) =>
-                      dispatch({ type: 'EDIT_QUESTION', id, text })
-                    }
-                    onToggleQuestion={(id) =>
-                      dispatch({ type: 'TOGGLE_QUESTION', id })
-                    }
-                    onAddQuestion={(text) =>
-                      dispatch({ type: 'ADD_QUESTION', text })
-                    }
-                    onMoveQuestion={(id, delta) =>
-                      dispatch({ type: 'MOVE_QUESTION', id, delta })
-                    }
-                    onCopyFeedback={(feedback) =>
-                      dispatch({ type: 'SET_COPY_FEEDBACK', feedback })
-                    }
+                    onEditQuestion={(id, text) => dispatch({ type: 'EDIT_QUESTION', id, text })}
+                    onToggleQuestion={(id) => dispatch({ type: 'TOGGLE_QUESTION', id })}
+                    onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
+                    onMoveQuestion={(id, delta) => dispatch({ type: 'MOVE_QUESTION', id, delta })}
+                    onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                   />
                 </div>
 
-                <div
-                  id="panel-findings"
-                  role="tabpanel"
-                  aria-labelledby="tab-findings"
-                  hidden={state.activeTab !== 'findings'}
-                >
+                <div id="panel-findings" role="tabpanel" aria-labelledby="tab-findings" hidden={state.activeTab !== 'findings'}>
                   <Findings
                     review={review}
                     activeFilter={state.activeFilter}
@@ -425,17 +261,12 @@ export function App() {
                     focusFindingSeq={state.focusFindingSeq}
                     focusDecision={state.focusDecision}
                     isActiveTab={state.activeTab === 'findings'}
-                    onSetFilter={(filter) =>
-                      dispatch({ type: 'SET_FILTER', filter })
-                    }
+                    onSetFilter={(filter) => dispatch({ type: 'SET_FILTER', filter })}
                     onSelectQuote={handleSelectQuoteFromFindings}
-                    onConfirmFinding={(id) =>
-                      dispatch({ type: 'CONFIRM_FINDING', id })
-                    }
-                    onDismissFinding={(id) =>
-                      dispatch({ type: 'DISMISS_FINDING', id })
-                    }
+                    onConfirmFinding={(id) => dispatch({ type: 'CONFIRM_FINDING', id })}
+                    onDismissFinding={(id) => dispatch({ type: 'DISMISS_FINDING', id })}
                     onUndoFinding={(id) => dispatch({ type: 'UNDO_FINDING', id })}
+                    onEditInBrief={handleEditInBrief}
                   />
                 </div>
               </>
@@ -447,8 +278,8 @@ export function App() {
               review={review}
               selectedFindingId={state.selectedFindingId}
               returnToFindingId={state.returnToFindingId}
-              onSelectFinding={handleSelectSpanFromLedger}
-              onBackToFinding={handleBackToFinding}
+              onSelectFinding={(id) => dispatch({ type: 'SELECT_FINDING', id, fromLedger: true })}
+              onBackToFinding={(id) => dispatch({ type: 'BACK_TO_FINDING', id })}
             />
           ) : null}
         </div>

@@ -43,6 +43,7 @@ export interface AppState {
   engineError: string | null;
   copyFeedback: CopyFeedback;
   confirmingClear: boolean;
+  pendingSampleText: string | null;
   storageOk: boolean;
   reviewSeq: number;
   activeFilter: 'all' | Label;
@@ -54,6 +55,9 @@ export interface AppState {
 export type AppAction =
   | { type: 'SET_COMPOSER'; text: string }
   | { type: 'LOAD_SAMPLE'; text: string }
+  | { type: 'REQUEST_LOAD_SAMPLE'; text: string }
+  | { type: 'CANCEL_LOAD_SAMPLE' }
+  | { type: 'CONFIRM_LOAD_SAMPLE' }
   | { type: 'REVIEW_REQUEST'; keepEdits?: boolean }
   | { type: 'SET_TAB'; tab: ResultsTab }
   | { type: 'JUMP_TO_DECISION'; key: DecisionKey }
@@ -94,6 +98,7 @@ export const INITIAL_STATE: AppState = {
   engineError: null,
   copyFeedback: IDLE_COPY,
   confirmingClear: false,
+  pendingSampleText: null,
   storageOk: true,
   reviewSeq: 0,
   activeFilter: 'all',
@@ -174,7 +179,26 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         composerText: action.text,
         blankError: action.text.trim() ? null : state.blankError,
         confirmingClear: false,
+        pendingSampleText: null,
       };
+
+    case 'REQUEST_LOAD_SAMPLE':
+      return {
+        ...state,
+        pendingSampleText: action.text,
+        confirmingClear: false,
+      };
+
+    case 'CANCEL_LOAD_SAMPLE':
+      return {
+        ...state,
+        pendingSampleText: null,
+      };
+
+    case 'CONFIRM_LOAD_SAMPLE': {
+      if (!state.pendingSampleText) return state;
+      return appReducer(state, { type: 'LOAD_SAMPLE', text: state.pendingSampleText });
+    }
 
     case 'LOAD_SAMPLE': {
       try {
@@ -190,13 +214,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           engineError: null,
           copyFeedback: IDLE_COPY,
           confirmingClear: false,
+          pendingSampleText: null,
           reviewSeq: state.reviewSeq + 1,
           activeFilter: 'all',
           activeTab: 'brief',
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Could not analyse the sample request.';
-        return { ...state, composerText: action.text, engineError: msg };
+        return { ...state, composerText: action.text, pendingSampleText: null, engineError: msg };
       }
     }
 
@@ -206,6 +231,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...state,
           blankError: 'Paste a client request or choose a sample first.',
           confirmingClear: false,
+          pendingSampleText: null,
         };
       }
       try {
@@ -221,6 +247,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           engineError: null,
           copyFeedback: IDLE_COPY,
           confirmingClear: false,
+          pendingSampleText: null,
           reviewSeq: state.reviewSeq + 1,
           activeFilter: 'all',
           activeTab: 'brief',
@@ -249,7 +276,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         selectedFindingId: action.id,
-        returnToFindingId: action.fromLedger ? action.id : state.returnToFindingId,
+        returnToFindingId: action.id,
         activeTab: action.fromLedger ? 'findings' : state.activeTab,
         activeFilter: action.fromLedger ? 'all' : state.activeFilter,
         focusFindingSeq: action.fromLedger ? state.focusFindingSeq + 1 : state.focusFindingSeq,

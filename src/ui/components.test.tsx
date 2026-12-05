@@ -41,6 +41,46 @@ describe('ProofLedger component', () => {
     await user.click(quoteButtons[0]!);
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
+
+  it('lists all covering findings in aria-label and cycles through shared tension spans on repeated clicks', async () => {
+    const user = userEvent.setup();
+    const raw =
+      "Simple website ASAP with user login, booking calendar, Stripe checkout, and admin dashboard; haven't written copy yet";
+    const review = analyze(raw);
+    const onSelect = vi.fn();
+
+    const asapBtnLabel = 'Unclear: ASAP while content is not ready, Deadline; Unclear: ASAP, Deadline';
+    const { rerender } = render(
+      <ProofLedger
+        review={review}
+        selectedFindingId={null}
+        returnToFindingId={null}
+        onSelectFinding={onSelect}
+        onBackToFinding={() => {}}
+      />,
+    );
+
+    const asapBtn = screen.getByRole('button', { name: new RegExp(asapBtnLabel, 'i') });
+    expect(asapBtn.getAttribute('aria-label')).toContain('ASAP');
+
+    await user.click(asapBtn);
+    const firstSelected = onSelect.mock.calls[0]?.[0] as string;
+    expect(firstSelected).toBeTruthy();
+
+    rerender(
+      <ProofLedger
+        review={review}
+        selectedFindingId={firstSelected}
+        returnToFindingId={null}
+        onSelectFinding={onSelect}
+        onBackToFinding={() => {}}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: new RegExp(asapBtnLabel, 'i') }));
+    const secondSelected = onSelect.mock.calls[1]?.[0] as string;
+    expect(secondSelected).not.toBe(firstSelected);
+  });
 });
 
 describe('BriefPanel component', () => {
@@ -98,6 +138,21 @@ describe('BriefPanel component', () => {
     expect(screen.getByText('Edited by you')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Reset' }));
     expect(onReset).toHaveBeenCalledWith('deadline');
+
+    // When field resets back to Still open, focus returns to the Edit Deadline button
+    rerender(
+      <BriefPanel
+        draft={draft}
+        review={review}
+        onEditField={onEdit}
+        onResetField={onReset}
+        onToggleChecklist={() => {}}
+        onEditChecklist={() => {}}
+        onAddChecklist={() => {}}
+        onRemoveChecklist={() => {}}
+      />,
+    );
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Deadline' }));
   });
 });
 
@@ -195,5 +250,18 @@ describe('App integration', () => {
     const confirmButtons = screen.getAllByRole('button', { name: 'Confirm' });
     await user.click(confirmButtons[0]!);
     expect(screen.getByText('Confirmed by you')).toBeTruthy();
+    // Quote pill remains visible after confirming a hedge finding
+    expect(screen.getByRole('button', { name: /blog later/i })).toBeTruthy();
+
+    // Sample switching with edits prompts confirmation
+    await user.selectOptions(screen.getByLabelText('Sample request'), 'conflict');
+    expect(screen.getByText(/Replace your current draft edits/i)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Yes, load sample' }));
+
+    // Conflict decision (#decision-deadline) exposes "Resolve in brief" rather than "Confirm"
+    await user.click(findingsTab);
+    const deadlineGroup = document.getElementById('decision-deadline')!;
+    expect(within(deadlineGroup).queryByRole('button', { name: 'Confirm' })).toBeNull();
+    expect(within(deadlineGroup).getByRole('button', { name: 'Resolve in brief' })).toBeTruthy();
   });
 });

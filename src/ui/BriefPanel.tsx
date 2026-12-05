@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TO_BE_CONFIRMED, type DecisionKey, type Draft, type Review } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
+import { ChecklistPanel } from './ChecklistPanel';
 
 interface BriefPanelProps {
   draft: Draft;
   review: Review;
+  focusFieldDecision?: { key: DecisionKey; seq: number } | null;
   onEditField: (key: DecisionKey, value: string) => void;
   onResetField: (key: DecisionKey) => void;
   onToggleChecklist: (id: string) => void;
@@ -16,6 +18,7 @@ interface BriefPanelProps {
 export function BriefPanel({
   draft,
   review,
+  focusFieldDecision,
   onEditField,
   onResetField,
   onToggleChecklist,
@@ -23,22 +26,53 @@ export function BriefPanel({
   onAddChecklist,
   onRemoveChecklist,
 }: BriefPanelProps) {
-  const [newItemText, setNewItemText] = useState('');
   const [expandedKeys, setExpandedKeys] = useState<Set<DecisionKey>>(() => new Set());
   const pendingFocusKey = useRef<DecisionKey | null>(null);
+  const pendingOpenFocusKey = useRef<DecisionKey | null>(null);
 
   useEffect(() => {
     setExpandedKeys(new Set());
   }, [review.request]);
 
   useEffect(() => {
-    if (!pendingFocusKey.current) return;
-    const target = document.getElementById(`brief-${pendingFocusKey.current}`);
-    if (target) {
-      target.focus();
-      pendingFocusKey.current = null;
+    if (!focusFieldDecision) return;
+    const key = focusFieldDecision.key;
+    pendingFocusKey.current = key;
+    setExpandedKeys((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(`brief-${key}`);
+      if (target) {
+        if (typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        target.focus();
+        pendingFocusKey.current = null;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusFieldDecision]);
+
+  useEffect(() => {
+    if (pendingFocusKey.current) {
+      const target = document.getElementById(`brief-${pendingFocusKey.current}`);
+      if (target) {
+        target.focus();
+        pendingFocusKey.current = null;
+      }
     }
-  }, [expandedKeys]);
+    if (pendingOpenFocusKey.current) {
+      const btn = document.getElementById(`open-edit-${pendingOpenFocusKey.current}`);
+      if (btn) {
+        btn.focus();
+        pendingOpenFocusKey.current = null;
+      }
+    }
+  }, [expandedKeys, draft.fields]);
 
   const partialByKey = new Map(review.brief.map((b) => [b.key, b.partial]));
   const activeFields = draft.fields.filter(
@@ -47,10 +81,6 @@ export function BriefPanel({
   const openFields = draft.fields.filter(
     (f) => (f.value === null || f.value.trim() === '') && !f.edited && !expandedKeys.has(f.key),
   );
-
-  const confirmedItems = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion');
-  const exclusionItems = draft.checklist.filter((c) => c.kind === 'exclusion');
-  const openItems = draft.checklist.filter((c) => c.open);
 
   const handleExpandField = (key: DecisionKey) => {
     pendingFocusKey.current = key;
@@ -64,6 +94,7 @@ export function BriefPanel({
   const handleReset = (key: DecisionKey, original: string | null) => {
     onResetField(key);
     if (original === null) {
+      pendingOpenFocusKey.current = key;
       setExpandedKeys((prev) => {
         if (!prev.has(key)) return prev;
         const next = new Set(prev);
@@ -71,13 +102,6 @@ export function BriefPanel({
         return next;
       });
     }
-  };
-
-  const handleAddSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!newItemText.trim()) return;
-    onAddChecklist(newItemText);
-    setNewItemText('');
   };
 
   return (
@@ -162,6 +186,7 @@ export function BriefPanel({
                     <span className="open-field-row__tbc">{TO_BE_CONFIRMED}</span>
                   </div>
                   <button
+                    id={`open-edit-${field.key}`}
                     type="button"
                     className="btn btn--quiet"
                     aria-label={`Edit ${field.title}`}
@@ -176,127 +201,13 @@ export function BriefPanel({
         ) : null}
       </section>
 
-      <section id="checklist-section" className="result-section" aria-labelledby="checklist-heading">
-        <div className="pane-head">
-          <h2 id="checklist-heading">Deliverables checklist</h2>
-          <span className="pane-head__meta">
-            <span className="agate">{confirmedItems.length}</span> confirmed
-          </span>
-        </div>
-
-        <h3 className="checklist-group-title">Confirmed scope items</h3>
-        {confirmedItems.length === 0 ? (
-          <p className="section-intro">{TO_BE_CONFIRMED}: no concrete deliverables confirmed yet.</p>
-        ) : (
-          <ul className="checklist-list">
-            {confirmedItems.map((item) => (
-              <li key={item.id} className="checklist-row">
-                <input
-                  id={`chk-${item.id}`}
-                  type="checkbox"
-                  className="checklist-row__check"
-                  checked={item.done}
-                  aria-label={`Mark "${item.text}" complete`}
-                  onChange={() => onToggleChecklist(item.id)}
-                />
-                <input
-                  type="text"
-                  className={`field-input checklist-row__input${
-                    item.done ? ' checklist-row__input--done' : ''
-                  }`}
-                  aria-label={`Edit deliverable: ${item.text}`}
-                  value={item.text}
-                  onChange={(e) => onEditChecklist(item.id, e.target.value)}
-                />
-                {item.edited ? <span className="tag-inline tag-inline--edited">Edited by you</span> : null}
-                <button
-                  type="button"
-                  className="btn btn--quiet"
-                  aria-label={`Remove "${item.text}"`}
-                  onClick={() => onRemoveChecklist(item.id)}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {exclusionItems.length > 0 ? (
-          <>
-            <h3 className="checklist-group-title">Not included</h3>
-            <ul className="checklist-list">
-              {exclusionItems.map((item) => {
-                const displayExclusion = item.text.replace(/^Not included:\s*/i, '');
-                return (
-                  <li key={item.id} className="checklist-row">
-                    <input
-                      id={`chk-${item.id}`}
-                      type="checkbox"
-                      className="checklist-row__check"
-                      checked={item.done}
-                      aria-label={`Acknowledge exclusion "${displayExclusion}"`}
-                      onChange={() => onToggleChecklist(item.id)}
-                    />
-                    <input
-                      type="text"
-                      className={`field-input checklist-row__input${
-                        item.done ? ' checklist-row__input--done' : ''
-                      }`}
-                      aria-label={`Edit exclusion: ${displayExclusion}`}
-                      value={displayExclusion}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        onEditChecklist(item.id, raw.trim() ? `Not included: ${raw}` : '');
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn--quiet"
-                      aria-label={`Remove "${displayExclusion}"`}
-                      onClick={() => onRemoveChecklist(item.id)}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        ) : null}
-
-        {openItems.length > 0 ? (
-          <>
-            <h3 className="checklist-group-title">
-              Still to confirm (<span className="agate">{openItems.length}</span>)
-            </h3>
-            <ul className="open-checklist-list">
-              {openItems.map((item) => (
-                <li key={item.id} className="open-checklist-tag">
-                  {item.text}
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
-
-        <form className="add-form" onSubmit={handleAddSubmit}>
-          <label htmlFor="add-checklist-input" className="visually-hidden">
-            Add deliverable item
-          </label>
-          <input
-            id="add-checklist-input"
-            type="text"
-            className="field-input"
-            placeholder="Add a deliverable or task…"
-            value={newItemText}
-            onChange={(e) => setNewItemText(e.target.value)}
-          />
-          <button type="submit" className="btn btn--secondary">
-            Add item
-          </button>
-        </form>
-      </section>
+      <ChecklistPanel
+        draft={draft}
+        onToggleChecklist={onToggleChecklist}
+        onEditChecklist={onEditChecklist}
+        onAddChecklist={onAddChecklist}
+        onRemoveChecklist={onRemoveChecklist}
+      />
     </>
   );
 }

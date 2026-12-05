@@ -35,13 +35,55 @@ function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
+function isValidDraftField(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.key === 'string' &&
+    typeof val.title === 'string' &&
+    (val.value === null || typeof val.value === 'string') &&
+    (val.original === null || typeof val.original === 'string') &&
+    typeof val.edited === 'boolean'
+  );
+}
+
+function isValidChecklistItem(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.id === 'string' &&
+    typeof val.kind === 'string' &&
+    typeof val.text === 'string' &&
+    typeof val.original === 'string' &&
+    typeof val.open === 'boolean' &&
+    typeof val.done === 'boolean' &&
+    typeof val.edited === 'boolean' &&
+    typeof val.added === 'boolean'
+  );
+}
+
+function isValidQuestion(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.id === 'string' &&
+    (val.decision === null || typeof val.decision === 'string') &&
+    (val.tier === null || typeof val.tier === 'string') &&
+    typeof val.text === 'string' &&
+    typeof val.original === 'string' &&
+    typeof val.included === 'boolean' &&
+    typeof val.edited === 'boolean' &&
+    typeof val.added === 'boolean'
+  );
+}
+
 function isValidDraft(val: unknown): val is Draft {
   if (!isRecord(val)) return false;
   return (
     typeof val.title === 'string' &&
     Array.isArray(val.fields) &&
+    val.fields.every(isValidDraftField) &&
     Array.isArray(val.checklist) &&
-    Array.isArray(val.questions)
+    val.checklist.every(isValidChecklistItem) &&
+    Array.isArray(val.questions) &&
+    val.questions.every(isValidQuestion)
   );
 }
 
