@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyze, briefPrompt, createDraft, rebaseDraft, saveReviewAnswer, topUpQuestions, MAX_QUESTIONS } from '../engine';
-import { localSuggestions } from './guide';
+import { fitsClient, localSuggestions } from './guide';
 import { appReducer, INITIAL_STATE, type AppState } from './state';
 
 // The live request behind the 7 Dec screenshots: 7 client questions, but more than 7 points open.
@@ -136,5 +136,38 @@ describe('a guided answer adds to what the client confirmed', () => {
     s = appReducer(s, { type: 'DECIDE_QUESTION', id: q.id, key: 'budget', answer: 'Around 40k' });
     s = appReducer(s, { type: 'EDIT_FIELD', key: 'budget', value: '' });
     expect(s.draft!.questions.find((x) => x.id === q.id)!.included).toBe(true);
+  });
+});
+
+describe('AI picks are checked against the client\'s own words (live Gemini outputs, 7 Dec)', () => {
+  const ex = 'Online store online shop';
+  it('rejects a shop plugin when an online shop is ruled out', () => {
+    expect(fitsClient('WordPress with WooCommerce bookings and a custom Three.js integration for the hero vase.', POTTERY, ex, 'platform')).toBeNull();
+    expect(fitsClient('WordPress with a booking plugin and a custom Three.js hero.', POTTERY, ex, 'platform')).not.toBeNull();
+  });
+
+  it('rejects "maximum ₹40,000" for "around 40k", keeps a hedged figure', () => {
+    expect(fitsClient('The maximum budget is ₹40,000.', POTTERY, ex, 'budget')).toBeNull();
+    expect(fitsClient('Around ₹40,000, to be confirmed.', POTTERY, ex, 'budget')).toBe('Around ₹40,000, to be confirmed.');
+    expect(fitsClient('About ₹55,000.', POTTERY, ex, 'budget')).toBeNull();
+  });
+
+  it('rejects a date the client never gave, keeps one they did', () => {
+    expect(fitsClient('The client will provide all page text by 28 February.', POTTERY, ex, 'content')).toBeNull();
+    expect(fitsClient('Everything is ready before the 12 March launch.', POTTERY, ex, 'content')).not.toBeNull();
+  });
+
+  it('rejects integrations the client never named', () => {
+    expect(fitsClient('Integrate WhatsApp for booking inquiries and Google Maps for studio location.', POTTERY, ex, 'integrations')).toBeNull();
+    expect(fitsClient('Add a WhatsApp button.', 'A website with a WhatsApp button.', '', 'integrations')).toBe('Add a WhatsApp button.');
+  });
+
+  it('writes about the client, not to them', () => {
+    expect(fitsClient('Work from your provided photos without adding a 3D model.', POTTERY, ex, 'assets')).toBe("Work from the client's provided photos without adding a 3D model.");
+  });
+
+  it('keeps counts and years that are not money', () => {
+    expect(fitsClient('Two rounds of changes, then sign-off in 2027.', POTTERY, ex, 'acceptance')).not.toBeNull();
+    expect(fitsClient('Home, Workshops, Gallery, About and Contact: 5 pages.', POTTERY, ex, 'pages')).not.toBeNull();
   });
 });

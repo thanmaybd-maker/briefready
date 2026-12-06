@@ -3,7 +3,7 @@ import { briefPlainText, briefPrompt, DECISIONS, isClarification, questionsMessa
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { copyText } from '../utils/clipboard';
 import { prefersReducedMotion } from '../utils/motion';
-import { betterHomeFor, localSuggestions, PLACEHOLDER_RE } from './guide';
+import { betterHomeFor, fitsClient, localSuggestions, PLACEHOLDER_RE } from './guide';
 import type { AppAction, GuideState } from './state';
 import type { LocalAiState } from './useLocalAi';
 
@@ -57,12 +57,26 @@ function usableAnswer(s: string): boolean {
   return Boolean(s.trim()) && !PLACEHOLDER_RE.test(s) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(s.trim());
 }
 
+/** What the client ruled out, for checking suggestions against. */
+function excludedText(review: Review): string {
+  return review.findings
+    .filter((f) => f.decision === 'exclusions' && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed))
+    .map((f) => `${f.value} ${f.spans.map((sp) => sp.text).join(' ')}`)
+    .join(' ');
+}
+
+/** Suggestions that survive the check against the client's own words, rewritten in the brief's voice. */
+function checkedSuggestions(review: Review, options: string[], decision: DecisionKey): string[] {
+  const excluded = excludedText(review);
+  return options.map((o) => fitsClient(o, review.request, excluded, decision)).filter((o): o is string => Boolean(o));
+}
+
 async function pickAiAnswer(review: Review, q: DraftQuestion, cloud: boolean, signal: AbortSignal = new AbortController().signal): Promise<string> {
   const decision = q.decision ?? 'features';
   if (cloud) {
     try {
       const options = await fetchSuggestions({ request: review.request, question: q.text, decision, currentValue: '' }, signal);
-      const pick = options.find(usableAnswer);
+      const pick = checkedSuggestions(review, options, decision).find(usableAnswer);
       if (pick) return pick;
     } catch {
       // Fall back to the built-in sensible default below.
@@ -456,7 +470,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
   const target = home ?? asked;
   const current = cloudState.key === askKey ? cloudState.state : { status: 'off' as const };
   const local = localSuggestions(asked, asked === 'features' ? question.text : review.request, question.text);
-  const picks = [...new Set([...(current.status === 'ready' ? current.items : []), ...local])].slice(0, 6);
+  const picks = [...new Set([...(current.status === 'ready' ? checkedSuggestions(review, current.items, asked) : []), ...local])].slice(0, 6);
   const placeholder = PLACEHOLDER_RE.test(answer);
   const canSave = answer.trim().length > 0 && !placeholder;
 

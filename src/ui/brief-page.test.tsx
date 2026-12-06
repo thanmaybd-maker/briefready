@@ -6,13 +6,18 @@ import { analyze, createDraft, type Draft } from '../engine';
 import { GuidedReview } from './GuidedReview';
 import type { LocalAiState } from './useLocalAi';
 
+const cloud = vi.hoisted(() => ({ on: false, suggestions: [] as string[] }));
 vi.mock('../ai/cloud', () => ({
-  cloudAvailable: () => Promise.resolve(false),
+  cloudAvailable: () => Promise.resolve(cloud.on),
   fetchAdditions: () => Promise.resolve([]),
-  fetchSuggestions: () => Promise.resolve([]),
+  fetchSuggestions: () => Promise.resolve(cloud.suggestions),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  cloud.on = false;
+  cloud.suggestions = [];
+});
 
 const DONE: LocalAiState = { phase: 'done', progress: null, settledFor: null };
 const REQUEST = 'Build a website. Make the hero vase rotate as I scroll. Launch by 12 March.';
@@ -42,5 +47,23 @@ describe('a clause no field could take', () => {
     const decided = dispatch.mock.calls.map(([a]) => a).filter((a) => a.type === 'DECIDE_QUESTION');
     expect(decided.length).toBeGreaterThan(0);
     expect(decided.some((a) => a.id === 'q-unassigned-x')).toBe(false);
+  });
+});
+
+describe('"Let AI decide" with Gemini on', () => {
+  it('skips a Gemini pick that turns "around 40k" into a fixed maximum, and keeps the client\'s figure', async () => {
+    cloud.on = true;
+    cloud.suggestions = ['The maximum budget is ₹40,000.'];
+    const review = analyze('Build a website for my pottery studio. Budget around 40k.');
+    const draft = createDraft(review);
+    const q = draft.questions.find((x) => x.decision === 'budget')!;
+    const dispatch = vi.fn();
+    render(<GuidedReview view="review" review={review} draft={draft} guide={null} reviewSeq={1} dispatch={dispatch} localAi={DONE} settled onEditRequest={() => undefined} />);
+    await new Promise((r) => setTimeout(r, 0)); // cloudAvailable resolves
+    const item = screen.getByText(q.text).closest('li')!;
+    await userEvent.click(within(item).getByRole('button', { name: /Let AI decide/ }));
+    await vi.waitFor(() => expect(dispatch.mock.calls.some(([a]) => a.type === 'DECIDE_QUESTION')).toBe(true));
+    const action = dispatch.mock.calls.map(([a]) => a).find((a) => a.type === 'DECIDE_QUESTION');
+    expect(action.answer).toBe('Around 40k, as the client said. Confirm the exact ceiling before quoting.');
   });
 });

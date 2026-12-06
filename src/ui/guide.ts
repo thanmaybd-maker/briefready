@@ -78,6 +78,74 @@ export function localSuggestions(key: DecisionKey, request: string, question = '
   }
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const DATE_RE = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi;
+const AMOUNT_RE = /(?:[₹$£€]|\b(?:rs\.?|inr|usd|eur|gbp)\s*)?(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|cr|crores?|thousand|million|m)?\b/gi;
+const HEDGE_RE = /\b(?:around|about|approx\w*|roughly|nearly|circa|or so|ballpark)\b|~/i;
+const SERVICES = ['whatsapp', 'google maps', 'instagram', 'facebook', 'mailchimp', 'stripe', 'razorpay', 'paypal', 'calendly', 'zapier', 'hubspot', 'salesforce', 'shopify', 'woocommerce', 'google analytics', 'tawk', 'intercom'];
+
+const dates = (text: string): string[] => [...text.matchAll(DATE_RE)].map((m) => {
+  const day = Number(m[1] ?? m[4]);
+  const month = MONTHS.indexOf((m[2] ?? m[3])!.slice(0, 3).toLowerCase());
+  return `${day}-${month}`;
+});
+
+/** Money amounts with a currency mark or a k/lakh/crore suffix, as plain numbers, each with whether it was hedged. */
+function amounts(text: string): { value: number; hedged: boolean }[] {
+  const out: { value: number; hedged: boolean }[] = [];
+  for (const m of text.matchAll(AMOUNT_RE)) {
+    const hasMark = /^(?:[₹$£€]|rs|inr|usd|eur|gbp)/i.test(m[0]);
+    const suffix = (m[2] ?? '').toLowerCase();
+    if (!hasMark && !suffix) continue; // a bare number is a count or a year, not money
+    const scale = suffix.startsWith('k') || suffix === 'thousand' ? 1e3 : suffix.startsWith('la') ? 1e5 : suffix.startsWith('cr') ? 1e7 : suffix === 'm' || suffix === 'million' ? 1e6 : 1;
+    const before = text.slice(Math.max(0, (m.index ?? 0) - 14), m.index ?? 0);
+    out.push({ value: Number(m[1]!.replace(/,/g, '')) * scale, hedged: HEDGE_RE.test(before) });
+  }
+  return out;
+}
+
+/**
+ * Checks an AI-suggested answer against what the client actually wrote, before it can be chosen. Returns
+ * the answer in the brief's voice ("the client's photos", not "your photos"), or null when it invents a
+ * date or amount, turns "around 40k" into a fixed figure, adds a service the client never named to the
+ * integrations, or contradicts something the client ruled out.
+ */
+export function fitsClient(suggestion: string, request: string, excluded: string, decision: DecisionKey): string | null {
+  const text = suggestion.trim()
+    .replace(/\byour\b/gi, "the client's")
+    .replace(/\byou\b/gi, 'the client');
+  if (!text) return null;
+  const req = request.toLowerCase();
+  const said = new Set(dates(request));
+  if (dates(text).some((d) => !said.has(d))) return null;
+  const given = amounts(request);
+  for (const a of amounts(text)) {
+    const match = given.find((g) => g.value === a.value);
+    if (!match) return null;
+    if (match.hedged && !HEDGE_RE.test(text)) return null;
+  }
+  if (decision === 'integrations' && SERVICES.some((name) => text.toLowerCase().includes(name) && !req.includes(name))) return null;
+  const ex = excluded.toLowerCase();
+  if (/\b(?:shop|store|e-?commerce|selling online)\b/.test(ex) && /\b(?:woocommerce|shopify|e-?commerce|online (?:store|shop)|shopping cart|checkout)\b/i.test(text)) return null;
+  if (/\bpayments?\b/.test(ex) && /\b(?:payment gateway|razorpay|stripe|paypal|online payments?)\b/i.test(text)) return null;
+  return text;
+}
+
+/** Words that show an answer is about the field it was typed for. */
+const TOPIC: Partial<Record<DecisionKey, RegExp>> = {
+  deliverable: /\b(?:website|web ?site|app|store|site|landing page)\b/i,
+  deadline: /\b(?:deadline|date|launch\w*|go(?:es)? live|deliver(?:y|ed)?|due|weeks?|months?)\b/i,
+  budget: /\b(?:budget|cost|price|quote|fee|rates?)\b|[₹$£€]/i,
+  pages: /\b(?:pages?|screens?)\b/i,
+  content: /\b(?:text|copy|content|wording|writes?|written|copywriting)\b/i,
+  assets: /\b(?:logo|photos?|images?|pictures?|brand\w*|colou?rs?|models?|files?|assets?)\b/i,
+  hosting: /\b(?:host(?:ing)?|domain|server)\b/i,
+  platform: /\b(?:platform|wordpress|webflow|wix|squarespace|shopify|custom code|framework)\b/i,
+  integrations: /\b(?:integrat\w*|connect\w*|api|plugins?|whatsapp|payments?|maps?)\b/i,
+  acceptance: /\b(?:sign[- ]?off|signs? off|approv\w*|accept\w*|revisions?|rounds?)\b/i,
+  exclusions: /\b(?:not included|exclud\w*|out of scope|no|without|skip)\b/i,
+};
+
 const INTERACTION_RE = /\b(?:animat\w*|scroll\w*|rotat\w*|spin\w*|three\.?js|3\.js|webgl|parallax|hover effect|interactive|3d (?:animation|viewer|scene))\b/i;
 
 /**
@@ -93,6 +161,9 @@ export function betterHomeFor(answer: string, target: DecisionKey): DecisionKey 
   }
   // An animation or 3D answer already filed under Core features is where it belongs.
   if (target === 'features' && INTERACTION_RE.test(text)) return null;
+  // An answer that names its own field's topic stays: "Agree the print deadline once the design is
+  // approved" is about the deadline, even though "approved" also reads as sign-off.
+  if (TOPIC[target]?.test(text)) return null;
   let found: DecisionKey[] = [];
   try {
     found = [...new Set(analyze(text).findings.filter((f) => f.label === 'confirmed' && f.kind === 'item').map((f) => f.decision))];

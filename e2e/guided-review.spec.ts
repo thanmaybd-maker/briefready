@@ -116,7 +116,7 @@ test('refinement runs on its own: verified extras and suggested answers appear, 
     suggestPosts.push(body);
     const decision = (body as { decision?: string }).decision;
     return route.fulfill({ json: { suggestions: decision === 'deadline'
-      ? ['To be confirmed: the date', 'Confirm a print deadline on 21 May.']
+      ? ['To be confirmed: the date', 'Agree the print deadline once the design is approved.']
       : ['To be confirmed: which pages', 'Home, Archive, About and Contact.'] } });
   });
 
@@ -133,19 +133,19 @@ test('refinement runs on its own: verified extras and suggested answers appear, 
 
   await page.getByRole('button', { name: 'Answer one by one', exact: true }).click();
   const answer = page.getByLabel('Your answer', { exact: true });
-  const suggestion = page.getByRole('button', { name: 'Confirm a print deadline on 21 May.' });
+  const suggestion = page.getByRole('button', { name: 'Agree the print deadline once the design is approved.' });
   await expect(suggestion).toBeVisible();
   expect(suggestPosts[0]).toEqual({ request: requestText, question: expect.stringMatching(/date/i), decision: 'deadline', currentValue: '' });
   await expect(answer).toHaveValue('');
   await suggestion.click();
-  await expect(answer).toHaveValue('Confirm a print deadline on 21 May.');
+  await expect(answer).toHaveValue('Agree the print deadline once the design is approved.');
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click();
 
   // "Let AI decide" skips non-answers such as "To be confirmed" and marks its choice for checking.
   await page.getByRole('button', { name: 'Let AI decide', exact: true }).click();
   await page.getByRole('button', { name: 'Back to brief', exact: true }).click();
   const row = (label: string) => page.locator('.bp-row').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) });
-  await expect(row('Deadline')).toContainText('Confirm a print deadline on 21 May.');
+  await expect(row('Deadline')).toContainText('Agree the print deadline once the design is approved.');
   await expect(row('Deadline')).toContainText('Your answer');
   await expect(row('Pages or screens')).toContainText('Home, Archive, About and Contact.');
   await expect(row('Pages or screens')).toContainText('Chosen by AI · check it');

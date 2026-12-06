@@ -63,6 +63,17 @@ describe('localSuggestions', () => {
   });
 });
 
+describe('betterHomeFor keeps an answer that names its own topic', () => {
+  it('a deadline answer mentioning approval stays under Deadline', () => {
+    expect(betterHomeFor('Agree the print deadline once the design is approved.', 'deadline')).toBeNull();
+    expect(betterHomeFor('The budget is fixed once the quote is approved.', 'budget')).toBeNull();
+  });
+
+  it('still moves an animation typed for Visual assets to Core features', () => {
+    expect(betterHomeFor('Create a 3.js animation of the vase', 'assets')).toBe('features');
+  });
+});
+
 describe('PLACEHOLDER_RE', () => {
   it('flags unfilled template slots only', () => {
     expect(PLACEHOLDER_RE.test('Launch by [date]')).toBe(true);
