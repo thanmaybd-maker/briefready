@@ -35,7 +35,9 @@ jobs:
         run: npm test
       - name: Build static bundle
         env:
-          VITE_REFINE_URL: ${{ vars.VITE_REFINE_URL }}
+          # Public URL of the Gemini gateway Worker (not a secret; the key lives only in the Worker).
+          # A repository variable of the same name overrides it.
+          VITE_REFINE_URL: ${{ vars.VITE_REFINE_URL || 'https://briefready-gateway.thanmaybd-maker.workers.dev/api/refine' }}
         run: npm run build
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
