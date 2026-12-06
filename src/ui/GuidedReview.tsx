@@ -215,7 +215,9 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
 
   if (!question) return null;
 
-  const examples = localSuggestions(target, review.request);
+  // Feature examples follow the question being asked (a price list is not an animation); the other fields
+  // read the whole request, where facts such as "photos but no 3D model" live.
+  const examples = localSuggestions(target, target === 'features' ? question.text : review.request);
   const quote = review.findings.find((f) => f.decision === (question.decision ?? target) && !f.dismissed && f.label !== 'confirmed' && f.spans.length)?.spans[0]?.text;
   const home = keepHere[id] ? null : betterHomeFor(answer, target);
   const placeholder = PLACEHOLDER_RE.test(answer);

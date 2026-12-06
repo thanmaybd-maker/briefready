@@ -1,7 +1,13 @@
 import { useRef, type KeyboardEvent } from 'react';
+import { refineEndpoint } from '../ai/cloud';
 import { SAMPLES } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { shake } from '../utils/motion';
+
+// With a Gemini gateway configured, review text does leave the tab; say so before anyone pastes.
+const PRIVACY_HINT = refineEndpoint() !== null
+  ? 'The rules run in this tab. Gemini suggestions send the request to Google, so leave out anything confidential.'
+  : 'Stays in your browser tab only. Nothing is sent over the network.';
 
 interface ComposerProps {
   composerText: string;
@@ -122,7 +128,7 @@ export function Composer({
           className={fieldError ? 'field-helper field-helper--error' : 'field-helper'}
           role={fieldError ? 'alert' : undefined}
         >
-          {fieldError ?? 'Stays in your browser tab only. Nothing is sent over the network.'}
+          {fieldError ?? PRIVACY_HINT}
         </p>
 
         {tooLongError ? (

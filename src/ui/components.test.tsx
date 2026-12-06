@@ -213,6 +213,28 @@ async function openEditor(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('App integration', () => {
+  it('guided review: feature examples fit the question asked, not other parts of the request', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(screen.getByLabelText('Client request'), 'Build a website. Make the hero vase rotate as I scroll. Price list in rupees please.');
+    await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await user.click(screen.getByRole('button', { name: 'Review open questions' }));
+    let seen = false;
+    for (let i = 0; i < 12 && !seen; i++) {
+      const heading = screen.getByRole('heading', { level: 2 });
+      if (/Price list in rupees/.test(heading.textContent ?? '')) {
+        seen = true;
+        const examples = screen.getByRole('heading', { name: 'Example answers' }).parentElement!;
+        const chips = within(examples).getAllByRole('button').map((b) => b.textContent ?? '');
+        expect(chips).toHaveLength(3);
+        expect(chips.join(' ')).not.toMatch(/3D|animation/i);
+      } else {
+        await user.click(screen.getByRole('button', { name: 'Not sure, skip for now' }));
+      }
+    }
+    expect(seen).toBe(true);
+  });
+
   it('handles blank error, ARIA tabs, ledger click-to-trace into Findings, and confirming an unclear finding', async () => {
     const user = userEvent.setup();
     render(<App />);
