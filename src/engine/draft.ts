@@ -31,7 +31,24 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
 }
 
 export function resetField(d: Draft, key: DraftField['key']): Draft {
-  return { ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false } : f)) };
+  return { ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false } : f)) };
+}
+
+/**
+ * Saves a guided-review answer into one field and marks the question that asked for it as answered.
+ * The answer replaces the field value (the person chose it), the field remembers it came from review,
+ * and the question leaves the client list. Saving the same answer twice changes nothing.
+ */
+export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: string, questionId: string): Draft {
+  const v = answer.trim();
+  if (!v) return d;
+  return {
+    ...d,
+    fields: d.fields.map((f) => (f.key === key ? { ...f, value: v, edited: v !== f.original, answeredInReview: true } : f)),
+    // The question is settled only when the answer was saved under the field it asks about. An answer
+    // filed elsewhere (a 3D animation given for the assets question) leaves that question for the client.
+    questions: d.questions.map((q) => (q.id === questionId && (!q.decision || q.decision === key) ? { ...q, included: false } : q)),
+  };
 }
 
 export function editChecklistItem(d: Draft, id: string, text: string): Draft {

@@ -16,6 +16,7 @@ test.describe('Responsive hierarchy and wrapping checks', () => {
     await page.goto('/');
     await page.getByLabel('Client request').fill(POTTERY_PROBE);
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy brief' })).toBeVisible();
@@ -45,6 +46,7 @@ test.describe('Responsive hierarchy and wrapping checks', () => {
     await page.goto('/');
     await page.getByLabel('Client request').fill(POTTERY_PROBE);
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.locator('#brief-deliverable')).toBeVisible();
     await expect(page.locator('#proof-ledger')).toBeVisible();
     const desktopBox = await page.locator('#brief-deliverable').boundingBox();
@@ -61,6 +63,7 @@ test.describe('Responsive hierarchy and wrapping checks', () => {
       await page.setViewportSize({ width, height: 812 });
       await page.goto('/');
       await page.getByLabel('Sample request').selectOption('scoped');
+      await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 
       await page.locator('#review-details > summary').click();

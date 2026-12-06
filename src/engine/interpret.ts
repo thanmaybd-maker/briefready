@@ -1314,14 +1314,19 @@ function readTasks(text: string, p: Preliminary, lex: Candidate[], ctx?: ClauseC
   return { add, replaced };
 }
 
+const PART_DESTINATION_RE = /\s+(?:to|on|onto|into)\s+(?:the|our|my|their|each|every|all(?:\s+the)?)\s+(?:[\w-]+\s+){0,2}(?:site|website|portfolio|page|homepage|home\s?page|landing\s+page|app|store|shop|menu|footer|header|hero|section|gallery)s?\s*$/i;
+
 /**
  * Splits a listed object into rows. A row the lexicon fully names stays the lexicon value; a row
  * that starts with a lexicon item and says more ("a contact form that emails both of us",
  * "a whatsapp enquiry button") replaces it, so the detail survives.
  */
-function readParts(text: string, range: Range, lex: Candidate[]): { add: Candidate[]; replaced: Candidate[] } {
+function readParts(text: string, fullRange: Range, lex: Candidate[]): { add: Candidate[]; replaced: Candidate[] } {
   const add: Candidate[] = [];
   const replaced: Candidate[] = [];
+  // "Add hover effects to the portfolio": the trailing destination says where the items go, not what they are.
+  const dest = PART_DESTINATION_RE.exec(text.slice(fullRange.start, fullRange.end));
+  const range = dest ? { start: fullRange.start, end: fullRange.end - dest[0].length } : fullRange;
   const obj = text.slice(range.start, range.end);
   const parts: Range[] = [];
   let cursor = 0;

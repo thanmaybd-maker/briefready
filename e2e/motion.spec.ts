@@ -6,6 +6,7 @@ const POTTERY_REQUEST =
 async function review(page: Page, text: string) {
   await page.getByLabel('Client request').fill(text);
   await page.getByRole('button', { name: 'Review request' }).click();
+  await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 }
 

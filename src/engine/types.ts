@@ -239,6 +239,8 @@ export interface DraftField {
   /** The engine's original value, for "Reset". */
   original: string | null;
   edited: boolean;
+  /** Set when the value was saved from a guided-review answer, so exports can say so. */
+  answeredInReview?: boolean;
 }
 
 export interface DraftChecklistItem {

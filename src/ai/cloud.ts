@@ -1,0 +1,92 @@
+/**
+ * Browser client for BriefReady's Gemini layer. The key never reaches the browser: requests go to the
+ * Cloudflare Worker named by VITE_REFINE_URL, or to the same-origin /api/refine gateway when the app runs
+ * on localhost through `npm run dev` / `npm run preview`. With neither, cloud help is simply unavailable and
+ * the rules review keeps working.
+ */
+import type { DecisionKey } from '../engine';
+
+export interface CloudAddition {
+  quote: string;
+  decision: DecisionKey;
+  item: string;
+}
+
+const LOOPBACK = /^(?:localhost|127\.0\.0\.1|\[::1\])$/;
+
+/** The gateway URL, or null when this deployment has no cloud layer. */
+export function refineEndpoint(configured = import.meta.env.VITE_REFINE_URL as string | undefined, host = typeof location === 'undefined' ? '' : location.hostname): string | null {
+  const url = configured?.trim();
+  if (url) return url;
+  return LOOPBACK.test(host) ? '/api/refine' : null;
+}
+
+let availability: Promise<boolean> | null = null;
+
+/** Asks the gateway once per page load whether a key is configured. */
+export function cloudAvailable(endpoint = refineEndpoint()): Promise<boolean> {
+  if (!endpoint) return Promise.resolve(false);
+  availability ??= fetch(endpoint, { method: 'GET', headers: { Accept: 'application/json' } })
+    .then(async (r) => r.ok && (await r.json() as { available?: boolean }).available === true)
+    .catch(() => false);
+  return availability;
+}
+
+/** Test hook: forget the cached availability answer. */
+export function resetCloudAvailability(): void {
+  availability = null;
+}
+
+async function post<T>(endpoint: string, body: unknown, signal: AbortSignal): Promise<T> {
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const data = await response.json().catch(() => ({})) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error ?? 'Gemini is unavailable right now.');
+  return data;
+}
+
+export interface SuggestRequest {
+  request: string;
+  question: string;
+  decision: string;
+  currentValue: string;
+}
+
+export async function fetchSuggestions(input: SuggestRequest, signal: AbortSignal, endpoint = refineEndpoint()): Promise<string[]> {
+  if (!endpoint) throw new Error('Gemini is not set up for this site.');
+  const data = await post<{ suggestions?: unknown }>(endpoint, input, signal);
+  if (!Array.isArray(data.suggestions)) throw new Error('Gemini did not return suggestions.');
+  return data.suggestions.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3);
+}
+
+/**
+ * Asks Gemini for requirements the rules missed. Every item is re-checked here: its quote must appear in
+ * the request exactly, so nothing paraphrased or invented can reach the screen.
+ */
+export async function fetchAdditions(request: string, context: string, signal: AbortSignal, endpoint = refineEndpoint()): Promise<CloudAddition[]> {
+  if (!endpoint) throw new Error('Gemini is not set up for this site.');
+  const data = await post<{ additions?: unknown }>(endpoint, { mode: 'review', request, context }, signal);
+  if (!Array.isArray(data.additions)) throw new Error('Gemini did not return review items.');
+  return verifiedAdditions(data.additions, request);
+}
+
+const KEYS: readonly string[] = ['deliverable', 'deadline', 'pages', 'features', 'integrations', 'content', 'assets', 'platform', 'hosting', 'budget', 'acceptance', 'exclusions'];
+
+export function verifiedAdditions(items: unknown[], request: string): CloudAddition[] {
+  const out: CloudAddition[] = [];
+  const seen = new Set<string>();
+  for (const a of items) {
+    if (typeof a !== 'object' || a === null) continue;
+    const { quote, decision, item } = a as Record<string, unknown>;
+    if (typeof quote !== 'string' || typeof decision !== 'string' || typeof item !== 'string') continue;
+    const q = quote.trim();
+    if (q.length < 4 || !request.includes(q) || seen.has(q) || !KEYS.includes(decision) || !item.trim()) continue;
+    seen.add(q);
+    out.push({ quote: q, decision: decision as DecisionKey, item: item.trim().slice(0, 160) });
+  }
+  return out.slice(0, 6);
+}

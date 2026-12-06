@@ -23,6 +23,11 @@ const FORBIDDEN = [
 
 const INLINE_STYLE_RE = /\bstyle=\{\{/;
 
+// The Gemini layer is the one deliberate network path: it talks only to BriefReady's own gateway
+// (same-origin /api/refine or the Worker in VITE_REFINE_URL). Every other file stays network-free.
+const NETWORK_FILES = new Set(['src/ai/cloud.ts']);
+const NETWORK_RULES = new Set(['fetch()']);
+
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
@@ -48,6 +53,7 @@ for (const file of files) {
   const lines = readFileSync(file, 'utf8').split(/\r?\n/);
   lines.forEach((line, idx) => {
     for (const rule of FORBIDDEN) {
+      if (NETWORK_FILES.has(rel) && NETWORK_RULES.has(rule.name)) continue;
       if (rule.re.test(line)) {
         failures.push(`${rel}:${idx + 1}: forbidden ${rule.name}`);
       }

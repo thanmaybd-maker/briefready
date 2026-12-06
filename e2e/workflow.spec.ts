@@ -18,6 +18,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await page.goto('/');
 
     await page.getByRole('button', { name: 'Try this request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
     await expect(page.locator('#review-details')).toContainText('1 of 12 decisions settled');
 
@@ -45,6 +46,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const consoleErrors: string[] = [];
     const externalRequests: string[] = [];
     const interactionRequests: string[] = [];
+    const availabilityChecks: string[] = [];
     let trackInteraction = false;
     page.on('console', (m) => {
       if (m.type() === 'error') consoleErrors.push(m.text());
@@ -52,6 +54,11 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     page.on('pageerror', (e) => consoleErrors.push(e.message));
     page.on('request', (r) => {
       if (!r.url().startsWith('http://localhost:4173/')) externalRequests.push(r.url());
+      // One bodiless same-origin GET asks the local gateway whether a Gemini key is set; it carries no text.
+      if (r.url() === 'http://localhost:4173/api/refine' && r.method() === 'GET' && r.postData() === null) {
+        availabilityChecks.push(r.url());
+        return;
+      }
       if (trackInteraction && r.resourceType() !== 'font') {
         interactionRequests.push(`${r.resourceType()}:${r.url()}`);
       }
@@ -64,6 +71,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const composer = page.getByLabel('Client request');
     await composer.fill(POTTERY_REQUEST);
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 
@@ -149,6 +157,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(consoleErrors).toEqual([]);
     expect(externalRequests).toEqual([]);
     expect(interactionRequests).toEqual([]);
+    expect(availabilityChecks.length).toBeLessThanOrEqual(1);
   });
 
   test('3. clipboard denied shows focused manual-copy textarea holding exact edited brief', async ({
@@ -165,6 +174,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
 
     await page.goto('/');
     await page.getByRole('button', { name: 'Try this request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByLabel('Deliverable', { exact: true }).fill('Edited studio site');
     await page.getByRole('button', { name: 'Copy brief' }).click();
 
@@ -185,6 +195,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const composer = page.getByLabel('Client request');
     await composer.fill(POTTERY_REQUEST);
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page
       .locator('#checklist-section input[value*="Workshop calendar"]')
       .fill('Workshop calendar with Saturday classes');
@@ -200,6 +211,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
 
     await page.getByLabel('Client request').fill(PHOTOGRAPHER_REQUEST);
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
 
     const clip = await page.evaluate(() => navigator.clipboard.readText());
@@ -221,12 +233,16 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const composer = page.getByLabel('Client request');
     await composer.fill('Hello, hope you are having a great Friday!');
     await composer.press('Control+Enter');
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.getByText(/did not recognise project details/i)).toBeVisible();
     await expect(page.locator('#brief-heading')).toBeFocused();
 
     // Canonical request -> verify tabs, <=7 questions, 44px buttons across tabs, and 0 overflow
     await page.getByRole('button', { name: 'Edit request' }).click();
     await page.getByLabel('Sample request').selectOption('canonical');
+    // The composer still holds the earlier text, so switching asks first; confirm to load the sample.
+    await page.getByRole('button', { name: 'Yes, load sample' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
     const checkViewportBounds = async () => {
       const overflow = await page.evaluate(
@@ -277,6 +293,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await page.goto('/');
     await page.getByLabel('Client request').fill(CLINIC_REQUEST);
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 
@@ -312,6 +329,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
 
     await page.goto('/');
     await page.getByRole('button', { name: 'Try this request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 
     const canonicalBox = await page.locator('.pane-results').boundingBox();
@@ -321,6 +339,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await page.getByRole('button', { name: 'Edit request' }).click();
     await page.getByLabel('Client request').fill(POTTERY_REQUEST);
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.locator('#review-details')).toContainText('2 of 12');
 
     const potteryBox = await page.locator('.pane-results').boundingBox();
@@ -354,6 +373,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const longRequest = `${longPrefix}\nBuild a website. Launch by 10 Dec. Actually we need it by end of month.`;
     await page.getByLabel('Client request').fill(longRequest);
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
     await page.getByRole('tab', { name: /Findings/i }).click();
     // Conflict finding cannot be one-click Confirmed
@@ -396,6 +416,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await page.getByRole('button', { name: 'Review request' }).click();
     await expect(page.getByRole('alert')).toContainText('50,000');
     await page.getByRole('button', { name: 'Review trimmed text' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
   });
 
@@ -410,6 +431,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       'Build a website with a contact form. Visitors must be able to reserve a wheel for two hours. Mira supplies the product photos by 12 March. Launch by 20 March. Each uploaded photo must be under 2 MB. No online payments. Our usual handover process must be followed.';
     await page.getByLabel('Client request').fill(req);
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 

@@ -39,6 +39,7 @@ test.describe('Opening composition', () => {
   test('Try this request runs the real sample path', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Try this request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
     await expect(page.locator('#review-details')).toContainText('1 of 12 decisions settled');
     await expect(page.locator('#proof-ledger .proof-text')).toHaveText('Build a modern website quickly');
@@ -61,6 +62,7 @@ test.describe('Finding filters', () => {
       .getByLabel('Client request')
       .fill('3-page website with a contact form, but no login or payments needed; blog is not needed');
     await page.getByRole('button', { name: 'Review request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByRole('tab', { name: /Findings/ }).click();
 
     const unclear = page.getByRole('button', { name: /^Unclear \(0\)$/ });
@@ -78,6 +80,7 @@ test.describe('Finding filters', () => {
   test('rapid filter switching keeps the draft and the selected filter', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Try this request' }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByLabel('Deliverable', { exact: true }).fill('Website (5 core pages)');
     await page.getByRole('tab', { name: /Findings/ }).click();
     const filters = page.getByRole('group', { name: 'Filter findings by status' });

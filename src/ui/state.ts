@@ -18,6 +18,7 @@ import {
   type Draft,
   type Label,
   type Review,
+  saveReviewAnswer,
 } from '../engine';
 import type { NeuralMemoryProfile } from '../ai/types';
 import type { FindingChange, StoredSession } from '../utils/storage';
@@ -45,6 +46,21 @@ export interface CopyFeedback {
 
 export type ResultsTab = 'brief' | 'questions' | 'findings';
 
+/** Which screen a reviewed request shows: the summary, one question at a time, or the full editor. */
+export type AppView = 'review' | 'guide' | 'editor';
+
+export interface GuideState {
+  /** Question ids in the order they are asked, fixed when the guide opens. */
+  order: string[];
+  index: number;
+  /** Unsaved answer text per question, so Back restores what was typed. */
+  answers: Record<string, string>;
+  /** The brief field each answer will be saved under. */
+  targets: Record<string, DecisionKey>;
+  saved: Record<string, boolean>;
+  skipped: Record<string, boolean>;
+}
+
 export interface AppState {
   composerText: string;
   reviewed: ReviewedRecord | null;
@@ -65,6 +81,8 @@ export interface AppState {
   focusDecision: { key: DecisionKey; seq: number } | null;
   reviewChecklistIds: Record<string, string>;
   aiEnhanced: AiEnhancedRecord | null;
+  view: AppView;
+  guide: GuideState | null;
 }
 
 export type AppAction =
@@ -104,7 +122,15 @@ export type AppAction =
   | { type: 'SET_STORAGE_OK'; ok: boolean }
   | { type: 'DISMISS_ENGINE_ERROR' }
   | { type: 'APPLY_AI_REVIEW'; record: AiEnhancedRecord }
-  | { type: 'CLEAR_AI_REVIEW' };
+  | { type: 'CLEAR_AI_REVIEW' }
+  | { type: 'SHOW_SUMMARY' }
+  | { type: 'OPEN_EDITOR' }
+  | { type: 'OPEN_GUIDE' }
+  | { type: 'GUIDE_ANSWER'; id: string; text: string }
+  | { type: 'GUIDE_TARGET'; id: string; key: DecisionKey }
+  | { type: 'GUIDE_SAVE'; id: string }
+  | { type: 'GUIDE_SKIP'; id: string }
+  | { type: 'GUIDE_BACK' };
 
 const IDLE_COPY: CopyFeedback = { kind: 'idle', targetLabel: '', manualText: '' };
 
@@ -128,7 +154,24 @@ export const INITIAL_STATE: AppState = {
   focusDecision: null,
   reviewChecklistIds: {},
   aiEnhanced: null,
+  view: 'review',
+  guide: null,
 };
+
+/** Questions the guide walks through: every included client question, in the draft's priority order. */
+export function guideQueue(draft: Draft): string[] {
+  return draft.questions.filter((q) => q.included && q.text.trim()).map((q) => q.id);
+}
+
+/** After a review: the summary when there is something to clarify, otherwise straight to the editor. */
+/** Every fresh review opens on the summary: it is where Gemini's extra findings appear, even when no questions remain. */
+const VIEW_AFTER_REVIEW: AppView = 'review';
+
+function advanceGuide(state: AppState, guide: GuideState): AppState {
+  const next = guide.index + 1;
+  if (next >= guide.order.length) return { ...state, guide: { ...guide, index: guide.order.length - 1 }, view: 'editor' };
+  return { ...state, guide: { ...guide, index: next } };
+}
 
 /** Derives a full Review from a ReviewedRecord (and optional on-device AI enhancement) without storing Review in sessionStorage. */
 export function deriveReview(
@@ -255,6 +298,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           activeTab: 'brief',
           reviewChecklistIds: {},
           aiEnhanced: null,
+          view: VIEW_AFTER_REVIEW,
+          guide: null,
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Could not analyse the sample request.';
@@ -301,11 +346,73 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           activeTab: 'brief',
           reviewChecklistIds: {},
           aiEnhanced: null,
+          view: keepEdits ? state.view === 'guide' ? 'review' : state.view : VIEW_AFTER_REVIEW,
+          guide: null,
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
         return { ...state, engineError: msg };
       }
+    }
+
+    case 'SHOW_SUMMARY':
+      return state.draft ? { ...state, view: 'review' } : state;
+
+    case 'OPEN_EDITOR':
+      // Arriving from the guided review, show the brief that now holds the answers.
+      return state.draft ? { ...state, view: 'editor', activeTab: state.view === 'editor' ? state.activeTab : 'brief' } : state;
+
+    case 'OPEN_GUIDE': {
+      if (!state.draft) return state;
+      const order = guideQueue(state.draft);
+      if (!order.length) return { ...state, view: 'editor', guide: null };
+      const targets: Record<string, DecisionKey> = {};
+      for (const q of state.draft.questions) if (order.includes(q.id)) targets[q.id] = q.decision ?? 'features';
+      const prev = state.guide;
+      return {
+        ...state,
+        view: 'guide',
+        guide: {
+          order,
+          index: 0,
+          answers: prev ? Object.fromEntries(Object.entries(prev.answers).filter(([id]) => order.includes(id))) : {},
+          targets: { ...targets, ...(prev ? Object.fromEntries(Object.entries(prev.targets).filter(([id]) => order.includes(id))) : {}) },
+          saved: {},
+          skipped: {},
+        },
+      };
+    }
+
+    case 'GUIDE_ANSWER':
+      return state.guide ? { ...state, guide: { ...state.guide, answers: { ...state.guide.answers, [action.id]: action.text } } } : state;
+
+    case 'GUIDE_TARGET':
+      return state.guide ? { ...state, guide: { ...state.guide, targets: { ...state.guide.targets, [action.id]: action.key } } } : state;
+
+    case 'GUIDE_SAVE': {
+      const g = state.guide;
+      if (!g || !state.draft || g.order[g.index] !== action.id) return state;
+      const answer = (g.answers[action.id] ?? '').trim();
+      if (!answer) return state;
+      const key = g.targets[action.id] ?? 'features';
+      const saved = updateDraft(state, (d) => saveReviewAnswer(d, key, answer, action.id));
+      return advanceGuide(saved, { ...g, saved: { ...g.saved, [action.id]: true }, skipped: { ...g.skipped, [action.id]: false } });
+    }
+
+    case 'GUIDE_SKIP': {
+      const g = state.guide;
+      if (!g || g.order[g.index] !== action.id) return state;
+      // The typed text was never saved: drop it, keep the question for the client.
+      const answers = { ...g.answers };
+      delete answers[action.id];
+      return advanceGuide(state, { ...g, answers, skipped: { ...g.skipped, [action.id]: true } });
+    }
+
+    case 'GUIDE_BACK': {
+      const g = state.guide;
+      if (!g) return state;
+      if (g.index === 0) return { ...state, view: 'review' };
+      return { ...state, guide: { ...g, index: g.index - 1 } };
     }
 
     case 'REVIEW_TRUNCATED': {
@@ -331,6 +438,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           activeTab: 'brief',
           reviewChecklistIds: {},
           aiEnhanced: null,
+          view: VIEW_AFTER_REVIEW,
+          guide: null,
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -495,6 +604,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           draft: restoredDraft,
           storageOk: state.storageOk,
           activeTab: state.activeTab,
+          // A restored session already holds the person's work: show it in the editor.
+          view: 'editor',
         };
       } catch {
         return state;

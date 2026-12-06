@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { NeuralAiClient } from '../ai/client';
+import { refineEndpoint } from '../ai/cloud';
 import type { NeuralProgressEvent } from '../ai/types';
 import { analyze, SAMPLES, type DecisionKey } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
@@ -8,6 +9,7 @@ import { clearSession, loadSession, saveSession } from '../utils/storage';
 import { BriefPanel } from './BriefPanel';
 import { Composer } from './Composer';
 import { ExportBar } from './ExportBar';
+import { GuidedReview } from './GuidedReview';
 import { Findings } from './Findings';
 import { ProofLedger } from './ProofLedger';
 import { Questions } from './Questions';
@@ -82,6 +84,13 @@ export function App() {
   const aiRunSeqRef = useRef(0);
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const didRestore = useRef(false);
+  // A deployment with a Gemini gateway sends review text to Google; one without keeps it all in this tab.
+  const cloudConfigured = useMemo(() => refineEndpoint() !== null, []);
+  const prevViewRef = useRef(state.view);
+  useEffect(() => {
+    if (state.view === 'editor' && prevViewRef.current !== 'editor') draftHeadingRef.current?.focus();
+    prevViewRef.current = state.view;
+  }, [state.view]);
 
   useEffect(() => {
     return () => {
@@ -451,16 +460,10 @@ export function App() {
             <span className="masthead__subtitle">Evidence-first project brief review</span>
           </div>
           <div className="masthead__actions">
-            <span className="masthead__subtitle">Private in this tab</span>
-            <button
-              id="on-device-ai-toggle"
-              type="button"
-              className={`btn ${aiEnabled ? 'btn--secondary' : 'btn--quiet'}`}
-              aria-pressed={aiEnabled}
-              onClick={handleToggleAi}
-            >
-              {aiEnabled ? 'On-device AI: On' : 'Enable on-device AI'}
-            </button>
+            <span className="masthead__subtitle masthead__privacy">
+              {cloudConfigured ? 'Rules run in this tab · Gemini suggests answers' : 'Runs in this tab'}
+            </span>
+
           </div>
         </div>
       </header>
@@ -589,6 +592,17 @@ export function App() {
               </div>
             </aside>
           </div>
+        ) : state.view !== 'editor' ? (
+          <div className="guided-wrap">
+            <GuidedReview
+              view={state.view}
+              review={review}
+              draft={state.draft}
+              guide={state.guide}
+              reviewSeq={state.reviewSeq}
+              dispatch={dispatch}
+            />
+          </div>
         ) : (
           <div className="workspace-grid workspace-grid--reviewed">
             <section className="pane-results pane-sheet" aria-label="Review results">
@@ -604,15 +618,20 @@ export function App() {
                   </h2>
                   <p className="draft-sheet-sub">Editable working sheet</p>
                 </div>
-                <ExportBar
-                  mode="primary"
-                  draft={state.draft}
-                  review={review}
-                  isStale={stale}
-                  copyFeedback={state.copyFeedback}
-                  onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
-                  onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
-                />
+                <div className="draft-sheet-head__actions">
+                  <ExportBar
+                    mode="primary"
+                    draft={state.draft}
+                    review={review}
+                    isStale={stale}
+                    copyFeedback={state.copyFeedback}
+                    onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
+                    onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
+                  />
+                  <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'SHOW_SUMMARY' })}>
+                    Guided review
+                  </button>
+                </div>
               </div>
 
               <ExportBar
@@ -861,8 +880,28 @@ export function App() {
 
       <footer className="colophon">
         <div className="container colophon__inner">
-          <span>BriefReady runs entirely in this browser tab.</span>
+          <span>
+            {cloudConfigured
+              ? 'The rules review runs in this tab. Guided suggestions send the request and the current question to Google Gemini.'
+              : 'BriefReady runs entirely in this browser tab.'}
+          </span>
           <span>Confirmed details carry verbatim quotes; open items remain To be confirmed.</span>
+          {/* The on-device model stays available, with its evidence, but out of the main path. */}
+          <details className="local-options">
+            <summary>Local analysis options</summary>
+            <div className="local-options__body">
+              <p>Downloads small models (about 235 MB on desktop, 110 MB on phones) that look for extra details without sending text anywhere.</p>
+              <button
+                id="on-device-ai-toggle"
+                type="button"
+                className="btn btn--quiet"
+                aria-pressed={aiEnabled}
+                onClick={handleToggleAi}
+              >
+                Use local models
+              </button>
+            </div>
+          </details>
         </div>
       </footer>
     </div>

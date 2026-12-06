@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { DECISIONS } from '../engine';
+import { betterHomeFor, localSuggestions, PLACEHOLDER_RE } from './guide';
+
+describe('betterHomeFor', () => {
+  it('moves an animation answer out of Visual assets into Core features', () => {
+    expect(betterHomeFor('Create a 3.js animation of a rotating print block.', 'assets')).toBe('features');
+    expect(betterHomeFor('Make the vase rotate as I scroll', 'pages')).toBe('features');
+    expect(betterHomeFor('A WebGL hero with parallax', 'content')).toBe('features');
+  });
+
+  it('keeps it where it is once it is already under Core features', () => {
+    expect(betterHomeFor('Create a 3.js animation of a rotating print block.', 'features')).toBeNull();
+  });
+
+  it('lets a supplied model stay under Visual assets', () => {
+    expect(betterHomeFor('The 3D model files will be supplied by the client for the rotating vase', 'assets')).toBeNull();
+  });
+
+  it('does not second-guess short, empty or unclear answers', () => {
+    expect(betterHomeFor('', 'deadline')).toBeNull();
+    expect(betterHomeFor('Soon', 'deadline')).toBeNull();
+    expect(betterHomeFor('Whatever the client prefers', 'budget')).toBeNull();
+  });
+});
+
+describe('localSuggestions', () => {
+  it('offers three options for every field', () => {
+    for (const d of DECISIONS) expect(localSuggestions(d.key, 'Build a website.')).toHaveLength(3);
+  });
+
+  it('includes an option a client who does not know can accept, never a bare instruction to ask', () => {
+    for (const d of DECISIONS) {
+      const options = localSuggestions(d.key, 'Build a website.');
+      expect(options.some((o) => !PLACEHOLDER_RE.test(o))).toBe(true);
+      expect(options.some((o) => /^Ask the client/i.test(o))).toBe(false);
+    }
+  });
+
+  it('adapts asset and feature options to a 3D request with photos', () => {
+    const request = 'Make the vase rotate as I scroll. I have photos but no 3D model.';
+    expect(localSuggestions('assets', request)).toContain('Please quote for creating the 3D model');
+    expect(localSuggestions('assets', request).join(' ')).toMatch(/photos/);
+    expect(localSuggestions('features', request).join(' ')).toMatch(/3D animation/);
+  });
+});
+
+describe('PLACEHOLDER_RE', () => {
+  it('flags unfilled template slots only', () => {
+    expect(PLACEHOLDER_RE.test('Launch by [date]')).toBe(true);
+    expect(PLACEHOLDER_RE.test('Launch by 1 May 2027')).toBe(false);
+    expect(PLACEHOLDER_RE.test('Use the [ ] checkbox list\nlater ]')).toBe(true);
+  });
+});

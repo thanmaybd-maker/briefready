@@ -10,6 +10,7 @@ test('fresh judge request traces both dates and copies the last edit', async ({ 
   await expect(page.getByRole('heading', { name: 'Turn a client request into a brief' })).toBeVisible();
   await page.getByLabel('Client request').fill(pottery);
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
   await expect(page.locator('#brief-heading')).toBeFocused();
   // The brief itself must carry the reservation; the original-request panel always shows the words.
   await expect(page.locator('#brief-features')).toHaveValue(/reserve a wheel for two hours/i);
@@ -46,6 +47,7 @@ test('the example protects typed text and the zero findings filter keeps focus',
   await input.press('Enter');
   await expect(input).toHaveValue('Build a brochure.\n');
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
   await page.getByRole('tab', { name: /Findings/ }).click();
   const unclear = page.getByRole('button', { name: 'Unclear (0)' });
   await unclear.click();
@@ -76,7 +78,9 @@ test('controlled AI reports download and failure while the draft stays usable', 
   await page.goto('/');
   await page.getByLabel('Client request').fill('Build a brochure.');
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
-  await page.getByRole('button', { name: 'Enable on-device AI' }).click();
+  await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+  await page.getByText('Local analysis options', { exact: true }).click();
+  await page.getByRole('button', { name: 'Use local models', exact: true }).click();
   await expect(page.getByRole('progressbar', { name: /^Download progress for / })).toHaveAttribute('value', '42');
   await page.getByLabel('Deliverable', { exact: true }).fill('Edited brochure');
   await expect(page.getByText(/Test model unavailable/)).toBeVisible();
@@ -111,10 +115,13 @@ test('an older worker result cannot replace a new review or its status', async (
   await page.goto('/');
   await page.getByLabel('Client request').fill('Build a brochure.');
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
-  await page.getByRole('button', { name: 'Enable on-device AI' }).click();
+  await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+  await page.getByText('Local analysis options', { exact: true }).click();
+  await page.getByRole('button', { name: 'Use local models', exact: true }).click();
   await page.getByRole('button', { name: 'Edit request', exact: true }).click();
   await page.getByLabel('Client request').fill('Build a website with a contact form.');
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
   await expect(page.getByText(/No additional suggestions/)).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-late-worker-seen', 'true');
   await expect(page.getByText(/No additional suggestions/)).toBeVisible();
@@ -129,6 +136,7 @@ test('forced colors and reduced motion preserve an exact repeated-date trace', a
   const repeated = 'Our old flyer had 19 March for reference only. Build a website. Launch by 12 March. Actually launch by 19 March.';
   await page.getByLabel('Client request').fill(repeated);
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
   await page.getByRole('tab', { name: /Findings/ }).click();
   const origin = page.locator('#decision-deadline .quote-pill-btn').filter({ hasText: '19 March' }).last();
   await origin.click();

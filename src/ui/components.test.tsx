@@ -206,6 +206,12 @@ describe('ExportBar component', () => {
   });
 });
 
+/** Review now opens a guided summary first; these tests exercise the full editor behind it. */
+async function openEditor(user: ReturnType<typeof userEvent.setup>) {
+  const open = screen.queryByRole('button', { name: 'Open full editor' });
+  if (open) await user.click(open);
+}
+
 describe('App integration', () => {
   it('handles blank error, ARIA tabs, ledger click-to-trace into Findings, and confirming an unclear finding', async () => {
     const user = userEvent.setup();
@@ -217,6 +223,7 @@ describe('App integration', () => {
     const composer = screen.getByLabelText('Client request') as HTMLTextAreaElement;
     await user.type(composer, 'Hello, hope you are doing well today.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await openEditor(user);
     expect(screen.getByText(/did not recognise project details/i)).toBeTruthy();
 
     // Semantic decision list: <ul><li><button>, zero button[role="listitem"], Copy brief present, and no checkboxes on exclusions
@@ -229,12 +236,14 @@ describe('App integration', () => {
     await user.clear(screen.getByLabelText('Client request'));
     await user.type(screen.getByLabelText('Client request'), 'Build a website. No online payments.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await openEditor(user);
     expect(document.querySelectorAll('#checklist-section input[type="checkbox"]').length).toBe(1);
 
     await user.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);
     await user.clear(screen.getByLabelText('Client request'));
     await user.type(screen.getByLabelText('Client request'), 'Build a website. Maybe add a blog later.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await openEditor(user);
     expect(document.getElementById('review-details')?.textContent).toMatch(/1\s+of 12 decisions settled/i);
     expect(screen.getByRole('heading', { name: 'Next client question' })).toBeTruthy();
 
@@ -273,9 +282,10 @@ describe('App integration', () => {
     await user.selectOptions(screen.getByLabelText('Sample request'), 'conflict');
     expect(screen.getByText(/Replace your current draft edits/i)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Yes, load sample' }));
+    await openEditor(user);
 
     // Conflict decision (#decision-deadline) exposes "Resolve in brief" rather than "Confirm"
-    await user.click(findingsTab);
+    await user.click(screen.getByRole('tab', { name: /Findings/i }));
     const deadlineGroup = document.getElementById('decision-deadline')!;
     expect(within(deadlineGroup).queryByRole('button', { name: 'Confirm' })).toBeNull();
     expect(within(deadlineGroup).getByRole('button', { name: 'Resolve in brief' })).toBeTruthy();
@@ -322,6 +332,7 @@ describe('App integration', () => {
     const composer = screen.getByLabelText('Client request');
     await user.type(composer, 'Build a website. Our usual handover process must be followed.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await openEditor(user);
 
     const reviewSection = document.getElementById('needs-review-section')!;
     expect(reviewSection).toBeTruthy();
@@ -355,6 +366,7 @@ describe('App integration', () => {
 
     await user.type(screen.getByLabelText('Client request'), 'Build a website. Pocket limit is forty grand.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await openEditor(user);
     await user.click(screen.getByRole('tab', { name: /Findings/i }));
 
     const budgetGroup = document.getElementById('decision-budget')!;
@@ -394,6 +406,7 @@ describe('App integration', () => {
 
     await user.type(screen.getByLabelText('Client request'), filmReq);
     await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await openEditor(user);
 
     const ctxSpan = document.querySelector('#proof-ledger .ledger-context');
     expect(ctxSpan).toBeTruthy();
@@ -429,6 +442,7 @@ describe('App integration', () => {
       'Build a website with a contact form and a blog. Budget is ₹30,000.',
     );
     await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await openEditor(user);
     await user.click(screen.getByRole('tab', { name: /Findings/i }));
 
     // Single-finding group (#decision-deliverable): header has status-badge, card suppresses duplicate visual chip but keeps visually-hidden status
@@ -449,6 +463,7 @@ describe('App integration', () => {
     await user.clear(screen.getByLabelText('Client request'));
     await user.type(screen.getByLabelText('Client request'), 'Build a website. Maybe add a blog later.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await openEditor(user);
     await user.click(screen.getByRole('tab', { name: /Findings/i }));
 
     const singleFeat = document.getElementById('decision-features')!;

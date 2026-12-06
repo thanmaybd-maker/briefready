@@ -34,7 +34,7 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   lines.push(`_Draft made with BriefReady. Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Check before sending._`, '');
   lines.push('## Original request', '', fence(review.request), '');
   lines.push('## Brief', '');
-  for (const f of draft.fields) lines.push(`- **${escapeMdInline(f.title)}:** ${escapeMdInline(val(f.value))}${f.edited ? ' _(edited)_' : ''}`);
+  for (const f of draft.fields) lines.push(`- **${escapeMdInline(f.title)}:** ${escapeMdInline(val(f.value))}${f.answeredInReview ? ' _(added during review)_' : f.edited ? ' _(edited)_' : ''}`);
   lines.push('', checklistMarkdown(draft), '', '## Questions for the client', '');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${escapeMdInline(q.text)}`));
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
@@ -74,7 +74,7 @@ export function checklistMarkdown(draft: Draft): string {
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Draft - check before sending.`, ''];
   lines.push('ORIGINAL REQUEST', review.request, '', 'BRIEF');
-  for (const f of draft.fields) lines.push(`${f.title}: ${singleLine(val(f.value))}`);
+  for (const f of draft.fields) lines.push(`${f.title}: ${singleLine(val(f.value))}${f.answeredInReview ? ' (added during review)' : ''}`);
   lines.push('', checklistPlainText(draft), '', 'QUESTIONS FOR THE CLIENT');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
   return lines.join('\n').trim() + '\n';

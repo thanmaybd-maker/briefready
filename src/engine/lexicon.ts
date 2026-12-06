@@ -50,6 +50,11 @@ export interface ItemPattern {
 
 const notFollowedBy = (re: RegExp) => (ctx: { after: string }) => !re.test(ctx.after);
 const notPrecededBy = (re: RegExp) => (ctx: { before: string }) => !re.test(ctx.before);
+/** "like their", "inspired by Apple's": the thing that follows is someone else's example. */
+const REFERENCE_LIKE_RE = /\b(?:like|love|loved|liked|admire|admired|saw|seen|similar to|inspired by|as on|as seen on)\s+(?:their|the|that|this|those|his|her|its|[\w-]+['’]s)\s+(?:[\w.-]+\s+){0,2}$/i;
+/** "I'd like the", "we would love that": a wish, so the thing that follows is asked for. */
+const WANT_LIKE_RE = /\b(?:would|'d|’d)\s+(?:really\s+)?(?:like|love)\s+(?:[\w.-]+\s+){0,3}$/i;
+const notAReference = (ctx: { before: string }) => !REFERENCE_LIKE_RE.test(ctx.before) || WANT_LIKE_RE.test(ctx.before);
 const INTEGRATE_TARGET_BEFORE_RE =
   /\b(?:integrat(?:e|ed|ing)|connect(?:ed|ing)?|sync(?:ed|ing)?|link(?:ed|ing)?|plug(?:ged|ging)?|hook(?:ed|ing)?\s+up)\s+(?:it\s+|this\s+)?(?:with|to|into)\s+(?:(?:our|my|the|an?)\s+)?(?:(?:existing|current)\s+)?$/i;
 
@@ -135,7 +140,7 @@ export const ITEM_PATTERNS: ItemPattern[] = [
     accept: (c) => !/^\s*(?:year|month|day|week|quarter)\b/i.test(c.after) },
   { decision: 'features', value: 'Online shop', re: /\b(?:shop|store)\b/gi, complex: true,
     accept: (c) =>
-      !/(?:app|play|grocery|retail|physical|coffee|flower|bakery|cake|book|gift|print|barber|repair|pet|tea|sweet|clothes|clothing|jewell?ery|bike|auto|car|workshop|wood|furniture|candy|pastry|toy|hardware|thrift|vintage|tailor(?:ing)?|boutique|salon|parlou?r|kirana|medical|pharmacy|optical|watch|textile|garment|saree|fabric|stationery|craft|pottery|ceramics|nursery|dairy|shoe|corner|local|small|family|brick-and-mortar|our|my)\s+$/i.test(c.before)
+      !/(?:app|play|grocery|retail|physical|coffee|flower|bakery|cake|book|gift|print(?:er|ing)?|barber|repair|pet|tea|sweet|clothes|clothing|jewell?ery|bike|auto|car|workshop|wood|furniture|candy|pastry|toy|hardware|thrift|vintage|tailor(?:ing)?|boutique|salon|parlou?r|kirana|medical|pharmacy|optical|watch|textile|garment|saree|fabric|stationery|craft|pottery|ceramics|nursery|dairy|shoe|corner|local|small|family|brick-and-mortar|our|my)\s+$/i.test(c.before)
       && !/\b(?:run|own|have|operate|manage)s?\s+(?:a|an|my|our)\s+(?:[\w'’-]+\s+){0,3}$/i.test(c.before)
       && !/\b(?:for|in|at|from)\s+(?:a|an|the|our|my)\s+(?:[\w'’-]+\s+){1,2}$/i.test(c.before)
       // A place, not a product: "people pay in the shop", "collect it at the store".
@@ -146,6 +151,17 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'features', value: 'Print finish', re: /\b(?:double[- ]sided|single[- ]sided|two[- ]sided|front and back|tri-?fold|bi-?fold|matte finish|gloss(?:y)? finish|laminated)\b/gi, valueFromMatch: true },
   { decision: 'features', value: 'Product catalogue', re: /\b(?:product (?:catalog(?:ue)?|listings?))\b/gi },
   { decision: 'features', value: 'Social media links', re: /\b(?:social (?:media )?(?:links|icons|feeds?))\b/gi },
+
+  /* motion and 3D. A library or effect named as someone else's example ("like their Three.js intro") is a
+     reference, not the build; "I'd like the Three.js version" is still a request. */
+  { decision: 'features', value: 'Scroll-driven animation', complex: true, accept: notAReference,
+    re: /\b(?:(?:rotat(?:e|es|ing)|spin(?:s|ning)?|turn(?:s|ing)?|mov(?:e|es|ing)|animat(?:e|es|ing)|zoom(?:s|ing)?|fad(?:e|es|ing)|slid(?:e|es|ing)|tilt(?:s|ing)?|unfold(?:s|ing)?|reveal(?:s|ing)?)\b[^.;:!?\n]{0,40}?\b(?:as|when|while|whenever)\s+(?:i|you|we|they|users?|visitors?|people|someone|customers?|the (?:user|visitor|reader))\s+scroll(?:s|ing)?(?:\s+down)?|scroll[- ](?:driven|triggered|based|linked|activated)(?:\s+(?:animations?|effects?|rotation|motion|transitions?))?|parallax(?:\s+(?:scrolling|effects?|sections?|backgrounds?))?|on[- ]scroll (?:animations?|effects?))\b/gi },
+  { decision: 'features', value: '3D animation (Three.js or WebGL)', complex: true, accept: notAReference,
+    re: /\b(?:three\.?js|3\.js|webgl|react[- ]three[- ]fiber)(?![\w.])/gi },
+  { decision: 'features', value: '3D model viewer', complex: true, accept: notAReference,
+    re: /\b(?:3d|360(?:[- ]degree)?)\s+(?:product\s+|model\s+)?(?:viewer|configurator|scene|showcase|walk-?through|tour)\b/gi },
+  { decision: 'features', value: 'Animations and hover effects', accept: notAReference,
+    re: /\b(?:animated (?:intro|hero|logo|header|banner|transitions?|elements?|icons?|illustrations?|backgrounds?|headlines?)|(?:intro|hero|page|loading|entrance|hover) animations?|hover effects?|micro-?interactions?)\b/gi },
 
   /* integrations */
   { decision: 'integrations', value: 'Instagram feed embed', re: /\binstagram\s+feed(?:\s+embed)?\b/gi },
@@ -272,6 +288,8 @@ export const STATEMENT_PATTERNS: StatementPattern[] = [
   /* visual assets */
   { decision: 'assets', value: 'Client has no logo or images yet', label: 'unclear', reason: 'The client says some brand assets do not exist yet.',
     re: /\b(?:(?:don'?t|do not|doesn'?t) have (?:a |any )?(?:\w+ ){0,2}?(?:logo|images|photos|pictures|brand)|no (?:logo|images|photos) yet)\b/gi },
+  { decision: 'assets', value: 'No 3D model yet', label: 'unclear', reason: 'The client says the 3D model does not exist yet, so who makes it is open.',
+    re: /\b(?:(?:don'?t|do not|doesn'?t) have (?:a |any |the )?(?:\w+ ){0,2}?3d (?:models?|files?|assets?)|no 3d (?:models?|files?|assets?)(?: yet)?|(?:without|lack(?:ing)?) (?:a |any )?3d (?:models?|files?))\b/gi },
   { decision: 'assets', value: 'Client provides logo and images', label: 'confirmed', reason: 'The client says they will supply brand assets.',
     re: new RegExp(`\\b${OWN}\\s+(?:supply|provide|send|share|give|have|already have|own)\\b[^.;\\n]{0,55}?\\b(?:logos?|images|photos|photography|pictures|imagery|brand (?:colou?rs|guidelines|kit|assets|style guide)|style guide|palette|dielines?|barcodes?)\\b|\\b(?:logos?|images|photos|photography|pictures|style guide|brand (?:colou?rs|guidelines|kit|assets))\\b[^.;\\n]{0,35}?\\b(?:is|are) (?:ready|available|done|finali[sz]ed)\\b`, 'gi') },
   { decision: 'assets', value: 'Client brand assets to use', label: 'confirmed', reason: 'The client asks the builder to use brand assets they already have.',

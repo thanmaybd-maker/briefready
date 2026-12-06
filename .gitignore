@@ -10,3 +10,6 @@ coverage/
 /coordination/
 /BRIEFREADY_COORDINATION.md
 /test-results/
+
+# Cloudflare Wrangler local state
+.wrangler/

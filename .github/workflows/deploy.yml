@@ -34,6 +34,8 @@ jobs:
       - name: Run unit and component tests
         run: npm test
       - name: Build static bundle
+        env:
+          VITE_REFINE_URL: ${{ vars.VITE_REFINE_URL }}
         run: npm run build
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

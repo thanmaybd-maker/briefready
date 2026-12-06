@@ -2,13 +2,14 @@
 
 > BriefReady by Thanmay BD turns one client request (an email, chat thread or bullet list) into a grounded project brief in the browser. Every confirmed line quotes the client's exact words, and anything vague, tentative or missing stays open as a question.
 
-BriefReady by Thanmay BD is a free browser-only web tool for freelancers and small teams, built by Thanmay BD for the CodeAstra India 2026 hackathon (unrelated to the App Store app "BriefReady: Client Scope App"). No account is needed. The request text stays in the browser tab; it is not sent to a server.
+BriefReady by Thanmay BD is a free browser-only web tool for freelancers and small teams, built by Thanmay BD for the CodeAstra India 2026 hackathon (unrelated to the App Store app "BriefReady: Client Scope App"). No account is needed. It works in two layers: deterministic rules run in the browser tab, then, where the site's Gemini gateway is configured, Google Gemini suggests requirements the rules missed and answers to open questions. For those suggestions the request text and the current question are sent to Google through BriefReady's gateway; the API key never reaches the browser.
 
 ## What it does
 
 - Reads the request and sorts twelve scoping decisions (deliverable, deadline, pages or screens, features, integrations, written content, visual assets, platform, hosting and domain, budget, acceptance and exclusions) into Confirmed, Unclear or Missing.
 - Links each finding to the exact words in the original request, including both sides of a conflict such as two different launch dates.
 - Produces an editable draft brief, a deliverables checklist, the client's exclusions, and up to seven client questions ranked by priority, ready to copy.
+- Walks through open questions one at a time (guided review), with local example answers and Gemini suggestions. Nothing Gemini suggests is saved or marked Confirmed unless a person chooses it, and a Gemini finding is shown only when its quote occurs in the request word for word.
 - Offers an optional on-device AI check (three public ONNX models from Hugging Face, run in a Web Worker). It only adds items marked Unclear for a person to confirm; it never confirms anything on its own.
 
 ## Limits

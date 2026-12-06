@@ -8,7 +8,8 @@ export default defineConfig({
   webServer: {
     command: 'npm run build && npm run preview',
     url: 'http://localhost:4173',
-    reuseExistingServer: true,
+    reuseExistingServer: false,
+    env: { ...process.env, BRIEFREADY_DISABLE_CLOUD: '1' },
     timeout: 120_000,
   },
   projects: [
