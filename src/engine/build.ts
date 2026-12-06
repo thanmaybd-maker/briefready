@@ -306,7 +306,11 @@ function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): Clien
   }
 
   // Grounded clarification candidates for abstained-category findings (never flip their fallback decision).
-  const abstained = findings.filter((f) => !f.dismissed && isAbstained(f));
+  // A clause the rules already confirmed part of is understood ("rotate as I scroll" inside "Make the hero
+  // vase rotate as I scroll, like their Three.js intro"), so asking what it applies to repeats it.
+  const confirmedSpans = findings.filter((f) => counts(f) === 'confirmed').flatMap((f) => f.spans);
+  const placed = (f: Finding) => f.spans.some((sp) => confirmedSpans.some((c) => c.start < sp.end && c.end > sp.start));
+  const abstained = findings.filter((f) => !f.dismissed && isAbstained(f) && !placed(f));
   for (const f of abstained) {
     const quotes = f.spans.map((s) => s.text);
     const qText = abstainedQuestionFor(f, quotes);
@@ -326,6 +330,14 @@ function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): Clien
 
   candidates.sort((a, b) => a.band - b.band || a.severity - b.severity || a.order - b.order);
   return candidates.map((c) => c.q);
+}
+
+/**
+ * True for a "which part does this apply to?" question about a clause no field could take. Its decision
+ * is only a fallback, so it is shown as "To clarify" and never answered by "Let AI decide".
+ */
+export function isClarification(q: { id: string }): boolean {
+  return q.id.startsWith('q-unassigned-');
 }
 
 function abstainedQuestionFor(f: Finding, quotes: string[]): string {

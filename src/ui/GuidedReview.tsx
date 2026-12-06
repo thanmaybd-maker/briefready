@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { briefPlainText, briefPrompt, DECISIONS, questionsMessage, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, isClarification, questionsMessage, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { copyText } from '../utils/clipboard';
 import { prefersReducedMotion } from '../utils/motion';
@@ -8,6 +8,8 @@ import type { AppAction, GuideState } from './state';
 import type { LocalAiState } from './useLocalAi';
 
 const TITLE: Record<string, string> = Object.fromEntries(DECISIONS.map((d) => [d.key, d.title]));
+/** The heading for an open point. A clause no field could take has only a fallback field, so it says so. */
+const pointTitle = (q: DraftQuestion) => (isClarification(q) ? 'To clarify' : TITLE[q.decision ?? 'features']);
 /** Brief order: what to build first, the money and dates after, what is ruled out last. */
 const ORDER: DecisionKey[] = ['deliverable', 'features', 'pages', 'content', 'assets', 'integrations', 'platform', 'hosting', 'deadline', 'budget', 'acceptance', 'exclusions'];
 
@@ -210,7 +212,8 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
     setDecidingAll(true);
     const tried = new Set<string>();
     for (;;) {
-      const next = draftRef.current.questions.find((q) => q.included && q.text.trim() && !tried.has(q.id));
+      // A clarification asks what the client meant; only the person (or the client) can answer it.
+      const next = draftRef.current.questions.find((q) => q.included && q.text.trim() && !isClarification(q) && !tried.has(q.id));
       if (!next) break;
       tried.add(next.id);
       await decideOne(next); // one at a time keeps within the gateway's per-minute limit
@@ -373,15 +376,17 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
           <ol className="open-list">
             {open.map((q) => (
               <li key={q.id} className="open-item">
-                <span className="open-item__field">{TITLE[q.decision ?? 'features']}</span>
+                <span className="open-item__field">{pointTitle(q)}</span>
                 <span className="open-item__text">{q.text}</span>
                 <span className="open-item__actions">
                   <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_GUIDE', at: q.id })}>
-                    Answer<span className="visually-hidden"> {TITLE[q.decision ?? 'features']}</span>
+                    Answer<span className="visually-hidden"> {pointTitle(q)}</span>
                   </button>
-                  <button type="button" className="btn btn--link" disabled={deciding[q.id] || decidingAll} onClick={() => void decideOne(q)}>
-                    {deciding[q.id] ? 'Deciding…' : 'Let AI decide'}<span className="visually-hidden"> {TITLE[q.decision ?? 'features']}</span>
-                  </button>
+                  {isClarification(q) ? null : (
+                    <button type="button" className="btn btn--link" disabled={deciding[q.id] || decidingAll} onClick={() => void decideOne(q)}>
+                      {deciding[q.id] ? 'Deciding…' : 'Let AI decide'}<span className="visually-hidden"> {pointTitle(q)}</span>
+                    </button>
+                  )}
                 </span>
               </li>
             ))}
@@ -425,8 +430,9 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: prefersReducedMotion() });
-    setShowSection(false);
-  }, [id]);
+    // A clarification has no real field yet, so the section choice is shown from the start.
+    setShowSection(Boolean(question && isClarification(question)));
+  }, [id]); // question is read for its id only
 
   // Suggestions arrive on their own for every question. A reply that belongs to an earlier question or
   // review is dropped, so it can never appear under the wrong question.
@@ -465,7 +471,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
         <span>{guide.index + 1} of {guide.order.length}</span>
         <progress max={guide.order.length} value={guide.index + 1} aria-label="Open points answered or skipped" />
       </div>
-      <p className="guided__field">{TITLE[question.decision ?? asked] ?? 'Open point'}</p>
+      <p className="guided__field">{isClarification(question) ? 'To clarify' : TITLE[question.decision ?? asked] ?? 'Open point'}</p>
       <h2 id="guide-question" ref={headingRef} tabIndex={-1} className="guided__question">{question.text}</h2>
 
       <label className="guided__label" htmlFor="guide-answer">Your answer</label>
@@ -521,22 +527,24 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
         <button type="button" className="btn btn--primary" disabled={!canSave} onClick={() => save()}>
           Save and continue
         </button>
-        <button
-          type="button"
-          className="btn btn--secondary"
-          disabled={deciding}
-          onClick={async () => {
-            setDeciding(true);
-            const pick = await pickAiAnswer(review, question, cloud);
-            setDeciding(false);
-            if (!pick) return;
-            dispatch({ type: 'GUIDE_ANSWER', id, text: pick });
-            if (target !== guide.targets[id]) dispatch({ type: 'GUIDE_TARGET', id, key: target });
-            dispatch({ type: 'GUIDE_SAVE', id, by: 'ai' });
-          }}
-        >
-          {deciding ? 'Deciding…' : 'Let AI decide'}
-        </button>
+        {isClarification(question) ? null : (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            disabled={deciding}
+            onClick={async () => {
+              setDeciding(true);
+              const pick = await pickAiAnswer(review, question, cloud);
+              setDeciding(false);
+              if (!pick) return;
+              dispatch({ type: 'GUIDE_ANSWER', id, text: pick });
+              if (target !== guide.targets[id]) dispatch({ type: 'GUIDE_TARGET', id, key: target });
+              dispatch({ type: 'GUIDE_SAVE', id, by: 'ai' });
+            }}
+          >
+            {deciding ? 'Deciding…' : 'Let AI decide'}
+          </button>
+        )}
         <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'GUIDE_SKIP', id })}>
           Not sure, skip for now
         </button>

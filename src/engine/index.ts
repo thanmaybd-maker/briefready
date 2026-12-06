@@ -91,7 +91,7 @@ export function applyFindingChanges(review: Review, changes: { id: string; userC
   return buildReview(review.request, findings, review.speakers, review.clauses, review.clauseContexts);
 }
 
-export { buildReview, hasInvalidConfirmedRelation, MAX_QUESTIONS, verifyGrounding } from './build';
+export { buildReview, hasInvalidConfirmedRelation, isClarification, MAX_QUESTIONS, verifyGrounding } from './build';
 export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, undoDecision, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, removeQuestion, moveQuestion } from './draft';
 export { briefMarkdown, briefPlainText, briefPrompt, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
 export { highlightSegments, type HighlightSegment } from './partition';

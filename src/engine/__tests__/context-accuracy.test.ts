@@ -464,10 +464,11 @@ describe('Rank-before-cap question ranking', () => {
   });
 
   it('keeps Rules abstained/unclear questions above AI-only additions and both above generic P1/P2 Missing templates', () => {
-    const req = 'Build a website. We need clarity on governance. Also check compliance.';
+    // The AI clause must be one the rules did not confirm any part of: a confirmed clause is not re-asked.
+    const req = 'Build a website. We need clarity on governance. Mind the usual paperwork.';
     const base = run(req);
     const s1 = req.indexOf('We need clarity on governance');
-    const s2 = req.indexOf('Also check compliance');
+    const s2 = req.indexOf('Mind the usual paperwork');
 
     const rulesAbstain: Finding = {
       id: 'rules-abstain-gov',
@@ -485,8 +486,8 @@ describe('Rank-before-cap question ranking', () => {
       decision: 'exclusions',
       kind: 'review',
       label: 'unclear',
-      value: 'Also check compliance',
-      spans: [{ doc: 'request', start: s2, end: s2 + 'Also check compliance'.length, text: 'Also check compliance' }],
+      value: 'Mind the usual paperwork',
+      spans: [{ doc: 'request', start: s2, end: s2 + 'Mind the usual paperwork'.length, text: 'Mind the usual paperwork' }],
       reason: 'Unassigned AI clarification.',
       source: 'ai',
       abstainedCategory: true,
@@ -512,5 +513,22 @@ describe('Rank-before-cap question ranking', () => {
     if (contentIdx >= 0) {
       expect(aiIdx).toBeLessThan(contentIdx);
     }
+  });
+
+  it('does not ask what a clause applies to when the rules already confirmed part of it', () => {
+    // Live 7 Dec: the on-device models could not place "Make the hero vase rotate as I scroll, like their
+    // Three.js intro" and asked about it under Deadline, though "rotate as I scroll" was confirmed.
+    const req = 'Build a website. Make the hero vase rotate as I scroll, like their Three.js intro. Launch by 12 March.';
+    const base = run(req);
+    const clause = 'Make the hero vase rotate as I scroll, like their Three.js intro';
+    const at = req.indexOf(clause);
+    expect(base.findings.some((f) => f.label === 'confirmed' && f.spans.some((sp) => sp.text === 'rotate as I scroll'))).toBe(true);
+    const aiAbstain: Finding = {
+      id: 'ai-abstain-hero', decision: 'deadline', kind: 'review', label: 'unclear', value: clause,
+      spans: [{ doc: 'request', start: at, end: at + clause.length, text: clause }],
+      reason: 'Unassigned AI clarification.', source: 'ai', abstainedCategory: true,
+    };
+    const review = buildReview(req, [...base.findings.filter((f) => f.kind !== 'missing'), aiAbstain], base.speakers, base.clauses, base.clauseContexts);
+    expect([...review.questions, ...(review.laterQuestions ?? [])].some((q) => q.id === 'q-unassigned-ai-abstain-hero')).toBe(false);
   });
 });
