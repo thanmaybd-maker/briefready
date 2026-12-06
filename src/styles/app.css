@@ -1705,6 +1705,13 @@
   }
 }
 
+/* The global 0.01ms override still paints the first keyframe (scaleX(0)) for a frame; draw it finished. */
+@media (prefers-reduced-motion: reduce) {
+  .example-mark::after {
+    animation: none;
+  }
+}
+
 @media (min-width: 53.75rem) {
   .opening__title {
     font-size: var(--text-display-lg);
@@ -2354,4 +2361,209 @@
     color: var(--desk-ink);
     border-color: var(--desk-ink);
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Your brief: the one page most people need. A readable sheet, the copy
+   actions at the top, open points in one place, nothing to learn first.
+   --------------------------------------------------------------------------- */
+.brief-page {
+  width: min(100%, 50rem);
+  display: grid;
+  gap: var(--space-lg);
+  animation: guided-in var(--dur-short) var(--ease-out);
+}
+
+.brief-page__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.brief-page__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--tracking-display);
+  font-size: var(--text-display);
+  color: var(--color-ink);
+  line-height: 1.15;
+}
+
+.brief-page__title:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 4px; border-radius: 2px; }
+
+.brief-page__sub { margin: 4px 0 0; color: var(--color-muted); font-size: var(--text-sm); }
+
+.brief-page__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: flex-start; }
+
+.brief-page__status {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.brief-page__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  animation: brief-pulse 1.2s var(--ease-out) infinite alternate;
+}
+
+@keyframes brief-pulse { from { opacity: 0.25; } to { opacity: 1; } }
+
+.brief-callout {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-radius: var(--radius-card);
+  background: var(--color-unclear-bg);
+  border-left: 3px solid var(--color-unclear-rule);
+}
+
+.brief-callout__text { margin: 0; color: var(--color-ink); line-height: 1.5; }
+.brief-callout__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+
+.brief-block { display: grid; gap: var(--space-sm); }
+
+.brief-block__title {
+  margin: 0;
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--color-ink-2);
+}
+
+.brief-block__hint, .brief-block__empty { margin: 0; color: var(--color-muted); font-size: var(--text-sm); }
+
+.bp-list { margin: 0; display: grid; }
+
+.bp-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 11rem) 1fr;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-sm) 0;
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.bp-row:first-child { border-top: 0; }
+
+.bp-row__label { font-weight: 700; color: var(--color-ink-2); font-size: var(--text-sm); padding-top: 2px; }
+
+.bp-row__body { margin: 0; display: grid; gap: 6px; min-width: 0; }
+
+.bp-row__items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+.bp-row__items li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-xs); }
+
+.bp-row__text { color: var(--color-ink); font-weight: 600; overflow-wrap: anywhere; }
+/* A guided answer under what the client said: set off by a rule so it never reads as the client's words. */
+.bp-row__answer { border-left: 2px solid var(--color-unclear-rule); padding-left: var(--space-xs); }
+
+.bp-row__quote {
+  font-family: var(--font-outlier);
+  font-style: italic;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.bp-row__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+
+.bp-row__meta .btn--link,
+.open-item__actions .btn--link { min-height: 32px; padding: 4px 6px; font-size: var(--text-sm); }
+
+.bp-row__edit { display: grid; gap: var(--space-xs); }
+.bp-row__edit-actions { display: flex; gap: var(--space-xs); }
+
+.brief-tag {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-confirmed-bg);
+  color: var(--color-confirmed-ink);
+}
+
+.brief-tag--ai { background: var(--color-unclear-bg); color: var(--color-unclear-ink); }
+
+.spotted-list, .open-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+
+.spotted {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-card);
+  border: var(--rule-hair) dashed var(--color-unclear-rule);
+  background: var(--color-sheet);
+}
+
+.spotted__text { font-weight: 600; color: var(--color-ink); }
+.spotted__field { font-size: var(--text-xs); color: var(--color-muted); }
+.spotted__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: 4px; }
+
+.open-list { counter-reset: open; }
+
+.open-item {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+}
+
+.open-item__field {
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--color-ink-2);
+}
+
+.open-item__text { color: var(--color-ink); line-height: 1.45; }
+.open-item__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+
+.brief-page__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.brief-page__source { flex-basis: 100%; }
+.brief-page__source summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-accent-text, var(--color-accent));
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.copy-btn { display: inline-grid; gap: var(--space-xs); }
+.copy-btn__manual { display: grid; gap: 4px; font-size: var(--text-sm); }
+.copy-btn__manual textarea { width: min(100%, 32rem); font: inherit; font-size: var(--text-sm); }
+
+.guided__dest { margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.guided__dest .btn--link { min-height: 32px; padding: 4px 6px; font-size: var(--text-sm); }
+.guided__foot { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+
+@media (max-width: 47.5rem) {
+  .brief-page { padding: var(--space-md); gap: var(--space-md); }
+  .brief-page__title { font-size: var(--text-display-s); }
+  .bp-row { grid-template-columns: 1fr; gap: 4px; }
+  .brief-page__actions, .brief-callout__actions { width: 100%; }
+  .brief-page__actions .copy-btn, .brief-callout__actions .btn { flex: 1 1 auto; }
+  .brief-page__actions .btn { width: 100%; }
 }

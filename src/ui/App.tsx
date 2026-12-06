@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { NeuralAiClient } from '../ai/client';
-import { refineEndpoint } from '../ai/cloud';
-import type { NeuralProgressEvent } from '../ai/types';
-import { analyze, SAMPLES, type DecisionKey } from '../engine';
+import { SAMPLES, type DecisionKey } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
 import { clearSession, loadSession, saveSession } from '../utils/storage';
@@ -17,6 +14,7 @@ import { ReadinessStrip } from './ReadinessStrip';
 import { ResultsTabs } from './ResultsTabs';
 import { appReducer, deriveReview, INITIAL_STATE, isResultStale, type ResultsTab } from './state';
 import { StatusBanners } from './StatusBanners';
+import { useLocalAi, useLocalAiSettled } from './useLocalAi';
 
 function readTabFromUrl(): ResultsTab | null {
   if (typeof window === 'undefined') return null;
@@ -75,31 +73,16 @@ export function App() {
   const [pointingDecision, setPointingDecision] = useState<DecisionKey | null>(null);
   const [reviewClarifications, setReviewClarifications] = useState<Record<string, string>>({});
   const [showAllReviewItems, setShowAllReviewItems] = useState(false);
-  const [aiEnabled, setAiEnabled] = useState(false);
-  const [aiStatus, setAiStatus] = useState<'off' | 'loading' | 'running' | 'ready' | 'error'>('off');
-  const [aiProgress, setAiProgress] = useState<NeuralProgressEvent | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const aiClientRef = useRef<NeuralAiClient | null>(null);
-  const aiUnsubRef = useRef<(() => void) | null>(null);
-  const aiRunSeqRef = useRef(0);
+  // Local models are part of every review: they preload while typing and refine each result.
+  const localAi = useLocalAi({ composerText: state.composerText, reviewed: state.reviewed, aiEnhanced: state.aiEnhanced, dispatch });
+  const localSettled = useLocalAiSettled(localAi, state.reviewed?.text ?? null);
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const didRestore = useRef(false);
-  // A deployment with a Gemini gateway sends review text to Google; one without keeps it all in this tab.
-  const cloudConfigured = useMemo(() => refineEndpoint() !== null, []);
   const prevViewRef = useRef(state.view);
   useEffect(() => {
     if (state.view === 'editor' && prevViewRef.current !== 'editor') draftHeadingRef.current?.focus();
     prevViewRef.current = state.view;
   }, [state.view]);
-
-  useEffect(() => {
-    return () => {
-      aiUnsubRef.current?.();
-      aiUnsubRef.current = null;
-      aiClientRef.current?.dispose();
-      aiClientRef.current = null;
-    };
-  }, []);
 
   useEffect(() => {
     if (didRestore.current) return;
@@ -164,94 +147,6 @@ export function App() {
     [state.draft, state.reviewed],
   );
 
-  const ensureAiClient = (): NeuralAiClient => {
-    if (aiClientRef.current) return aiClientRef.current;
-    const client = new NeuralAiClient();
-    aiUnsubRef.current = client.onProgress((ev) => {
-      setAiProgress(ev);
-      if (ev.stage === 'error') {
-        setAiStatus('error');
-        setAiError(ev.status);
-      }
-    });
-    aiClientRef.current = client;
-    return client;
-  };
-
-  const handleTurnOffAi = () => {
-    aiRunSeqRef.current += 1;
-    setAiEnabled(false);
-    setAiStatus('off');
-    setAiProgress(null);
-    setAiError(null);
-    aiUnsubRef.current?.();
-    aiUnsubRef.current = null;
-    aiClientRef.current?.dispose();
-    aiClientRef.current = null;
-    dispatch({ type: 'CLEAR_AI_REVIEW' });
-  };
-
-  const handleToggleAi = () => {
-    if (aiEnabled) {
-      handleTurnOffAi();
-      return;
-    }
-    setAiEnabled(true);
-    setAiError(null);
-    setAiStatus('loading');
-    const client = ensureAiClient();
-    if (!state.reviewed) {
-      const seq = ++aiRunSeqRef.current;
-      void client
-        .warmup()
-        .then(() => {
-          if (aiRunSeqRef.current !== seq) return;
-          setAiStatus('ready');
-          setAiProgress({ stage: 'done', status: 'On-device AI ready. Paste a request to review.' });
-        })
-        .catch((err: unknown) => {
-          if (aiRunSeqRef.current !== seq) return;
-          setAiStatus('error');
-          setAiError(err instanceof Error ? err.message : 'Could not download on-device AI models.');
-        });
-    }
-  };
-
-  useEffect(() => {
-    if (!aiEnabled || !state.reviewed) return;
-    if (state.aiEnhanced && state.aiEnhanced.text === state.reviewed.text) return;
-
-    const targetText = state.reviewed.text;
-    const seq = ++aiRunSeqRef.current;
-    const client = ensureAiClient();
-    setAiError(null);
-    setAiStatus((prev) => (prev === 'ready' ? 'running' : 'loading'));
-
-    // Safety invariant #7: ALWAYS feed a fresh Stage 0 rules review to the AI worker.
-    const freshStage0 = analyze(targetText);
-    void client
-      .enhance(freshStage0)
-      .then((res) => {
-        if (aiRunSeqRef.current !== seq) return;
-        const addedCount = res.review.findings.filter((f) => f.source === 'ai').length;
-        dispatch({
-          type: 'APPLY_AI_REVIEW',
-          record: {
-            text: targetText,
-            review: res.review,
-            totalMs: res.bundle.timingsMs.total,
-            memoryProfile: res.bundle.memoryProfile,
-            addedCount,
-          },
-        });
-        setAiStatus('ready');
-      })
-      .catch((err: unknown) => {
-        if (aiRunSeqRef.current !== seq) return;
-        setAiStatus('error');
-        setAiError(err instanceof Error ? err.message : 'On-device AI check failed.');
-      });
-  }, [aiEnabled, state.reviewed, state.aiEnhanced]);
   const hasCitedFindings = useMemo(
     () => Boolean(review && review.findings.some((f) => !f.dismissed && f.kind !== 'missing')),
     [review],
@@ -399,28 +294,6 @@ export function App() {
     });
   };
 
-  const aiProfileLabel = state.aiEnhanced?.memoryProfile === 'compact' ? 'phone profile' : 'desktop profile';
-  // Stage text is announced; the per-file percentage is shown but kept out of the live region.
-  const aiStageText =
-    aiStatus === 'error'
-      ? `On-device AI unavailable: ${aiError ?? 'model download failed'}. Rules review still works.`
-      : aiStatus === 'ready' && state.aiEnhanced
-        ? state.aiEnhanced.addedCount === 0
-          ? `Completed · No additional suggestions (${state.aiEnhanced.totalMs} ms, ${aiProfileLabel}).`
-          : `Completed · ${state.aiEnhanced.addedCount} extra suggestion${state.aiEnhanced.addedCount === 1 ? '' : 's'}, marked Unclear for you to confirm (${state.aiEnhanced.totalMs} ms, ${aiProfileLabel}).`
-        : aiProgress?.status ??
-          'Preparing on-device AI. The first download is about 235 MB on desktop or 110 MB on phones, then it is cached; your text stays in this tab.';
-  // Each model downloads several files (config, tokenizer, weights), so the percentage is labelled with
-  // the file it belongs to; otherwise a tiny config file at 100% reads as if the whole model were done.
-  const aiFileName = aiProgress?.file ? aiProgress.file.split('/').pop() : undefined;
-  const aiFileSize = typeof aiProgress?.totalBytes === 'number' && aiProgress.totalBytes >= 1_000_000
-    ? `, ${Math.round(aiProgress.totalBytes / 1_000_000)} MB`
-    : '';
-  const aiPercentText =
-    aiStatus !== 'error' && typeof aiProgress?.progress === 'number' && aiProgress.stage !== 'done' && !(aiStatus === 'ready' && state.aiEnhanced)
-      ? `${Math.round(aiProgress.progress)}% of ${aiFileName ? `${aiFileName}${aiFileSize}` : 'this file'}`
-      : '';
-
   const composerNode = (
     <Composer
       composerText={state.composerText}
@@ -460,91 +333,12 @@ export function App() {
             <span className="masthead__subtitle">Evidence-first project brief review</span>
           </div>
           <div className="masthead__actions">
-            <span className="masthead__subtitle masthead__privacy">
-              {cloudConfigured ? 'Rules run in this tab · Gemini suggests answers' : 'Runs in this tab'}
-            </span>
 
           </div>
         </div>
       </header>
 
       <main id="main-workspace" className="container desk">
-        {aiEnabled ? (
-          <section id="ai-status-bar" className="ai-status-bar" aria-label="On-device AI status">
-            <div className="ai-status-bar__row">
-              <p className="ai-status-bar__text">
-                <span aria-live="polite">{aiStageText}</span>
-                {aiPercentText ? <span className="ai-status-bar__pct"> {aiPercentText}</span> : null}
-              </p>
-              <div className="ai-status-bar__actions">
-                {aiStatus === 'error' ? (
-                  <button
-                    type="button"
-                    className="btn btn--quiet"
-                    onClick={() => {
-                      setAiError(null);
-                      setAiStatus('loading');
-                      const client = ensureAiClient();
-                      const seq = ++aiRunSeqRef.current;
-                      if (state.reviewed) {
-                        const fresh = analyze(state.reviewed.text);
-                        void client
-                          .enhance(fresh)
-                          .then((res) => {
-                            if (aiRunSeqRef.current !== seq) return;
-                            const addedCount = res.review.findings.filter((f) => f.source === 'ai').length;
-                            dispatch({
-                              type: 'APPLY_AI_REVIEW',
-                              record: {
-                                text: state.reviewed!.text,
-                                review: res.review,
-                                totalMs: res.bundle.timingsMs.total,
-                                memoryProfile: res.bundle.memoryProfile,
-                                addedCount,
-                              },
-                            });
-                            setAiStatus('ready');
-                          })
-                          .catch((err: unknown) => {
-                            if (aiRunSeqRef.current !== seq) return;
-                            setAiStatus('error');
-                            setAiError(err instanceof Error ? err.message : 'Retry failed.');
-                          });
-                      } else {
-                        void client
-                          .warmup()
-                          .then(() => {
-                            if (aiRunSeqRef.current === seq) {
-                              setAiStatus('ready');
-                              setAiProgress({ stage: 'done', status: 'On-device AI ready. Paste a request to review.' });
-                            }
-                          })
-                          .catch((err: unknown) => {
-                            if (aiRunSeqRef.current !== seq) return;
-                            setAiStatus('error');
-                            setAiError(err instanceof Error ? err.message : 'Could not download on-device AI models.');
-                          });
-                      }
-                    }}
-                  >
-                    Retry
-                  </button>
-                ) : null}
-                <button type="button" className="btn btn--quiet" onClick={handleTurnOffAi}>
-                  Turn off
-                </button>
-              </div>
-            </div>
-            {(aiStatus === 'loading' || aiStatus === 'running') ? (
-              <progress
-                className="ai-progress"
-                max={100}
-                value={typeof aiProgress?.progress === 'number' ? aiProgress.progress : undefined}
-                aria-label={typeof aiProgress?.progress === 'number' ? `Download progress for ${aiFileName ?? 'the current model file'}` : 'On-device AI working'}
-              />
-            ) : null}
-          </section>
-        ) : null}
         <StatusBanners
           storageOk={state.storageOk}
           engineError={state.engineError}
@@ -601,6 +395,12 @@ export function App() {
               guide={state.guide}
               reviewSeq={state.reviewSeq}
               dispatch={dispatch}
+              localAi={localAi}
+              settled={localSettled}
+              onEditRequest={() => {
+                dispatch({ type: 'OPEN_EDITOR' });
+                handleOpenEditRequest();
+              }}
             />
           </div>
         ) : (
@@ -629,7 +429,7 @@ export function App() {
                     onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
                   />
                   <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'SHOW_SUMMARY' })}>
-                    Guided review
+                    Simple view
                   </button>
                 </div>
               </div>
@@ -880,28 +680,7 @@ export function App() {
 
       <footer className="colophon">
         <div className="container colophon__inner">
-          <span>
-            {cloudConfigured
-              ? 'The rules review runs in this tab. Guided suggestions send the request and the current question to Google Gemini.'
-              : 'BriefReady runs entirely in this browser tab.'}
-          </span>
           <span>Confirmed details carry verbatim quotes; open items remain To be confirmed.</span>
-          {/* The on-device model stays available, with its evidence, but out of the main path. */}
-          <details className="local-options">
-            <summary>Local analysis options</summary>
-            <div className="local-options__body">
-              <p>Downloads small models (about 235 MB on desktop, 110 MB on phones) that look for extra details without sending text anywhere.</p>
-              <button
-                id="on-device-ai-toggle"
-                type="button"
-                className="btn btn--quiet"
-                aria-pressed={aiEnabled}
-                onClick={handleToggleAi}
-              >
-                Use local models
-              </button>
-            </div>
-          </details>
         </div>
       </footer>
     </div>

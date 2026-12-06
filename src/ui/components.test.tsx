@@ -216,16 +216,16 @@ describe('App integration', () => {
   it('guided review: feature examples fit the question asked, not other parts of the request', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.type(screen.getByLabelText('Client request'), 'Build a website. Make the hero vase rotate as I scroll. Price list in rupees please.');
+    await user.type(screen.getByLabelText('Client request'), 'Build a website. Make the hero vase rotate as I scroll. Loyalty stamps for regulars please.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
-    await user.click(screen.getByRole('button', { name: 'Review open questions' }));
+    await user.click(screen.getByRole('button', { name: 'Answer one by one' }));
     let seen = false;
     for (let i = 0; i < 12 && !seen; i++) {
       const heading = screen.getByRole('heading', { level: 2 });
-      if (/Price list in rupees/.test(heading.textContent ?? '')) {
+      if (/Loyalty stamps/.test(heading.textContent ?? '')) {
         seen = true;
-        const examples = screen.getByRole('heading', { name: 'Example answers' }).parentElement!;
-        const chips = within(examples).getAllByRole('button').map((b) => b.textContent ?? '');
+        const picks = screen.getByRole('group', { name: 'Tap one to use it' });
+        const chips = within(picks).getAllByRole('button').map((b) => b.textContent ?? '');
         expect(chips).toHaveLength(3);
         expect(chips.join(' ')).not.toMatch(/3D|animation/i);
       } else {

@@ -13,7 +13,7 @@ The [pesitm BriefReady graph](https://app.graphify.com/pesitm/graph?repo=briefre
 | Editing, evidence and copy | `src/ui/App.tsx`, `src/ui/state.ts`, `src/engine/export.ts` | `e2e/workflow.spec.ts`, `e2e/layout.spec.ts` |
 | Release and submission | `.github/workflows/deploy.yml`, `vite.config.ts` | [Release checklist](GATES.md#gate-6-round-2-submission-package), [disclosure](DISCLOSURE.md) |
 
-AI starts off. Judges can complete the rules workflow without a key. Sets 4 and 5 are spent; Set 6 (`gates/engine-repair/BLIND_SET6.md`) is locked and untouched (scored once with zero tuning) — use a fresh labelled set 7 for any future accuracy claim. The compact laptop measurements and physical Android status are documented separately in the browser report. Leave existing uncommitted work in place. The historical prototype lives in the ignored coordination archive.
+The on-device models load while the person types and run on every review; Gemini refinement runs through the Worker gateway when one is configured. If either fails, the rules workflow still completes with no visible error and no key. Sets 4 and 5 are spent; Set 6 (`gates/engine-repair/BLIND_SET6.md`) is locked and untouched (scored once with zero tuning) — use a fresh labelled set 7 for any future accuracy claim. The compact laptop measurements and physical Android status are documented separately in the browser report. Leave existing uncommitted work in place. The historical prototype lives in the ignored coordination archive.
 
 Run `node graphify-out/refresh.mjs` from the repository root after material code or evidence changes. Use `graphify query "optional on-device AI" --depth 2` or `graphify explain "NeuralEnsemblePipeline"` from the same directory for targeted context.
 

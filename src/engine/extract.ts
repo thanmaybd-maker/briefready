@@ -302,7 +302,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     if (hedge) {
       const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
       const f = tag(make(request, c.decision, 'hedge', 'unclear', c.value, [union(hedge, c)],
-        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : hedgeReason(request.slice(hedge.start, hedge.end), 'Stated tentatively, so it may not be needed at launch.')), c);
+        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : hedgeReason(request.slice(hedge.start, hedge.end), c.decision === 'budget' ? 'The amount is approximate, so the exact budget still needs confirming.' : c.decision === 'deadline' ? 'The date is approximate, so the exact deadline still needs confirming.' : 'Stated tentatively, so it may not be needed at launch.')), c);
       f.relation = { ...(f.relation ?? { polarity: 'unclear', phase: deferred ? 'later' : 'unknown' }), polarity: 'unclear', phase: deferred ? 'later' : 'unknown', ambiguous: true };
       findings.push(f);
       continue;

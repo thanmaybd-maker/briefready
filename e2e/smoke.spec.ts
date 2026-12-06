@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('loads under CSP with no console errors and sends no request text across full paste -> review -> edit -> copy flow', async ({
   page,
@@ -41,44 +41,34 @@ test('loads under CSP with no console errors and sends no request text across fu
   expect(nonFontOrExternal).toEqual([]);
 });
 
-test('on-device AI starts off, degrades cleanly when model download fails, supports Retry, and turns off back to rules', async ({
-  page,
-}) => {
-  const pageErrors: string[] = [];
-  page.on('pageerror', (e) => pageErrors.push(e.message));
+test.describe('compulsory local models', () => {
+  test.use({ localAi: true });
 
-  // Block Hugging Face downloads so offline / failure + Retry + Turn off are exercised deterministically.
-  await page.route('**/*huggingface.co/**', (route) => route.abort('failed'));
-  await page.route('**/*.hf.co/**', (route) => route.abort('failed'));
-
-  await page.goto('/');
-  await page.getByText('Local analysis options', { exact: true }).click();
-  const toggle = page.getByRole('button', { name: 'Use local models', exact: true });
-  await expect(toggle).toBeVisible();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#ai-status-bar')).toHaveCount(0);
-
-  // Enable on-device AI on empty screen -> downloads blocked -> graceful error status + Retry button.
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  const statusBar = page.locator('#ai-status-bar');
-  await expect(statusBar).toBeVisible();
-  await expect(statusBar).toContainText(/On-device AI unavailable/i, { timeout: 15_000 });
-
-  // Retry must handle rejection cleanly (no unhandled rejection / pageerror).
-  await statusBar.getByRole('button', { name: 'Retry' }).click();
-  await expect(statusBar).toContainText(/On-device AI unavailable/i, { timeout: 15_000 });
-
-  // Rules workflow still works cleanly while AI is unavailable.
-  await page.getByLabel('Client request').fill('Build a 3-page website with a contact form.');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
-  await expect(page.locator('#brief-deliverable')).toHaveValue('Website');
-
-  // Turn off returns cleanly to rules-only state.
-  await statusBar.getByRole('button', { name: 'Turn off' }).click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#ai-status-bar')).toHaveCount(0);
-  expect(pageErrors).toEqual([]);
+  test('a failed model download is invisible: the rules review works and nothing errors', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    // A worker whose model files cannot download (offline, blocked CDN): every request fails.
+    await page.addInitScript(() => {
+      class FailingWorker extends EventTarget {
+        postMessage(msg: { type: string; requestId?: number }) {
+          if (msg.type === 'dispose') return;
+          setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: {
+            type: 'error', requestId: msg.requestId, message: 'Could not download model files',
+          } })), 30);
+        }
+        terminate() {}
+      }
+      Object.defineProperty(window, 'Worker', { value: FailingWorker });
+    });
+    await page.goto('/');
+    await page.getByLabel('Client request').fill('Build a 3-page website with a contact form.');
+    await page.getByRole('button', { name: 'Review request' }).click();
+    await expect(page.getByRole('heading', { name: 'Your brief' })).toBeVisible();
+    await expect(page.locator('.bp-row', { hasText: 'Deliverable' })).toContainText('Website');
+    await expect(page.getByText('Checking for anything missed', { exact: false })).toHaveCount(0);
+    await expect(page.getByText(/download|unavailable|error/i)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+    await expect(page.locator('#brief-deliverable')).toHaveValue('Website');
+    expect(pageErrors).toEqual([]);
+  });
 });

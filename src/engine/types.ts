@@ -220,6 +220,8 @@ export interface Review {
   brief: BriefField[];
   checklist: ChecklistItem[];
   questions: ClientQuestion[];
+  /** Ranked open points past the client-message cap. They move into the message as earlier points are settled. */
+  laterQuestions?: ClientQuestion[];
   grounding: GroundingReport;
   /** Chat speaker prefixes ("sarah:", "Sarah Chen:") recognised and excluded from analysis. */
   speakers: SourceSpan[];
@@ -241,6 +243,12 @@ export interface DraftField {
   edited: boolean;
   /** Set when the value was saved from a guided-review answer, so exports can say so. */
   answeredInReview?: boolean;
+  /** Set when "Let AI decide" chose the value; the brief and exports ask the person to check it. */
+  decidedByAi?: boolean;
+  /** The client question this value answered, so Undo can put the question back. */
+  answeredQuestionId?: string;
+  /** The guided-review answer on its own; value also keeps the facts the rules had confirmed. */
+  reviewAnswer?: string;
 }
 
 export interface DraftChecklistItem {
@@ -271,6 +279,8 @@ export interface Draft {
   fields: DraftField[];
   checklist: DraftChecklistItem[];
   questions: DraftQuestion[];
+  /** Open points waiting past the message cap (from Review.laterQuestions). Optional so older sessions load. */
+  reserve?: DraftQuestion[];
 }
 
 export const TO_BE_CONFIRMED = 'To be confirmed';

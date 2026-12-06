@@ -43,6 +43,24 @@ describe('localSuggestions', () => {
     expect(localSuggestions('assets', request).join(' ')).toMatch(/photos/);
     expect(localSuggestions('features', request).join(' ')).toMatch(/3D animation/);
   });
+
+  it('never proposes that the client supplies a 3D model they said they do not have', () => {
+    for (const request of [
+      'Make the vase rotate as I scroll. I have photos but no 3D model.',
+      'Spin the product in 3D. We do not have a model yet.',
+      "Three.js hero please. I don't have a 3D model.",
+    ]) {
+      const options = localSuggestions('assets', request);
+      expect(options.some((o) => /client will supply the 3D model/i.test(o)), request).toBe(false);
+    }
+    expect(localSuggestions('assets', 'Rotate our chair in 3D; I will send the GLB model.')[0]).toBe('The client will supply the 3D model (GLB or similar)');
+  });
+
+  it('defaults are decisions, not claims about what the client owns', () => {
+    expect(localSuggestions('hosting', 'Build a website.')[0]).toBe('Set up hosting and a domain, unless the client already has them');
+    expect(localSuggestions('integrations', 'A website with a workshop booking calendar.')[0]).toMatch(/booking/);
+    expect(localSuggestions('integrations', 'A website for my bakery.')[0]).toBe('No integrations needed at launch');
+  });
 });
 
 describe('PLACEHOLDER_RE', () => {

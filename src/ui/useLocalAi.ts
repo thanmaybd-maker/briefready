@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState, type Dispatch } from 'react';
+import { NeuralAiClient } from '../ai/client';
+import type { NeuralProgressEvent } from '../ai/types';
+import { analyze } from '../engine';
+import type { AiEnhancedRecord, AppAction, ReviewedRecord } from './state';
+
+/**
+ * The on-device models are part of every review (Thanmay's rule, 7 Dec): they start downloading as soon
+ * as someone types, run on every review, and their extra findings merge into the result before Gemini
+ * refines it. If the browser cannot run them (no Worker, offline, blocked download) the rules result
+ * stands on its own and nothing is shown as broken.
+ */
+export type LocalAiPhase = 'idle' | 'loading' | 'checking' | 'done' | 'unavailable';
+
+export interface LocalAiState {
+  phase: LocalAiPhase;
+  /** 0..100 while model files download, when the worker reports it. */
+  progress: number | null;
+  /** The request text the local check finished for (successfully or not). Gemini waits for this. */
+  settledFor: string | null;
+}
+
+/** How long Gemini waits for the local models on a first, still-downloading visit before going ahead. */
+export const LOCAL_AI_PATIENCE_MS = 12_000;
+
+declare global {
+  interface Window {
+    /** Set by the browser tests that exercise the rules path alone. Never set by the app. */
+    __BRIEFREADY_TEST_NO_LOCAL_AI__?: boolean;
+  }
+}
+
+function localAiAllowed(): boolean {
+  if (typeof window === 'undefined' || typeof Worker === 'undefined') return false;
+  return window.__BRIEFREADY_TEST_NO_LOCAL_AI__ !== true;
+}
+
+interface Inputs {
+  composerText: string;
+  reviewed: ReviewedRecord | null;
+  aiEnhanced: AiEnhancedRecord | null;
+  dispatch: Dispatch<AppAction>;
+}
+
+export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inputs): LocalAiState {
+  const [phase, setPhase] = useState<LocalAiPhase>('idle');
+  const [progress, setProgress] = useState<number | null>(null);
+  const [settledFor, setSettledFor] = useState<string | null>(null);
+  const clientRef = useRef<NeuralAiClient | null>(null);
+  const failedRef = useRef(false);
+  const runSeqRef = useRef(0);
+  const allowed = useRef(localAiAllowed()).current;
+
+  const ensureClient = (): NeuralAiClient => {
+    if (clientRef.current) return clientRef.current;
+    const client = new NeuralAiClient();
+    client.onProgress((ev: NeuralProgressEvent) => {
+      if (typeof ev.progress === 'number' && ev.stage !== 'done') setProgress(Math.round(ev.progress));
+    });
+    clientRef.current = client;
+    return client;
+  };
+
+  useEffect(() => () => {
+    clientRef.current?.dispose();
+    clientRef.current = null;
+  }, []);
+
+  // Preload while the person is still typing, so the models are ready when they press Review.
+  const typing = composerText.trim().length > 0;
+  useEffect(() => {
+    if (!allowed || failedRef.current || clientRef.current || (!typing && !reviewed)) return;
+    setPhase((p) => (p === 'idle' ? 'loading' : p));
+    void ensureClient()
+      .warmup()
+      .then(() => setPhase((p) => (p === 'loading' ? 'idle' : p)))
+      .catch(() => {
+        failedRef.current = true;
+        setPhase('unavailable');
+      });
+  }, [allowed, typing, reviewed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Run on every new review. Always feed a fresh rules review (the worker's safety invariant).
+  const text = reviewed?.text ?? null;
+  const alreadyFor = aiEnhanced && aiEnhanced.text === text ? text : null;
+  useEffect(() => {
+    if (text === null) return;
+    if (alreadyFor !== null) {
+      setSettledFor(text);
+      return;
+    }
+    if (!allowed || failedRef.current) {
+      setSettledFor(text);
+      if (allowed) setPhase('unavailable');
+      return;
+    }
+    const seq = ++runSeqRef.current;
+    setPhase('checking');
+    void ensureClient()
+      .enhance(analyze(text))
+      .then((res) => {
+        if (runSeqRef.current !== seq) return;
+        dispatch({
+          type: 'APPLY_AI_REVIEW',
+          record: {
+            text,
+            review: res.review,
+            totalMs: res.bundle.timingsMs.total,
+            memoryProfile: res.bundle.memoryProfile,
+            addedCount: res.review.findings.filter((f) => f.source === 'ai').length,
+          },
+        });
+        setPhase('done');
+        setProgress(null);
+        setSettledFor(text);
+      })
+      .catch(() => {
+        if (runSeqRef.current !== seq) return;
+        failedRef.current = true;
+        setPhase('unavailable');
+        setProgress(null);
+        setSettledFor(text);
+      });
+  }, [allowed, text, alreadyFor]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { phase, progress, settledFor };
+}
+
+/** True once Gemini may refine this review: the local check finished, or it has had its fair wait. */
+export function useLocalAiSettled(state: LocalAiState, text: string | null): boolean {
+  const [waited, setWaited] = useState<string | null>(null);
+  useEffect(() => {
+    if (text === null) return;
+    const t = window.setTimeout(() => setWaited(text), LOCAL_AI_PATIENCE_MS);
+    return () => window.clearTimeout(t);
+  }, [text]);
+  return text !== null && (state.settledFor === text || waited === text);
+}

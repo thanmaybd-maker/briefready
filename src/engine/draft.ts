@@ -2,7 +2,12 @@
  * The editable draft. The UI edits this copy; the Review and its evidence
  * spans are never changed by an edit.
  */
-import type { Draft, DraftChecklistItem, DraftField, DraftQuestion, Review } from './types';
+import { MAX_QUESTIONS } from './build';
+import type { ClientQuestion, Draft, DraftChecklistItem, DraftField, DraftQuestion, Review } from './types';
+
+const toDraftQuestion = (q: ClientQuestion): DraftQuestion => ({
+  id: q.id, decision: q.decision, tier: q.tier, text: q.text, original: q.text, included: true, edited: false, added: false,
+});
 
 export function createDraft(review: Review): Draft {
   const deliverable = review.brief.find((b) => b.key === 'deliverable')?.value;
@@ -12,43 +17,97 @@ export function createDraft(review: Review): Draft {
     checklist: review.checklist.map<DraftChecklistItem>((c) => ({
       id: c.id, kind: c.kind, text: c.text, original: c.text, open: c.open, done: false, edited: false, added: false,
     })),
-    questions: review.questions.map<DraftQuestion>((q) => ({
-      id: q.id, decision: q.decision, tier: q.tier, text: q.text, original: q.text, included: true, edited: false, added: false,
-    })),
+    questions: review.questions.map(toDraftQuestion),
+    ...(review.laterQuestions?.length ? { reserve: review.laterQuestions.map(toDraftQuestion) } : {}),
   };
 }
 
-/** Sets a brief field. An empty string returns it to "To be confirmed". */
+/**
+ * Moves reserved open points into the client message while it has room, most important first. A point
+ * joins only while its field is still empty and no included question already asks about it, so nothing
+ * settled is asked again.
+ */
+export function topUpQuestions(d: Draft): Draft {
+  if (!d.reserve?.length) return d;
+  const questions = [...d.questions];
+  const included = () => questions.filter((q) => q.included && q.text.trim()).length;
+  for (const r of d.reserve) {
+    if (included() >= MAX_QUESTIONS) break;
+    if (questions.some((q) => q.id === r.id)) continue;
+    const field = d.fields.find((f) => f.key === r.decision);
+    if (field?.value?.trim()) continue;
+    if (questions.some((q) => q.included && q.decision === r.decision)) continue;
+    questions.push(r);
+  }
+  return questions.length === d.questions.length ? d : { ...d, questions };
+}
+
+/**
+ * Sets a brief field. An empty string returns it to "To be confirmed". Typing over a guided answer makes
+ * the text the person's own edit: the "Chosen by AI" mark goes, and emptying it brings its question back.
+ */
 export function editField(d: Draft, key: DraftField['key'], value: string): Draft {
+  const before = d.fields.find((f) => f.key === key);
+  const v = value.trim() ? value : null;
+  const reopen = !v && before?.answeredInReview ? before.answeredQuestionId : undefined;
   return {
     ...d,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
-      const v = value.trim() ? value : null;
-      return { ...f, value: v, edited: v !== f.original };
+      const next: DraftField = { ...f, value: v, edited: v !== f.original };
+      if (f.answeredInReview && v !== f.value) {
+        delete next.answeredInReview;
+        delete next.decidedByAi;
+        delete next.answeredQuestionId;
+        delete next.reviewAnswer;
+      }
+      return next;
     }),
+    ...(reopen ? { questions: d.questions.map((q) => (q.id === reopen ? { ...q, included: true } : q)) } : {}),
   };
 }
 
 export function resetField(d: Draft, key: DraftField['key']): Draft {
-  return { ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false } : f)) };
+  return { ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, answeredQuestionId: undefined, reviewAnswer: undefined } : f)) };
 }
 
 /**
  * Saves a guided-review answer into one field and marks the question that asked for it as answered.
- * The answer replaces the field value (the person chose it), the field remembers it came from review,
- * and the question leaves the client list. Saving the same answer twice changes nothing.
+ * Questions ask about what is open, so the answer is added after what the client already confirmed for
+ * that field ("Client has photos" stays when the 3D model question is answered). The field remembers the
+ * answer on its own and that it came from review, and the question leaves the client list. Answering the
+ * same field again replaces the earlier answer, never the confirmed facts.
  */
-export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: string, questionId: string): Draft {
+export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: string, questionId: string, by: 'person' | 'ai' = 'person'): Draft {
   const v = answer.trim();
   if (!v) return d;
-  return {
+  const combine = (f: DraftField): string => {
+    // What the field held before this question: the person's own edits, or the rules' value when an
+    // earlier answer is being replaced.
+    const base = (f.answeredInReview ? f.original : f.value)?.trim();
+    if (!base) return v;
+    if (base.toLowerCase().includes(v.toLowerCase())) return base;
+    return `${base}; ${v}`;
+  };
+  return topUpQuestions({
     ...d,
-    fields: d.fields.map((f) => (f.key === key ? { ...f, value: v, edited: v !== f.original, answeredInReview: true } : f)),
+    fields: d.fields.map((f) => {
+      if (f.key !== key) return f;
+      const value = combine(f);
+      return { ...f, value, edited: value !== f.original, answeredInReview: true, decidedByAi: by === 'ai', answeredQuestionId: questionId, reviewAnswer: v };
+    }),
     // The question is settled only when the answer was saved under the field it asks about. An answer
     // filed elsewhere (a 3D animation given for the assets question) leaves that question for the client.
     questions: d.questions.map((q) => (q.id === questionId && (!q.decision || q.decision === key) ? { ...q, included: false } : q)),
-  };
+  });
+}
+
+/** Takes back an answer from the guided review or "Let AI decide": the field returns to the rules' value and its question comes back. */
+export function undoDecision(d: Draft, key: DraftField['key']): Draft {
+  const field = d.fields.find((f) => f.key === key);
+  const qid = field?.answeredQuestionId;
+  const reset = resetField(d, key);
+  return qid ? { ...reset, questions: reset.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : reset;
 }
 
 export function editChecklistItem(d: Draft, id: string, text: string): Draft {
@@ -106,7 +165,12 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
   const next = createDraft(review);
   const fields = next.fields.map((f) => {
     const old = prev.fields.find((o) => o.key === f.key);
-    return old?.edited ? { ...f, value: old.value, edited: old.value !== f.original } : f;
+    if (!old?.edited && !old?.answeredInReview) return f;
+    // An answer from the guided review keeps its source, so "Chosen by AI" and Undo survive a re-check.
+    const flags = old.answeredInReview
+      ? { answeredInReview: true, decidedByAi: old.decidedByAi ?? false, answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
+      : {};
+    return { ...f, value: old.value, edited: old.value !== f.original, ...flags };
   });
   // Ids carry character offsets, so after the request is edited a different item can reuse an id.
   // An edit follows the engine wording it was made on: same id and same original text, or, failing
@@ -124,10 +188,11 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
   const kept: DraftQuestion[] = [];
   for (const old of prev.questions) {
     if (old.added) { kept.push(old); continue; }
-    const fresh = next.questions.find((q) => q.id === old.id);
+    // A point moved up from the reserve keeps its place while the engine still has it waiting.
+    const fresh = next.questions.find((q) => q.id === old.id) ?? next.reserve?.find((q) => q.id === old.id);
     if (!fresh) continue; // the decision is now settled, so its question goes
     kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original });
   }
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
-  return { ...next, title: next.title, fields, checklist, questions: kept };
+  return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept });
 }

@@ -10,11 +10,11 @@ function reviewed(text: string): AppState {
 const currentId = (s: AppState) => s.guide!.order[s.guide!.index]!;
 
 describe('guided review flow', () => {
-  it('opens the summary after every review, and Review open questions goes to the editor when none are open', () => {
+  it('opens the brief after every review, and stays there when no questions are open', () => {
     expect(reviewed('Build a website for the Pine Quay print archive.').view).toBe('review');
     const s = reviewed('Build a website for the Pine Quay print archive.');
     const cleared = { ...s, draft: { ...s.draft!, questions: s.draft!.questions.map((q) => ({ ...q, included: false })) } };
-    expect(appReducer(cleared, { type: 'OPEN_GUIDE' }).view).toBe('editor');
+    expect(appReducer(cleared, { type: 'OPEN_GUIDE' }).view).toBe('review');
   });
 
   it('walks one question at a time: save writes the field, skip keeps the question and drops the typed text', () => {
@@ -70,11 +70,38 @@ describe('guided review flow', () => {
     expect(s.activeTab).toBe('brief');
   });
 
-  it('opens the editor once every question is answered or skipped', () => {
+  it('returns to the brief once every question is answered or skipped', () => {
     let s = appReducer(reviewed('Build a website.'), { type: 'OPEN_GUIDE' });
     const total = s.guide!.order.length;
     for (let i = 0; i < total; i++) s = appReducer(s, { type: 'GUIDE_SKIP', id: currentId(s) });
-    expect(s.view).toBe('editor');
+    expect(s.view).toBe('review');
+  });
+
+  it('opens the guide at the question picked on the brief page', () => {
+    const s = reviewed('Build a website.');
+    const third = s.draft!.questions.filter((q) => q.included)[2]!.id;
+    const g = appReducer(s, { type: 'OPEN_GUIDE', at: third });
+    expect(currentId(g)).toBe(third);
+  });
+
+  it('"Let AI decide" saves the answer, marks it as the AI\'s choice, and Undo brings the question back', () => {
+    let s = reviewed('Build a website.');
+    const q = s.draft!.questions.find((x) => x.decision === 'deadline' && x.included)!;
+    s = appReducer(s, { type: 'DECIDE_QUESTION', id: q.id, key: 'deadline', answer: 'No fixed date yet: agree one once the design is approved' });
+    const f = s.draft!.fields.find((x) => x.key === 'deadline')!;
+    expect(f).toMatchObject({ value: 'No fixed date yet: agree one once the design is approved', decidedByAi: true, answeredQuestionId: q.id });
+    expect(s.draft!.questions.find((x) => x.id === q.id)!.included).toBe(false);
+    const review = deriveReview(s.reviewed)!;
+    expect(briefPlainText(s.draft!, review)).toContain('(chosen by AI, check it)');
+    s = appReducer(s, { type: 'UNDO_DECISION', key: 'deadline' });
+    expect(s.draft!.fields.find((x) => x.key === 'deadline')!.value).toBeNull();
+    expect(s.draft!.questions.find((x) => x.id === q.id)!.included).toBe(true);
+  });
+
+  it('"Let AI decide" with an empty answer changes nothing', () => {
+    const s = reviewed('Build a website.');
+    const q = s.draft!.questions[0]!;
+    expect(appReducer(s, { type: 'DECIDE_QUESTION', id: q.id, key: 'deadline', answer: '  ' })).toBe(s);
   });
 
   it('marks answers from the guided review in both export formats', () => {

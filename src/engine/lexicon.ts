@@ -152,6 +152,14 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'features', value: 'Product catalogue', re: /\b(?:product (?:catalog(?:ue)?|listings?))\b/gi },
   { decision: 'features', value: 'Social media links', re: /\b(?:social (?:media )?(?:links|icons|feeds?))\b/gi },
 
+  // A gallery named as a site section ("a booking calendar and a gallery"); a page list keeps it as a page.
+  // Only a bare gallery: "a glaze gallery" keeps its own name through the general object reader.
+  { decision: 'features', value: 'Photo gallery',
+    accept: (c) => !/\bpages?\b|\bmenu\b|\bnav(?:igation)?\b/i.test(c.sentence)
+      && !/\b(?!(?:a|an|the|and|or|our|my|with|plus|also|photo|image|picture)\b)[a-z]+\s+$/i.test(c.before),
+    re: /\b(?:photo |image |picture )?galler(?:y|ies)\b/gi },
+  { decision: 'features', value: 'Price list', valueFromMatch: true,
+    re: /\b(?:(?:price|prices|pricing|rate|fee)s?\s+(?:list|card|table|sheet|chart|menu)s?|rate ?cards?|menu with prices)(?:\s+in\s+(?:rupees|inr|₹|dollars|usd|euros?|pounds|aed|dirhams))?\b/gi },
   /* motion and 3D. A library or effect named as someone else's example ("like their Three.js intro") is a
      reference, not the build; "I'd like the Three.js version" is still a request. */
   { decision: 'features', value: 'Scroll-driven animation', complex: true, accept: notAReference,

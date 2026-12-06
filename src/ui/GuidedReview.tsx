@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { DECISIONS, type DecisionKey, type Draft, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, questionsMessage, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
+import { copyText } from '../utils/clipboard';
+import { prefersReducedMotion } from '../utils/motion';
 import { betterHomeFor, localSuggestions, PLACEHOLDER_RE } from './guide';
 import type { AppAction, GuideState } from './state';
-import { prefersReducedMotion } from '../utils/motion';
+import type { LocalAiState } from './useLocalAi';
 
 const TITLE: Record<string, string> = Object.fromEntries(DECISIONS.map((d) => [d.key, d.title]));
+/** Brief order: what to build first, the money and dates after, what is ruled out last. */
+const ORDER: DecisionKey[] = ['deliverable', 'features', 'pages', 'content', 'assets', 'integrations', 'platform', 'hosting', 'deadline', 'budget', 'acceptance', 'exclusions'];
 
 interface Props {
   view: 'review' | 'guide';
@@ -14,23 +18,10 @@ interface Props {
   guide: GuideState | null;
   reviewSeq: number;
   dispatch: Dispatch<AppAction>;
-}
-
-type CloudState =
-  | { status: 'off' }
-  | { status: 'loading' }
-  | { status: 'ready'; items: string[] }
-  | { status: 'error'; message: string };
-
-/** One line telling people plainly where their text goes when Gemini is used. */
-function GeminiNotice() {
-  return (
-    <p className="guided__notice">
-      Suggestions come from Google Gemini: the request and the current question are sent to Google. On Gemini’s free
-      tier Google may keep and review that text to improve its products, so leave out anything confidential. The rules
-      review itself runs in your browser.
-    </p>
-  );
+  localAi: LocalAiState;
+  /** True once the local models finished (or had their fair wait), so the cloud refinement can start. */
+  settled: boolean;
+  onEditRequest: () => void;
 }
 
 function useCloudEnabled(): boolean {
@@ -43,202 +34,439 @@ function useCloudEnabled(): boolean {
   return enabled;
 }
 
-export function GuidedReview(props: Props) {
-  return props.view === 'guide' && props.guide ? <GuideStep {...props} guide={props.guide} /> : <Summary {...props} />;
+/** "I have photos" reads as the client talking; a brief says "Client has photos". */
+export function clientVoice(text: string): string {
+  const t = text.trim();
+  const swaps: [RegExp, string][] = [
+    [/^(?:i|we)\s+(?:already\s+)?have\b/i, 'Client has'],
+    [/^(?:i|we)\s+(?:will|['’]ll)\b|^(?:i|we)['’]ll\b/i, 'Client will'],
+    [/^(?:i\s+am|i['’]m|we\s+are|we['’]re)\b/i, 'Client is'],
+    [/^(?:i|we)\s+can\b/i, 'Client can'],
+    [/^(?:i|we)\s+(?:need|want)\b/i, 'Client needs'],
+  ];
+  for (const [re, to] of swaps) {
+    if (re.test(t)) return t.replace(re, to).replace(/\b(?:my|our)\b/gi, 'their');
+  }
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/* ---------- Stage 2: what BriefReady understood ---------- */
+/** An answer a client who does not know could accept: no [blanks], no "ask the client" non-answers. */
+function usableAnswer(s: string): boolean {
+  return Boolean(s.trim()) && !PLACEHOLDER_RE.test(s) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(s.trim());
+}
 
-function Summary({ review, draft, reviewSeq, dispatch }: Props) {
+async function pickAiAnswer(review: Review, q: DraftQuestion, cloud: boolean, signal: AbortSignal = new AbortController().signal): Promise<string> {
+  const decision = q.decision ?? 'features';
+  if (cloud) {
+    try {
+      const options = await fetchSuggestions({ request: review.request, question: q.text, decision, currentValue: '' }, signal);
+      const pick = options.find(usableAnswer);
+      if (pick) return pick;
+    } catch {
+      // Fall back to the built-in sensible default below.
+    }
+  }
+  return localSuggestions(decision, decision === 'features' ? q.text : review.request, q.text).find(usableAnswer) ?? '';
+}
+
+function CopyButton({ label, text, primary }: { label: string; text: () => string; primary?: boolean }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const [manualText, setManualText] = useState('');
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (state === 'manual') areaRef.current?.select();
+    if (state !== 'copied') return;
+    const t = window.setTimeout(() => setState('idle'), 2000);
+    return () => window.clearTimeout(t);
+  }, [state]);
+  return (
+    <span className="copy-btn">
+      <button
+        type="button"
+        className={`btn ${primary ? 'btn--primary' : 'btn--secondary'}`}
+        data-done={state === 'copied' ? 'true' : undefined}
+        onClick={async () => {
+          const value = text();
+          const result = await copyText(value);
+          setManualText(value);
+          setState(result);
+        }}
+      >
+        {state === 'copied' ? 'Copied' : label}
+      </button>
+      {state === 'manual' ? (
+        <span className="copy-btn__manual">
+          <label htmlFor={`manual-${label}`}>Copy this text yourself (Ctrl+C):</label>
+          <textarea id={`manual-${label}`} ref={areaRef} readOnly value={manualText} rows={6} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+export function GuidedReview(props: Props) {
+  return props.view === 'guide' && props.guide ? <GuideStep {...props} guide={props.guide} /> : <BriefPage {...props} />;
+}
+
+/* ---------- The brief: one page, plain words ---------- */
+
+interface Row {
+  text: string;
+  quote?: string;
+  /** The guided-review answer (the AI's or the person's), as opposed to something the client said. */
+  answer?: boolean;
+}
+
+function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEditRequest }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const cloud = useCloudEnabled();
   const [additions, setAdditions] = useState<{ seq: number; items: CloudAddition[] } | null>(null);
-  const [added, setAdded] = useState<Record<string, boolean>>({});
-  const [additionsError, setAdditionsError] = useState<string | null>(null);
+  const [additionsBusy, setAdditionsBusy] = useState(false);
+  const [hidden, setHidden] = useState<Record<string, boolean>>({});
+  const [editing, setEditing] = useState<{ key: DecisionKey; text: string } | null>(null);
+  const [deciding, setDeciding] = useState<Record<string, boolean>>({});
+  const [decidingAll, setDecidingAll] = useState(false);
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: false });
   }, [reviewSeq]);
 
-  const confirmed = useMemo(
-    () => review.findings.filter((f) => f.label === 'confirmed' && f.kind === 'item' && !f.dismissed && f.spans.length).slice(0, 5),
-    [review],
-  );
-  const counts = useMemo(() => {
-    const live = review.findings.filter((f) => !f.dismissed);
-    return {
-      confirmed: live.filter((f) => f.label === 'confirmed').length,
-      unclear: live.filter((f) => f.label === 'unclear').length,
-      questions: draft.questions.filter((q) => q.included && q.text.trim()).length,
-    };
-  }, [review, draft]);
-
-  // Second layer: Gemini looks for requirements the rules missed. Runs once per review, automatically;
-  // later edits to the draft do not send the request again.
+  // Refinement on top of the rules and the local models: runs once per review, after the local check.
   const reviewRef = useRef(review);
   reviewRef.current = review;
   useEffect(() => {
-    if (!cloud) return;
-    const review = reviewRef.current;
+    if (!cloud || !settled) return;
+    const r = reviewRef.current;
     const controller = new AbortController();
-    const found = review.findings.filter((f) => !f.dismissed && f.kind !== 'missing').map((f) => `${f.decision}: ${f.value}`).join('\n').slice(0, 4_000);
-    setAdditionsError(null);
-    fetchAdditions(review.request, found, controller.signal)
-      .then((items) => {
-        const known = new Set(review.findings.flatMap((f) => f.spans.map((s) => s.text)));
-        setAdditions({ seq: reviewSeq, items: items.filter((a) => !known.has(a.quote)) });
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setAdditionsError(err instanceof Error ? err.message : 'Gemini is unavailable right now.');
+    const found = r.findings.filter((f) => !f.dismissed && f.kind !== 'missing').map((f) => `${f.decision}: ${f.value}`).join('\n').slice(0, 4_000);
+    setAdditionsBusy(true);
+    fetchAdditions(r.request, found, controller.signal)
+      .then((items) => setAdditions({ seq: reviewSeq, items }))
+      .catch(() => undefined)
+      .finally(() => {
+        if (!controller.signal.aborted) setAdditionsBusy(false);
       });
     return () => controller.abort();
-  }, [cloud, reviewSeq]);
+  }, [cloud, settled, reviewSeq]);
 
-  const addItem = (a: CloudAddition) => {
-    const field = draft.fields.find((f) => f.key === a.decision);
-    const current = field?.value?.trim();
-    dispatch({ type: 'EDIT_FIELD', key: a.decision, value: current ? `${current}; ${a.item}` : a.item });
-    setAdded((m) => ({ ...m, [a.quote]: true }));
+  const fieldOf = (key: DecisionKey) => draft.fields.find((f) => f.key === key);
+  const decided = useMemo(() => ORDER.map((key) => {
+    const field = draft.fields.find((f) => f.key === key);
+    if (!field?.value?.trim()) return null;
+    const confirmedRows = (): Row[] => review.findings
+      .filter((f) => f.decision === key && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed) && f.kind !== 'missing')
+      .map((f) => ({ text: clientVoice(f.value), quote: f.spans[0]?.text }));
+    let rows: Row[];
+    if (field.answeredInReview) {
+      // What the client confirmed stays, with its quote; the answer follows as one row, semicolons and all.
+      const answer = field.reviewAnswer ?? field.value;
+      const suffix = `; ${answer}`;
+      if (field.value === answer) {
+        rows = [{ text: answer, answer: true }];
+      } else if (field.value.endsWith(suffix)) {
+        const before = field.value.slice(0, -suffix.length).trim();
+        const confirmed = before === field.original?.trim() ? confirmedRows() : [];
+        rows = [...(confirmed.length ? confirmed : before.split(/\s*;\s*/).filter(Boolean).map((text) => ({ text }))), { text: answer, answer: true }];
+      } else {
+        rows = confirmedRows(); // the answer was already part of what the client said
+        if (!rows.length) rows = [{ text: field.value }];
+      }
+    } else if (field.edited) {
+      rows = field.value.split(/\s*;\s*/).filter(Boolean).map((text) => ({ text }));
+    } else {
+      rows = confirmedRows();
+      if (!rows.length) rows = [{ text: field.value }];
+    }
+    return { key, field, rows };
+  }).filter((x): x is NonNullable<typeof x> => x !== null), [draft, review]);
+
+  const open = draft.questions.filter((q) => q.included && q.text.trim());
+  // A suggestion whose quote overlaps something already confirmed repeats it (often with invented detail), so it is not shown.
+  const confirmedSpans = review.findings
+    .filter((f) => (f.label === 'confirmed' || f.userConfirmed) && !f.dismissed && f.kind !== 'missing')
+    .flatMap((f) => f.spans);
+  const covered = (start: number, end: number) => confirmedSpans.some((sp) => sp.start < end && sp.end > start);
+  const aiFound = review.findings.filter((f) => f.source === 'ai' && !f.dismissed && !f.userConfirmed && f.kind !== 'missing'
+    && !f.spans.some((sp) => covered(sp.start, sp.end)));
+  const cloudFound = additions && additions.seq === reviewSeq
+    ? additions.items.filter((a) => {
+      if (hidden[a.quote]) return false;
+      const at = review.request.indexOf(a.quote);
+      return at >= 0 && !covered(at, at + a.quote.length);
+    })
+    : [];
+  const checking = localAi.phase === 'loading' || localAi.phase === 'checking' || additionsBusy;
+
+  const decideOne = async (q: DraftQuestion) => {
+    setDeciding((m) => ({ ...m, [q.id]: true }));
+    const answer = await pickAiAnswer(review, q, cloud);
+    if (answer) dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: q.decision ?? 'features', answer });
+    setDeciding((m) => ({ ...m, [q.id]: false }));
+  };
+  // Deciding one point can move a waiting point into the list, so the loop reads the latest draft each time.
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const decideAll = async () => {
+    setDecidingAll(true);
+    const tried = new Set<string>();
+    for (;;) {
+      const next = draftRef.current.questions.find((q) => q.included && q.text.trim() && !tried.has(q.id));
+      if (!next) break;
+      tried.add(next.id);
+      await decideOne(next); // one at a time keeps within the gateway's per-minute limit
+      await new Promise((r) => window.setTimeout(r, 0)); // let the saved answer render before reading the draft again
+    }
+    setDecidingAll(false);
   };
 
-  const visibleAdditions = additions && additions.seq === reviewSeq ? additions.items : [];
+  const addCloud = (a: CloudAddition) => {
+    const current = fieldOf(a.decision)?.value?.trim();
+    dispatch({ type: 'EDIT_FIELD', key: a.decision, value: current ? `${current}; ${a.item}` : a.item });
+    setHidden((m) => ({ ...m, [a.quote]: true }));
+  };
 
   return (
-    <section className="guided pane-sheet" aria-labelledby="guided-heading">
-      <h2 id="guided-heading" ref={headingRef} tabIndex={-1} className="guided__title">What BriefReady understood</h2>
-      <p className="guided__counts">
-        {counts.confirmed} confirmed · {counts.unclear} unclear · {counts.questions} {counts.questions === 1 ? 'question' : 'questions'} to settle
-      </p>
+    <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
+      <header className="brief-page__head">
+        <div>
+          <h2 id="guided-heading" ref={headingRef} tabIndex={-1} className="brief-page__title">Your brief</h2>
+          <p className="brief-page__sub">
+            {decided.length} decided · {open.length ? `${open.length} still open` : 'nothing left open'}
+          </p>
+        </div>
+        <div className="brief-page__actions">
+          <CopyButton primary label="Copy brief" text={() => briefPlainText(draft, review)} />
+          <CopyButton label="Copy as AI prompt" text={() => briefPrompt(draft, review)} />
+        </div>
+      </header>
 
-      {confirmed.length ? (
-        <ul className="guided__understood">
-          {confirmed.map((f) => (
-            <li key={f.id}>
-              <span className="guided__field">{TITLE[f.decision] ?? f.decision}</span>
-              <span className="guided__value">{f.value}</span>
-              <q className="guided__quote">{f.spans[0]!.text}</q>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="guided__empty">Nothing in this request is settled yet. The questions below will build the brief with you.</p>
-      )}
+      {checking ? (
+        <p className="brief-page__status" role="status">
+          <span className="brief-page__dot" aria-hidden="true" />
+          Checking for anything missed{localAi.progress !== null && localAi.phase === 'loading' ? ` (${localAi.progress}%)` : ''}…
+        </p>
+      ) : null}
 
-      {cloud ? (
-        <div className="guided__cloud" aria-live="polite">
-          <h3 className="guided__subtitle">Gemini also noticed</h3>
-          {additionsError ? <p className="guided__muted">{additionsError} The rules review above is complete without it.</p> : null}
-          {!additions && !additionsError ? <p className="guided__muted">Checking the request for anything the rules missed…</p> : null}
-          {additions && visibleAdditions.length === 0 ? <p className="guided__muted">Nothing extra. The rules covered what the request says.</p> : null}
-          {visibleAdditions.length ? (
-            <ul className="guided__additions">
-              {visibleAdditions.map((a) => (
-                <li key={a.quote}>
-                  <span className="guided__value">{a.item}</span>
-                  <q className="guided__quote">{a.quote}</q>
-                  <span className="guided__tag">Suggested by Gemini · {TITLE[a.decision]}</span>
-                  {added[a.quote] ? (
-                    <span className="guided__added" role="status">Added to {TITLE[a.decision]}</span>
-                  ) : (
-                    <button type="button" className="btn btn--quiet" onClick={() => addItem(a)}>
-                      Add to {TITLE[a.decision]}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <GeminiNotice />
+      {open.length ? (
+        <div className="brief-callout">
+          <p className="brief-callout__text">
+            <strong>{open.length} {open.length === 1 ? 'thing is' : 'things are'} still open.</strong> Answer them, or let AI pick sensible defaults you can change later.
+          </p>
+          <div className="brief-callout__actions">
+            <button type="button" className="btn btn--primary" onClick={() => dispatch({ type: 'OPEN_GUIDE' })}>
+              Answer one by one
+            </button>
+            <button type="button" className="btn btn--secondary" disabled={decidingAll} onClick={() => void decideAll()}>
+              {decidingAll ? 'Deciding…' : 'Let AI decide all'}
+            </button>
+          </div>
         </div>
       ) : null}
 
-      <div className="guided__actions">
-        {counts.questions ? (
-          <button type="button" className="btn btn--primary" onClick={() => dispatch({ type: 'OPEN_GUIDE' })}>
-            Review open questions
-          </button>
-        ) : null}
-        <button type="button" className={`btn ${counts.questions ? 'btn--secondary' : 'btn--primary'}`} onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>
-          Open full editor
-        </button>
-      </div>
+      <section className="brief-block" aria-labelledby="decided-heading">
+        <h3 id="decided-heading" className="brief-block__title">What the client wants</h3>
+        {decided.length ? (
+          <dl className="bp-list">
+            {decided.map(({ key, field, rows }) => (
+              <div className="bp-row" key={key}>
+                <dt className="bp-row__label">{TITLE[key]}</dt>
+                <dd className="bp-row__body">
+                  {editing?.key === key ? (
+                    <form
+                      className="bp-row__edit"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        dispatch({ type: 'EDIT_FIELD', key, value: editing.text });
+                        setEditing(null);
+                      }}
+                    >
+                      <label className="visually-hidden" htmlFor={`edit-${key}`}>{TITLE[key]}</label>
+                      <textarea
+                        id={`edit-${key}`}
+                        className="field-textarea field-textarea--compact"
+                        rows={2}
+                        value={editing.text}
+                        autoFocus
+                        onChange={(e) => setEditing({ key, text: e.target.value })}
+                      />
+                      <span className="bp-row__edit-actions">
+                        <button type="submit" className="btn btn--primary">Save</button>
+                        <button type="button" className="btn btn--quiet" onClick={() => setEditing(null)}>Cancel</button>
+                      </span>
+                    </form>
+                  ) : (
+                    <>
+                      <ul className="bp-row__items">
+                        {rows.map((r, i) => (
+                          <li key={`${key}-${i}`} className={r.answer && rows.length > 1 ? 'bp-row__answer' : undefined}>
+                            <span className="bp-row__text">{r.text}</span>
+                            {r.quote ? <q className="bp-row__quote">{r.quote}</q> : null}
+                          </li>
+                        ))}
+                      </ul>
+                      <span className="bp-row__meta">
+                        {field.decidedByAi ? <span className="brief-tag brief-tag--ai">Chosen by AI · check it</span> : null}
+                        {!field.decidedByAi && field.answeredInReview ? <span className="brief-tag">Your answer</span> : null}
+                        {!field.decidedByAi && !field.answeredInReview && field.edited ? <span className="brief-tag">Edited</span> : null}
+                        <button type="button" className="btn btn--link" onClick={() => setEditing({ key, text: field.value ?? '' })}>
+                          Edit<span className="visually-hidden"> {TITLE[key]}</span>
+                        </button>
+                        {field.answeredInReview ? (
+                          <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'UNDO_DECISION', key })}>
+                            Undo<span className="visually-hidden"> {TITLE[key]}</span>
+                          </button>
+                        ) : null}
+                      </span>
+                    </>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="brief-block__empty">Nothing is settled yet. Answer the open points below, or let AI pick defaults.</p>
+        )}
+      </section>
 
-      <details className="guided__source">
-        <summary>Original request</summary>
-        <p className="guided__request">{review.request}</p>
-      </details>
+      {aiFound.length || cloudFound.length ? (
+        <section className="brief-block" aria-labelledby="spotted-heading">
+          <h3 id="spotted-heading" className="brief-block__title">Also spotted</h3>
+          <p className="brief-block__hint">These look like requirements too. Add the ones that are right.</p>
+          <ul className="spotted-list">
+            {aiFound.map((f) => (
+              <li key={f.id} className="spotted">
+                <span className="spotted__text">{clientVoice(f.value)}</span>
+                {f.spans[0] ? <q className="bp-row__quote">{f.spans[0].text}</q> : null}
+                <span className="spotted__field">{TITLE[f.decision]}</span>
+                <span className="spotted__actions">
+                  <button type="button" className="btn btn--secondary" onClick={() => dispatch({ type: 'CONFIRM_FINDING', id: f.id })}>
+                    Add<span className="visually-hidden"> {f.value}</span>
+                  </button>
+                  <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'DISMISS_FINDING', id: f.id })}>
+                    Not needed<span className="visually-hidden"> {f.value}</span>
+                  </button>
+                </span>
+              </li>
+            ))}
+            {cloudFound.map((a) => (
+              <li key={a.quote} className="spotted">
+                <span className="spotted__text">{a.item}</span>
+                <q className="bp-row__quote">{a.quote}</q>
+                <span className="spotted__field">{TITLE[a.decision]}</span>
+                <span className="spotted__actions">
+                  <button type="button" className="btn btn--secondary" onClick={() => addCloud(a)}>
+                    Add<span className="visually-hidden"> {a.item}</span>
+                  </button>
+                  <button type="button" className="btn btn--quiet" onClick={() => setHidden((m) => ({ ...m, [a.quote]: true }))}>
+                    Not needed<span className="visually-hidden"> {a.item}</span>
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {open.length ? (
+        <section className="brief-block" aria-labelledby="open-heading">
+          <h3 id="open-heading" className="brief-block__title">Still open</h3>
+          <ol className="open-list">
+            {open.map((q) => (
+              <li key={q.id} className="open-item">
+                <span className="open-item__field">{TITLE[q.decision ?? 'features']}</span>
+                <span className="open-item__text">{q.text}</span>
+                <span className="open-item__actions">
+                  <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_GUIDE', at: q.id })}>
+                    Answer<span className="visually-hidden"> {TITLE[q.decision ?? 'features']}</span>
+                  </button>
+                  <button type="button" className="btn btn--link" disabled={deciding[q.id] || decidingAll} onClick={() => void decideOne(q)}>
+                    {deciding[q.id] ? 'Deciding…' : 'Let AI decide'}<span className="visually-hidden"> {TITLE[q.decision ?? 'features']}</span>
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <CopyButton label="Copy questions for client" text={() => questionsMessage(draft)} />
+        </section>
+      ) : null}
+
+      <footer className="brief-page__foot">
+        <button type="button" className="btn btn--quiet" onClick={onEditRequest}>Edit request</button>
+        <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
+        <details className="brief-page__source">
+          <summary>Client’s message</summary>
+          <p className="guided__request">{review.request}</p>
+        </details>
+      </footer>
     </section>
   );
 }
 
-/* ---------- Stage 3: one question at a time ---------- */
+/* ---------- One open point at a time ---------- */
+
+type CloudState =
+  | { status: 'off' }
+  | { status: 'loading' }
+  | { status: 'ready'; items: string[] }
+  | { status: 'error' };
 
 function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guide: GuideState }) {
   const id = guide.order[guide.index]!;
   const question = draft.questions.find((q) => q.id === id);
   const answer = guide.answers[id] ?? '';
-  const target: DecisionKey = guide.targets[id] ?? question?.decision ?? 'features';
+  const asked: DecisionKey = guide.targets[id] ?? question?.decision ?? 'features';
   const headingRef = useRef<HTMLHeadingElement>(null);
   const cloud = useCloudEnabled();
   const [cloudState, setCloudState] = useState<{ key: string; state: CloudState }>({ key: '', state: { status: 'off' } });
   const [keepHere, setKeepHere] = useState<Record<string, boolean>>({});
-  const [askSeq, setAskSeq] = useState(0);
+  const [showSection, setShowSection] = useState(false);
+  const [deciding, setDeciding] = useState(false);
   const askKey = `${reviewSeq}:${id}`;
-  const answerRef = useRef(answer);
-  answerRef.current = answer;
 
-  // Move focus to each new question so keyboard and screen-reader users land on it.
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: prefersReducedMotion() });
+    setShowSection(false);
   }, [id]);
 
-  // Gemini suggestions arrive on their own for every question (Thanmay's always-on choice). A reply that
-  // belongs to an earlier question or review is dropped, so it can never appear under the wrong question.
+  // Suggestions arrive on their own for every question. A reply that belongs to an earlier question or
+  // review is dropped, so it can never appear under the wrong question.
   useEffect(() => {
     if (!cloud || !question) return;
     const controller = new AbortController();
     const key = askKey;
     setCloudState({ key, state: { status: 'loading' } });
-    fetchSuggestions(
-      { request: review.request, question: question.text, decision: question.decision ?? target, currentValue: answerRef.current },
-      controller.signal,
-    )
+    fetchSuggestions({ request: review.request, question: question.text, decision: question.decision ?? asked, currentValue: '' }, controller.signal)
       .then((items) => setCloudState((s) => (s.key === key ? { key, state: { status: 'ready', items } } : s)))
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setCloudState((s) => (s.key === key ? { key, state: { status: 'error', message: err instanceof Error ? err.message : 'Gemini is unavailable right now.' } } : s));
+      .catch(() => {
+        if (!controller.signal.aborted) setCloudState((s) => (s.key === key ? { key, state: { status: 'error' } } : s));
       });
     return () => controller.abort();
-    // askSeq re-runs the request when the person asks again with their own draft answer.
-  }, [cloud, askKey, askSeq]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cloud, askKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!question) return null;
 
-  // Feature examples follow the question being asked (a price list is not an animation); the other fields
-  // read the whole request, where facts such as "photos but no 3D model" live.
-  const examples = localSuggestions(target, target === 'features' ? question.text : review.request);
-  const quote = review.findings.find((f) => f.decision === (question.decision ?? target) && !f.dismissed && f.label !== 'confirmed' && f.spans.length)?.spans[0]?.text;
-  const home = keepHere[id] ? null : betterHomeFor(answer, target);
-  const placeholder = PLACEHOLDER_RE.test(answer);
-  const canSave = answer.trim().length > 0 && !home && !placeholder;
+  // An animation answer typed under Visual assets is saved where it belongs, with a visible note.
+  const home = keepHere[id] ? null : betterHomeFor(answer, asked);
+  const target = home ?? asked;
   const current = cloudState.key === askKey ? cloudState.state : { status: 'off' as const };
+  const local = localSuggestions(asked, asked === 'features' ? question.text : review.request, question.text);
+  const picks = [...new Set([...(current.status === 'ready' ? current.items : []), ...local])].slice(0, 6);
+  const placeholder = PLACEHOLDER_RE.test(answer);
+  const canSave = answer.trim().length > 0 && !placeholder;
+
+  const save = (by: 'person' | 'ai' = 'person') => {
+    if (target !== guide.targets[id]) dispatch({ type: 'GUIDE_TARGET', id, key: target });
+    dispatch({ type: 'GUIDE_SAVE', id, by });
+  };
 
   return (
     <section className="guided pane-sheet guided--step" aria-labelledby="guide-question">
       <div className="guided__progress">
-        <span>Question {guide.index + 1} of {guide.order.length}</span>
-        <progress max={guide.order.length} value={guide.index + 1} aria-label="Questions answered or skipped" />
+        <span>{guide.index + 1} of {guide.order.length}</span>
+        <progress max={guide.order.length} value={guide.index + 1} aria-label="Open points answered or skipped" />
       </div>
-      <p className="guided__field">{TITLE[question.decision ?? target] ?? 'Your question'}</p>
+      <p className="guided__field">{TITLE[question.decision ?? asked] ?? 'Open point'}</p>
       <h2 id="guide-question" ref={headingRef} tabIndex={-1} className="guided__question">{question.text}</h2>
-      {quote && question.text.includes(quote) ? null : quote ? (
-        <p className="guided__why">
-          The request says <q className="guided__quote">{quote}</q>
-        </p>
-      ) : (
-        <p className="guided__why">The request doesn’t say this yet.</p>
-      )}
 
       <label className="guided__label" htmlFor="guide-answer">Your answer</label>
       <textarea
@@ -248,75 +476,76 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
         rows={3}
         value={answer}
         onChange={(e) => dispatch({ type: 'GUIDE_ANSWER', id, text: e.target.value })}
-        placeholder="Type what you know, or pick a suggestion below"
+        placeholder="Type your answer, or tap one below"
       />
-
-      <div className="guided__row">
-        <label className="guided__label" htmlFor="guide-target">Save this answer under</label>
-        <select
-          id="guide-target"
-          name="guide-target"
-          className="field-select"
-          value={target}
-          onChange={(e) => dispatch({ type: 'GUIDE_TARGET', id, key: e.target.value as DecisionKey })}
-        >
-          {DECISIONS.map((d) => <option key={d.key} value={d.key}>{d.title}</option>)}
-        </select>
-      </div>
-
-      {home ? (
-        <div className="guided__hint" role="status">
-          <span>This answer reads like {TITLE[home]}.</span>
-          <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'GUIDE_TARGET', id, key: home })}>
-            Save under {TITLE[home]}
-          </button>
-          <button type="button" className="btn btn--link" onClick={() => setKeepHere((m) => ({ ...m, [id]: true }))}>
-            Keep it under {TITLE[target]}
-          </button>
-        </div>
-      ) : null}
-      {placeholder ? <p className="guided__hint" role="status">Replace the part in [brackets] before saving.</p> : null}
+      {placeholder ? <p className="guided__hint" role="status">Fill in the part in [brackets] first.</p> : null}
 
       <div className="guided__help">
-        <h3 className="guided__subtitle">Example answers</h3>
-        <div className="guided__chips">
-          {examples.map((s) => (
+        <p className="guided__subtitle" id="picks-label">Tap one to use it</p>
+        <div className="guided__chips" role="group" aria-labelledby="picks-label">
+          {picks.map((s) => (
             <button key={s} type="button" className="chip-btn" onClick={() => dispatch({ type: 'GUIDE_ANSWER', id, text: s })}>{s}</button>
           ))}
         </div>
-        {cloud ? (
-          <div className="guided__cloud" aria-live="polite">
-            <h3 className="guided__subtitle">Gemini suggestions</h3>
-            {current.status === 'loading' ? <p className="guided__muted">Asking Gemini…</p> : null}
-            {current.status === 'error' ? <p className="guided__muted">{current.message} The example answers above still work.</p> : null}
-            {current.status === 'ready' ? (
-              <div className="guided__chips">
-                {current.items.map((s) => (
-                  <button key={s} type="button" className="chip-btn chip-btn--cloud" onClick={() => dispatch({ type: 'GUIDE_ANSWER', id, text: s })}>{s}</button>
-                ))}
-              </div>
-            ) : null}
-            <button type="button" className="btn btn--link" disabled={current.status === 'loading'} onClick={() => setAskSeq((n) => n + 1)}>
-              {answer.trim() ? 'Ask Gemini to improve my answer' : 'Ask Gemini again'}
-            </button>
-            <GeminiNotice />
-          </div>
-        ) : null}
+        {current.status === 'loading' ? <p className="guided__muted">Getting more suggestions…</p> : null}
       </div>
 
+      <p className="guided__dest">
+        <span>{home ? <>Saving under <strong>{TITLE[home]}</strong>, where this belongs.</> : <>Saving under <strong>{TITLE[target]}</strong>.</>}</span>
+        {home ? (
+          <button type="button" className="btn btn--link" onClick={() => setKeepHere((m) => ({ ...m, [id]: true }))}>
+            Keep it under {TITLE[asked]}
+          </button>
+        ) : (
+          <button type="button" className="btn btn--link" aria-expanded={showSection} onClick={() => setShowSection((v) => !v)}>
+            Change section
+          </button>
+        )}
+      </p>
+      {showSection && !home ? (
+        <div className="guided__row">
+          <label className="guided__label" htmlFor="guide-target">Save this answer under</label>
+          <select
+            id="guide-target"
+            name="guide-target"
+            className="field-select"
+            value={asked}
+            onChange={(e) => dispatch({ type: 'GUIDE_TARGET', id, key: e.target.value as DecisionKey })}
+          >
+            {DECISIONS.map((d) => <option key={d.key} value={d.key}>{d.title}</option>)}
+          </select>
+        </div>
+      ) : null}
+
       <div className="guided__actions">
-        <button type="button" className="btn btn--primary" disabled={!canSave} onClick={() => dispatch({ type: 'GUIDE_SAVE', id })}>
+        <button type="button" className="btn btn--primary" disabled={!canSave} onClick={() => save()}>
           Save and continue
         </button>
-        <button type="button" className="btn btn--secondary" onClick={() => dispatch({ type: 'GUIDE_SKIP', id })}>
+        <button
+          type="button"
+          className="btn btn--secondary"
+          disabled={deciding}
+          onClick={async () => {
+            setDeciding(true);
+            const pick = await pickAiAnswer(review, question, cloud);
+            setDeciding(false);
+            if (!pick) return;
+            dispatch({ type: 'GUIDE_ANSWER', id, text: pick });
+            if (target !== guide.targets[id]) dispatch({ type: 'GUIDE_TARGET', id, key: target });
+            dispatch({ type: 'GUIDE_SAVE', id, by: 'ai' });
+          }}
+        >
+          {deciding ? 'Deciding…' : 'Let AI decide'}
+        </button>
+        <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'GUIDE_SKIP', id })}>
           Not sure, skip for now
         </button>
         <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'GUIDE_BACK' })}>Back</button>
-        <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>
-          Open full editor
-        </button>
       </div>
-      <p className="guided__muted">Skipped questions stay in the list to send to your client.</p>
+      <p className="guided__foot">
+        <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'SHOW_SUMMARY' })}>Back to brief</button>
+        <span className="guided__muted"> Skipped points stay in the questions for your client.</span>
+      </p>
     </section>
   );
 }

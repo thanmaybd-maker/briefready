@@ -34,7 +34,7 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   lines.push(`_Draft made with BriefReady. Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Check before sending._`, '');
   lines.push('## Original request', '', fence(review.request), '');
   lines.push('## Brief', '');
-  for (const f of draft.fields) lines.push(`- **${escapeMdInline(f.title)}:** ${escapeMdInline(val(f.value))}${f.answeredInReview ? ' _(added during review)_' : f.edited ? ' _(edited)_' : ''}`);
+  for (const f of draft.fields) lines.push(`- **${escapeMdInline(f.title)}:** ${escapeMdInline(val(f.value))}${f.decidedByAi ? ' _(chosen by AI, check it)_' : f.answeredInReview ? ' _(added during review)_' : f.edited ? ' _(edited)_' : ''}`);
   lines.push('', checklistMarkdown(draft), '', '## Questions for the client', '');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${escapeMdInline(q.text)}`));
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
@@ -74,7 +74,7 @@ export function checklistMarkdown(draft: Draft): string {
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Draft - check before sending.`, ''];
   lines.push('ORIGINAL REQUEST', review.request, '', 'BRIEF');
-  for (const f of draft.fields) lines.push(`${f.title}: ${singleLine(val(f.value))}${f.answeredInReview ? ' (added during review)' : ''}`);
+  for (const f of draft.fields) lines.push(`${f.title}: ${singleLine(val(f.value))}${f.decidedByAi ? ' (chosen by AI, check it)' : f.answeredInReview ? ' (added during review)' : ''}`);
   lines.push('', checklistPlainText(draft), '', 'QUESTIONS FOR THE CLIENT');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
   return lines.join('\n').trim() + '\n';
@@ -94,6 +94,43 @@ export function checklistPlainText(draft: Draft): string {
   for (const c of draft.checklist.filter((x) => x.kind === 'exclusion' && x.text.replace(/^Not included:\s*/, '').trim())) lines.push(singleLine(c.text));
   for (const c of draft.checklist.filter((x) => x.open && x.text.trim())) lines.push(singleLine(c.text));
   return lines.join('\n');
+}
+
+/**
+ * A build prompt for an AI app builder (Lovable, Cursor, Bolt...), for people who know what the client
+ * wants but not how to ask a coding tool for it. Settled points are instructions; open points become
+ * choices the tool must make simply and report back, so nothing open is passed off as decided.
+ */
+const NOTHING_EXCLUDED_RE = /^nothing(?: is)? (?:ruled out|excluded)\b/i;
+
+export function briefPrompt(draft: Draft, review: Review): string {
+  const has = (v: string | null | undefined): v is string => Boolean(v && v.trim());
+  const field = (key: string) => draft.fields.find((f) => f.key === key);
+  const what = field('deliverable');
+  const lines: string[] = [];
+  lines.push(`Build ${has(what?.value) ? `a ${singleLine(what!.value!).toLowerCase()}` : 'this project'} for my client. Follow the requirements below exactly.`, '');
+  lines.push('Requirements:');
+  for (const f of draft.fields) {
+    if (f.key === 'deliverable' || f.key === 'exclusions' || !has(f.value)) continue;
+    lines.push(`- ${f.title}: ${singleLine(f.value!)}${f.decidedByAi ? ' (my best guess; keep it easy to change)' : ''}`);
+  }
+  const out = field('exclusions');
+  // "Nothing is ruled out yet" is a decision, but not an instruction to leave anything out.
+  if (has(out?.value) && !NOTHING_EXCLUDED_RE.test(out!.value!.trim())) lines.push('', `Do not build: ${singleLine(out!.value!)}.`);
+  const qs = draft.questions.filter((q) => q.included && q.text.trim());
+  const asked = new Set(qs.map((q) => q.decision));
+  // Open points: the client questions, then the ranked points still waiting past the message cap. A draft
+  // from before the reserve existed lists its empty fields instead.
+  const waiting = draft.reserve
+    ? draft.reserve.filter((q) => q.decision && !asked.has(q.decision) && !has(field(q.decision)?.value) && (asked.add(q.decision), true)).map((q) => q.text)
+    : draft.fields.filter((f) => f.key !== 'exclusions' && f.key !== 'deliverable' && !has(f.value) && !asked.has(f.key)).map((f) => f.title);
+  if (qs.length || waiting.length) {
+    lines.push('', 'Not decided yet. Choose the simplest sensible option for each, and list what you chose at the end so I can check it with the client:');
+    for (const q of qs) lines.push(`- ${singleLine(q.text)}`);
+    for (const w of waiting) lines.push(`- ${singleLine(w)}`);
+  }
+  lines.push('', 'Keep it simple, mobile-friendly and easy for me to edit later.', '', "The client's original message, for context:", '"""', review.request.trim(), '"""');
+  return lines.join('\n') + '\n';
 }
 
 /** A message ready to paste into WhatsApp or email. */

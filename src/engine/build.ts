@@ -10,7 +10,8 @@ import type {
 import { DECISIONS, DISPLAY_ORDER, META } from './lexicon';
 import { shortName } from './interpret';
 
-const MAX_QUESTIONS = 7;
+/** The client message stays short; further open points wait in reserve and move up as these are settled. */
+export const MAX_QUESTIONS = 7;
 
 const PAYMENT_FEATURE_RE = /\b(?:online payments?|payment processing|payment gateway|checkout)\b/i;
 const FORMAT_QUALIFIER_RE =
@@ -82,11 +83,14 @@ export function buildReview(
   const confirmed = decisions.filter((d) => d.label === 'confirmed').length;
   const brief = DISPLAY_ORDER.map((key) => briefField(key, findings, decisions));
   const checklist = buildChecklist(findings, decisions);
-  const questions = isEmpty ? [] : buildQuestions(findings, decisions);
+  const ranked = isEmpty ? [] : buildQuestions(findings, decisions);
+  const questions = ranked.slice(0, MAX_QUESTIONS);
+  const laterQuestions = ranked.slice(MAX_QUESTIONS);
   const grounding = verifyGrounding(request, findings, brief);
 
   return {
     request, isEmpty, findings, decisions, readiness: { confirmed, total: 12 }, brief, checklist, questions, grounding, speakers,
+    ...(laterQuestions.length ? { laterQuestions } : {}),
     ...(clauses ? { clauses } : {}),
     ...(clauseContexts ? { clauseContexts } : {}),
   };
@@ -247,7 +251,7 @@ function findingSeverity(f: Finding): number {
 }
 
 function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): ClientQuestion[] {
-  // Rank-before-cap: generate and score ALL candidate questions before slicing to MAX_QUESTIONS.
+  // Rank-before-cap: generate and score ALL candidate questions; the caller keeps MAX_QUESTIONS and reserves the rest.
   // Bands keep Rules findings strictly above AI-only additions and prioritize grounded unresolved
   // ambiguities over generic P1/P2 Missing templates:
   //   Band 0: Rules P0 Unclear (grounded unresolved price, scope, authority, format qualifier, deadline)
@@ -321,7 +325,7 @@ function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): Clien
   }
 
   candidates.sort((a, b) => a.band - b.band || a.severity - b.severity || a.order - b.order);
-  return candidates.slice(0, MAX_QUESTIONS).map((c) => c.q);
+  return candidates.map((c) => c.q);
 }
 
 function abstainedQuestionFor(f: Finding, quotes: string[]): string {
@@ -371,9 +375,10 @@ function questionFor(f: Finding, quotes: string[]): string {
       if (FORMAT_QUALIFIER_RE.test(q.trim()) || /format restriction/i.test(f.reason)) {
         return `You wrote "${q}". Which output, file, or artifact must be ${q}?`;
       }
-      return `You wrote "${q}". What exactly should this do, and is it part of the first version?`;
+      return `You mentioned "${q}". What should it include, and do you need it at launch?`;
     default:
       if (f.decision === 'content') return `You wrote "${q}". Who will write the text, and when will it be ready?`;
+      if (f.decision === 'assets' && /\b3d\b|\bmodels?\b/i.test(q)) return `You wrote "${q}". Should I create the 3D model (quoted separately), or work from your photos?`;
       if (f.decision === 'assets') return `You wrote "${q}". Who will provide the logo and images, and when?`;
       if (f.decision === 'hosting') return `You mentioned "${q}". Do you already have a domain and hosting, or should I set them up?`;
       if (f.decision === 'deadline') return `You wrote "${q}". What exact date does this need to go live?`;

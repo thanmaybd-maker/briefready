@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 // Opening composition and filter empty state from the 6 Dec design mockup.
 

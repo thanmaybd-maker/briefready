@@ -32,7 +32,28 @@ export function analyze(request: string, options: AnalyzeOptions = {}): Review {
     }
   }
   const { findings, speakers, clauses, clauseContexts } = result;
-  return buildReview(text, renumber(findings), speakers, clauses, clauseContexts);
+  return buildReview(text, renumber(dropNestedExclusions(findings)), speakers, clauses, clauseContexts);
+}
+
+/**
+ * "No online shop for now" matches two rules ("online shop" and "shop"). One ruled-out thing must
+ * appear once, so a confirmed exclusion whose quote sits inside another confirmed exclusion's quote goes.
+ */
+function dropNestedExclusions(findings: Finding[]): Finding[] {
+  // Same for requested features: "Send reminders to students on WhatsApp" already says everything the
+  // short "WhatsApp" match inside it would add as a second, vaguer line.
+  const nestable = (f: Finding) => (f.kind === 'exclusion' || (f.kind === 'item' && f.decision === 'features'))
+    && f.label === 'confirmed' && f.spans.length === 1;
+  const pool = findings.filter(nestable);
+  return findings.filter((f) => {
+    if (!nestable(f)) return true;
+    const s = f.spans[0]!;
+    return !pool.some((o) => {
+      if (o === f || o.kind !== f.kind || o.decision !== f.decision) return false;
+      const t = o.spans[0]!;
+      return t.doc === s.doc && t.start <= s.start && t.end >= s.end && t.end - t.start > s.end - s.start;
+    });
+  });
 }
 
 /** Re-slices every span's text from the original request, remapping reading offsets when CRLF was normalised. */
@@ -70,9 +91,9 @@ export function applyFindingChanges(review: Review, changes: { id: string; userC
   return buildReview(review.request, findings, review.speakers, review.clauses, review.clauseContexts);
 }
 
-export { buildReview, hasInvalidConfirmedRelation, verifyGrounding } from './build';
-export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, removeQuestion, moveQuestion } from './draft';
-export { briefMarkdown, briefPlainText, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
+export { buildReview, hasInvalidConfirmedRelation, MAX_QUESTIONS, verifyGrounding } from './build';
+export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, undoDecision, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, removeQuestion, moveQuestion } from './draft';
+export { briefMarkdown, briefPlainText, briefPrompt, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
 export { highlightSegments, type HighlightSegment } from './partition';
 export { SAMPLES, type Sample } from './samples';
 export { DECISIONS, DISPLAY_ORDER, META } from './lexicon';

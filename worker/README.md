@@ -29,7 +29,7 @@ adds the Worker origin to the page's `connect-src` and nothing else.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ALLOWED_ORIGINS` | Pages site plus localhost 4173/5173 | Only these origins may call the Worker (403 otherwise). |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Falls back to `gemini-2.5-flash-lite` if the model is retired (404). |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Falls back to `gemini-flash-latest` if the model is retired (404). |
 | `PER_IP_PER_MINUTE` | `10` | Requests per caller IP per minute, per isolate (best effort). |
 | `GEMINI_API_KEY` | secret | Never in `wrangler.toml`, never in git. |
 

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const POTTERY_PROBE =
   'We need a website for our pottery studio. Visitors must be able to reserve a wheel for two hours. No online payments. Maybe add a glaze gallery later. Our budget is ₹45,000.';

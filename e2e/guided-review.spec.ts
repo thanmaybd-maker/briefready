@@ -1,9 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 const requestText = 'Build a website for the Pine Quay print archive.';
-const goToEditor = (page: Page) => page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+const openEditor = (page: Page) => page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+const fieldLabel = (page: Page) => page.locator('.guided__field');
 
-test('a pasted request becomes a guided draft with an editable answer, a skipped question and a copy that pastes elsewhere', async ({ page, context }) => {
+test('a pasted request becomes one plain brief; answers, skips and copies behave as the person expects', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
   await page.evaluate((s) => navigator.clipboard.writeText(s), requestText);
@@ -12,23 +13,31 @@ test('a pasted request becomes a guided draft with an editable answer, a skipped
   await page.keyboard.press('Control+v');
   await expect(composer).toHaveValue(requestText);
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
+
+  // One page, no cockpit: the brief, the open points and two copy buttons.
+  await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Draft brief', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Review open questions', exact: true }).click();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByText(/Gemini/)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Answer one by one', exact: true }).click();
   const answer = page.getByLabel('Your answer', { exact: true });
-  const destination = page.getByLabel('Save this answer under', { exact: true });
-  await expect(destination).toHaveValue('deadline');
+  await expect(fieldLabel(page)).toHaveText('Deadline');
   await answer.fill('Deliver the archive on 16 April 2027');
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click();
-  await expect(destination).toHaveValue('pages');
+  await expect(fieldLabel(page)).toHaveText('Pages or screens');
   await answer.fill('THIS UNSAVED ANSWER MUST STAY OUT');
   await page.getByRole('button', { name: /Not sure.*skip/i }).click();
-  await expect(destination).not.toHaveValue('pages');
-  await goToEditor(page);
-  await expect(page.getByLabel('Deadline', { exact: true })).toHaveValue('Deliver the archive on 16 April 2027');
-  await expect(page.locator('#proof-ledger .proof-text')).toHaveText(requestText);
-  await page.getByRole('button', { name: 'Copy brief', exact: true }).click();
-  await expect(page.getByText('Brief copied', { exact: true })).toBeVisible();
+  await expect(fieldLabel(page)).not.toHaveText('Pages or screens');
+  await page.getByRole('button', { name: 'Back to brief', exact: true }).click();
 
+  const deadlineRow = page.locator('.bp-row').filter({ has: page.locator('dt', { hasText: /^Deadline$/ }) });
+  await expect(deadlineRow).toContainText('Deliver the archive on 16 April 2027');
+  await expect(deadlineRow).toContainText('Your answer');
+  await expect(page.locator('.open-item', { hasText: 'Pages or screens' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Copy brief', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
   const recipient = await context.newPage();
   await recipient.setContent('<label>Blank message<textarea></textarea></label>');
   await recipient.bringToFront();
@@ -42,43 +51,46 @@ test('a pasted request becomes a guided draft with an editable answer, a skipped
   await recipient.close();
   await page.bringToFront();
 
-  await page.getByRole('button', { name: 'Guided review', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Open full editor' })).toBeVisible();
-  await goToEditor(page);
+  // The full editor is still there for experts, and leads back to the brief.
+  await openEditor(page);
   await expect(page.getByLabel('Deadline', { exact: true })).toHaveValue('Deliver the archive on 16 April 2027');
+  await expect(page.locator('#proof-ledger .proof-text')).toHaveText(requestText);
+  await page.getByRole('button', { name: 'Simple view', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+  // Undo takes an answer back and returns its question.
+  await deadlineRow.getByRole('button', { name: /Undo/ }).click();
+  await expect(page.locator('.open-item', { hasText: 'Deadline' })).toBeVisible();
 });
 
-test('the guide respects an edited question and routes a Three.js answer to the intended brief field', async ({ page }) => {
+test('the guide uses an edited question and files a 3.js answer under Core features by itself', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Client request').fill('Build a modern website quickly.');
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
-  await goToEditor(page);
+  await openEditor(page);
   await page.getByRole('tab', { name: /Client questions/ }).click();
   const rewritten = 'What launch date can the print curator approve?';
   await page.getByLabel('Question text for Deadline').fill(rewritten);
-  await page.getByRole('button', { name: 'Guided review', exact: true }).click();
-  await page.getByRole('button', { name: 'Review open questions', exact: true }).click();
+  await page.getByRole('button', { name: 'Simple view', exact: true }).click();
+  await page.getByRole('button', { name: 'Answer one by one', exact: true }).click();
   await expect(page.getByText(rewritten, { exact: true })).toBeVisible();
 
-  const destination = page.getByLabel('Save this answer under', { exact: true });
-  // Reach the actual brand question, even if editorial priority changes.
-  for (let position = 0; position < 12 && (await destination.inputValue()) !== 'assets'; position++) {
+  for (let position = 0; position < 12 && (await fieldLabel(page).textContent()) !== 'Visual assets and brand'; position++) {
     await page.getByRole('button', { name: /Not sure.*skip/i }).click();
   }
-  await expect(destination).toHaveValue('assets');
+  await expect(fieldLabel(page)).toHaveText('Visual assets and brand');
   const animation = 'Create a 3.js animation of a rotating print block.';
   await page.getByLabel('Your answer', { exact: true }).fill(animation);
-  const save = page.getByRole('button', { name: 'Save and continue', exact: true });
-  await expect(save).toBeDisabled();
-  await destination.selectOption({ label: 'Core features' });
-  await save.click();
-  await goToEditor(page);
-  await expect(page.getByLabel('Core features', { exact: true })).toHaveValue(animation);
-  await expect(page.locator('#proof-ledger .proof-text')).toHaveText('Build a modern website quickly.');
-  await expect(page.getByRole('button', { name: 'Edit Visual assets and brand', exact: true })).toBeVisible();
+  await expect(page.getByText('Core features', { exact: true })).toBeVisible();
+  await expect(page.locator('.guided__dest')).toContainText('where this belongs');
+  await page.getByRole('button', { name: 'Save and continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to brief', exact: true }).click();
+  await expect(page.locator('.bp-row', { hasText: 'Core features' })).toContainText(animation);
+  // The brand question was not answered, so it stays open for the client.
+  await expect(page.locator('.open-item', { hasText: 'Visual assets and brand' })).toBeVisible();
 });
 
-test('Gemini runs on its own: it adds verified extras to the summary and suggests answers, but saves nothing until chosen', async ({ page }) => {
+test('refinement runs on its own: verified extras and suggested answers appear, and nothing is saved until chosen', async ({ page }) => {
   const suggestPosts: unknown[] = [];
   const reviewPosts: unknown[] = [];
   const leaked: string[] = [];
@@ -92,7 +104,6 @@ test('Gemini runs on its own: it adds verified extras to the summary and suggest
     }
     if (url.pathname !== '/api/refine') return route.continue();
     if (r.method() === 'GET') return route.fulfill({ json: { available: true } });
-    expect(r.method()).toBe('POST');
     const body = r.postDataJSON() as { mode?: string };
     if (body.mode === 'review') {
       reviewPosts.push(body);
@@ -103,51 +114,98 @@ test('Gemini runs on its own: it adds verified extras to the summary and suggest
       ] } });
     }
     suggestPosts.push(body);
-    return route.fulfill({ json: { suggestions: ['Confirm a print deadline on 21 May.'] } });
+    const decision = (body as { decision?: string }).decision;
+    return route.fulfill({ json: { suggestions: decision === 'deadline'
+      ? ['To be confirmed: the date', 'Confirm a print deadline on 21 May.']
+      : ['To be confirmed: which pages', 'Home, Archive, About and Contact.'] } });
   });
 
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Client request' }).fill(requestText);
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
 
-  // Second layer on the summary: quote checked against the request, labelled as a suggestion.
-  await expect(page.getByRole('heading', { name: 'Gemini also noticed', exact: true })).toBeVisible();
-  await expect(page.getByText('Browsable print archive', { exact: true })).toBeVisible();
-  await expect(page.getByText('Online shop', { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/Suggested by Gemini/)).toBeVisible();
-  await expect(page.getByText(/sent to Google/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Also spotted', exact: true })).toBeVisible();
+  await expect(page.locator('.spotted__text', { hasText: 'Browsable print archive' })).toBeVisible();
+  await expect(page.locator('.spotted__text', { hasText: 'Online shop' })).toHaveCount(0);
   expect(reviewPosts).toEqual([{ mode: 'review', request: requestText, context: expect.any(String) }]);
-  await page.getByRole('button', { name: 'Add to Core features', exact: true }).click();
-  await expect(page.getByText('Added to Core features', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add Browsable print archive', exact: true }).click();
+  await expect(page.locator('.bp-row', { hasText: 'Core features' })).toContainText('Browsable print archive');
 
-  await page.getByRole('button', { name: 'Review open questions', exact: true }).click();
+  await page.getByRole('button', { name: 'Answer one by one', exact: true }).click();
   const answer = page.getByLabel('Your answer', { exact: true });
-  const suggestion = page.getByRole('button', { name: /Confirm a print deadline on 21 May/ });
-  // Always on: suggestions arrive without a click, and only the request and this question are sent.
+  const suggestion = page.getByRole('button', { name: 'Confirm a print deadline on 21 May.' });
   await expect(suggestion).toBeVisible();
-  expect(suggestPosts).toEqual([{ request: requestText, question: expect.stringMatching(/date/i), decision: 'deadline', currentValue: '' }]);
+  expect(suggestPosts[0]).toEqual({ request: requestText, question: expect.stringMatching(/date/i), decision: 'deadline', currentValue: '' });
   await expect(answer).toHaveValue('');
-
-  await answer.fill('Late May, awaiting workshop dates');
-  await page.getByRole('button', { name: 'Ask Gemini to improve my answer', exact: true }).click();
-  await expect.poll(() => suggestPosts.length).toBe(2);
-  expect(suggestPosts[1]).toEqual({ request: requestText, question: expect.stringMatching(/date/i), decision: 'deadline', currentValue: 'Late May, awaiting workshop dates' });
-  await expect(answer).toHaveValue('Late May, awaiting workshop dates');
-
   await suggestion.click();
   await expect(answer).toHaveValue('Confirm a print deadline on 21 May.');
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click();
-  await goToEditor(page);
-  await expect(page.getByLabel('Deadline', { exact: true })).toHaveValue('Confirm a print deadline on 21 May.');
-  await expect(page.getByLabel('Core features', { exact: true })).toHaveValue(/Browsable print archive/);
-  await expect(page.locator('#proof-ledger .proof-text')).toHaveText(requestText);
+
+  // "Let AI decide" skips non-answers such as "To be confirmed" and marks its choice for checking.
+  await page.getByRole('button', { name: 'Let AI decide', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to brief', exact: true }).click();
+  const row = (label: string) => page.locator('.bp-row').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) });
+  await expect(row('Deadline')).toContainText('Confirm a print deadline on 21 May.');
+  await expect(row('Deadline')).toContainText('Your answer');
+  await expect(row('Pages or screens')).toContainText('Home, Archive, About and Contact.');
+  await expect(row('Pages or screens')).toContainText('Chosen by AI · check it');
+  await expect(page.locator('#guided-heading')).toBeVisible();
   expect(leaked).toEqual([]);
 });
 
-test('a static GitHub Pages mount serves a private guided journey and local examples without a Gemini proxy', async ({ page, request, baseURL }) => {
+test('"Let AI decide all" settles every open point and the AI prompt copy lists them as chosen', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  await page.getByLabel('Client request').fill(requestText);
+  await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  await page.getByRole('button', { name: 'Let AI decide all', exact: true }).click();
+  await expect(page.locator('.open-item')).toHaveCount(0);
+  await expect(page.getByText('Chosen by AI · check it').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Copy as AI prompt', exact: true }).click();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  expect(prompt).toMatch(/^Build a website for my client\./);
+  expect(prompt).toContain('(my best guess; keep it easy to change)');
+  expect(prompt).toContain(requestText);
+});
+
+test.describe('compulsory local models', () => {
+  test.use({ localAi: true });
+
+  test('start loading while the person types, then add what they find for the person to accept', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as Window & { __messages?: string[] };
+      w.__messages = [];
+      class FakeWorker extends EventTarget {
+        postMessage(msg: { type: string; requestId?: number; review?: { request: string; findings: unknown[] } }) {
+          w.__messages!.push(msg.type);
+          if (msg.type === 'warmup') setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { type: 'ready' } })), 20);
+          if (msg.type === 'enhance') setTimeout(() => {
+            const r = msg.review!;
+            const q = 'the Pine Quay print archive';
+            const s = r.request.indexOf(q);
+            const extra = { id: 'ai-1', decision: 'features', kind: 'item', label: 'unclear', value: 'Print archive search', spans: [{ doc: 'request', start: s, end: s + q.length, text: q }], reason: 'Found by the local check.', source: 'ai' };
+            this.dispatchEvent(new MessageEvent('message', { data: { type: 'result', requestId: msg.requestId, review: { ...r, findings: [...r.findings, extra] }, bundle: { timingsMs: { total: 9 }, memoryProfile: 'warm' } } }));
+          }, 600);
+        }
+        terminate() {}
+      }
+      Object.defineProperty(window, 'Worker', { value: FakeWorker });
+    });
+    await page.goto('/');
+    await page.getByLabel('Client request').pressSequentially('Build');
+    await expect.poll(() => page.evaluate(() => (window as Window & { __messages?: string[] }).__messages)).toContain('warmup');
+    await page.getByLabel('Client request').fill(requestText);
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Checking for anything missed' })).toBeVisible();
+    await expect(page.locator('.spotted__text', { hasText: 'Print archive search' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add Print archive search', exact: true }).click();
+    await expect(page.locator('.bp-row', { hasText: 'Core features' })).toContainText('Print archive search');
+  });
+});
+
+test('a static GitHub Pages mount without a gateway makes no API calls and the guide still works', async ({ page, request, baseURL }) => {
   const publicSite = 'https://briefready-fixture.github.io/briefready/';
   const unexpected: string[] = [];
-  // Serve only local production files into this synthetic Pages origin. A mistaken API call is recorded and blocked.
   await page.route('**/*', async (route) => {
     const r = route.request();
     const target = new URL(r.url());
@@ -162,12 +220,10 @@ test('a static GitHub Pages mount serves a private guided journey and local exam
   await page.goto(publicSite);
   await page.getByLabel('Client request').fill(requestText);
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
-  await page.getByRole('button', { name: 'Review open questions', exact: true }).click();
-  await page.getByText('Example answers', { exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Send to Gemini', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Answer one by one', exact: true }).click();
   await page.getByLabel('Your answer', { exact: true }).fill('Before the print fair in April');
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click();
-  await goToEditor(page);
-  await expect(page.getByLabel('Deadline', { exact: true })).toHaveValue('Before the print fair in April');
+  await page.getByRole('button', { name: 'Back to brief', exact: true }).click();
+  await expect(page.locator('.bp-row').filter({ has: page.locator('dt', { hasText: /^Deadline$/ }) })).toContainText('Before the print fair in April');
   expect(unexpected).toEqual([]);
 });

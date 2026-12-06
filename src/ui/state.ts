@@ -19,6 +19,7 @@ import {
   type Label,
   type Review,
   saveReviewAnswer,
+  undoDecision,
 } from '../engine';
 import type { NeuralMemoryProfile } from '../ai/types';
 import type { FindingChange, StoredSession } from '../utils/storage';
@@ -125,10 +126,12 @@ export type AppAction =
   | { type: 'CLEAR_AI_REVIEW' }
   | { type: 'SHOW_SUMMARY' }
   | { type: 'OPEN_EDITOR' }
-  | { type: 'OPEN_GUIDE' }
+  | { type: 'OPEN_GUIDE'; at?: string }
+  | { type: 'DECIDE_QUESTION'; id: string; key: DecisionKey; answer: string }
+  | { type: 'UNDO_DECISION'; key: DecisionKey }
   | { type: 'GUIDE_ANSWER'; id: string; text: string }
   | { type: 'GUIDE_TARGET'; id: string; key: DecisionKey }
-  | { type: 'GUIDE_SAVE'; id: string }
+  | { type: 'GUIDE_SAVE'; id: string; by?: 'person' | 'ai' }
   | { type: 'GUIDE_SKIP'; id: string }
   | { type: 'GUIDE_BACK' };
 
@@ -169,7 +172,8 @@ const VIEW_AFTER_REVIEW: AppView = 'review';
 
 function advanceGuide(state: AppState, guide: GuideState): AppState {
   const next = guide.index + 1;
-  if (next >= guide.order.length) return { ...state, guide: { ...guide, index: guide.order.length - 1 }, view: 'editor' };
+  // After the last question the person lands back on their brief, which now holds the answers.
+  if (next >= guide.order.length) return { ...state, guide: { ...guide, index: guide.order.length - 1 }, view: 'review' };
   return { ...state, guide: { ...guide, index: next } };
 }
 
@@ -365,7 +369,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'OPEN_GUIDE': {
       if (!state.draft) return state;
       const order = guideQueue(state.draft);
-      if (!order.length) return { ...state, view: 'editor', guide: null };
+      if (!order.length) return { ...state, view: 'review', guide: null };
       const targets: Record<string, DecisionKey> = {};
       for (const q of state.draft.questions) if (order.includes(q.id)) targets[q.id] = q.decision ?? 'features';
       const prev = state.guide;
@@ -374,7 +378,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         view: 'guide',
         guide: {
           order,
-          index: 0,
+          index: action.at && order.includes(action.at) ? order.indexOf(action.at) : 0,
           answers: prev ? Object.fromEntries(Object.entries(prev.answers).filter(([id]) => order.includes(id))) : {},
           targets: { ...targets, ...(prev ? Object.fromEntries(Object.entries(prev.targets).filter(([id]) => order.includes(id))) : {}) },
           saved: {},
@@ -395,7 +399,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const answer = (g.answers[action.id] ?? '').trim();
       if (!answer) return state;
       const key = g.targets[action.id] ?? 'features';
-      const saved = updateDraft(state, (d) => saveReviewAnswer(d, key, answer, action.id));
+      const saved = updateDraft(state, (d) => saveReviewAnswer(d, key, answer, action.id, action.by ?? 'person'));
       return advanceGuide(saved, { ...g, saved: { ...g.saved, [action.id]: true }, skipped: { ...g.skipped, [action.id]: false } });
     }
 
@@ -407,6 +411,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       delete answers[action.id];
       return advanceGuide(state, { ...g, answers, skipped: { ...g.skipped, [action.id]: true } });
     }
+
+    case 'DECIDE_QUESTION': {
+      // "Let AI decide" from the brief page: the answer is saved and marked as the AI's choice.
+      if (!state.draft || !action.answer.trim()) return state;
+      return updateDraft(state, (d) => saveReviewAnswer(d, action.key, action.answer, action.id, 'ai'));
+    }
+
+    case 'UNDO_DECISION':
+      return updateDraft(state, (d) => undoDecision(d, action.key));
 
     case 'GUIDE_BACK': {
       const g = state.guide;
