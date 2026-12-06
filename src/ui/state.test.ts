@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { mergeNeuralIntoReview } from '../ai/merge';
+import { analyze } from '../engine';
 import { appReducer, deriveReview, INITIAL_STATE, isResultStale, MAX_REQUEST_CHARS } from './state';
 
 describe('appReducer', () => {
@@ -164,5 +166,71 @@ describe('appReducer', () => {
     const confirmed = appReducer(s3, { type: 'CONFIRM_LOAD_SAMPLE' });
     expect(confirmed.pendingSampleText).toBeNull();
     expect(confirmed.reviewed?.text).toBe('Build a mobile app');
+  });
+
+  it('applies AI enhancement, allows confirming an AI finding without crashing, and reverts cleanly on CLEAR_AI_REVIEW', () => {
+    const text = 'We run a ceramics studio and need a website. Pocket limit is forty grand.';
+    const s1 = appReducer(INITIAL_STATE, { type: 'LOAD_SAMPLE', text });
+    const base = analyze(text);
+    const start = text.indexOf('forty grand');
+    const merged = mergeNeuralIntoReview(base, {
+      routes: [],
+      demotions: [],
+      exclusions: [],
+      rescues: [],
+      conflicts: [],
+      extractions: [
+        {
+          decision: 'budget',
+          span: { doc: 'request', start, end: start + 'forty grand'.length, text: 'forty grand' },
+          score: 0.9,
+          nullMargin: 3.0,
+          question: 'Budget?',
+        },
+      ],
+      timingsMs: { router: 10, nli: 20, qa: 15, total: 45 },
+      memoryProfile: 'warm',
+    });
+
+    const s2 = appReducer(s1, {
+      type: 'APPLY_AI_REVIEW',
+      record: { text, review: merged, totalMs: 45, memoryProfile: 'warm', addedCount: 1 },
+    });
+    const r2 = deriveReview(s2.reviewed, s2.aiEnhanced)!;
+    const aiFinding = r2.findings.find((f) => f.source === 'ai')!;
+    expect(aiFinding).toBeDefined();
+    expect(aiFinding.label).toBe('unclear');
+
+    // User confirms the AI finding cleanly.
+    const s3 = appReducer(s2, { type: 'CONFIRM_FINDING', id: aiFinding.id });
+    const r3 = deriveReview(s3.reviewed, s3.aiEnhanced)!;
+    expect(r3.decisions.find((d) => d.key === 'budget')?.label).toBe('confirmed');
+
+    // Turning AI off reverts cleanly to Stage 0 without leaving orphaned AI finding changes.
+    const s4 = appReducer(s3, { type: 'CLEAR_AI_REVIEW' });
+    expect(s4.aiEnhanced).toBeNull();
+    const r4 = deriveReview(s4.reviewed, s4.aiEnhanced)!;
+    expect(r4.decisions.find((d) => d.key === 'budget')?.label).toBe('missing');
+  });
+
+  it('strips orphaned ai-* findingChanges on RESTORE_SESSION while preserving manual user edits', () => {
+    const text = 'We run a ceramics studio and need a website. Pocket limit is forty grand.';
+    const s1 = appReducer(INITIAL_STATE, { type: 'LOAD_SAMPLE', text });
+    const edited = appReducer(s1, { type: 'EDIT_FIELD', key: 'deadline', value: '15 May 2027' });
+
+    const restored = appReducer(INITIAL_STATE, {
+      type: 'RESTORE_SESSION',
+      session: {
+        v: 1,
+        request: text,
+        draft: edited.draft!,
+        findingChanges: [{ id: 'ai-qa-budget-1', userConfirmed: true }],
+        savedAt: new Date().toISOString(),
+      },
+    });
+
+    expect(restored.reviewed?.findingChanges).toEqual([]);
+    expect(restored.draft?.fields.find((f) => f.key === 'deadline')?.value).toBe('15 May 2027');
+    expect(restored.draft?.fields.find((f) => f.key === 'deadline')?.edited).toBe(true);
   });
 });

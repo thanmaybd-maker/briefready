@@ -67,3 +67,71 @@ Measured end-to-end inside Chromium from Review click to rendered `#readiness-he
 - **`npm run build` (Vite `8.4.1`):** Clean build (`dist/index.html` `2.09 kB` / `0.86 kB` gzip, JS `431.88 kB` / `132.00 kB` gzip, CSS `33.54 kB` / `6.12 kB` gzip)
 - **Hallmark `sloplint`:** `0 FAIL, 0 REFLEX, 1 WARN across 21 file(s)` (the 1 `WARN 41` is from unimported `src/styles/theme.css`)
 - **`npx playwright test`:** **43 passed, 7 skipped, 0 failed** (`0` console errors across desktop and mobile; `smoke.spec.ts`, `workflow.spec.ts` #1–#9, `motion.spec.ts`, and 5-viewport `layout.spec.ts`)
+
+
+## 6. Opt-In On-Device Neural Ensemble & Real Chromium Production Benchmark (`2026-12-06 ~04:27 IST`, `src/ai/**` + `src/ui/**` + `vite.config.ts`; `src/engine/**` untouched)
+
+### Architecture & Safety Guarantees
+- **Opt-in only (OFF by default):** Zero bytes of `@huggingface/transformers`, ONNX Runtime WASM, or model weights are fetched on default page load or Stage 0 rules review (verified `0` external bytes and `0` console errors in `e2e/smoke.spec.ts` and `gates/neural-ensemble/browser-benchmark.mjs`).
+- **3 specialized `q8` quantized ONNX models running locally in a dedicated Web Worker (CPU WASM, zero WebGPU, zero API key, user text never leaves the tab):**
+  - Stage 1 (Router): `Xenova/all-MiniLM-L6-v2` (`23.0 MB`)
+  - Stage 2 (NLI Clause Role, Missed Exclusions & Retraction Conflicts): `Xenova/nli-deberta-v3-xsmall` (`87.2 MB`)
+  - Stage 3 (Unanswerable-Aware Budget/Deadline Span QA): `onnx-community/roberta-base-squad2-ONNX` (`125.3 MB`; skipped in `compact` mobile profile)
+- **Safety invariants encoded in `src/ai/merge.ts` and tested in `src/ai/__tests__/merge.test.ts` (10 tests):** AI never creates a `confirmed` finding, never raises `readiness.confirmed`, never overrides Stage 0 `context`/`tentative`/`exclusion` clauses, drops any span that fails `request.slice(start, end) === text`, ranks AI questions below Rules P0 and Rules Unclear findings in the 7-question cap, and rejects any attempt to merge onto an already-merged AI review.
+
+### Blind Holdout Evaluation (`gates/neural-ensemble/LOCKED_RUN_SET4.md`, run by Claude on Node CPU)
+- **Locked Set 4 (14 unseen requests):** **8** lost facts newly quoted and asked about (pass mark `>= 8`), **0** new wrong confirmations, **0** AI findings marked Confirmed, **0** rules-confirmed findings demoted (down from `5` on Set 3), missed exclusions **`3/7 -> 0/7`**, **0** fake conflicts, **0** grounding failures, Node CPU avg **`263 ms`** (`max 399 ms`).
+
+### Real Production Browser Measurements (`node gates/neural-ensemble/browser-benchmark.mjs`, Chromium headless against built `dist/` under strict CSP)
+
+| Metric (measured in Chromium on Thanmay's Windows laptop) | Desktop (`warm`, 3 models) | Mobile UA (`compact`, 2 models, laptop CPU) |
+|---|---:|---:|
+| Pre-enable external network bytes | `0 B` | `0 B` |
+| Console / CSP / page errors | `0` | `0` |
+| Cold first-time model download (`Hugging Face CDN`) | `235.5 MB` (+ `5.5 MB` worker/WASM) | `110.2 MB` (+ `5.5 MB` worker/WASM) |
+| Cold download + init wall time | `29.04 s` | `12.46 s` |
+| Warm cached reload time (`Cache API`, `0.0 MB` network) | `2.98 s` | `2.30 s` |
+| Per-request browser WASM inference (avg / max across 4 requests) | **`632 ms` / `783 ms`** | `426 ms` / `512 ms` *(laptop CPU)* |
+| Main-thread JS heap (CDP `JSHeapUsedSize`) | `11.2 – 14.2 MB` | `10.3 – 14.2 MB` |
+| Peak single tab renderer + WASM worker process RAM (Working Set / Private) | **`948.5 MB` / `888.8 MB`** | **`860.4 MB` / `820.3 MB`** |
+| Peak full Chromium 12-process tree Working Set (incl. browser, GPU, Cache API) | `2,373.8 MB` (baseline `247.4 MB`) | `1,878.6 MB` (baseline `231.4 MB`) |
+| Clean worker shutdown on "Turn off" | Verified (`true`) | Verified (`true`) |
+
+- **Honest mobile boundary (from real browser RAM above):** Desktop/laptop Chrome (8 GB+ RAM) runs `warm` cleanly at **`0.63 s` avg** (`0.78 s` max, well below the `< 1.5 s` target). However, single-tab WASM worker RAM in Chromium measured **`860.4 MB` Working Set (`820.3 MB` private)** even in `compact` 2-model mode — safe for 8 GB+ Android phones, tight near iOS Safari's ~1 GB per-tab OOM limit on 4–6 GB phones. Physical phone timing and stability still need to be measured directly on Thanmay's phone before claiming mobile latency.
+
+### Runtime source fix and re-check (`2026-12-06 ~10:40 IST`, Claude)
+- Found in a headless Chromium run that the ONNX Runtime JavaScript and WebAssembly files were fetched from `cdn.jsdelivr.net` at runtime (Transformers.js default), while the bundled 26.86 MB WASM went unused. `src/ai/worker.ts` now sets `env.backends.onnx.wasm.wasmPaths` to the bundled files, `onnxruntime-web` is pinned as a direct dependency, and `cdn.jsdelivr.net` is removed from `script-src` and `connect-src`.
+- Re-check (headless Chromium, production preview, strict CSP): runtime files served from the site; external hosts only `huggingface.co` and `us.aws.cdn.hf.co`; desktop 235.5 MB of models, phone profile 110.3 MB; 0 errors; 0 external requests before opt-in. `npm run verify`: 175/175 tests, 0 static violations, build clean. Playwright: 43 passed, 7 skipped.
+- `NeuralAiClient.dispose()` now rejects pending AI requests instead of leaving them unresolved.
+
+### Interaction pass QA and fixes (`2026-12-06 ~13:15 IST`, Claude)
+- Scope and full results: `coordination/CLAUDE_QA_JUDGE.md`. Headless Chromium against the production preview; the phone is an emulated `375x812` viewport, not a physical device.
+- `npm run typecheck`: 0 errors. `npm run check:static`: 43 files, 0 violations. `npm test`: **13 files, 321/321 passed** (20 new engine regression tests in `src/engine/__tests__/soft-wrap.test.ts`). `npm run test:e2e`: **69 passed, 7 skipped, 0 failed**.
+- The brief's judge request, pasted with its mid-sentence line breaks, now confirms "Visitors can reserve a wheel for two hours" (before the fix the reservation fell to Needs your review). The strengthened e2e check fails on the previous engine and passes on the fixed one.
+- Engine regression check only (sets 3 and 4 are spent, so no new accuracy claim): unseen sets 1 and 2 and locked set 4 score identically before and after the engine changes.
+- Real models: cold download with file-labelled progress; "Completed · 1 extra suggestion, marked Unclear for you to confirm (915 ms, desktop profile)"; a request replaced mid-run showed no text from the first request. Failure was tested by blocking Hugging Face; other AI states used controlled worker events.
+
+### Blind set 5 and skills pass (`2026-12-06 ~15:45 IST`, Claude)
+- Locked set 5 (10 cases, written by a separate agent with no code access): the rules engine's first run confirmed 15 of 47 expected facts by meaning (literal scoring: 4/47), with 3 wrong confirmations found by reading and 0 grounding failures. After 10 pattern fixes (tuned, so no longer unseen): 21/47 and 0 wrong confirmations. Unseen sets 1 and 2 and locked set 4 are unchanged. Details: `gates/engine-repair/BLIND_SET5.md`.
+- `npm run verify`: typecheck 0, static check 0 violations, **331/331** tests, build clean. `npx playwright test`: **69 passed, 7 skipped, 0 failed**.
+- SEO and AI visibility files (`llms.txt`, `robots.txt`, `sitemap.xml`, JSON-LD) load with 0 console errors under the strict CSP.
+
+### Deep Audit Hardening, Blind Set 6, and Pre-Release Verification (`2026-12-06 ~17:50 IST`, Antigravity)
+- **P0/P1 remediations verified:** Windows CRLF soft-wrap offset-mapped `unwrapForReading` (`src/engine/segment.ts`, `src/engine/index.ts`), case-sensitive proper-noun attribution guards (`src/engine/lexicon.ts`), form-label negated exclusion + unique `ProofLedger` keys (`src/engine/extract.ts`, `src/ui/ProofLedger.tsx`), `wouldPromoteOldDecision` parity with `build.ts` (`src/ai/merge.ts`), 3-way NLI calibration (`src/ai/stage2-nli.ts`), non-website/Hinglish/deadline/context-accuracy expansions, single-finding duplicate status chip removal (`src/ui/FindingItem.tsx`), inline form `id`/`name` polish (`src/ui/ChecklistPanel.tsx`, `src/ui/Questions.tsx`), and `index.html` / `public/llms.txt` metadata sync (`theme-color: #f5f5f0`, 153-char description, `"BriefReady by Thanmay BD"` attribution).
+- **Isolated Blind Set 6 (untouched first-run generalization, zero tuning, SHA-256 `5397ffa1...`):** `26/59` (`44.1%`) confirmed literal and strict by-reading (`28/59` with partials), `8/15` (`9/15` / `60%` by reading) exclusions, **`0` grounding failures** across all 12 fresh cases including CRLF emails (`gates/engine-repair/BLIND_SET6.md`).
+- **Regression & neural benchmarks (real ONNX, Node CPU):**
+  - `unseen-set-1.json`: `lost 2/26, wrong 0/11, missedExcl 0/6, groundingFailures 0`
+  - `unseen-set-2.json`: `lost 5/38, wrong 0/17, missedExcl 2/12, groundingFailures 0`
+  - `locked-set-4.json` (`benchmark.mjs --locked`, warm): `rescuedAsUnclearTotal: 9 >= 8`, `newWrongConfirmations: 0`, `aiConfirmedViolations: 0`, `rulesConfirmedDemoted: 0`, `missedExclusionsAfterFlagging: 0/7`, `groundingFailures: 0`, avg `188 ms` / max `251 ms`
+  - `minimal-pairs.json` (`tuple-eval.mjs`): `15/16` pass, `0/20` wrong commitments, `0/24` wrong bindings, **`0` AI noise**, `100%` quote grounding
+  - `gates/neural-ensemble/blind-set-5.json` (`tuple-eval.mjs`, tuned): `0/31` wrong commitments, `0/18` wrong bindings, `84.5%` (rules) / `86.6%` (compact/warm) decision coverage, `100%` quote grounding
+  - `context-audit.mjs`: `7/7` cases `grounding.ok: true`, `0` invented facts, `0` invalid relations
+  - `docs/repair/acceptance.mjs`: `7 PASS, 0 FAIL`
+
+### Final Automated Suite Verification (Windows, Fresh Run)
+- **`npm run typecheck`:** Passed (`0` errors)
+- **`npm run check:static`:** Passed (`43 source files checked, 0 violations`)
+- **`npm test` (Vitest `5.1.2`):** **14 test files, 345/345 tests passed** (`labelled set: 70 inputs, 99 mandatory items, 0 misses, 0 false confirmations`; `16` AI invariant tests in `src/ai/__tests__/merge.test.ts`; `16` real-ONNX QA locality tests in `src/ai/__tests__/stage3-qa.test.ts`; `30` pipeline tests in `src/ai/__tests__/context-pipeline.test.ts`)
+- **`npm run build` (Vite `8.4.1`):** Clean in `531 ms` (`dist/index.html` `3.87 kB` / `1.44 kB` gzip, main JS `524.44 kB` / `161.19 kB` gzip, CSS `38.45 kB` / `6.90 kB` gzip, lazy worker `638.51 kB`, self-hosted WASM `26.86 MB` / `6.76 MB` gzip)
+- **`npx playwright test`:** **69 passed, 7 skipped (viewport-specific), 0 failed** in `11.4 s` (`0` console/CSP errors, `0` outbound network calls on default load)
+- **Local preview Chrome DevTools QA:** Passed (`0` console errors, `0` CSP violations, `0` external network requests; wrapped pottery trace ring clear of trailing `;`; single-finding duplicate status badges removed; `/llms.txt`, `/sitemap.xml`, `/robots.txt` return HTTP `200`).

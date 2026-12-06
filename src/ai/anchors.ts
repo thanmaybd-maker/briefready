@@ -123,13 +123,10 @@ export interface QaSlotPrompt {
   question: string;
 }
 
+/** Stage 3 QA is restricted strictly to budget and deadline (LOCKED_RUN.md fix #2). */
 export const QA_SLOT_PROMPTS: QaSlotPrompt[] = [
   { decision: 'budget', question: 'What is the budget, cost limit, or maximum price?' },
   { decision: 'deadline', question: 'What is the final launch date or project delivery deadline?' },
-  { decision: 'deliverable', question: 'What main product, file, or project needs to be created?' },
-  { decision: 'acceptance', question: 'Who approves or signs off the finished work?' },
-  { decision: 'platform', question: 'What platform, operating system, or software must be used?' },
-  { decision: 'hosting', question: 'Where will this be hosted or what domain will be used?' },
 ];
 
 /**

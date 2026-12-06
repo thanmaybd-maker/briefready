@@ -1,22 +1,25 @@
 import { useEffect } from 'react';
 import { DISPLAY_ORDER, type DecisionKey, type Finding, type Label, type Review } from '../engine';
 import { FindingItem } from './FindingItem';
+import { prefersReducedMotion } from '../utils/motion';
 import { StatusIcon } from './Icons';
 
 interface FindingsProps {
   review: Review;
+  draftQuestionTexts?: Set<string>;
   activeFilter: 'all' | Label;
   selectedFindingId: string | null;
   focusFindingSeq: number;
   focusDecision: { key: DecisionKey; seq: number } | null;
   isActiveTab: boolean;
   onSetFilter: (filter: 'all' | Label) => void;
-  onSelectQuote: (findingId: string) => void;
+  onSelectQuote: (findingId: string, offset: number, originId: string) => void;
   onConfirmFinding: (findingId: string) => void;
   onDismissFinding: (findingId: string) => void;
   onUndoFinding: (findingId: string) => void;
   onEditInBrief: (decision: DecisionKey) => void;
   onPointToIt?: (decision: DecisionKey) => void;
+  onAddQuestion?: (text: string) => void;
 }
 
 const LABEL_WORD: Record<Label, string> = {
@@ -31,6 +34,7 @@ function effectiveLabel(f: Finding): Label {
 
 export function Findings({
   review,
+  draftQuestionTexts,
   activeFilter,
   selectedFindingId,
   focusFindingSeq,
@@ -43,6 +47,7 @@ export function Findings({
   onUndoFinding,
   onEditInBrief,
   onPointToIt,
+  onAddQuestion,
 }: FindingsProps) {
   useEffect(() => {
     if (!isActiveTab || focusFindingSeq === 0 || !selectedFindingId) return;
@@ -50,7 +55,7 @@ export function Findings({
       const el = document.getElementById(`finding-${selectedFindingId}`);
       if (el) {
         if (typeof el.scrollIntoView === 'function') {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'nearest' });
         }
         el.focus();
       }
@@ -64,7 +69,7 @@ export function Findings({
       const heading = document.getElementById(`decision-heading-${focusDecision.key}`);
       if (heading) {
         if (typeof heading.scrollIntoView === 'function') {
-          heading.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          heading.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'nearest' });
         }
         heading.focus();
       }
@@ -91,6 +96,10 @@ export function Findings({
     activeReviewFindings.length > 0 && activeReviewFindings.every((f) => effectiveLabel(f) === 'confirmed')
       ? 'confirmed'
       : 'unclear';
+  const hideReviewCardBadge =
+    reviewGroupFindings.length === 1 &&
+    !reviewGroupFindings[0]!.dismissed &&
+    effectiveLabel(reviewGroupFindings[0]!) === reviewGroupLabel;
 
   return (
     <section id="findings-section" className="result-section" aria-labelledby="findings-heading">
@@ -113,12 +122,29 @@ export function Findings({
             type="button"
             className="filter-btn"
             aria-pressed={activeFilter === key}
+            data-empty={count === 0 ? 'true' : undefined}
             onClick={() => onSetFilter(key)}
           >
             {label} (<span className="agate">{count}</span>)
           </button>
         ))}
       </div>
+
+      {activeFilter !== 'all' && activeCounts[activeFilter] === 0 ? (
+        <div className="filter-empty" role="status">
+          <span>No {LABEL_WORD[activeFilter].toLowerCase()} findings in this review.</span>
+          <button
+            type="button"
+            className="btn btn--quiet"
+            onClick={(event) => {
+              event.currentTarget.closest('section')?.querySelector<HTMLButtonElement>('.filter-btn')?.focus();
+              onSetFilter('all');
+            }}
+          >
+            Show all findings
+          </button>
+        </div>
+      ) : null}
 
       {reviewGroupFindings.length > 0 ? (
         <div id="decision-review" className="decision-group">
@@ -138,13 +164,16 @@ export function Findings({
                 key={f.id}
                 finding={f}
                 isSelected={selectedFindingId === f.id}
+                hideStatusBadge={hideReviewCardBadge}
                 openQuestionText={questionsByDecision.get(f.decision)?.text}
+                draftQuestionTexts={draftQuestionTexts}
                 onSelectQuote={onSelectQuote}
                 onConfirmFinding={onConfirmFinding}
                 onDismissFinding={onDismissFinding}
                 onUndoFinding={onUndoFinding}
                 onEditInBrief={onEditInBrief}
                 onPointToIt={onPointToIt}
+                onAddQuestion={onAddQuestion}
               />
             ))}
           </ul>
@@ -164,6 +193,10 @@ export function Findings({
 
         if (groupFindings.length === 0) return null;
         const openQuestion = questionsByDecision.get(key);
+        const hideCardBadge =
+          groupFindings.length === 1 &&
+          !groupFindings[0]!.dismissed &&
+          effectiveLabel(groupFindings[0]!) === decision.label;
 
         return (
           <div key={key} id={`decision-${key}`} className="decision-group">
@@ -183,13 +216,16 @@ export function Findings({
                   key={f.id}
                   finding={f}
                   isSelected={selectedFindingId === f.id}
+                  hideStatusBadge={hideCardBadge}
                   openQuestionText={openQuestion?.text}
+                  draftQuestionTexts={draftQuestionTexts}
                   onSelectQuote={onSelectQuote}
                   onConfirmFinding={onConfirmFinding}
                   onDismissFinding={onDismissFinding}
                   onUndoFinding={onUndoFinding}
                   onEditInBrief={onEditInBrief}
                   onPointToIt={onPointToIt}
+                  onAddQuestion={onAddQuestion}
                 />
               ))}
             </ul>

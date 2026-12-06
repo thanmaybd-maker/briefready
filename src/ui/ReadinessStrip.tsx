@@ -26,7 +26,7 @@ export function ReadinessStrip({ review, reviewSeq, exportSlot, onJumpToDecision
           <span key={review.readiness.confirmed} className="readiness-count">
             {review.readiness.confirmed}
           </span>{' '}
-          of {review.readiness.total} decisions settled · {review.grounding.matched}/{review.grounding.checked} quotes matched
+          of {review.readiness.total} decisions settled · {review.grounding.matched}/{review.grounding.checked} quotes found word for word
         </span>
       </summary>
 

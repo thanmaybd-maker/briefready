@@ -11,3 +11,17 @@ Run 5 Dec 2026, about 23:40 IST, by Claude on the engine as staged from Thanmay'
 | Grounding failures | 0 |
 
 This is the bar the AI layer has to beat on its final run, with 0 new wrong confirmations. Only totals were printed; per-case output was not read, so the set stays usable.
+
+# Set 4 baseline: rules engine only
+
+Written and run 5 Dec 2026, about 23:45 IST, by Claude, after the set 3 run. Set 4 is the re-score set for the fixed AI layer. Nobody has seen it except Claude; Antigravity must not open it until the final run, and must tune only on the dev sets (set 3 is spent and may now be used for tuning).
+
+| Set 4, 14 requests | Result |
+|---|---|
+| Mandatory facts lost | 26 of 37 |
+| Must-not phrases wrongly confirmed | 2 of 14 |
+| Exclusions missed | 3 of 7 |
+| Mandatory facts not quoted anywhere | 18 of 37 |
+| Grounding failures | 0 |
+
+Only totals were printed.

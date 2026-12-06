@@ -83,9 +83,9 @@ test.describe('Motion layer', () => {
     if (testInfo.project.name === 'mobile') {
       await page.getByRole('button', { name: 'View original' }).click();
     }
-    await page.locator('#proof-ledger button', { hasText: '19 March' }).first().click();
+    await page.locator('#proof-ledger [role="button"]', { hasText: '19 March' }).first().click();
     const name = await page
-      .locator('.quote-mark--active')
+      .locator('.quote-btn:focus .quote-mark--active, #selected-ledger-span .quote-mark--active')
       .first()
       .evaluate((el) => getComputedStyle(el).animationName);
     expect(name).toBe('ink-sweep');
@@ -141,7 +141,7 @@ test.describe('Motion layer with reduced motion', () => {
     if (testInfo.project.name === 'mobile') {
       await page.getByRole('button', { name: 'View original' }).click();
     }
-    await page.locator('#proof-ledger button', { hasText: '19 March' }).first().click();
+    await page.locator('#proof-ledger [role="button"]', { hasText: '19 March' }).first().click();
     expect(await longestAnimationMs(page)).toBeLessThanOrEqual(1);
 
     await page.getByRole('tab', { name: /Client questions/ }).click();

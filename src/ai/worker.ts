@@ -5,9 +5,29 @@
  * Transformers.js or model weights load during default page load or Stage 0 analysis.
  * Zero bytes of user text ever leave the browser.
  */
+import { env } from '@huggingface/transformers';
+// Serve the ONNX Runtime WebAssembly runtime from this site instead of the jsDelivr CDN,
+// so the only third-party downloads are the model weights from Hugging Face.
+import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
+import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Review } from '../engine/types';
 import { NeuralEnsemblePipeline } from './pipeline';
 import type { NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
+
+// Configure ONNX Runtime Web safely for static hosts without COOP/COEP headers (e.g. GitHub Pages).
+if (env.backends?.onnx?.wasm) {
+  env.backends.onnx.wasm.proxy = false;
+  env.backends.onnx.wasm.wasmPaths = { mjs: ortMjsUrl, wasm: ortWasmUrl };
+  const isolated =
+    typeof self !== 'undefined' &&
+    'crossOriginIsolated' in self &&
+    Boolean(self.crossOriginIsolated);
+  const cores =
+    typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number'
+      ? navigator.hardwareConcurrency
+      : 2;
+  env.backends.onnx.wasm.numThreads = isolated ? Math.min(4, cores) : 1;
+}
 
 export type WorkerInboundMessage =
   | { type: 'warmup'; memoryProfile: NeuralMemoryProfile }
@@ -15,13 +35,16 @@ export type WorkerInboundMessage =
   | { type: 'dispose' };
 
 export type WorkerOutboundMessage =
-  | { type: 'progress'; event: NeuralProgressEvent }
+  | { type: 'progress'; event: NeuralProgressEvent; requestId?: number }
   | { type: 'ready' }
   | { type: 'result'; requestId: number; review: Review; bundle: NeuralBundle }
   | { type: 'error'; requestId?: number; message: string };
 
 let activePipeline: NeuralEnsemblePipeline | null = null;
 let activeProfile: NeuralMemoryProfile | null = null;
+// Serialize inbound worker commands so warmup() + enhance() can never load
+// duplicate ONNX sessions concurrently.
+let messageChain: Promise<void> = Promise.resolve();
 
 function post(msg: WorkerOutboundMessage): void {
   self.postMessage(msg);
@@ -40,7 +63,7 @@ async function ensurePipeline(profile: NeuralMemoryProfile): Promise<NeuralEnsem
 
 self.addEventListener('message', (ev: MessageEvent<WorkerInboundMessage>) => {
   const msg = ev.data;
-  void handleMessage(msg);
+  messageChain = messageChain.then(() => handleMessage(msg));
 });
 
 async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
@@ -64,7 +87,7 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
     if (msg.type === 'enhance') {
       const pipe = await ensurePipeline(msg.memoryProfile);
       const { review, bundle } = await pipe.enhance(msg.review, {
-        onProgress: (event) => post({ type: 'progress', event }),
+        onProgress: (event) => post({ type: 'progress', event, requestId: msg.requestId }),
       });
       post({ type: 'result', requestId: msg.requestId, review, bundle });
     }

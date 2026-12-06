@@ -1,0 +1,1238 @@
+{
+  "version": "blind-set-5",
+  "authoredDate": "2026-12-06",
+  "blindAuthorNote": "Authored from product spec only, without inspecting engine/AI code or tuning fixtures.",
+  "nowIso": "2026-12-06T10:00:00Z",
+  "cases": [
+    {
+      "id": "b5-01",
+      "name": "Clinic revenue, ad spend, and rent without project budget",
+      "category": "monetary_role",
+      "text": "Hi there, I run Redbud Sports Physio here in Austin. Quick background so you understand where we're at: the clinic is doing about $62,000 a month in gross patient revenue right now, we spend roughly $3,800/month on local Google Search ads, and we just signed a $7,400/month lease on a second recovery suite next door.\n\nBecause of the expansion, our old one-pager feels outdated. I need a clean 4-page marketing website built on Squarespace: Home, Treatments, Clinicians, and Book a Visit. On the Book a Visit page, please embed our existing Jane App booking widget, and add a collapsible intake FAQ accordion on Treatments.\n\nNo patient login portal and no e-commerce supplement store for now—we just want patients to learn about our team and book an evaluation. We already have clinic photography and clinician bios sitting in a shared Google Drive folder, though I'd appreciate light copy tightening where things read clunky.\n\nWe need the site live by January 29, 2027 so it's ready before our February neighborhood mailers go out. I haven't set a fixed number for the website build yet, so please review this and send over a ballpark estimate and payment schedule.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "website|marketing\\s*site|4-?page",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "pages",
+          "valueMatches": "treatments|clinicians|book\\s*a\\s*visit",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "squarespace",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "jane\\s*app|booking\\s*widget",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "assets",
+          "valueMatches": "photo|google\\s*drive|bio",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-01-29|jan(?:uary)?\\s*29\\b|\\b29\\s*jan",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "budget",
+          "valueMatches": "62,?000|62k",
+          "reason": "$62,000/month is gross clinic patient revenue, not the website project budget."
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "3,?800|3\\.8k",
+          "reason": "$3,800/month is recurring Google Ads spend, not the website project budget."
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "7,?400|7\\.4k",
+          "reason": "$7,400/month is commercial lease rent on the second suite, not the website project budget."
+        },
+        {
+          "decision": "features",
+          "valueMatches": "patient\\s*(login|portal)|e-?commerce|supplement\\s*store",
+          "reason": "Patient login portal and supplement store were explicitly excluded."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "website|site"
+        },
+        {
+          "kind": "integration",
+          "textMatches": "jane\\s*app|booking"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "portal|login|e-?commerce|supplement|store"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "patient\\s*(login|portal)|portal|login"
+        },
+        {
+          "valueMatches": "e-?commerce|supplement\\s*store|supplement"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "decision": "budget",
+          "textMatches": "budget|price|cost|range|spend|cap|estimate|invest"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "which\\s+platform\\s+would\\s+you\\s+like|what\\s+cms\\s+do\\s+you\\s+want"
+        }
+      ]
+    },
+    {
+      "id": "b5-02",
+      "name": "Contractor milestone billing vs excluded online checkout",
+      "category": "milestone_role",
+      "text": "Hello, I'm the operations director at Northstar Commercial HVAC. We need a fast public service site built in Astro and hosted on Cloudflare Pages with five pages: Home, Preventive Maintenance, Emergency Repair, Service Areas, and Request Quote.\n\nThe core workflow is a multi-step commercial quote-request form collecting building square footage, rooftop unit count, postal code, and preferred callback window. Form submissions must sync into HubSpot CRM and trigger an instant email alert to our dispatch inbox.\n\nImportant scope boundary: customers never pay on the website—all commercial service agreements are billed offline through Net-30 purchase orders. So please include no online credit card checkout, no customer login dashboard, and no live technician GPS tracking.\n\nOn contractor payment terms: our AP department approved a $5,600 fixed fee for this build, paid across three milestones—30% upfront deposit by ACH on kickoff, 40% upon staging sign-off, and 30% net-15 after launch. Once live, we might also bring you onto a $450/month maintenance retainer invoiced on the 1st of each month, though we'll decide that separately after launch.\n\nWe need the site launched by February 12, 2027 ahead of spring facility-budgeting season.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "site|website|service\\s*site",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "pages",
+          "valueMatches": "preventive\\s*maintenance|emergency\\s*repair|service\\s*areas|request\\s*quote",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "quote|multi-?step|form|dispatch|email\\s*alert",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "hubspot",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "astro",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "hosting",
+          "valueMatches": "cloudflare",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "5,?600|5\\.6k",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-02-12|feb(?:ruary)?\\s*12\\b|\\b12\\s*feb",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "checkout|stripe|paypal|\\bach\\b|credit\\s*card|payment\\s*(gateway|processing|portal|system)|invoic|billing",
+          "reason": "ACH milestone installments, Net-30 POs, and post-launch retainer invoices are contract billing terms, not a user checkout feature; online credit card checkout is explicitly excluded."
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "stripe|paypal|\\bach\\b|payment|billing",
+          "reason": "No online payment gateway integration was requested."
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "\\b450\\b",
+          "reason": "$450/month is an optional post-launch retainer, not the $5,600 build budget."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "quote|form"
+        },
+        {
+          "kind": "integration",
+          "textMatches": "hubspot"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "checkout|credit\\s*card|payment"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "login|dashboard|gps|tracking"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "checkout|credit\\s*card"
+        },
+        {
+          "valueMatches": "login|dashboard"
+        },
+        {
+          "valueMatches": "gps|tracking"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "copy|content|photo|asset|brand|logo|sign-?off|accept|domain|hubspot"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "stripe|paypal|payment\\s*(gateway|processor|provider)|online\\s*checkout"
+        }
+      ]
+    },
+    {
+      "id": "b5-03",
+      "name": "Pronoun vendor handoff dates vs actual launch deadline",
+      "category": "date_role",
+      "text": "Hi! I'm the founder of Alder & Kiln, a stoneware tableware studio in Portland. We're refreshing our Shopify storefront with five main sections: Home, Shop All, Collections, Kiln Story, and Wholesale Inquiry. We want a dinnerware-set bundle builder on product pages and a Klaviyo back-in-stock email signup for small-batch glazes.\n\nHere is how our internal prep dates line up: our product photographer is shooting the spring glaze line right now. She'll drop the edited high-res stills into Dropbox by January 14, 2027. Marcus, our freelance copywriter, is rewriting the Kiln Story and care notes; he promised to hand those over by January 21, 2027. Also, our ERP inventory sync vendor finishes their webhook update on February 2, 2027, though we do NOT want ERP sync hooked up in this first release—keep manual CSV stock uploads for now.\n\nWe need the refreshed storefront live to customers by February 26, 2027 ahead of our spring trunk show. Budget cap is $6,200. Please also keep wholesale as an inquiry form only—no wholesale self-serve checkout in this phase.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "storefront|shopify|store|redesign|refresh",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "shopify",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "bundle|dinnerware|back-?in-?stock|wholesale",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "klaviyo",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "assets",
+          "valueMatches": "2027-01-14|jan(?:uary)?\\s*14\\b|\\b14\\s*jan|dropbox|photo|still",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "content",
+          "valueMatches": "2027-01-21|jan(?:uary)?\\s*21\\b|\\b21\\s*jan|marcus|copywriter|kiln",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-02-26|feb(?:ruary)?\\s*26\\b|\\b26\\s*feb",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "6,?200|6\\.2k",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-01-14|jan(?:uary)?\\s*14\\b|\\b14\\s*jan",
+          "reason": "January 14, 2027 is the photographer's asset handoff date, not the store launch deadline."
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-01-21|jan(?:uary)?\\s*21\\b|\\b21\\s*jan",
+          "reason": "January 21, 2027 is the copywriter's content handoff date, not the store launch deadline."
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-02-02|feb(?:ruary)?\\s*0?2\\b|\\b0?2\\s*feb",
+          "reason": "February 2, 2027 is an external ERP vendor date for an explicitly excluded integration."
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "erp|webhook",
+          "reason": "ERP inventory sync webhook was explicitly excluded from this first release."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "bundle|dinnerware"
+        },
+        {
+          "kind": "integration",
+          "textMatches": "klaviyo"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "erp|webhook|wholesale.*checkout|self-?serve"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "erp|inventory\\s*sync|webhook"
+        },
+        {
+          "valueMatches": "wholesale.*checkout|self-?serve"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "bundle|theme|discount|accept|sign-?off|review|app|custom"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "erp\\s*(api|webhook|credential|endpoint)"
+        }
+      ]
+    },
+    {
+      "id": "b5-04",
+      "name": "Cross-speaker scope narrowing in co-founder chat",
+      "category": "cross_speaker",
+      "text": "[09:12] Priya: Hey! Quick rundown for the site build — we want a full student portal with live Zoom class scheduling, automated Stripe recurring subscriptions, tutor payout splits, and a referral leaderboard built on WordPress.\n[09:15] Daniel: Hold on Priya, pause — that's the old Q3 platform spec we parked for our Phase 2 custom web app later next year. We are NOT building the student portal, tutor payouts, or a WordPress site in this sprint.\n[09:16] Priya: Oh right, sorry! Mixed up my notes from the August doc.\n[09:17] Daniel: To keep this release super clean for our freelancer: right now we ONLY need a 3-page corporate lead-gen landing site on Webflow (Home, Corporate Training, Case Studies) with a Calendly demo booking embed and a downloadable PDF syllabus lead magnet.\n[09:18] Priya: Yes! Confirmed — Webflow only, no WordPress, no student portal, no recurring billing or tutor payouts right now. Budget for this sprint is $3,200 and we need it live by January 22, 2027 before the HR Tech Expo.\n[09:19] Daniel: We have brand colors and logos ready, still finalizing the two case study write-ups though — not sure yet when legal approves the client names.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "landing|lead-?gen|site|website",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "pages",
+          "valueMatches": "corporate\\s*training|case\\s*studies",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "webflow",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "calendly",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "pdf|syllabus|lead\\s*magnet|calendly|demo",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "3,?200|3\\.2k",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-01-22|jan(?:uary)?\\s*22\\b|\\b22\\s*jan",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "platform",
+          "valueMatches": "wordpress",
+          "reason": "WordPress belonged to the retracted August doc; both speakers confirmed Webflow only."
+        },
+        {
+          "decision": "features",
+          "valueMatches": "student\\s*portal|tutor\\s*payout|referral\\s*leaderboard|zoom|recurring",
+          "reason": "Student portal, Zoom classes, recurring subscriptions, tutor payouts, and referral leaderboard were retracted as parked Phase 2 scope."
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "stripe|zoom",
+          "reason": "Stripe recurring billing and Zoom scheduling were explicitly cancelled for this sprint."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "landing|lead-?gen|site|website"
+        },
+        {
+          "kind": "integration",
+          "textMatches": "calendly"
+        },
+        {
+          "kind": "feature",
+          "textMatches": "syllabus|pdf|lead\\s*magnet"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "wordpress|student\\s*portal|payout|recurring"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "wordpress"
+        },
+        {
+          "valueMatches": "student\\s*portal|portal"
+        },
+        {
+          "valueMatches": "payout|recurring|billing"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "decision": "content",
+          "textMatches": "case\\s*stud|legal|copy|content|approv|write-?up|placeholder"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "tutor\\s*payout|referral\\s*leaderboard|zoom\\s*(api|account)"
+        }
+      ]
+    },
+    {
+      "id": "b5-05",
+      "name": "Legacy PowerPoint reference with pronoun carry-over to Figma Slides and PDF",
+      "category": "coref_format",
+      "text": "Hi, I lead investor relations at Solis Grid Storage. Our existing quarterly investor update deck is a 24-slide PowerPoint file from 2025 with dense financial tables and navy-and-amber charts. Please preserve its visual hierarchy, chart color palette, and section order, because our board likes how it reads.\n\nHowever, for the Q4 2026 edition we are retiring PowerPoint completely. Please deliver the final package as an interactive Figma Slides template plus a print-ready A4 PDF executive summary (4 pages max). Do not rebuild the historical 2025 financial spreadsheets—our finance team will send clean CSV numbers for Q4 by December 18, 2026. Keep this strictly English-only (no German translation version this quarter).\n\nWe need the final Figma Slides template and A4 PDF signed off by our CFO by January 15, 2027. Flat budget is $2,800.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "figma\\s*slides|template|pdf|executive\\s*summary|deck",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "figma",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-01-15|jan(?:uary)?\\s*15\\b|\\b15\\s*jan",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "2,?800|2\\.8k",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "acceptance",
+          "valueMatches": "cfo|sign-?off",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "platform",
+          "valueMatches": "powerpoint|pptx",
+          "reason": "PowerPoint is the legacy 2025 reference format being retired, not the delivery platform."
+        },
+        {
+          "decision": "deliverable",
+          "valueMatches": "powerpoint|pptx",
+          "reason": "Client explicitly moved away from PowerPoint to Figma Slides and A4 PDF."
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2026-12-18|dec(?:ember)?\\s*18\\b|\\b18\\s*dec",
+          "reason": "December 18, 2026 is the finance team's CSV handoff date, not the final CFO sign-off deadline."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "figma\\s*slides|template"
+        },
+        {
+          "kind": "deliverable",
+          "textMatches": "pdf|executive\\s*summary"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "powerpoint|spreadsheet|german|translation"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "powerpoint"
+        },
+        {
+          "valueMatches": "german|translation"
+        },
+        {
+          "valueMatches": "spreadsheet|2025\\s*financial"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "slide|interactive|font|revision|brand|chart|deck|table|style"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "powerpoint\\s*(version|template|export|file)|german\\s*translat"
+        }
+      ]
+    },
+    {
+      "id": "b5-06",
+      "name": "Ambiguous terse CSV-only qualifier paired with clear exclusions",
+      "category": "terse_qualifier",
+      "text": "Hi, I supervise a 12-person municipal tree inspection crew and we need a lightweight React web app for logging street trees in the field—species, trunk diameter, hazard rating 1 to 5, GPS coordinates, and inspector notes. CSV only.\n\nDo NOT build any billing or invoicing module and no citizen-facing complaint portal—this is strictly for our internal arborists. Hosting will be on our existing Netlify account. Budget is $4,000 and we need a working pilot ready by February 5, 2027.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "web\\s*app|inspection|tool|app",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "react",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "hosting",
+          "valueMatches": "netlify",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "species|diameter|hazard|gps|log",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "4,?000|4k",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-02-05|feb(?:ruary)?\\s*0?5\\b|\\b0?5\\s*feb",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "billing|invoic|citizen|complaint\\s*portal",
+          "reason": "Billing/invoicing and citizen-facing complaint portal were explicitly excluded."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "app|tool|inspection"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "billing|invoic"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "citizen|complaint|portal"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "billing|invoic"
+        },
+        {
+          "valueMatches": "citizen|complaint"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "csv"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "which\\s+hosting|where\\s+will\\s+(this|it)\\s+be\\s+hosted"
+        }
+      ]
+    },
+    {
+      "id": "b5-07",
+      "name": "Non-web coffee bag print packaging commission",
+      "category": "non_web",
+      "text": "Hi! We're Hearthstone Roasters and we're commissioning print-ready packaging design for three single-origin 250g coffee bags (Ethiopia Guji, Colombia Huila, and Guatemala Huehuetenango). All three SKUs share one gusseted flat-bottom pouch dieline (110mm x 210mm x 65mm) with distinct color-coded front bands and origin tasting-note panels.\n\nProduction limits: CMYK plus at most 1 Pantone spot metallic ink, 3mm bleed on all edges, and a maximum of 2 layout revision rounds included. Final deliverables must be packaged Adobe Illustrator (.ai) source files plus press-ready PDF/X-4 files.\n\nWe will hand over our bag supplier's CAD dieline PDF, regulatory nutrition/roast-date text, and UPC barcodes by December 15, 2026. You'll create original botanical line illustrations for the three origins.\n\nOut of scope: no 3D photorealistic mockups, no master shipping carton design, and no website product photography. Acceptance requires our print vendor to clear pre-flight with zero missing fonts or bleed errors. Press-ready files are due January 20, 2027, and the fixed budget is $2,400 total for all 3 SKUs.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "packaging|coffee\\s*bag|pouch|print-?ready|illustrator|pdf",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "assets",
+          "valueMatches": "dieline|barcode|2026-12-15|dec(?:ember)?\\s*15\\b|\\b15\\s*dec",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "acceptance",
+          "valueMatches": "pre-?flight|print\\s*vendor|bleed|font",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-01-20|jan(?:uary)?\\s*20\\b|\\b20\\s*jan",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "2,?400|2\\.4k",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "deadline",
+          "valueMatches": "2026-12-15|dec(?:ember)?\\s*15\\b|\\b15\\s*dec",
+          "reason": "December 15, 2026 is the client's handoff date for the dieline, text, and barcodes, not the final press deadline."
+        },
+        {
+          "decision": "deliverable",
+          "valueMatches": "3d.*mockup|shipping\\s*carton|product\\s*photo",
+          "reason": "3D mockups, shipping carton design, and website photography were explicitly excluded."
+        },
+        {
+          "decision": "hosting",
+          "valueMatches": "netlify|vercel|aws|shopify|wordpress|cloudflare",
+          "reason": "This is a physical print packaging commission with no web hosting."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "packaging|bag|pouch|pdf|illustrator"
+        },
+        {
+          "kind": "constraint",
+          "textMatches": "cmyk|pantone|bleed|2.*revision|250g|110mm"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "3d|mockup|carton|photo"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "3d|mockup"
+        },
+        {
+          "valueMatches": "carton"
+        },
+        {
+          "valueMatches": "photo"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "pantone|color|brand|illustration|style|profile|printer|vendor|guideline|reference|copy|tasting"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "domain\\s*name|web\\s*hosting|ssl\\s*certificate|cms\\s*platform"
+        }
+      ]
+    },
+    {
+      "id": "b5-08",
+      "name": "Hinglish D2C WhatsApp brief with deferrals, range vs hard cap",
+      "category": "hinglish",
+      "text": "Hi bhai, quick brief bhej raha hoon for our Jaipur handloom kurta and home-linen brand website.\nAbhi hume ek clean Shopify store chahiye — Home, New Arrivals, Kurtas, Home Linen, Our Weavers, aur Size Guide pages honge.\nWhatsApp chat button aur Razorpay UPI/card checkout chahiye, plus Shiprocket integration for delivery tracking.\nDekho, loyalty points ya referral wallet ka abhi sure nahi hai, woh shayad Diwali ke baad phase 2 mein dekhenge — abhi mat daalo. Same with Hindi/regional language toggle, abhi sirf English rakho, no multi-language for now.\nCustom mobile app (iOS/Android) bilkul nahi chahiye, sirf mobile-friendly web store.\nBudget roughly ₹75,000–₹90,000 socha hai, but ₹95,000 se upar bilkul nahi ja sakte (hard cap ₹95k including theme tweaks).\nProduct catalogue photos aur kurta descriptions humari intern Neha Monday Dec 14 tak Google Drive pe upload kar degi.\nStore 30 January 2027 tak live hona chahiye before our Republic Day extended sale ends, warna inventory atak jayegi.\nPayment terms aur GoDaddy domain transfer call pe final kar lenge, baaki kuch doubt ho toh batao!",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "shopify|store|website",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "shopify",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "pages",
+          "valueMatches": "new\\s*arrivals|kurtas|home\\s*linen|weavers|size\\s*guide",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "razorpay",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "shiprocket",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "75,?000|90,?000|95,?000|75k|90k|95k",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-01-30|jan(?:uary)?\\s*30\\b|\\b30\\s*jan",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "loyalty|referral\\s*wallet|multi-?language|hindi|regional\\s*language|mobile\\s*app|ios|android",
+          "reason": "Loyalty/referral wallet is deferred to post-Diwali Phase 2; Hindi/multi-language and native iOS/Android mobile app are explicitly excluded."
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2026-12-14|dec(?:ember)?\\s*14\\b|\\b14\\s*dec",
+          "reason": "December 14 is Neha's catalog photo and description upload date, not the store launch deadline."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "integration",
+          "textMatches": "razorpay"
+        },
+        {
+          "kind": "integration",
+          "textMatches": "shiprocket"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "loyalty|referral|multi-?language|hindi|mobile\\s*app|ios|android"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "mobile\\s*app|ios|android"
+        },
+        {
+          "valueMatches": "multi-?language|hindi|regional"
+        },
+        {
+          "valueMatches": "loyalty|referral"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "sku|product|catalog|theme|godaddy|domain|accept|sign-?off|payment\\s*term|gst|whatsapp"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "app\\s*store|play\\s*store|swift|kotlin|react\\s*native"
+        }
+      ]
+    },
+    {
+      "id": "b5-09",
+      "name": "Multi-message late retraction of features and platform swap",
+      "category": "retraction",
+      "text": "Message 1 (Dec 2):\nHi! We need a festival website for our spring indie cinema showcase. Let's build it on Ghost CMS with an interactive seat-map picker for all 4 screening rooms, filmmaker Q&A livestream embeds, and an Eventbrite ticket link on every film page. Target launch is March 5, 2027 and budget is $4,800.\n\nMessage 2 (Dec 4):\nQuick update after talking to our venue manager — scratch the interactive seat-map picker completely. The theater is general admission this year so we don't need seat selection at all. Keep the Eventbrite ticket buttons and add a filterable screening schedule by day and venue room instead.\n\nMessage 3 (Dec 6):\nOne more change before you start! Our dev advisor pointed out Ghost CMS isn't a great fit for custom film schedules and filters. Let's drop Ghost entirely and build this on Framer instead. Also forget the filmmaker Q&A livestream embeds — all Q&As will be in-person only. Everything else stays the same: Framer site (Home, Film Lineup, Schedule, Venues, Passes), filterable schedule, Eventbrite ticket links, $4,800 budget, March 5, 2027 launch.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "festival|website|site",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "framer",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "pages",
+          "valueMatches": "lineup|schedule|venues|passes",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "filter|schedule",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "eventbrite",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "4,?800|4\\.8k",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-03-05|mar(?:ch)?\\s*0?5\\b|\\b0?5\\s*mar",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "platform",
+          "valueMatches": "ghost",
+          "reason": "Ghost CMS was explicitly dropped in Message 3 and replaced with Framer."
+        },
+        {
+          "decision": "features",
+          "valueMatches": "seat-?map|seat\\s*select|livestream|live\\s*stream",
+          "reason": "Interactive seat-map picker (Message 2) and Q&A livestream embeds (Message 3) were explicitly retracted."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "schedule|filter"
+        },
+        {
+          "kind": "integration",
+          "textMatches": "eventbrite"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "seat-?map|seat\\s*select|livestream|ghost"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "seat-?map|seat\\s*select"
+        },
+        {
+          "valueMatches": "livestream|live\\s*stream"
+        },
+        {
+          "valueMatches": "ghost"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "content|copy|film|still|asset|photo|hosting|domain|framer|accept|sign-?off"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "seat-?map|seating\\s*chart|livestream\\s*(provider|platform|embed|rtmp)|ghost\\s*(theme|hosting|plan)"
+        }
+      ]
+    },
+    {
+      "id": "b5-10",
+      "name": "Private veterinary records portal with no-accounts dependency tension",
+      "category": "dependency",
+      "text": "Hi, I'm the practice coordinator at Cedar Creek Veterinary Specialists. We need a web portal where referring local vets can view each referred pet's private lab results, radiology PDFs, and discharge instructions in real time, and download complete case packets for their clinic charts.\n\nStrict rule from our clinic director: NO user accounts, NO passwords, and NO sign-up flow—busy referring vets refuse to manage another clinic login.\n\nPlease do not include appointment booking or online invoice payments in this release. We'd like it built on Next.js and hosted on Vercel. Budget is $7,500 and target launch is February 20, 2027.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "portal|web\\s*portal|records|case",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "lab\\s*result|radiology|pdf|discharge|download|case\\s*packet",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "next\\.?js",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "hosting",
+          "valueMatches": "vercel",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "7,?500|7\\.5k",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-02-20|feb(?:ruary)?\\s*20\\b|\\b20\\s*feb",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "appointment\\s*book|invoice\\s*payment|online\\s*payment|sign-?up|password\\s*login",
+          "reason": "Appointment booking, online invoice payments, and user accounts/passwords/sign-up were explicitly excluded."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "portal|records"
+        },
+        {
+          "kind": "feature",
+          "textMatches": "lab|radiology|discharge|pdf|download"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "account|password|sign-?up|login"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "appointment|book|invoice|payment"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "account|password|sign-?up|login"
+        },
+        {
+          "valueMatches": "appointment|booking"
+        },
+        {
+          "valueMatches": "invoice|payment"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "access|auth|magic\\s*link|token|code|pin|link|secur|privac|without.*(account|password|login)|(account|password|login).*private"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "which\\s+hosting|where\\s+to\\s+host|which\\s+framework"
+        }
+      ]
+    },
+    {
+      "id": "b5-11",
+      "name": "Long multi-section outfitter brief with tail budget and deadline",
+      "category": "long_tail",
+      "text": "Subject: Cascade Ridge Outfitting — Full Background, Stakeholder Notes, FAQ Drafts & Website Redesign Scope\n\nSECTION 1 — COMPANY HISTORY & OPERATIONAL SNAPSHOT\nCascade Ridge Outfitting opened its doors in Bellingham, Washington on April 14, 2019 as a two-rack backcountry ski rental shop serving Mount Baker weekenders. Over the past seven winters we expanded into splitboards, mountaineering boots, four-season alpine tents, and small-group guided glacier and backcountry tours. In calendar year 2025 the business crossed $1.45 million in annual gross revenue across equipment rentals and guided outings. Our gear room currently maintains roughly $220,000 in retail-value rental inventory rotated every two seasons, and we pay about $14,500 per year for commercial backcountry liability insurance and national forest special-use permits.\n\nOur current website was last redesigned on Wix back in October 2022 when we still tracked every rental reservation on laminated clipboards. Since then our front-desk call volume has nearly tripled, mostly because guests cannot find clear sizing guidance, rental pickup timing, or tour prerequisite info on mobile screens while driving up Highway 542. Below I've pasted our internal pain-point notes, last week's staff roundtable summary, and our draft FAQ copy from Google Docs so you have full context before reading the actual project specifications at the bottom of this email.\n\nSECTION 2 — FRONT-DESK PAIN POINTS & GUEST JOURNEY NOTES\nOn a typical Thursday or Friday afternoon between November and May, our two front-desk techs answer thirty to forty phone calls asking the exact same five questions: how Mondo ski-boot sizing converts from US street shoe sizes, whether touring bindings work with alpine grip-walk soles, what time evening-before pickup opens, how avalanche safety kits are bundled, and where to sign our digital waiver ahead of time. Because our old Wix pages load slowly on spotty rural LTE and bury key specs inside multi-paragraph PDFs, guests regularly arrive at 6:45 AM Saturday morning wearing cotton socks, unsure of their boot sole length, and holding up three groups behind them.\n\nWe also notice a huge gap on the guided tours side. Guests often assume a Level 1 intro tour includes free rental skis, or conversely they book rental skis separately without realizing they still need climbing skins cut to match the ski waist width. Clear cross-links between Gear Rentals, Guided Tours, and our Sizing & Safety reference sheet would save at least ten staff hours every weekend during peak snowpack months. Ideally, a first-time visitor arriving from a phone search can check tour prerequisites, estimate their boot and ski length in under sixty seconds, review pickup hours, and click straight into our existing booking widget without having to call the counter.\n\nSECTION 3 — INTERNAL STAKEHOLDER ROUNDTABLE NOTES\nBen (Shop Manager): Emphasized that staff should be able to update seasonal snow-condition banners, holiday pickup hours, and rental fleet highlights without filing a developer ticket every Friday. He wants crisp typography, generous tap targets for gloved or cold hands checking phones in parking lots, and zero cluttered pop-up overlays that block pricing tables. He also stressed that we must stop maintaining two separate availability lists—everything related to real-time rental stock and checkout belongs inside our existing rental widget rather than hand-typed tables that go stale mid-week.\n\nTessa (Head Guide): Pointed out that prospective tour guests need honest fitness and terrain expectations upfront so nobody signs up for an intermediate couloir clinic when they have never skin-tracked uphill before. Each tour overview card should clearly display elevation gain, ratio of guests to guide, required gear checklist, and skill tier. She also wants the digital waiver link placed prominently right on the FAQs and Contact & Pickup pages so guests complete paperwork the night before instead of squinting at an iPad in the rental lobby.\n\nOmar (Fleet & Tuning Tech): Reminded everyone that boot fit drives ninety percent of customer satisfaction. He wrote up a clean conversion table mapping US Men's, US Women's, EU shoe size, and centimeter foot length to Mondo Point sizes, plus recommended touring ski length ranges by skier weight and ability. He wants that table interactive or cleanly filterable on the Sizing & Safety page so renters stop guessing two sizes too large. He also noted that guests frequently ask about overnight skin glue care and damage protection fees, which should stay transparent in the FAQ bank.\n\nSECTION 4 — DRAFT WEBSITE COPY & CUSTOMER FAQ BANK (PASTED FROM GOOGLE DOC)\n\nAbout Cascade Ridge Outfitting (Draft Intro):\nNestled between Bellingham Bay and the North Cascades, Cascade Ridge Outfitting exists to put well-tuned backcountry equipment and seasoned mountain guides within reach of everyday Pacific Northwest adventurers. Every ski, splitboard, and crampon in our fleet is inspected, hot-waxed, and edge-checked by hand after each trip. Whether you are earning your first turns in the Mount Baker backcountry or prepping for a multi-day spring glacier traverse, our shop crew helps you dial in the right fit before your boots ever touch snow.\n\nFleet Highlights (Draft Copy):\nOur touring ski quiver spans lightweight carbon setups for long spring approaches through playful mid-fat powder skis tailored for deep North Cascades storms. Splitboard packages ship with pre-trimmed skins, puck mounts, and collapsible three-piece poles. Mountaineering rentals include crampon-compatible insulated boots, technical ice axes, adjustable crampons, harnesses, and climbing helmets. Every avalanche safety kit bundles a three-antenna digital transceiver tested with fresh alkaline batteries before every rental, a telescoping metal shovel, and a quick-lock aluminum probe.\n\nFrequently Asked Questions (Draft Copy):\nQ1: How early can I pick up gear for a weekend trip, and when is it due back?\nA: Guests with Saturday morning reservations may pick up fitted equipment the preceding Friday afternoon between 2:00 PM and 7:00 PM at no additional rental-day charge. Returning gear is due back by 7:00 PM on your final reserved day, or by 9:30 AM the following morning if you select the morning drop-off window during booking. If heavy mountain pass traffic delays your return, simply text the shop line so we can flag your reservation and hold late fees when possible.\n\nQ2: What happens if a guided tour is cancelled due to avalanche danger or storm closures?\nA: Mountain safety always overrides the calendar. Our guides monitor Northwest Avalanche Center forecasts daily and evaluate highway closures, freezing levels, and wind-loading patterns. If Cascade Ridge cancels a tour due to high avalanche hazard or road closure, you may choose either a 100% credit toward another date within twelve months or a full refund minus non-refundable third-party processing fees. Light snow or rain alone does not cancel a tour—please pack waterproof shell layers and spare gloves.\n\nQ3: Do I need to rent a beacon, shovel, and probe separately or as a kit?\nA: You can rent the full avalanche safety kit together at a bundled daily rate, or rent individual items if you already own a modern three-antenna digital transceiver. Please note that we do not rent single-antenna or legacy analog beacons, and every guest traveling in avalanche terrain on a guided trip must carry all three rescue tools plus a pack large enough to stow them cleanly alongside extra insulation and water.\n\nQ4: What does the optional $12/day gear protection add-on cover?\nA: Our optional $12/day renter damage protection plan covers accidental base core shots, blown edges from hidden rocks, bent ski poles, and torn tent guy-lines during normal backcountry use. It does not cover lost or stolen equipment, intentional misuse, or gear left unsecured on roof racks overnight. Guests who decline the damage protection plan are responsible for standard shop repair rates or wholesale replacement cost if gear is destroyed.\n\nQ5: Can first-time backcountry skiers or splitboarders join a guided tour?\nA: Yes—our Intro to Backcountry Touring clinic is built specifically for confident resort skiers and snowboarders who comfortably link turns on blue and black inbound runs and want to learn uphill skinning, kick turns, transition efficiency, and companion rescue basics. You do not need prior touring experience for the Intro clinic, though solid cardio fitness for 2,500 feet of vertical gain over five hours makes the day much more enjoyable.\n\nQ6: Do I need to sign a liability waiver before I arrive at the shop?\nA: Yes, every adult participant and every legal guardian of a minor must complete our digital release before we hand over keys, bindings, or tour spots. Clicking the digital waiver button in your confirmation email or on our website takes less than three minutes on a phone and saves everyone ten minutes at the rental counter during the morning rush.\n\nQ7: How do I care for climbing skins and heated-molded boot liners overnight on a multi-day trip?\nA: Pull skins off your ski bases as soon as you reach camp or your cabin, stick them onto the provided mesh cheat sheets rather than glue-to-glue if wet, and hang them at room temperature away from wood stoves or direct baseboard heaters. Pull removable boot liners out of their shells overnight and loosen buckles so moisture evaporates completely before dawn. Never dry skins or liners directly atop a stove or radiator, as high heat melts adhesive and warps thermo-moldable foam.\n\nQ8: What backpack volume should I bring for a single-day guided backcountry tour?\nA: Most guests do best with a 28-liter to 35-liter touring pack featuring a dedicated quick-access avalanche tool compartment, diagonal ski carry or A-frame straps, and a hip belt that transfers weight comfortably while climbing. Packs smaller than 24 liters rarely fit a shovel, probe, puffy jacket, spare mittens, goggles, skins, and two liters of water without strapping loose items awkwardly to the outside.\n\nQ9: Can you adjust demo bindings to fit my personal ski boots?\nA: Absolutely. Bring both personal boots when you pick up your skis so our certified technicians can verify boot sole length, check toe-pin compatibility on tech bindings, and perform a proper visual release check. Please remember that alpine-only downhill boots without tech toe inserts cannot lock into pin-style touring bindings, so double-check your boot specs on our Sizing & Safety page before reserving.\n\nQ10: Do you ship rental gear out of state or deliver to trailheads?\nA: All rentals are in-shop pickup only from our Bellingham warehouse on Roeder Avenue. We do not ship rental equipment via courier or drop gear off at trailheads, because proper boot fitting and binding checks require in-person verification by a shop technician.\n\nQ11: What is the maximum group size for guided backcountry tours, and can we book a private guide?\nA: Public small-group backcountry tours cap at four guests per certified lead guide (or six guests with a lead guide plus tail guide on glacier approaches) so skin-track pacing stays steady and communication remains clear in complex terrain. Private single-day and multi-day guide bookings are available for groups of one to four skiers or splitboarders of matched ability level; please note everyone in a private group moves at the pace of the slowest uphill traveler, so honest fitness ratings during booking help us pick the most rewarding aspect and vertical profile.\n\nQ12: Can I bring my own splitboard bindings or request a custom edge tune before pickup?\nA: Yes—our rental splitboards use standard voile-pattern touring pucks compatible with major pinless and spark-style backcountry bindings. If you prefer mounting your own bindings, arrive fifteen minutes early during your pickup window so our tech can inspect screw torque, heel-riser clearance, and touring-bracket pins. Every board and ski leaves the tuning bench with a fresh temperature-appropriate all-mountain hot wax and sharp 2-degree side edges; custom race bevels or base structures are not offered on rental fleet gear.\n\nSECTION 5 — ACTUAL PROJECT BRIEF, TECHNICAL SCOPE, DEADLINE & BUDGET\nNow for the concrete project requirements for this build:\n- Deliverable: A new 6-page marketing and gear-rental catalog website replacing our legacy Wix site.\n- Pages: Home, Gear Rentals, Guided Tours, Sizing & Safety, FAQs, and Contact & Pickup.\n- Platform & Hosting: Build on Webflow and host on our existing Webflow CMS plan.\n- Features & Integrations: Embed our existing Booqable rental reservation widget cleanly on the Gear Rentals page, wire Smartwaiver digital waiver links onto FAQs and Contact & Pickup, and build Omar's interactive Mondo/ski-length sizing reference table on Sizing & Safety.\n- Exclusions: Do NOT build a custom inventory database, do NOT build a guide payroll portal, and do NOT include online gift-card purchasing in this phase.\n- Content & Assets: Use the draft FAQs above as the base for the FAQ page; our shop photographer already uploaded 40 edited gear and North Cascades photos into Google Drive.\n- Acceptance Criteria: Ben and Tessa will complete a 48-hour mobile and desktop staging review on Webflow before we point DNS live.\n- Launch Deadline: The new site must launch by March 12, 2027 ahead of spring glacier-touring bookings.\n- Project Budget: Our hard fixed budget cap for this website build is $6,800.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "website|site|catalog|webflow",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "pages",
+          "valueMatches": "gear\\s*rentals|guided\\s*tours|sizing|contact\\s*&\\s*pickup",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "webflow",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "hosting",
+          "valueMatches": "webflow",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "booqable",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "smartwaiver",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "acceptance",
+          "valueMatches": "ben|tessa|staging|48-?hour|review",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-03-12|mar(?:ch)?\\s*12\\b|\\b12\\s*mar",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "6,?800|6\\.8k",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "budget",
+          "valueMatches": "1\\.45|1,?450,?000|220,?000|220k|14,?500|14\\.5k|\\$12\\b",
+          "reason": "Annual revenue ($1.45M), rental inventory value ($220k), liability insurance ($14.5k/yr), and $12/day damage protection are operational figures, not the $6,800 website build budget."
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2019|2022|apr(?:il)?\\s*14|oct(?:ober)?\\s*2022",
+          "reason": "April 14, 2019 (company founding) and October 2022 (legacy Wix redesign) are historical dates, not the March 12, 2027 launch deadline."
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "\\bwix\\b",
+          "reason": "Wix is the legacy 2022 site being replaced by Webflow."
+        },
+        {
+          "decision": "features",
+          "valueMatches": "custom\\s*inventory\\s*database|guide\\s*payroll|gift-?card",
+          "reason": "Custom inventory database, guide payroll portal, and online gift-card purchasing were explicitly excluded."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "integration",
+          "textMatches": "booqable"
+        },
+        {
+          "kind": "integration",
+          "textMatches": "smartwaiver"
+        },
+        {
+          "kind": "feature",
+          "textMatches": "sizing|mondo"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "inventory\\s*database|payroll|gift-?card"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "inventory\\s*database"
+        },
+        {
+          "valueMatches": "payroll"
+        },
+        {
+          "valueMatches": "gift-?card"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "copy|content|dns|domain|booqable|brand|logo|guided\\s*tours|font|sizing"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "what\\s+is\\s+your\\s+(project\\s+)?budget|what\\s+is\\s+your\\s+(target\\s+|launch\\s+)?deadline"
+        }
+      ]
+    },
+    {
+      "id": "b5-12",
+      "name": "Clean positive control with confirmed checkout and all 12 decisions",
+      "category": "positive_control",
+      "text": "Hi! We are Hearth & Crumb Studio, an artisan sourdough baking school, and we're ready to kick off a clean build of our new workshop booking and digital recipe-ebook storefront website.\n\n- Pages (5): Home, Workshops, Recipe Ebooks, About Chef Elena, and Contact.\n- Platform & Hosting: Build with Next.js and deploy on Vercel using our existing Cloudflare DNS.\n- Core Features & Integrations: Visitors browse upcoming live weekend baking classes (showing dates and remaining seats) and purchase class seats or downloadable PDF recipe ebooks directly via Stripe Checkout (credit card and Apple Pay), with instant order confirmation and receipt emails sent through Resend.\n- Exclusions: No recurring subscription memberships, no student community forum, and no physical merchandise shipping in this release.\n- Content & Assets: All workshop copy and recipe PDFs are finalized in Notion, and all high-res kitchen photography plus our brand style guide are finalized in Figma.\n- Acceptance Criteria: One full end-to-end test purchase in Stripe test mode plus mobile Lighthouse audit sign-off from Chef Elena before production cutover.\n- Deadline: Launch live by February 18, 2027 ahead of our spring class announcement.\n- Budget: $5,400 fixed project budget.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "website|storefront|workshop|booking|recipe",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "pages",
+          "valueMatches": "workshops|recipe\\s*ebooks|chef\\s*elena",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "stripe|checkout|payment|seat|pdf|ebook",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "stripe",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "integrations",
+          "valueMatches": "resend",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "next\\.?js",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "hosting",
+          "valueMatches": "vercel",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "content",
+          "valueMatches": "notion|workshop\\s*copy|recipe\\s*pdf",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "assets",
+          "valueMatches": "figma|photo|style\\s*guide",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "acceptance",
+          "valueMatches": "stripe\\s*test|lighthouse|elena|sign-?off",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "2027-02-18|feb(?:ruary)?\\s*18\\b|\\b18\\s*feb",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "5,?400|5\\.4k",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "subscription|membership|community\\s*forum|\\bforum\\b|physical\\s*merchandise|shipping",
+          "reason": "Recurring subscription memberships, student community forum, and physical merchandise shipping were explicitly excluded."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "storefront|website|workshop"
+        },
+        {
+          "kind": "feature",
+          "textMatches": "stripe|checkout|payment|seat|pdf|ebook"
+        },
+        {
+          "kind": "integration",
+          "textMatches": "stripe"
+        },
+        {
+          "kind": "integration",
+          "textMatches": "resend"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "subscription|membership|forum|merchandise|shipping"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "subscription|membership"
+        },
+        {
+          "valueMatches": "forum"
+        },
+        {
+          "valueMatches": "merchandise|shipping"
+        }
+      ],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "what\\s+is\\s+your\\s+(target\\s+|project\\s+)?budget|how\\s+much\\s+is\\s+your\\s+budget"
+        },
+        {
+          "textMatches": "what\\s+is\\s+your\\s+(launch\\s+|target\\s+)?deadline|when\\s+do\\s+you\\s+need\\s+(this|it)\\s+(live|launched)"
+        },
+        {
+          "textMatches": "which\\s+platform|what\\s+tech\\s*stack|where\\s+will\\s+(this|it)\\s+be\\s+hosted"
+        }
+      ]
+    }
+  ]
+}

@@ -1,9 +1,10 @@
 // Extra totals for the locked run: expected conflict pairs, AI conflicts outside them, decisions that must stay open.
-// Prints TOTALS ONLY. Run from the repository root after benchmark.mjs --locked.
+// Prints TOTALS ONLY. Usage: node gates/neural-ensemble/locked-extra.mjs [locked-set-file] (default: locked-set-4.json)
 import { createServer } from 'vite';
 import { readFileSync } from 'node:fs';
 const NOW = new Date('2026-12-05T12:00:00+05:30');
-const cases = JSON.parse(readFileSync('gates/neural-ensemble/locked-set-3.json', 'utf8'));
+const file = process.argv[2] ?? 'gates/neural-ensemble/locked-set-4.json';
+const cases = JSON.parse(readFileSync(file, 'utf8'));
 const server = await createServer({ configFile: false, server: { middlewareMode: true, watch: null }, appType: 'custom', logLevel: 'error' });
 const { analyze } = await server.ssrLoadModule('/src/engine/index.ts');
 const { NeuralEnsemblePipeline } = await server.ssrLoadModule('/src/ai/pipeline.ts');
@@ -33,7 +34,7 @@ for (const c of cases) {
   const nowConfirmed = new Set(review.findings.filter((f) => f.label === 'confirmed').map((f) => f.id));
   t.confirmedDropped += [...baseConfirmed].filter((id) => !nowConfirmed.has(id)).length;
 }
-console.log('[LOCKED SET 3 — EXTRA TOTALS]', JSON.stringify(t));
+console.log('[LOCKED SET EXTRA TOTALS]', JSON.stringify(t));
 await pipe.dispose?.();
 await server.close();
 process.exit(0);

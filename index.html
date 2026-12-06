@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#efeadf" />
+    <meta name="theme-color" content="#f5f5f0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>BriefReady: turn a vague client request into a grounded brief</title>
     <meta
       name="description"
-      content="Paste a client chat or email to separate confirmed requirements from vague wording and missing decisions, edit a grounded draft brief, and copy prioritised questions."
+      content="Paste a client chat or email to separate confirmed scope from vague wording and missing decisions, edit a grounded brief, and copy prioritised questions."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="BriefReady" />
+    <meta property="og:site_name" content="BriefReady by Thanmay BD" />
     <meta property="og:title" content="BriefReady: turn a vague client request into a grounded brief" />
     <meta property="og:description" content="Paste a client chat or email. See what is Confirmed, Unclear or Missing beside the exact words, then copy an honest draft brief and client questions. Runs entirely in your browser." />
     <meta property="og:url" content="https://thanmaybd-maker.github.io/briefready/" />
@@ -20,9 +20,35 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="BriefReady marks the words modern and quickly as Unclear and website as Confirmed: 1 of 12 decisions settled." />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://thanmaybd-maker.github.io/briefready/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "BriefReady",
+        "alternateName": "BriefReady by Thanmay BD",
+        "url": "https://thanmaybd-maker.github.io/briefready/",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Any modern web browser",
+        "isAccessibleForFree": true,
+        "description": "BriefReady by Thanmay BD turns a client chat or email into a grounded project brief in the browser, linking every confirmed line to exact quotes and surfacing vague wording and missing decisions as prioritised questions.",
+        "featureList": [
+          "Confirmed, Unclear and Missing decisions with exact source quotes",
+          "Editable draft brief and deliverables checklist",
+          "Up to seven prioritised client questions to copy",
+          "Optional on-device AI check that only adds items for review"
+        ],
+        "author": { "@type": "Person", "name": "Thanmay BD" }
+      }
+    </script>
   </head>
   <body>
-    <noscript>BriefReady runs entirely in your browser and requires JavaScript enabled to analyse requests.</noscript>
+    <noscript>
+      <h1>BriefReady by Thanmay BD: turn a client request into a brief</h1>
+      <p>Paste one client message, email or chat thread. BriefReady by Thanmay BD marks each scoping decision as Confirmed, Unclear or Missing and links every confirmed line to the client's exact words.</p>
+      <p>You get an editable draft brief, a deliverables checklist, the things the client ruled out, and up to seven client questions ranked by priority. It runs entirely in your browser and the request is not sent over the network.</p>
+      <p>BriefReady needs JavaScript enabled to analyse a request.</p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

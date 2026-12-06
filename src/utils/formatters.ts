@@ -1,4 +1,4 @@
-import type { Constraint, Draft } from '../engine';
+import { META, type Constraint, type DecisionKey, type Draft, type Finding } from '../engine';
 import type { FindingChange } from './storage';
 
 const INFERRED_DATE_RE = /^(.*?)\s*\((\d{4}-\d{2}-\d{2})\)$/;
@@ -40,6 +40,52 @@ export function formatConstraintWords(c: Constraint): string {
     case 'between':
       return `must be between ${c.value} and ${c.max ?? c.value}${unit}`;
   }
+}
+
+/** Fallback suggested questions when a Missing decision sits outside the top-7 client message cap. */
+export const DEFAULT_MISSING_QUESTIONS: Record<DecisionKey, string> = {
+  deliverable: 'What exactly should be built: a website, an online store, an app or something else?',
+  deadline: 'By what date does this need to be live?',
+  pages: 'Which pages do you need at launch (for example Home, About, Services, Contact)?',
+  features: 'What should visitors be able to do on it, for example contact you, book, pay or log in?',
+  budget: 'What budget have you set for this project?',
+  content: 'Who will write the text for the pages, and when will it be ready?',
+  integrations: 'Does it need to connect to any other service, such as payments, WhatsApp, maps or a booking tool?',
+  platform: 'Do you prefer a platform (for example WordPress, Webflow or custom code), or should I choose?',
+  assets: 'Do you have a logo, brand colours and photos, or should I source them?',
+  hosting: 'Do you already have a domain and hosting, or should I set them up?',
+  acceptance: 'How will you decide the work is finished, who signs it off, and how many rounds of changes are included?',
+  exclusions: 'Is there anything you definitely do not want included at this stage?',
+};
+
+/** Natural human wording for Missing decision rows (avoids awkward "No out of scope found"). */
+export function formatMissingCopy(decision: DecisionKey): string {
+  if (decision === 'exclusions') {
+    return 'No exclusions or out-of-scope items mentioned in the request.';
+  }
+  return `No ${META[decision].title.toLowerCase()} found in the request`;
+}
+
+/**
+ * Product-language polish for finding explanations without mutating engine output:
+ *   - replaces internal "the rules do not recognise" phrasing on review items
+ *   - interpolates the actual matched urgency quote ("ASAP") instead of hardcoded "soon"
+ */
+export function formatFindingReason(f: Finding): string {
+  if (f.kind === 'review' && /the rules do not recognise/i.test(f.reason)) {
+    return 'Unclassified scope detail: check whether this adds a specific deliverable or feature.';
+  }
+  const quote = f.spans[0]?.text?.trim();
+  if (
+    f.kind === 'vague' &&
+    f.decision === 'deadline' &&
+    quote &&
+    quote.toLowerCase() !== 'soon' &&
+    f.reason.includes('"soon"')
+  ) {
+    return f.reason.replace('"soon"', `"${quote}"`);
+  }
+  return f.reason;
 }
 
 /** Returns true if the user has edited fields, checklist items, questions, or findings. */

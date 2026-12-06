@@ -84,7 +84,7 @@ export function Composer({
   const handleSampleChange = (sampleId: string) => {
     const found = SAMPLES.find((s) => s.id === sampleId);
     if (!found) return;
-    if (hasEdits) {
+    if (hasEdits || composerText.trim()) {
       onRequestLoadSample(found.text);
     } else {
       onLoadSample(found.text);
@@ -185,7 +185,11 @@ export function Composer({
 
         {pendingSampleText ? (
           <div className="notice-well notice-well--warn" role="region" aria-label="Confirm sample change">
-            <span>Replace your current draft edits with this sample?</span>
+            <span>
+              {hasEdits
+                ? 'Replace your current draft edits with this sample?'
+                : 'Replace the request you typed with this sample?'}
+            </span>
             <div className="notice-well__actions">
               <button type="button" className="btn btn--secondary" onClick={onConfirmLoadSample}>
                 Yes, load sample

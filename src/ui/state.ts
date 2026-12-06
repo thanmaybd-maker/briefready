@@ -19,6 +19,7 @@ import {
   type Label,
   type Review,
 } from '../engine';
+import type { NeuralMemoryProfile } from '../ai/types';
 import type { FindingChange, StoredSession } from '../utils/storage';
 
 export const MAX_REQUEST_CHARS = 50_000;
@@ -26,6 +27,14 @@ export const MAX_REQUEST_CHARS = 50_000;
 export interface ReviewedRecord {
   text: string;
   findingChanges: FindingChange[];
+}
+
+export interface AiEnhancedRecord {
+  text: string;
+  review: Review;
+  totalMs: number;
+  memoryProfile: NeuralMemoryProfile;
+  addedCount: number;
 }
 
 export interface CopyFeedback {
@@ -55,6 +64,7 @@ export interface AppState {
   focusFindingSeq: number;
   focusDecision: { key: DecisionKey; seq: number } | null;
   reviewChecklistIds: Record<string, string>;
+  aiEnhanced: AiEnhancedRecord | null;
 }
 
 export type AppAction =
@@ -92,7 +102,9 @@ export type AppAction =
   | { type: 'CONFIRM_CLEAR' }
   | { type: 'RESTORE_SESSION'; session: StoredSession }
   | { type: 'SET_STORAGE_OK'; ok: boolean }
-  | { type: 'DISMISS_ENGINE_ERROR' };
+  | { type: 'DISMISS_ENGINE_ERROR' }
+  | { type: 'APPLY_AI_REVIEW'; record: AiEnhancedRecord }
+  | { type: 'CLEAR_AI_REVIEW' };
 
 const IDLE_COPY: CopyFeedback = { kind: 'idle', targetLabel: '', manualText: '' };
 
@@ -115,13 +127,20 @@ export const INITIAL_STATE: AppState = {
   focusFindingSeq: 0,
   focusDecision: null,
   reviewChecklistIds: {},
+  aiEnhanced: null,
 };
 
-/** Derives a full Review from a ReviewedRecord without storing Review in sessionStorage. */
-export function deriveReview(reviewed: ReviewedRecord | null): Review | null {
+/** Derives a full Review from a ReviewedRecord (and optional on-device AI enhancement) without storing Review in sessionStorage. */
+export function deriveReview(
+  reviewed: ReviewedRecord | null,
+  aiEnhanced: AiEnhancedRecord | null = null,
+): Review | null {
   if (!reviewed) return null;
   try {
-    const base = analyze(reviewed.text);
+    const base =
+      aiEnhanced && aiEnhanced.text === reviewed.text
+        ? aiEnhanced.review
+        : analyze(reviewed.text);
     return reviewed.findingChanges.length > 0
       ? applyFindingChanges(base, reviewed.findingChanges)
       : base;
@@ -156,7 +175,11 @@ function applyChangeAndRebase(
   if (!state.reviewed || !state.draft) return state;
   try {
     const nextChanges = upsertFindingChange(state.reviewed.findingChanges, nextChange);
-    const nextReview = applyFindingChanges(analyze(state.reviewed.text), nextChanges);
+    const base =
+      state.aiEnhanced && state.aiEnhanced.text === state.reviewed.text
+        ? state.aiEnhanced.review
+        : analyze(state.reviewed.text);
+    const nextReview = applyFindingChanges(base, nextChanges);
     const nextDraft = rebaseDraft(state.draft, nextReview);
     return {
       ...state,
@@ -231,6 +254,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           activeFilter: 'all',
           activeTab: 'brief',
           reviewChecklistIds: {},
+          aiEnhanced: null,
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Could not analyse the sample request.';
@@ -276,6 +300,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           activeFilter: 'all',
           activeTab: 'brief',
           reviewChecklistIds: {},
+          aiEnhanced: null,
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -305,6 +330,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           activeFilter: 'all',
           activeTab: 'brief',
           reviewChecklistIds: {},
+          aiEnhanced: null,
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -448,16 +474,25 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'RESTORE_SESSION': {
       try {
-        // Verify engine can re-run the restored request before accepting
-        analyze(action.session.request);
+        // Verify engine can re-run the restored request before accepting.
+        // AI starts off on reload, so drop orphaned ai-* finding changes and rebase
+        // the saved draft onto the fresh rules review (preserving all manual edits).
+        const baseReview = analyze(action.session.request);
+        const rulesOnlyChanges = action.session.findingChanges.filter((c) => !c.id.startsWith('ai-'));
+        const hadAiChanges = rulesOnlyChanges.length !== action.session.findingChanges.length;
+        const effectiveReview =
+          rulesOnlyChanges.length > 0 ? applyFindingChanges(baseReview, rulesOnlyChanges) : baseReview;
+        const restoredDraft = hadAiChanges
+          ? rebaseDraft(action.session.draft, effectiveReview)
+          : action.session.draft;
         return {
           ...INITIAL_STATE,
           composerText: action.session.request,
           reviewed: {
             text: action.session.request,
-            findingChanges: action.session.findingChanges,
+            findingChanges: rulesOnlyChanges,
           },
-          draft: action.session.draft,
+          draft: restoredDraft,
           storageOk: state.storageOk,
           activeTab: state.activeTab,
         };
@@ -471,5 +506,39 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'DISMISS_ENGINE_ERROR':
       return { ...state, engineError: null };
+
+    case 'APPLY_AI_REVIEW': {
+      if (!state.reviewed || !state.draft || state.reviewed.text !== action.record.text) {
+        return state;
+      }
+      const merged =
+        state.reviewed.findingChanges.length > 0
+          ? applyFindingChanges(action.record.review, state.reviewed.findingChanges)
+          : action.record.review;
+      const nextDraft = rebaseDraft(state.draft, merged);
+      return {
+        ...state,
+        aiEnhanced: action.record,
+        draft: nextDraft,
+      };
+    }
+
+    case 'CLEAR_AI_REVIEW': {
+      if (!state.aiEnhanced) return state;
+      if (!state.reviewed || !state.draft) {
+        return { ...state, aiEnhanced: null };
+      }
+      const rulesOnlyChanges = state.reviewed.findingChanges.filter((c) => !c.id.startsWith('ai-'));
+      const baseReview = analyze(state.reviewed.text);
+      const nextReview =
+        rulesOnlyChanges.length > 0 ? applyFindingChanges(baseReview, rulesOnlyChanges) : baseReview;
+      const nextDraft = rebaseDraft(state.draft, nextReview);
+      return {
+        ...state,
+        aiEnhanced: null,
+        reviewed: { text: state.reviewed.text, findingChanges: rulesOnlyChanges },
+        draft: nextDraft,
+      };
+    }
   }
 }

@@ -63,7 +63,7 @@ export class NeuralAiClient {
     w.addEventListener('message', (ev: MessageEvent<WorkerOutboundMessage>) => {
       const msg = ev.data;
       if (msg.type === 'progress') {
-        this.emitProgress(msg.event);
+        if (msg.requestId === undefined || this.isLatest(msg.requestId)) this.emitProgress(msg.event);
         return;
       }
       if (msg.type === 'ready') {
@@ -92,7 +92,9 @@ export class NeuralAiClient {
           this.warmupResolvers = null;
           this.warmupPromise = null;
         }
-        this.emitProgress({ stage: 'error', status: msg.message });
+        if (msg.requestId === undefined || this.isLatest(msg.requestId)) {
+          this.emitProgress({ stage: 'error', status: msg.message });
+        }
       }
     });
     w.addEventListener('error', (ev) => {
@@ -121,12 +123,17 @@ export class NeuralAiClient {
     return this.warmupPromise;
   }
 
-  enhance(review: Review): Promise<NeuralEnhanceResponse> {
+  enhance(stage0Review: Review): Promise<NeuralEnhanceResponse> {
+    if (stage0Review.findings.some((f) => f.source === 'ai')) {
+      return Promise.reject(
+        new Error('NeuralAiClient.enhance must receive a fresh Stage 0 rules review, not an already-merged AI review.'),
+      );
+    }
     const requestId = this.nextRequestId++;
     this.latestRequestId = requestId;
     return new Promise<NeuralEnhanceResponse>((resolve, reject) => {
       this.pending.set(requestId, { resolve, reject });
-      this.post({ type: 'enhance', requestId, review, memoryProfile: this.memoryProfile });
+      this.post({ type: 'enhance', requestId, review: stage0Review, memoryProfile: this.memoryProfile });
     });
   }
 
@@ -140,8 +147,11 @@ export class NeuralAiClient {
       this.worker.terminate();
       this.worker = null;
     }
+    const stopped = new Error('On-device AI was turned off.');
+    this.warmupResolvers?.reject(stopped);
     this.warmupPromise = null;
     this.warmupResolvers = null;
+    for (const [, p] of this.pending) p.reject(stopped);
     this.pending.clear();
   }
 }

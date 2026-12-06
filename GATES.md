@@ -71,7 +71,9 @@ Deadline from the invitation: **Tuesday, 8 December 2026, 10:00 IST**. The suppl
 - [x] **Three major Round 3 improvements.** Finalised word-for-word identically in both the Round 2 PDF and `coordination/ROUND2_FORM_ANSWERS.md`:
   1. **Merge a client reply into the brief.** Paste a client follow-up reply resolving an open or conflicting decision, review the proposed diff with message-level source quotes beside the original request, and apply it without losing existing manual draft edits.
   2. **Separate launch scope from later phases.** Render distinct launch scope and later-phase lists across the brief, checklist, and exports from mixed requests, and measure missed requirements vs. unsupported confirmations against the Round 2 baseline on a separate 30-request labelled benchmark.
-  3. **Add optional AI-assisted review behind the grounding verifier.** With explicit user opt-in and a client-supplied key (off by default, local rules still running if unavailable), propose findings for unfamiliar wording only when every suggested span matches the original request verbatim at `[start, end]`, rejecting ungrounded model output.
+  3. **Make the on-device AI precise and proven on phones.** File each AI-found sentence under the right decision, detect implied conflicts such as "no login" next to a personal dashboard, cut noisy checks, measure download, speed and memory on real budget and mid-range Android phones, and score the result on a fresh locked set written by someone who has not seen the code.
+
+  Changed 6 Dec 2026 by Claude: the original Improvement 3 (optional AI with a client-supplied key) shipped early in Round 2 as the opt-in on-device check.
 
 - [x] **What does NOT work yet?** Honest limitations documented identically in `README.md`, `coordination/BriefReady - CodeAstra Round 2 Submission.pdf`, and `coordination/ROUND2_FORM_ANSWERS.md`.
 - [ ] Confirm CodeAstra India, exact Round 1 team name (`BriefReady`), leader name (`THANMAY BD`), same Round 1 email and roster. Check the posted form for Role and "Part you built" fields and fill both in Thanmay's own words per event rules.

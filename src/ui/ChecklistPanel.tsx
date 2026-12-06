@@ -62,6 +62,8 @@ export function ChecklistPanel({
         </label>
         <div className="checklist-row__main">
           <input
+            id={`chk-text-${item.id}`}
+            name={`chk-text-${item.id}`}
             type="text"
             className={`field-input checklist-row__input${
               item.done ? ' checklist-row__input--done' : ''
@@ -157,6 +159,8 @@ export function ChecklistPanel({
                   </span>
                   <div className="checklist-row__main">
                     <input
+                      id={`excl-text-${item.id}`}
+                      name={`excl-text-${item.id}`}
                       type="text"
                       className="field-input checklist-row__input"
                       aria-label={`Edit exclusion: ${displayExclusion}`}

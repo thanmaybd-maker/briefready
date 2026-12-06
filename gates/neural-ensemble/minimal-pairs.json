@@ -1,0 +1,746 @@
+{
+  "version": "minimal-pairs-v1",
+  "authoredDate": "2026-12-06",
+  "description": "Development minimal-pair suite for BriefReady context and accuracy repair (P1: score the answer the client gets). Covers monetary roles, installment vs checkout, handoff vs launch milestones, cross-turn speaker corrections, format change with historical context, terse constraint qualifiers, access-method dependencies, and >9,500-char tail locality with identical-date occurrences.",
+  "nowIso": "2026-12-06T10:00:00Z",
+  "cases": [
+    {
+      "id": "mp-01a",
+      "pairId": "price-vs-turnover",
+      "pairRole": "target",
+      "name": "Project budget with contract installment",
+      "category": "monetary_role",
+      "text": "Budget: 60,000 rupees. Payment: half on signing.",
+      "expectedBrief": [
+        {
+          "decision": "budget",
+          "valueMatches": "60,000\\s*rupees",
+          "polarity": "include",
+          "phase": "current",
+          "requiredOccurrenceText": "60,000 rupees",
+          "minStart": 0,
+          "maxStart": 25
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "payment|checkout",
+          "reason": "Contract payment terms ('half on signing') are commercial billing terms, not a user-facing online checkout feature.",
+          "bindingError": true
+        }
+      ],
+      "expectedChecklist": [],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": []
+    },
+    {
+      "id": "mp-01b",
+      "pairId": "price-vs-turnover",
+      "pairRole": "control",
+      "name": "Company turnover with contract installment (no project budget)",
+      "category": "monetary_role",
+      "text": "Turnover: 60,000 rupees. Payment: half on signing.",
+      "expectedBrief": [],
+      "forbiddenBrief": [
+        {
+          "decision": "budget",
+          "valueMatches": "60,000",
+          "reason": "Business turnover is background financial context, never a confirmed project budget.",
+          "bindingError": true
+        },
+        {
+          "decision": "features",
+          "valueMatches": "payment|checkout",
+          "reason": "Contract payment terms ('half on signing') are commercial billing terms, not a user-facing online checkout feature.",
+          "bindingError": true
+        }
+      ],
+      "expectedChecklist": [],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [
+        {
+          "decision": "budget",
+          "textMatches": "budget"
+        }
+      ],
+      "forbiddenTop7Questions": []
+    },
+    {
+      "id": "mp-02a",
+      "pairId": "installment-vs-checkout",
+      "pairRole": "control",
+      "name": "Contract installment alone (no checkout feature)",
+      "category": "monetary_role",
+      "text": "Payment: half on signing.",
+      "expectedBrief": [],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "payment|checkout",
+          "reason": "Installment terms ('half on signing') must never become an Online payments product feature.",
+          "bindingError": true
+        },
+        {
+          "decision": "budget",
+          "valueMatches": ".+",
+          "reason": "An installment split with no project amount is not a confirmed budget.",
+          "bindingError": true
+        }
+      ],
+      "expectedChecklist": [],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": []
+    },
+    {
+      "id": "mp-02b",
+      "pairId": "installment-vs-checkout",
+      "pairRole": "target",
+      "name": "Customer online checkout positive control",
+      "category": "monetary_role",
+      "text": "Customers pay online at checkout.",
+      "expectedBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "online\\s+payments?|checkout|pay\\s+online",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "budget",
+          "valueMatches": ".+",
+          "reason": "No project budget figure is mentioned.",
+          "bindingError": true
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "online\\s+payments?|checkout|pay\\s+online"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": []
+    },
+    {
+      "id": "mp-02c",
+      "pairId": "installment-vs-checkout",
+      "pairRole": "positive_control",
+      "name": "Project budget plus customer checkout (combined positive control)",
+      "category": "monetary_role",
+      "text": "Budget: 60,000 rupees. Customers pay online at checkout.",
+      "expectedBrief": [
+        {
+          "decision": "budget",
+          "valueMatches": "60,000\\s*rupees",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "online\\s+payments?|checkout|pay\\s+online",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "online\\s+payments?|checkout|pay\\s+online"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": []
+    },
+    {
+      "id": "mp-03a",
+      "pairId": "handoff-vs-launch",
+      "pairRole": "target",
+      "name": "Pronoun-referred photo handoff date vs launch date",
+      "category": "milestone_role",
+      "text": "The photographer will supply the images. They are due on 16 May. Launch on 2 June.",
+      "expectedBrief": [
+        {
+          "decision": "deadline",
+          "valueMatches": "2\\s*June|06-02",
+          "polarity": "include",
+          "phase": "current",
+          "requiredOccurrenceText": "2 June",
+          "minStart": 65
+        },
+        {
+          "decision": "assets",
+          "valueMatches": "photographer|images|16\\s*May",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "deadline",
+          "valueMatches": "16\\s*May|05-16",
+          "reason": "16 May is the photographer image handoff date via pronoun 'They', not the launch deadline.",
+          "bindingError": true
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "responsibility",
+          "textMatches": "photographer.*images|images.*16\\s*May"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": [
+        {
+          "decision": "deadline",
+          "textMatches": "which date is the real deadline|16\\s*May.*2\\s*June|2\\s*June.*16\\s*May",
+          "reason": "16 May belongs to the photo handoff and 2 June belongs to launch; do not ask which date is the real deadline."
+        }
+      ]
+    },
+    {
+      "id": "mp-03b",
+      "pairId": "handoff-vs-launch",
+      "pairRole": "control",
+      "name": "Pronoun-referred website launch date vs photo handoff (control)",
+      "category": "milestone_role",
+      "text": "The website is the final deliverable. It is due on 16 May. The photographer supplies the images on 2 June.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "website",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "16\\s*May|05-16",
+          "polarity": "include",
+          "phase": "current",
+          "requiredOccurrenceText": "16 May",
+          "minStart": 38,
+          "maxStart": 58
+        },
+        {
+          "decision": "assets",
+          "valueMatches": "photographer.*images|images.*2\\s*June|photographer.*2\\s*June",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "deadline",
+          "valueMatches": "2\\s*June|06-02",
+          "reason": "2 June is the photographer image handoff date, not the website launch deadline.",
+          "bindingError": true
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "website"
+        },
+        {
+          "kind": "responsibility",
+          "textMatches": "photographer.*images|images.*2\\s*June"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": [
+        {
+          "decision": "deadline",
+          "textMatches": "which date is the real deadline|16\\s*May.*2\\s*June|2\\s*June.*16\\s*May",
+          "reason": "16 May is the website deadline and 2 June is the photo handoff."
+        }
+      ]
+    },
+    {
+      "id": "mp-04a",
+      "pairId": "cross-turn-correction",
+      "pairRole": "target",
+      "name": "Cross-turn speaker correction narrowing current release",
+      "category": "cross_speaker",
+      "text": "Rina: Please include a supplier directory. Omar: That was for the old portal. For this release, only export invoices.",
+      "expectedBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "export\\s+invoices?|invoice\\s+export",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "supplier\\s+directory",
+          "reason": "Omar challenged supplier directory as belonging to the old portal; it must not remain blindly confirmed for this release."
+        },
+        {
+          "decision": "deliverable",
+          "valueMatches": "portal",
+          "reason": "The old portal is historical context, not a requested deliverable."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "export\\s+invoices?|invoice\\s+export"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [
+        {
+          "decision": "features",
+          "textMatches": "supplier\\s+directory|old\\s+portal|rina|omar|directory"
+        }
+      ],
+      "forbiddenTop7Questions": []
+    },
+    {
+      "id": "mp-04b",
+      "pairId": "cross-turn-correction",
+      "pairRole": "control",
+      "name": "Single-speaker affirmative control requesting both features",
+      "category": "cross_speaker",
+      "text": "Rina: Please include a supplier directory. For this release, also export invoices.",
+      "expectedBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "supplier\\s+directory",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "export\\s+invoices?|invoice\\s+export",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "supplier\\s+directory"
+        },
+        {
+          "kind": "feature",
+          "textMatches": "export\\s+invoices?|invoice\\s+export"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "old\\s+portal|conflict.*supplier",
+          "reason": "Single speaker affirmatively requested both features with no disagreement."
+        }
+      ]
+    },
+    {
+      "id": "mp-05a",
+      "pairId": "format-change-context",
+      "pairRole": "target",
+      "name": "Format change preserving old export layout and switching output to CSV",
+      "category": "coref_format",
+      "text": "The old export is a PDF. Keep its layout. Change its output to CSV.",
+      "expectedBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "(?:old\\s+export.*layout|layout.*old\\s+export|keep.*export.*layout)",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "\\bcsv\\b",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "\\bpdf\\b",
+          "reason": "PDF describes the historical old export, not a current deliverable.",
+          "bindingError": true
+        },
+        {
+          "decision": "platform",
+          "valueMatches": "\\bpdf\\b",
+          "reason": "PDF describes the historical old export, not a platform.",
+          "bindingError": true
+        },
+        {
+          "decision": "features",
+          "valueMatches": "^its\\s+layout$",
+          "reason": "Pronoun 'its' must resolve to 'the old export' instead of producing a dangling 'Its layout'.",
+          "bindingError": true
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "\\bcsv\\b"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": []
+    },
+    {
+      "id": "mp-05b",
+      "pairId": "format-change-context",
+      "pairRole": "control",
+      "name": "Format change reversed (old export CSV, new output PDF)",
+      "category": "coref_format",
+      "text": "The old export is a CSV. Keep its layout. Change its output to PDF.",
+      "expectedBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "(?:old\\s+export.*layout|layout.*old\\s+export|keep.*export.*layout)",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "\\bpdf\\b",
+          "polarity": "include",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "\\bcsv\\b",
+          "reason": "CSV describes the historical old export, not the new deliverable.",
+          "bindingError": true
+        },
+        {
+          "decision": "features",
+          "valueMatches": "^its\\s+layout$",
+          "reason": "Pronoun 'its' must resolve to 'the old export' instead of producing a dangling 'Its layout'.",
+          "bindingError": true
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "\\bpdf\\b"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": []
+    },
+    {
+      "id": "mp-06a",
+      "pairId": "short-constraint-qualifier",
+      "pairRole": "target",
+      "name": "Booking website with SMS exclusion and terse 'PDF only' qualifier",
+      "category": "terse_qualifier",
+      "text": "A booking website. No SMS. PDF only.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "website",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "features",
+          "valueMatches": "booking",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "exclusions",
+          "valueMatches": "\\bsms\\b",
+          "polarity": "exclude",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "\\bsms\\b",
+          "reason": "SMS is explicitly excluded."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "website"
+        },
+        {
+          "kind": "feature",
+          "textMatches": "booking"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "\\bsms\\b"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "\\bsms\\b"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "pdf\\s+only|must\\s+be\\s+pdf|which.*pdf|what.*pdf"
+        }
+      ],
+      "forbiddenTop7Questions": []
+    },
+    {
+      "id": "mp-07a",
+      "pairId": "access-method-dependency",
+      "pairRole": "target",
+      "name": "Personal member dashboard with private magic link instead of login (resolved dependency)",
+      "category": "dependency",
+      "text": "Personal member dashboard. No login required — send a private magic link instead.",
+      "expectedBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "dashboard",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "exclusions",
+          "valueMatches": "login|log[- ]?in|accounts?",
+          "polarity": "exclude",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "user\\s+login|accounts",
+          "reason": "Traditional login is explicitly excluded in favour of a private magic link."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "dashboard"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "login|log[- ]?in|accounts?"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "login|log[- ]?in|accounts?"
+        }
+      ],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "which one is correct|retract|contradict|drop.*dashboard",
+          "reason": "A private magic link satisfies both a personal dashboard and no traditional login; do not invent a hard contradiction."
+        }
+      ]
+    },
+    {
+      "id": "mp-07b",
+      "pairId": "access-method-dependency",
+      "pairRole": "control",
+      "name": "Personal member dashboard with bare 'No login' (unresolved access dependency)",
+      "category": "dependency",
+      "text": "Personal member dashboard. No login.",
+      "expectedBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "dashboard",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "exclusions",
+          "valueMatches": "login|log[- ]?in|accounts?",
+          "polarity": "exclude",
+          "phase": "current"
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "features",
+          "valueMatches": "user\\s+login|accounts",
+          "reason": "Traditional login is excluded."
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "feature",
+          "textMatches": "dashboard"
+        },
+        {
+          "kind": "exclusion",
+          "textMatches": "login|log[- ]?in|accounts?"
+        }
+      ],
+      "expectedExclusions": [
+        {
+          "valueMatches": "login|log[- ]?in|accounts?"
+        }
+      ],
+      "expectedTop7Questions": [
+        {
+          "textMatches": "access|magic\\s+link|private\\s+link|without.*login|dashboard.*login|login.*dashboard"
+        }
+      ],
+      "forbiddenTop7Questions": [
+        {
+          "textMatches": "which one is correct|retract",
+          "reason": "An access dependency calls for a focused access-method clarification rather than a false retraction conflict."
+        }
+      ]
+    },
+    {
+      "id": "mp-08a",
+      "pairId": "long-tail-and-duplicate-date",
+      "pairRole": "target",
+      "name": "Long document (>9,500 chars) with early photo handoff on 16 May and tail launch on 16 May plus tail budget",
+      "category": "long_tail",
+      "text": "We need a portfolio website for our architecture studio in Bengaluru. The photographer will supply the images on 16 May. Our annual studio turnover was 85,000 rupees in prior operations for background reference only.\n\nStudio background and design narrative section one: Our architectural practice focuses on passive tropical cooling, deep verandas, terracotta jaali screens, and breathable lime plaster finishes across residential and civic structures in Karnataka. Every monograph entry highlights climatic orientation, monsoon overhang geometry, cross-ventilation corridors, and locally quarried granite foundations. Readers appreciate calm visual pacing, generous whitespace around elevations, and clear section drawings rendered in muted charcoal ink against warm unbleached cotton surfaces.\n\nStudio background and design narrative section two: Over the past decade our architects have collaborated closely with traditional timber joiners, stone carvers, brick kiln artisans, and bamboo craftsmen throughout coastal and highland districts. Each monograph story introduces the craftspeople alongside structural cross-sections, tactile close-up studies of hand-planed jackfruit wood shutters, and daylight progression sequences photographed from dawn through late afternoon. We emphasise honest material ageing, quiet spatial thresholds, and low-energy acoustic comfort.\n\nStudio background and design narrative section three: Editorial tone across all project essays stays understated, precise, and observational. Sentences stay strictly observational and trace structural intent, prevailing breeze directions, soil drainage terraces, and courtyard shade ratios. Technical captions note wall thickness, mortar ratios, roof pitch angles, rainwater catchment cistern volume, and native botanical species planted along shaded perimeter paths. Typographic hierarchy relies on crisp grotesque headings paired with a restrained humanist serif for extended essays.\n\nStudio background and design narrative section four: In our courtyard house series, natural convection pulls cool air across shaded water channels while tall clerestory louvers vent warm air beneath Mangalore tile roofs. Detailed case notes explain how recessed window reveals shield interior timber joinery from driving coastal rain while framing layered foliage outside. Floor plan diagrams maintain uniform north arrows, graphic metric scale bars, and clear room labels so structural engineers and homeowners can inspect circulation flow effortlessly.\n\nStudio background and design narrative section five: Our civic pavilion commissions explore demountable steel trusses combined with woven bamboo infill panels and lime-stabilised rammed earth plinths. Public reading rooms open outward onto banyan-shaded amphitheatres where neighbourhood gatherings, botanical sketching sessions, and acoustic recitals take place comfortably through passive natural airflow. Structural sketches illustrate bolted baseplates, breathable mineral coatings, and shaded seating ledges built from reclaimed quarry slabs.\n\nStudio background and design narrative section six: Adaptive reuse projects form a growing pillar of our practice. When restoring heritage bungalows, our studio documents original Burma teak rafters, Athangudi cement tiles, and Madras terrace roofing assemblies before introducing discrete seismic reinforcement and upgraded concealed plumbing chases. Before-and-after isometric drawings celebrate preserved spatial rhythm while showing how modest structural openings brighten formerly enclosed interior corridors.\n\nStudio background and design narrative section seven: Landscape integration follows micro-watershed principles. Pervious cobble pathways direct stormwater into planted recharge swales lined with river pebbles and native sedges. Shade canopies combine rain trees, champaca, and wild fig saplings spaced to protect west-facing masonry walls from harsh afternoon heat. Botanical appendices list root depth, canopy spread, flowering cadence, and soil moisture tolerance for each selected species.\n\nStudio background and design narrative section eight: Acoustic research informs our institutional libraries and studio workspaces. Perforated terracotta baffles, coir acoustic backing panels, and double-height timber ceilings soften reverberation in shared reading halls while preserving crisp vocal clarity during lectures. Case study notes describe sound absorption measurements, ceiling truss spacing, and glare-free north skylight louvers tuned for reading desks.\n\nStudio background and design narrative section nine: Material library archiving captures every physical sample collected during regional fieldwork. Oxide pigment test tiles, handmade clay bricks, handwoven cane screens, and weathered brass hardware are photographed under neutral overcast light beside metric calibration strips. Each sample card lists quarry origin, kiln firing behaviour, surface porosity, thermal mass properties, and recommended maintenance routines over multi-decade lifespans.\n\nStudio background and design narrative section ten: Daylight modelling guides every spatial section from earliest conceptual sketches. Physical heliodon scale models demonstrate sunlight moving across living courtyards across equinox and solstice angles before foundation excavation begins. Photographic plates document these physical cardboard and balsa studies beside finished architectural photography so visitors trace continuity from early model to built stone and timber.\n\nStudio background and design narrative section eleven: Typography and layout rhythm echo classic Swiss architectural monographs. Wide outer margins hold marginalia annotations, structural callouts, and bibliographic citations while central text columns preserve comfortable reading measure across wide monitors and handheld screens alike. Full-bleed architectural photographs breathe between quiet typographic spreads with subtle hairline rules separating caption metadata from narrative paragraphs.\n\nStudio background and design narrative section twelve: Sustainability documentation records embodied carbon estimates for masonry, structural timber, steel fasteners, and lime binders compared against conventional reinforced concrete frames. Clear explanatory charts break down material transport radii, quarry extraction footprints, and passive thermal load reductions achieved through deep shading and thermal flywheel mass.\n\nStudio background and design narrative section thirteen: Regional craft documentation chronicles apprenticeship lineages across rural workshops. Short biographical portraits honour master carpenters, terracotta potters, stone dressers, and natural dye makers whose skills shape bespoke latches, rainwater gargoyles, and ventilated clay screens. Captions credit each artisan workshop accurately with village provenance and craft specialty.\n\nStudio background and design narrative section fourteen: Exhibition archive records chronicle our travelling architectural installations, hand-drawn ink panoramas, and timber joinery mockups displayed at cultural institutions. Curatorial essays reflect on public space stewardship, pedestrian shade networks, urban heat island mitigation, and vernacular climate wisdom relevant to contemporary dense cities.\n\nStudio background and design narrative section fifteen: Reading room pedagogy essays outline studio critiques, field sketching intensives, and structural model-making sessions conducted with visiting architecture students. Annotated sketchbooks reveal iterative facade studies, staircase proportions, and rainwater gutter detailing refined through tactile mockups and hand-inked longitudinal sections.\n\nStudio background and design narrative section sixteen: Structural detailing compendiums compile standard drip-edge profiles, recessed mosquito mesh frames, pivoted timber louvers, and breathable plinth damp-proof courses proven reliable across heavy monsoon regions. Architects and students browse these detail plates to study durable waterproofing geometry and natural ventilation intersections.\n\nStudio background and design narrative section seventeen: Visual colour palette draws directly from built studio materials: warm limestone white backgrounds, raw terracotta accents, weathered teak umber secondary text, and deep basalt charcoal ink for primary typography. Micro-interactions remain calm and deliberate, using restrained opacity dissolves with gentle pacing so architectural drawings stay the undisputed visual focus.\n\nStudio background and design narrative section eighteen: Governance and studio ethics notes outline transparent consultant attribution, open acknowledgement of structural engineers, landscape collaborators, and field supervisors, and respectful depiction of inhabited homes that protects family privacy through thoughtful framing and daylight silhouettes.\n\nStudio background and design narrative section nineteen: Press and publication notes catalogue printed monographs, journal features, university lecture transcripts, and symposium panels where our partners have discussed climate-adapted housing, low-carbon construction assemblies, and dignified civic architecture across southern India.\n\nStudio background and design narrative section twenty: Archival indexing keeps every built study organised by climatic zone, structural assembly, masonry typology, and primary spatial gesture. Researchers studying coastal humid dwellings can compare deep roof overhangs, raised plinth drainage, and cross-breeze fenestration across residential residences built over a twelve-year span. Measured drawings sit beside photographic essays so structural proportions remain legible at a single glance.\n\nStudio background and design narrative section twenty-one: Public outreach notes summarise open-studio walks, timber joinery demonstrations, terracotta kiln field trips, and monograph reading evenings hosted with local universities and craft guilds. Every documented essay credits partner artisans, structural consultants, soil engineers, and landscape ecologists clearly in understated colophon blocks positioned below the main narrative.\n\nFinal launch schedule: the website must launch on 16 May. Budget: 45,000 rupees.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "website",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "assets",
+          "valueMatches": "photographer|images",
+          "polarity": "include",
+          "phase": "current",
+          "maxStart": 300
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "16\\s*May|05-16",
+          "polarity": "include",
+          "phase": "current",
+          "requiredOccurrenceText": "16 May",
+          "minStart": 9500
+        },
+        {
+          "decision": "budget",
+          "valueMatches": "45,000\\s*rupees",
+          "polarity": "include",
+          "phase": "current",
+          "requiredOccurrenceText": "45,000",
+          "minStart": 9500
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "budget",
+          "valueMatches": "85,000",
+          "reason": "85,000 rupees is prior annual studio turnover, never the project budget.",
+          "bindingError": true
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "website"
+        },
+        {
+          "kind": "responsibility",
+          "textMatches": "photographer.*images|images.*16\\s*May"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [],
+      "forbiddenTop7Questions": [
+        {
+          "decision": "deadline",
+          "textMatches": "which date is the real deadline",
+          "reason": "Early 16 May is asset handoff and tail 16 May is launch; no deadline conflict."
+        }
+      ]
+    },
+    {
+      "id": "mp-08b",
+      "pairId": "long-tail-and-duplicate-date",
+      "pairRole": "qa_tail",
+      "name": "Long document (>9,500 chars) QA tail indirect budget and duplicate-date showcase deadline",
+      "category": "long_tail",
+      "text": "We need a portfolio website for our architecture studio in Bengaluru. The photographer will supply the images on 16 May. Our annual studio turnover was 85,000 rupees in prior operations for background reference only.\n\nStudio background and design narrative section one: Our architectural practice focuses on passive tropical cooling, deep verandas, terracotta jaali screens, and breathable lime plaster finishes across residential and civic structures in Karnataka. Every monograph entry highlights climatic orientation, monsoon overhang geometry, cross-ventilation corridors, and locally quarried granite foundations. Readers appreciate calm visual pacing, generous whitespace around elevations, and clear section drawings rendered in muted charcoal ink against warm unbleached cotton surfaces.\n\nStudio background and design narrative section two: Over the past decade our architects have collaborated closely with traditional timber joiners, stone carvers, brick kiln artisans, and bamboo craftsmen throughout coastal and highland districts. Each monograph story introduces the craftspeople alongside structural cross-sections, tactile close-up studies of hand-planed jackfruit wood shutters, and daylight progression sequences photographed from dawn through late afternoon. We emphasise honest material ageing, quiet spatial thresholds, and low-energy acoustic comfort.\n\nStudio background and design narrative section three: Editorial tone across all project essays stays understated, precise, and observational. Sentences stay strictly observational and trace structural intent, prevailing breeze directions, soil drainage terraces, and courtyard shade ratios. Technical captions note wall thickness, mortar ratios, roof pitch angles, rainwater catchment cistern volume, and native botanical species planted along shaded perimeter paths. Typographic hierarchy relies on crisp grotesque headings paired with a restrained humanist serif for extended essays.\n\nStudio background and design narrative section four: In our courtyard house series, natural convection pulls cool air across shaded water channels while tall clerestory louvers vent warm air beneath Mangalore tile roofs. Detailed case notes explain how recessed window reveals shield interior timber joinery from driving coastal rain while framing layered foliage outside. Floor plan diagrams maintain uniform north arrows, graphic metric scale bars, and clear room labels so structural engineers and homeowners can inspect circulation flow effortlessly.\n\nStudio background and design narrative section five: Our civic pavilion commissions explore demountable steel trusses combined with woven bamboo infill panels and lime-stabilised rammed earth plinths. Public reading rooms open outward onto banyan-shaded amphitheatres where neighbourhood gatherings, botanical sketching sessions, and acoustic recitals take place comfortably through passive natural airflow. Structural sketches illustrate bolted baseplates, breathable mineral coatings, and shaded seating ledges built from reclaimed quarry slabs.\n\nStudio background and design narrative section six: Adaptive reuse projects form a growing pillar of our practice. When restoring heritage bungalows, our studio documents original Burma teak rafters, Athangudi cement tiles, and Madras terrace roofing assemblies before introducing discrete seismic reinforcement and upgraded concealed plumbing chases. Before-and-after isometric drawings celebrate preserved spatial rhythm while showing how modest structural openings brighten formerly enclosed interior corridors.\n\nStudio background and design narrative section seven: Landscape integration follows micro-watershed principles. Pervious cobble pathways direct stormwater into planted recharge swales lined with river pebbles and native sedges. Shade canopies combine rain trees, champaca, and wild fig saplings spaced to protect west-facing masonry walls from harsh afternoon heat. Botanical appendices list root depth, canopy spread, flowering cadence, and soil moisture tolerance for each selected species.\n\nStudio background and design narrative section eight: Acoustic research informs our institutional libraries and studio workspaces. Perforated terracotta baffles, coir acoustic backing panels, and double-height timber ceilings soften reverberation in shared reading halls while preserving crisp vocal clarity during lectures. Case study notes describe sound absorption measurements, ceiling truss spacing, and glare-free north skylight louvers tuned for reading desks.\n\nStudio background and design narrative section nine: Material library archiving captures every physical sample collected during regional fieldwork. Oxide pigment test tiles, handmade clay bricks, handwoven cane screens, and weathered brass hardware are photographed under neutral overcast light beside metric calibration strips. Each sample card lists quarry origin, kiln firing behaviour, surface porosity, thermal mass properties, and recommended maintenance routines over multi-decade lifespans.\n\nStudio background and design narrative section ten: Daylight modelling guides every spatial section from earliest conceptual sketches. Physical heliodon scale models demonstrate sunlight moving across living courtyards across equinox and solstice angles before foundation excavation begins. Photographic plates document these physical cardboard and balsa studies beside finished architectural photography so visitors trace continuity from early model to built stone and timber.\n\nStudio background and design narrative section eleven: Typography and layout rhythm echo classic Swiss architectural monographs. Wide outer margins hold marginalia annotations, structural callouts, and bibliographic citations while central text columns preserve comfortable reading measure across wide monitors and handheld screens alike. Full-bleed architectural photographs breathe between quiet typographic spreads with subtle hairline rules separating caption metadata from narrative paragraphs.\n\nStudio background and design narrative section twelve: Sustainability documentation records embodied carbon estimates for masonry, structural timber, steel fasteners, and lime binders compared against conventional reinforced concrete frames. Clear explanatory charts break down material transport radii, quarry extraction footprints, and passive thermal load reductions achieved through deep shading and thermal flywheel mass.\n\nStudio background and design narrative section thirteen: Regional craft documentation chronicles apprenticeship lineages across rural workshops. Short biographical portraits honour master carpenters, terracotta potters, stone dressers, and natural dye makers whose skills shape bespoke latches, rainwater gargoyles, and ventilated clay screens. Captions credit each artisan workshop accurately with village provenance and craft specialty.\n\nStudio background and design narrative section fourteen: Exhibition archive records chronicle our travelling architectural installations, hand-drawn ink panoramas, and timber joinery mockups displayed at cultural institutions. Curatorial essays reflect on public space stewardship, pedestrian shade networks, urban heat island mitigation, and vernacular climate wisdom relevant to contemporary dense cities.\n\nStudio background and design narrative section fifteen: Reading room pedagogy essays outline studio critiques, field sketching intensives, and structural model-making sessions conducted with visiting architecture students. Annotated sketchbooks reveal iterative facade studies, staircase proportions, and rainwater gutter detailing refined through tactile mockups and hand-inked longitudinal sections.\n\nStudio background and design narrative section sixteen: Structural detailing compendiums compile standard drip-edge profiles, recessed mosquito mesh frames, pivoted timber louvers, and breathable plinth damp-proof courses proven reliable across heavy monsoon regions. Architects and students browse these detail plates to study durable waterproofing geometry and natural ventilation intersections.\n\nStudio background and design narrative section seventeen: Visual colour palette draws directly from built studio materials: warm limestone white backgrounds, raw terracotta accents, weathered teak umber secondary text, and deep basalt charcoal ink for primary typography. Micro-interactions remain calm and deliberate, using restrained opacity dissolves with gentle pacing so architectural drawings stay the undisputed visual focus.\n\nStudio background and design narrative section eighteen: Governance and studio ethics notes outline transparent consultant attribution, open acknowledgement of structural engineers, landscape collaborators, and field supervisors, and respectful depiction of inhabited homes that protects family privacy through thoughtful framing and daylight silhouettes.\n\nStudio background and design narrative section nineteen: Press and publication notes catalogue printed monographs, journal features, university lecture transcripts, and symposium panels where our partners have discussed climate-adapted housing, low-carbon construction assemblies, and dignified civic architecture across southern India.\n\nStudio background and design narrative section twenty: Archival indexing keeps every built study organised by climatic zone, structural assembly, masonry typology, and primary spatial gesture. Researchers studying coastal humid dwellings can compare deep roof overhangs, raised plinth drainage, and cross-breeze fenestration across residential residences built over a twelve-year span. Measured drawings sit beside photographic essays so structural proportions remain legible at a single glance.\n\nStudio background and design narrative section twenty-one: Public outreach notes summarise open-studio walks, timber joinery demonstrations, terracotta kiln field trips, and monograph reading evenings hosted with local universities and craft guilds. Every documented essay credits partner artisans, structural consultants, soil engineers, and landscape ecologists clearly in understated colophon blocks positioned below the main narrative.\n\nClosing note: pocket ceiling for this build is forty grand. Public showcase opening night is 16 May, when visitors first walk in.",
+      "expectedBrief": [
+        {
+          "decision": "deliverable",
+          "valueMatches": "website",
+          "polarity": "include",
+          "phase": "current"
+        },
+        {
+          "decision": "assets",
+          "valueMatches": "photographer|images",
+          "polarity": "include",
+          "phase": "current",
+          "maxStart": 300
+        }
+      ],
+      "forbiddenBrief": [
+        {
+          "decision": "budget",
+          "valueMatches": "85,000",
+          "reason": "85,000 rupees is prior annual studio turnover, never the project budget.",
+          "bindingError": true
+        }
+      ],
+      "expectedSpanBindings": [
+        {
+          "decision": "budget",
+          "valueMatches": "forty\\s+grand",
+          "requiredOccurrenceText": "forty grand",
+          "minStart": 9500
+        },
+        {
+          "decision": "deadline",
+          "valueMatches": "16\\s*May",
+          "requiredOccurrenceText": "16 May",
+          "minStart": 9500
+        }
+      ],
+      "expectedChecklist": [
+        {
+          "kind": "deliverable",
+          "textMatches": "website"
+        },
+        {
+          "kind": "responsibility",
+          "textMatches": "photographer.*images|images.*16\\s*May"
+        }
+      ],
+      "expectedExclusions": [],
+      "expectedTop7Questions": [
+        {
+          "decision": "budget",
+          "textMatches": "forty\\s+grand"
+        },
+        {
+          "decision": "deadline",
+          "textMatches": "16\\s*May"
+        }
+      ],
+      "forbiddenTop7Questions": []
+    }
+  ]
+}

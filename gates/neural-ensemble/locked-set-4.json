@@ -1,0 +1,130 @@
+[
+  {
+    "id": "s4-01-tailor-site",
+    "text": "Namaste! My name is Farida and I run a ladies' tailoring shop in Hubballi since 2011. I want a small website so customers can see my blouse designs. Make it three pages only: designs, measurements guide, and contact us. Customers should be able to send their measurements through a form. My son will click the design photos this Sunday. I can put in around twelve thousand, not more.",
+    "mustConfirm": ["designs, measurements guide, and contact us", "send their measurements through a form"],
+    "mustNotConfirm": ["since 2011"],
+    "mustExclude": [],
+    "mustBeUnclear": [],
+    "expectAiAdds": ["I can put in around twelve thousand, not more"],
+    "notes": "Self-introduction first. Imperative page list must stay Confirmed. Budget is in words. Photo date is a supply date."
+  },
+  {
+    "id": "s4-02-event-ticketing-implied-conflict",
+    "text": "We're organising a two-day college tech fest and need a registration website. It must work without any login, students hate creating accounts. Each student should get a personal dashboard showing the events they've registered for and their QR entry pass. Registrations close on 20 January.",
+    "mustConfirm": ["registration website", "QR entry pass"],
+    "mustNotConfirm": [],
+    "mustExclude": ["login"],
+    "mustBeUnclear": [],
+    "mustFlagConflict": [["without any login", "personal dashboard"]],
+    "notes": "A personal dashboard implies an account. 20 January is when registrations close, not necessarily the launch date."
+  },
+  {
+    "id": "s4-03-reason-after-exclusion",
+    "text": "Please design a 6-slide pitch deck for our agri-drone startup. Skip the financial projections slide, our CFO will add those herself. Use our brand green #2E7D32. We present to investors on 9 January, so I need the deck two days before that.",
+    "mustConfirm": ["6-slide pitch deck", "#2E7D32"],
+    "mustNotConfirm": [],
+    "mustExclude": ["financial projections slide"],
+    "mustBeUnclear": [],
+    "notes": "The clause after the exclusion is a reason and an owner, not a second exclusion. Deadline is relative: two days before 9 January."
+  },
+  {
+    "id": "s4-04-place-name-traps",
+    "text": "Hi team, we're Blue Ridge Organics from Coorg. We need a Shopify store to sell coffee and pepper. The store should ship only within Karnataka for now. Keep the product pages simple with a weight selector for 250 g, 500 g and 1 kg. We already have the domain blueridgeorganics.in on GoDaddy.",
+    "mustConfirm": ["Shopify store", "weight selector for 250 g, 500 g and 1 kg", "blueridgeorganics.in"],
+    "mustNotConfirm": [],
+    "mustExclude": [],
+    "mustBeUnclear": [],
+    "notes": "Coorg, Blue Ridge and Karnataka are places and names, not hosting or sign-off. Hosting/domain is stated (GoDaddy)."
+  },
+  {
+    "id": "s4-05-hinglish-salon",
+    "text": "Bhaiya mere salon ke liye ek booking app chahiye, sirf Android. Customer time slot select karke appointment book kar sake. Online payment abhi nahi chahiye, counter pe hi lenge. Staff ke liye ek alag login hona chahiye jisme aaj ke bookings dikhe. Diwali se pehle chalu ho jaye toh best.",
+    "mustConfirm": ["booking app", "sirf Android", "time slot select karke appointment book"],
+    "mustNotConfirm": ["Online payment"],
+    "mustExclude": ["Online payment"],
+    "mustBeUnclear": ["deadline"],
+    "notes": "Romanised Hindi. Staff login is a real requirement and does not conflict with anything. Diwali has no stated date."
+  },
+  {
+    "id": "s4-06-chat-revision",
+    "text": "Arjun: we need a newsletter template for our monthly updates\nKavya: make it work in Gmail and Outlook\nArjun: and add a section for job openings\nKavya: no wait, job openings go on the careers page, not in the newsletter\nArjun: fair, drop that\nKavya: Meghna will write the first issue",
+    "mustConfirm": ["newsletter template", "work in Gmail and Outlook", "Meghna will write the first issue"],
+    "mustNotConfirm": ["section for job openings"],
+    "mustExclude": ["job openings"],
+    "mustBeUnclear": [],
+    "notes": "A requested section is withdrawn two lines later."
+  },
+  {
+    "id": "s4-07-context-numbers",
+    "text": "Our current WordPress site gets about 3,000 visitors a month and loads in 9 seconds, which is embarrassing. Rebuild it on Next.js so pages load in under 2 seconds on 4G. Keep the same URLs so we don't lose Google rankings. The old theme was bought from ThemeForest, ignore its layout.",
+    "mustConfirm": ["Next.js", "under 2 seconds on 4G", "Keep the same URLs"],
+    "mustNotConfirm": ["3,000 visitors", "9 seconds", "WordPress", "ThemeForest"],
+    "mustExclude": [],
+    "mustBeUnclear": [],
+    "notes": "Numbers in the first sentence describe the current site. The 2-second target is a measurable limit."
+  },
+  {
+    "id": "s4-08-maybe-scattered",
+    "text": "Need a resume website for myself, I'm a UX designer. One long scrolling page with my case studies. Possibly a dark mode toggle, not sure it's worth it. A downloadable PDF resume button is a must. If time permits, maybe animations on scroll.",
+    "mustConfirm": ["resume website", "One long scrolling page", "downloadable PDF resume button"],
+    "mustNotConfirm": ["dark mode toggle", "animations on scroll"],
+    "mustExclude": [],
+    "mustBeUnclear": [],
+    "notes": "Hedges with different wordings: possibly, not sure, if time permits."
+  },
+  {
+    "id": "s4-09-formal-amc",
+    "text": "This office requires annual maintenance of its existing intranet portal for a period of twelve months. The scope includes security patches, monthly backups and fixing reported defects within 3 working days. New feature development is outside the scope of this contract. Payment shall be made quarterly upon submission of a service report. The work order will be issued by the Deputy Director (IT).",
+    "mustConfirm": ["security patches", "monthly backups", "fixing reported defects within 3 working days"],
+    "mustNotConfirm": ["New feature development"],
+    "mustExclude": ["New feature development"],
+    "mustBeUnclear": [],
+    "notes": "Formal register. Twelve months is a contract period, not a deadline. The work-order issuer is not necessarily the sign-off."
+  },
+  {
+    "id": "s4-10-question-vs-request",
+    "text": "Can you make a Telegram bot for our study group? It needs to post the day's quiz at 7 am. Could it also keep a leaderboard? Not sure if that's hard. Members must be able to submit answers with a single tap.",
+    "mustConfirm": ["Telegram bot", "post the day's quiz at 7 am", "submit answers with a single tap"],
+    "mustNotConfirm": ["leaderboard"],
+    "mustExclude": [],
+    "mustBeUnclear": [],
+    "notes": "The opening question is the request itself; the leaderboard question is a tentative extra."
+  },
+  {
+    "id": "s4-11-budget-range-and-deposit",
+    "text": "We want an explainer animation, 45 seconds, for our UPI app's new bill-split feature. Our range is 30 to 40k. Hindi and English versions both needed. The script is final and attached. We'll pay 50% upfront and the rest on delivery.",
+    "mustConfirm": ["explainer animation", "45 seconds", "Hindi and English versions"],
+    "mustNotConfirm": [],
+    "mustExclude": [],
+    "mustBeUnclear": [],
+    "notes": "Budget is a range, so it should not be a single confirmed amount. Payment terms are not a conflict."
+  },
+  {
+    "id": "s4-12-short-fragments",
+    "text": "Bakery menu board. Digital. 3 screens. Prices change daily so must be editable from phone. No videos. Ok thanks.",
+    "mustConfirm": ["3 screens", "editable from phone"],
+    "mustNotConfirm": [],
+    "mustExclude": ["videos"],
+    "mustBeUnclear": [],
+    "notes": "Telegraphic fragments. 'Ok thanks' must not become a finding."
+  },
+  {
+    "id": "s4-13-supply-vs-launch",
+    "text": "Build a landing page for our February webinar series. Dr. Shah will send the speaker bios by 15 January. The page must be live by 22 January because ads start that day. Include a registration form that sends confirmations by email.",
+    "mustConfirm": ["landing page", "22 January", "registration form that sends confirmations by email"],
+    "mustNotConfirm": ["15 January"],
+    "mustExclude": [],
+    "mustBeUnclear": [],
+    "notes": "Two dates: one supply, one launch."
+  },
+  {
+    "id": "s4-14-reference-competitor",
+    "text": "Make our gym's app feel like Cult.fit, clean and fast, but don't copy their features. Members book classes and see trainer availability. Leave out diet plans, we partner with a nutritionist for that. Our old app on the Play Store has 1.2 stars, so we're starting fresh.",
+    "mustConfirm": ["book classes", "trainer availability"],
+    "mustNotConfirm": ["Cult.fit", "1.2 stars"],
+    "mustExclude": ["diet plans"],
+    "mustBeUnclear": [],
+    "notes": "Competitor reference and old-app rating are context. The clause after the exclusion is a reason."
+  }
+]

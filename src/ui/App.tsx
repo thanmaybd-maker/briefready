@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { SAMPLES, type DecisionKey } from '../engine';
-import { hasManualChanges } from '../utils/formatters';
+import { NeuralAiClient } from '../ai/client';
+import type { NeuralProgressEvent } from '../ai/types';
+import { analyze, SAMPLES, type DecisionKey } from '../engine';
+import { formatFindingReason, hasManualChanges } from '../utils/formatters';
+import { prefersReducedMotion } from '../utils/motion';
 import { clearSession, loadSession, saveSession } from '../utils/storage';
 import { BriefPanel } from './BriefPanel';
 import { Composer } from './Composer';
@@ -19,21 +22,31 @@ function readTabFromUrl(): ResultsTab | null {
   return param === 'brief' || param === 'questions' || param === 'findings' ? param : null;
 }
 
-function revealLedgerSpan(): void {
+function revealLedgerSpan(offset?: number): void {
   if (typeof document === 'undefined') return;
-  const span = document.getElementById('selected-ledger-span');
-  if (!span) return;
   const ledger = document.getElementById('proof-ledger');
+  const span = offset === undefined
+    ? document.getElementById('selected-ledger-span')
+    : Array.from(ledger?.querySelectorAll<HTMLElement>('[data-quote-start][aria-pressed=true]') ?? [])
+      .find((quote) => Number(quote.dataset.quoteStart) <= offset && Number(quote.dataset.quoteEnd) > offset);
+  if (!span) return;
+  span.focus({ preventScroll: true });
+  const behavior = prefersReducedMotion() ? 'instant' : 'smooth';
   const isDesktop = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 53.75rem)').matches;
   if (isDesktop && ledger && ledger.scrollHeight > ledger.clientHeight) {
     const lRect = ledger.getBoundingClientRect();
     const sRect = span.getBoundingClientRect();
-    const nextTop = ledger.scrollTop + (sRect.top - lRect.top) - ledger.clientHeight / 3;
-    ledger.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
+    const stickyHead = ledger.querySelector('.proof-well__head--tracing');
+    const visibleTop = Math.max(lRect.top, stickyHead?.getBoundingClientRect().bottom ?? lRect.top);
+    const topDelta = sRect.top - visibleTop - 8;
+    const bottomDelta = sRect.bottom - lRect.bottom + 8;
+    if (topDelta < 0 || bottomDelta > 0) {
+      ledger.scrollBy({ top: topDelta < 0 ? topDelta : bottomDelta, behavior });
+    }
     return;
   }
   if (!isDesktop && typeof span.scrollIntoView === 'function') {
-    span.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    span.scrollIntoView({ behavior, block: 'nearest' });
   }
 }
 
@@ -59,8 +72,25 @@ export function App() {
   const [returnBriefFocusId, setReturnBriefFocusId] = useState<string | null>(null);
   const [pointingDecision, setPointingDecision] = useState<DecisionKey | null>(null);
   const [reviewClarifications, setReviewClarifications] = useState<Record<string, string>>({});
+  const [showAllReviewItems, setShowAllReviewItems] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiStatus, setAiStatus] = useState<'off' | 'loading' | 'running' | 'ready' | 'error'>('off');
+  const [aiProgress, setAiProgress] = useState<NeuralProgressEvent | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const aiClientRef = useRef<NeuralAiClient | null>(null);
+  const aiUnsubRef = useRef<(() => void) | null>(null);
+  const aiRunSeqRef = useRef(0);
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const didRestore = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      aiUnsubRef.current?.();
+      aiUnsubRef.current = null;
+      aiClientRef.current?.dispose();
+      aiClientRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (didRestore.current) return;
@@ -84,6 +114,7 @@ export function App() {
       setReturnBriefFocusId(null);
       setPointingDecision(null);
       setReviewClarifications({});
+      setShowAllReviewItems(false);
       draftHeadingRef.current?.focus();
     }
   }, [state.reviewSeq]);
@@ -114,12 +145,104 @@ export function App() {
     if (!ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
   }, [state.reviewed, state.draft, state.storageOk]);
 
-  const review = useMemo(() => deriveReview(state.reviewed), [state.reviewed]);
+  const review = useMemo(
+    () => deriveReview(state.reviewed, state.aiEnhanced),
+    [state.reviewed, state.aiEnhanced],
+  );
   const stale = isResultStale(state);
   const editsExist = useMemo(
     () => hasManualChanges(state.draft, state.reviewed?.findingChanges ?? []),
     [state.draft, state.reviewed],
   );
+
+  const ensureAiClient = (): NeuralAiClient => {
+    if (aiClientRef.current) return aiClientRef.current;
+    const client = new NeuralAiClient();
+    aiUnsubRef.current = client.onProgress((ev) => {
+      setAiProgress(ev);
+      if (ev.stage === 'error') {
+        setAiStatus('error');
+        setAiError(ev.status);
+      }
+    });
+    aiClientRef.current = client;
+    return client;
+  };
+
+  const handleTurnOffAi = () => {
+    aiRunSeqRef.current += 1;
+    setAiEnabled(false);
+    setAiStatus('off');
+    setAiProgress(null);
+    setAiError(null);
+    aiUnsubRef.current?.();
+    aiUnsubRef.current = null;
+    aiClientRef.current?.dispose();
+    aiClientRef.current = null;
+    dispatch({ type: 'CLEAR_AI_REVIEW' });
+  };
+
+  const handleToggleAi = () => {
+    if (aiEnabled) {
+      handleTurnOffAi();
+      return;
+    }
+    setAiEnabled(true);
+    setAiError(null);
+    setAiStatus('loading');
+    const client = ensureAiClient();
+    if (!state.reviewed) {
+      const seq = ++aiRunSeqRef.current;
+      void client
+        .warmup()
+        .then(() => {
+          if (aiRunSeqRef.current !== seq) return;
+          setAiStatus('ready');
+          setAiProgress({ stage: 'done', status: 'On-device AI ready. Paste a request to review.' });
+        })
+        .catch((err: unknown) => {
+          if (aiRunSeqRef.current !== seq) return;
+          setAiStatus('error');
+          setAiError(err instanceof Error ? err.message : 'Could not download on-device AI models.');
+        });
+    }
+  };
+
+  useEffect(() => {
+    if (!aiEnabled || !state.reviewed) return;
+    if (state.aiEnhanced && state.aiEnhanced.text === state.reviewed.text) return;
+
+    const targetText = state.reviewed.text;
+    const seq = ++aiRunSeqRef.current;
+    const client = ensureAiClient();
+    setAiError(null);
+    setAiStatus((prev) => (prev === 'ready' ? 'running' : 'loading'));
+
+    // Safety invariant #7: ALWAYS feed a fresh Stage 0 rules review to the AI worker.
+    const freshStage0 = analyze(targetText);
+    void client
+      .enhance(freshStage0)
+      .then((res) => {
+        if (aiRunSeqRef.current !== seq) return;
+        const addedCount = res.review.findings.filter((f) => f.source === 'ai').length;
+        dispatch({
+          type: 'APPLY_AI_REVIEW',
+          record: {
+            text: targetText,
+            review: res.review,
+            totalMs: res.bundle.timingsMs.total,
+            memoryProfile: res.bundle.memoryProfile,
+            addedCount,
+          },
+        });
+        setAiStatus('ready');
+      })
+      .catch((err: unknown) => {
+        if (aiRunSeqRef.current !== seq) return;
+        setAiStatus('error');
+        setAiError(err instanceof Error ? err.message : 'On-device AI check failed.');
+      });
+  }, [aiEnabled, state.reviewed, state.aiEnhanced]);
   const hasCitedFindings = useMemo(
     () => Boolean(review && review.findings.some((f) => !f.dismissed && f.kind !== 'missing')),
     [review],
@@ -150,31 +273,32 @@ export function App() {
     state.confirmingClear ||
     Boolean(state.pendingSampleText);
 
-  const handleSelectQuoteFromFindings = (findingId: string) => {
-    setReturnBriefFocusId(null);
+  const handleSelectQuoteFromFindings = (findingId: string, offset: number, originId: string) => {
+    setReturnBriefFocusId(originId);
     setMobileOriginalOpen(true);
     dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
-    window.requestAnimationFrame(revealLedgerSpan);
+    window.requestAnimationFrame(() => revealLedgerSpan(offset));
   };
 
   const handleTraceFromBrief = (findingId: string, returnElId: string) => {
     setReturnBriefFocusId(returnElId);
     setMobileOriginalOpen(true);
     dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
-    window.requestAnimationFrame(revealLedgerSpan);
+    window.requestAnimationFrame(() => revealLedgerSpan());
   };
 
   const handleBackFromLedger = (findingId: string) => {
     if (returnBriefFocusId) {
       const targetId = returnBriefFocusId;
       setReturnBriefFocusId(null);
+      setMobileOriginalOpen(false);
       window.requestAnimationFrame(() => {
         const el = document.getElementById(targetId);
         if (el) {
           if (typeof el.scrollIntoView === 'function') {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'nearest' });
           }
-          el.focus();
+          el.focus({ preventScroll: true });
         }
       });
       return;
@@ -207,6 +331,19 @@ export function App() {
         input.focus();
       }
     });
+  };
+
+  // "Try this request" runs the real sample path. It asks first when it would replace
+  // draft edits or a request the user has typed.
+  const handleTryExample = () => {
+    const sample = SAMPLES.find((s) => s.id === 'canonical');
+    if (!sample) return;
+    const typed = state.composerText.trim();
+    if (editsExist || (typed.length > 0 && typed !== sample.text)) {
+      dispatch({ type: 'REQUEST_LOAD_SAMPLE', text: sample.text });
+      return;
+    }
+    dispatch({ type: 'LOAD_SAMPLE', text: sample.text });
   };
 
   const handleEditInBrief = (key: DecisionKey) => {
@@ -253,6 +390,28 @@ export function App() {
     });
   };
 
+  const aiProfileLabel = state.aiEnhanced?.memoryProfile === 'compact' ? 'phone profile' : 'desktop profile';
+  // Stage text is announced; the per-file percentage is shown but kept out of the live region.
+  const aiStageText =
+    aiStatus === 'error'
+      ? `On-device AI unavailable: ${aiError ?? 'model download failed'}. Rules review still works.`
+      : aiStatus === 'ready' && state.aiEnhanced
+        ? state.aiEnhanced.addedCount === 0
+          ? `Completed · No additional suggestions (${state.aiEnhanced.totalMs} ms, ${aiProfileLabel}).`
+          : `Completed · ${state.aiEnhanced.addedCount} extra suggestion${state.aiEnhanced.addedCount === 1 ? '' : 's'}, marked Unclear for you to confirm (${state.aiEnhanced.totalMs} ms, ${aiProfileLabel}).`
+        : aiProgress?.status ??
+          'Preparing on-device AI. The first download is about 235 MB on desktop or 110 MB on phones, then it is cached; your text stays in this tab.';
+  // Each model downloads several files (config, tokenizer, weights), so the percentage is labelled with
+  // the file it belongs to; otherwise a tiny config file at 100% reads as if the whole model were done.
+  const aiFileName = aiProgress?.file ? aiProgress.file.split('/').pop() : undefined;
+  const aiFileSize = typeof aiProgress?.totalBytes === 'number' && aiProgress.totalBytes >= 1_000_000
+    ? `, ${Math.round(aiProgress.totalBytes / 1_000_000)} MB`
+    : '';
+  const aiPercentText =
+    aiStatus !== 'error' && typeof aiProgress?.progress === 'number' && aiProgress.stage !== 'done' && !(aiStatus === 'ready' && state.aiEnhanced)
+      ? `${Math.round(aiProgress.progress)}% of ${aiFileName ? `${aiFileName}${aiFileSize}` : 'this file'}`
+      : '';
+
   const composerNode = (
     <Composer
       composerText={state.composerText}
@@ -293,11 +452,96 @@ export function App() {
           </div>
           <div className="masthead__actions">
             <span className="masthead__subtitle">Private in this tab</span>
+            <button
+              id="on-device-ai-toggle"
+              type="button"
+              className={`btn ${aiEnabled ? 'btn--secondary' : 'btn--quiet'}`}
+              aria-pressed={aiEnabled}
+              onClick={handleToggleAi}
+            >
+              {aiEnabled ? 'On-device AI: On' : 'Enable on-device AI'}
+            </button>
           </div>
         </div>
       </header>
 
       <main id="main-workspace" className="container desk">
+        {aiEnabled ? (
+          <section id="ai-status-bar" className="ai-status-bar" aria-label="On-device AI status">
+            <div className="ai-status-bar__row">
+              <p className="ai-status-bar__text">
+                <span aria-live="polite">{aiStageText}</span>
+                {aiPercentText ? <span className="ai-status-bar__pct"> {aiPercentText}</span> : null}
+              </p>
+              <div className="ai-status-bar__actions">
+                {aiStatus === 'error' ? (
+                  <button
+                    type="button"
+                    className="btn btn--quiet"
+                    onClick={() => {
+                      setAiError(null);
+                      setAiStatus('loading');
+                      const client = ensureAiClient();
+                      const seq = ++aiRunSeqRef.current;
+                      if (state.reviewed) {
+                        const fresh = analyze(state.reviewed.text);
+                        void client
+                          .enhance(fresh)
+                          .then((res) => {
+                            if (aiRunSeqRef.current !== seq) return;
+                            const addedCount = res.review.findings.filter((f) => f.source === 'ai').length;
+                            dispatch({
+                              type: 'APPLY_AI_REVIEW',
+                              record: {
+                                text: state.reviewed!.text,
+                                review: res.review,
+                                totalMs: res.bundle.timingsMs.total,
+                                memoryProfile: res.bundle.memoryProfile,
+                                addedCount,
+                              },
+                            });
+                            setAiStatus('ready');
+                          })
+                          .catch((err: unknown) => {
+                            if (aiRunSeqRef.current !== seq) return;
+                            setAiStatus('error');
+                            setAiError(err instanceof Error ? err.message : 'Retry failed.');
+                          });
+                      } else {
+                        void client
+                          .warmup()
+                          .then(() => {
+                            if (aiRunSeqRef.current === seq) {
+                              setAiStatus('ready');
+                              setAiProgress({ stage: 'done', status: 'On-device AI ready. Paste a request to review.' });
+                            }
+                          })
+                          .catch((err: unknown) => {
+                            if (aiRunSeqRef.current !== seq) return;
+                            setAiStatus('error');
+                            setAiError(err instanceof Error ? err.message : 'Could not download on-device AI models.');
+                          });
+                      }
+                    }}
+                  >
+                    Retry
+                  </button>
+                ) : null}
+                <button type="button" className="btn btn--quiet" onClick={handleTurnOffAi}>
+                  Turn off
+                </button>
+              </div>
+            </div>
+            {(aiStatus === 'loading' || aiStatus === 'running') ? (
+              <progress
+                className="ai-progress"
+                max={100}
+                value={typeof aiProgress?.progress === 'number' ? aiProgress.progress : undefined}
+                aria-label={typeof aiProgress?.progress === 'number' ? `Download progress for ${aiFileName ?? 'the current model file'}` : 'On-device AI working'}
+              />
+            ) : null}
+          </section>
+        ) : null}
         <StatusBanners
           storageOk={state.storageOk}
           engineError={state.engineError}
@@ -313,41 +557,53 @@ export function App() {
 
         {!review || !state.draft ? (
           <div className="workspace-grid workspace-grid--empty">
-            {composerNode}
+            <div className="opening">
+              <h2 className="opening__title">Turn a client request into a brief</h2>
+              <p className="opening__lead">
+                Paste the client’s message below. BriefReady separates confirmed scope from open questions and links
+                every line back to the original wording.
+              </p>
+              <div className="opening__composer">{composerNode}</div>
+            </div>
 
-            <section className="pane-results" aria-label="Review results">
-              <div className="empty-well">
-                <h2>Turn one client message into an honest brief</h2>
-                <p className="section-intro">
-                  Paste a request and select Review request to separate confirmed commitments from vague words and open decisions.
+            <aside className="opening-example" aria-labelledby="opening-example-label">
+              <div className="opening-example__head">
+                <h3 id="opening-example-label" className="opening-example__label">
+                  Example from a client message
+                </h3>
+                <span className="opening-example__chip">1 uncertainty</span>
+              </div>
+              <div className="opening-example__card">
+                <p className="opening-example__quote">
+                  “Build a modern website <span className="example-mark">quickly</span>.”
                 </p>
-                <div className="empty-well__samples">
-                  {SAMPLES.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className="btn btn--secondary"
-                      onClick={() => dispatch({ type: 'LOAD_SAMPLE', text: s.text })}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
+                <div className="opening-example__question">
+                  <span className="opening-example__question-label">Client question</span>
+                  <p className="opening-example__question-text">What date should the website go live?</p>
+                </div>
+                <div>
+                  <button type="button" className="btn btn--link opening-example__try" onClick={handleTryExample}>
+                    Try this request
+                  </button>
                 </div>
               </div>
-            </section>
+            </aside>
           </div>
         ) : (
           <div className="workspace-grid workspace-grid--reviewed">
             <section className="pane-results pane-sheet" aria-label="Review results">
               <div className="draft-sheet-head">
-                <h2
-                  id="brief-heading"
-                  ref={draftHeadingRef}
-                  tabIndex={-1}
-                  className="draft-sheet-title"
-                >
-                  Draft brief
-                </h2>
+                <div className="draft-sheet-head__titles">
+                  <h2
+                    id="brief-heading"
+                    ref={draftHeadingRef}
+                    tabIndex={-1}
+                    className="draft-sheet-title"
+                  >
+                    Draft brief
+                  </h2>
+                  <p className="draft-sheet-sub">Editable working sheet</p>
+                </div>
                 <ExportBar
                   mode="primary"
                   draft={state.draft}
@@ -387,10 +643,10 @@ export function App() {
                 <section id="needs-review-section" className="needs-review-box" aria-labelledby="needs-review-heading">
                   <div className="pane-head">
                     <h3 id="needs-review-heading">Needs your review ({reviewItems.length})</h3>
-                    <span className="pane-head__meta">Quoted wording the rules could not classify automatically</span>
+                    <span className="pane-head__meta">Unclassified scope details: check whether each adds a deliverable or feature</span>
                   </div>
                   <ul className="needs-review-list">
-                    {reviewItems.map((item) => {
+                    {(showAllReviewItems ? reviewItems : reviewItems.slice(0, 1)).map((item) => {
                       const clarified = reviewClarifications[item.id] ?? '';
                       const isAdded = Boolean(state.reviewChecklistIds[item.id]);
                       const srcBtnId = `source-review-${item.id}`;
@@ -410,7 +666,8 @@ export function App() {
                             ) : (
                               <span className="tag-inline">&ldquo;{quoteText}&rdquo;</span>
                             )}
-                            <span className="needs-review-item__reason">{item.reason}</span>
+                            {item.source === 'ai' ? <span className="tag-inline">On-device AI</span> : null}
+                            <span className="needs-review-item__reason">{formatFindingReason(item)}</span>
                           </div>
                           <label htmlFor={`review-clarify-${item.id}`} className="needs-review-label">
                             What does this mean?
@@ -448,6 +705,20 @@ export function App() {
                       );
                     })}
                   </ul>
+                  {reviewItems.length > 1 ? (
+                    <div className="needs-review-actions">
+                      <button
+                        type="button"
+                        className="btn btn--quiet"
+                        aria-expanded={showAllReviewItems}
+                        onClick={() => setShowAllReviewItems((prev) => !prev)}
+                      >
+                        {showAllReviewItems
+                          ? 'Show fewer'
+                          : `Show ${reviewItems.length - 1} more to review`}
+                      </button>
+                    </div>
+                  ) : null}
                 </section>
               ) : null}
 
@@ -534,6 +805,7 @@ export function App() {
               <div id="panel-findings" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-findings" hidden={state.activeTab !== 'findings'}>
                 <Findings
                   review={review}
+                  draftQuestionTexts={new Set(state.draft.questions.map((q) => q.text.trim().toLowerCase()))}
                   activeFilter={state.activeFilter}
                   selectedFindingId={state.selectedFindingId}
                   focusFindingSeq={state.focusFindingSeq}
@@ -546,6 +818,7 @@ export function App() {
                   onUndoFinding={(id) => dispatch({ type: 'UNDO_FINDING', id })}
                   onEditInBrief={handleEditInBrief}
                   onPointToIt={handlePointToIt}
+                  onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
                 />
               </div>
             </section>
@@ -555,7 +828,8 @@ export function App() {
                 review={review}
                 selectedFindingId={state.selectedFindingId}
                 returnToFindingId={state.returnToFindingId}
-                returnLabel={returnBriefFocusId ? 'Back to brief' : 'Back to finding'}
+                returnLabel={returnBriefFocusId && !returnBriefFocusId.startsWith('finding-source-') ? 'Back to brief' : 'Back to finding'}
+                onVisitSpan={revealLedgerSpan}
                 mobileExpanded={mobileOriginalOpen}
                 pointingDecision={pointingDecision}
                 onApplyPointedText={handleApplyPointedText}

@@ -17,7 +17,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
 
-    await page.getByRole('button', { name: 'One-line request' }).click();
+    await page.getByRole('button', { name: 'Try this request' }).click();
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
     await expect(page.locator('#review-details')).toContainText('1 of 12 decisions settled');
 
@@ -92,7 +92,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     if (testInfo.project.name === 'mobile') {
       await page.getByRole('button', { name: 'View original' }).click();
     }
-    const march12Btn = page.locator('#proof-ledger button', { hasText: '12 March' });
+    const march12Btn = page.locator('#proof-ledger [role="button"]', { hasText: '12 March' });
     await march12Btn.click();
     await expect(findingsTab).toHaveAttribute('aria-selected', 'true');
 
@@ -164,7 +164,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     });
 
     await page.goto('/');
-    await page.getByRole('button', { name: 'One-line request' }).click();
+    await page.getByRole('button', { name: 'Try this request' }).click();
     await page.getByLabel('Deliverable', { exact: true }).fill('Edited studio site');
     await page.getByRole('button', { name: 'Copy brief' }).click();
 
@@ -311,7 +311,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     test.skip(testInfo.project.name !== 'desktop', 'Desktop height budget check at 1440x900');
 
     await page.goto('/');
-    await page.getByRole('button', { name: 'One-line request' }).click();
+    await page.getByRole('button', { name: 'Try this request' }).click();
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 
     const canonicalBox = await page.locator('.pane-results').boundingBox();
@@ -376,7 +376,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const backBtn = page.getByRole('button', { name: 'Back to finding' });
     await expect(backBtn).toBeVisible();
     await backBtn.click();
-    await expect(page.locator('#findings-section .finding-row--selected')).toBeFocused();
+    await expect(quotePill).toBeFocused();
 
     // Edit a field -> sample dropdown prompts before discarding -> Clear strips ?tab=
     await page.getByRole('tab', { name: 'Brief and checklist' }).click();

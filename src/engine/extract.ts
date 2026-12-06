@@ -3,18 +3,82 @@
  * original text; nothing here invents a value the text does not state.
  */
 import * as chrono from 'chrono-node';
-import type { ClauseReading, DecisionKey, Finding, FindingKind, Label, SourceSpan } from './types';
+import type {
+  ClauseContext, ClauseReading, DecisionKey, Finding, FindingKind, FindingRelation, Label, MilestoneRole, MonetaryRole, ScopePhase, SourceSpan,
+} from './types';
 import {
-  ALREADY_OR_NO_HAVE_RE, BARE_BUDGET_RE, BUDGET_CUE_RE, CURRENT_STATE_RE, DATE_SUBJECT_RE,
+  ALREADY_OR_NO_HAVE_RE, ATTRIBUTED_ALL_RE, ATTRIBUTED_RE, BARE_BUDGET_RE, BUDGET_CUE_RE, CURRENT_STATE_RE, DATE_SUBJECT_RE,
   REQUEST_VERB_RE, DEADLINE_CUE_RE, DEFER_RE, HEDGE_RE, PRICE_CONTEXT_RE, HOSTING_OWNER_RE, HOSTING_RE,
   ITEM_PATTERNS, MONEY_RE, NEGATION_COLON_POST_RE, NEGATION_POST_RE, NEGATION_PRE_RE, OPTIONS_CUE_RE,
   PAGE_COUNT_RE, PAGE_NAMES, PAGE_RANGE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
   REVISION_CUE_RE, SPEED_CONTEXT_RE, STATEMENT_PATTERNS, VAGUE_TERMS, toNumber,
 } from './lexicon';
 import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, type Structure } from './segment';
-import { finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
+import { buildClauseContexts, finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
 
 const ACCEPTANCE_RE = new RegExp(STATEMENT_PATTERNS.find((p) => p.decision === 'acceptance')!.re.source, 'i');
+const HEDGE_ONE = new RegExp(HEDGE_RE.source, 'i');
+const DOUBLE_NEG_BEFORE_RE = /\b(?:cannot|can'?t|won'?t|will not|must not|mustn'?t|don'?t|do not|never|shouldn'?t|should not)\b(?:\s+[\w'-]+){0,3}\s*$/i;
+const DOUBLE_NEG_TRIGGER_RE = /^(?:without|skip(?:ping)?|omit(?:ting)?|exclud(?:e|ing)|avoid(?:ing)?|leave out)$/i;
+/** Reason for a hedged finding: another person's suggestion reads differently from the client's own "maybe". */
+function hedgeReason(hedgeText: string, fallback: string): string {
+  return ATTRIBUTED_RE.test(hedgeText) ? 'Suggested by someone else; the client has not agreed to it yet.' : fallback;
+}
+const QUARTER_DEADLINE_RE = /\b(?:(?:end of |early |mid[- ]?|late )?Q[1-4](?:\s+\d{4})?)\b/gi;
+/** The verb of another event right before its date: "school reopens", "the board meets on". */
+const EVENT_DATE_LEAD_RE = /\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?)\s+(?:on\s+)?$/i;
+/** Direct deliverable-subject launch date ("Our website opens on 15 May") is NOT an external event. */
+const DELIVERABLE_OPEN_LEAD_RE =
+  /\b(?:our|my|the|new)\s+(?:[\w-]+\s+){0,2}?(?:web ?site|site|web ?app|mobile\s+app|app|storefront|online\s+(?:store|shop)|e-?commerce\s+(?:store|site)|portal|platform)\s+(?:opens?|goes?\s+live|starts?)\s+(?:on\s+)?$/i;
+/** Launch/readiness explicitly tied to an upcoming event ("ready for the board meeting on 22 June", "Launch must precede the summer opening on 2 May"). */
+const LAUNCH_RELATIVE_EVENT_RE =
+  /\b(?:launch(?:ed|ing)?|go[- ]?live|live|ready|deliver(?:ed|y)?|finish(?:ed)?|complete(?:d)?|done|up)\s+(?:must\s+precede|(?:in\s+time\s+)?for|before|ahead\s+of|prior\s+to)\b|\b(?:launch|deliverable|report|site|website|storefront|app|store|guide|video|film)\s+(?:must|should|has\s+to|needs?\s+to|will)\s+(?:precede|be\s+(?:ready|live|done|finished|delivered|complete))\s+(?:(?:in\s+time\s+)?for|before|ahead\s+of|prior\s+to)\b/i;
+/** "by 15th", "before the 3rd": a day of the month without the month. */
+const ORDINAL_DAY_DEADLINE_RE =
+  /\b(?:by|before|on|until|till)\s+(?:the\s+)?(?<day>[1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b(?!\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b)(?!\s+of\s+(?:each|every|the)\s+month\b)(?!\s+(?:floor|time|anniversary|birthday|edition|version|draft|revision|page|phase|sprint|round|screen|step|stage|tab|stop|slide|item|line|row|column|part|section|level|tier|option|choice|try|attempt|pass|call|visit|month|week|year|quarter|day)s?\b)/gi;
+/** Known festivals/holidays/occasions (matched case-insensitively so lowercase "before diwali" works). */
+const KNOWN_FESTIVAL_ALT =
+  '(?:Makar\\s+Sankranti|Sankranti|Diwali|Deepavali|Pongal|Onam|Holi|Navratri|Dussehra|Dasara|Ugadi|Gudi\\s+Padwa|Baisakhi|Vaisakhi|Lohri|Bihu|Rakhi|Raksha\\s+Bandhan|Janmashtami|Ganesh\\s+Chaturthi|Durga\\s+Puja|Karva\\s+Chauth|Chhath|Mahashivratri|Shivratri|Ram\\s+Navami|Eid|Ramadan|Ramzan|Bakrid|Muharram|Christmas|Xmas|Easter|Thanksgiving|Halloween|Hanukkah|Chanukah|Passover|Kwanzaa|Valentine[\'’]?s(?:\\s+Day)?|New\\s+Year(?:[\'’]?s)?(?:\\s+(?:Day|Eve))?|Black\\s+Friday|Cyber\\s+Monday|Boxing\\s+Day|Memorial\\s+Day|Labou?r\\s+Day|Independence\\s+Day|Republic\\s+Day|Mother[\'’]?s\\s+Day|Father[\'’]?s\\s+Day|Lunar\\s+New\\s+Year|Chinese\\s+New\\s+Year|Festive\\s+Season|Holiday\\s+Season)';
+const PROPER_OCCASION_ALT = '[A-Z][a-z]{2,}\\s+(?:Day|Eve|Sale|Season|Festival|Week|Puja|Chaturthi|Expo|Fair|Show|Conference|Summit)';
+/** Case-insensitive known-festival occasion deadlines ("before diwali", "a Diwali launch", "around Sankranti"). */
+const KNOWN_FESTIVAL_DEADLINE_RE = new RegExp(
+  `\\b(?:before|by|ahead of|in time for|until|till|around)\\s+(?:the\\s+|our\\s+)?(?<name>${KNOWN_FESTIVAL_ALT})\\b(?!\\s*['’]s\\b)|\\b(?:(?:a|an|the|our|my)\\s+)?(?<launchName>${KNOWN_FESTIVAL_ALT})\\s+(?:launch|release|go[- ]?live|deadline|opening|delivery)\\b`,
+  'gi',
+);
+/** Case-sensitive proper-noun occasion deadlines ("in time for Vishu", "before Tech Expo"). */
+const NAMED_OCCASION_DEADLINE_RE = new RegExp(
+  `\\b(?:before|by|ahead of|in time for|until|till|around)\\s+(?:the\\s+|our\\s+)?(?<name>${PROPER_OCCASION_ALT})\\b(?!\\s*['’]s\\b)|\\b(?:(?:a|an|the|our|my)\\s+)?(?<launchName>${PROPER_OCCASION_ALT})\\s+(?:launch|release|go[- ]?live|deadline|opening|delivery)\\b|\\b(?:ahead of|in time for)\\s+(?:the\\s+)?(?<genericName>[A-Z][a-z]{2,})\\b(?!\\s*['’]s\\b)`,
+  'g',
+);
+const PASSIVE_BY_BEFORE_RE =
+  /\b(?:hosted|built|made|designed|developed|created|written|produced|managed|run|owned|powered|supplied|provided|approved|approval|acceptance|reviewed|signed(?:\s+off)?|tested|maintained|deployed|handled|delivered|sent|shared|uploaded|prepared|filmed|shot|edited|recorded|published|operated|supported|backed|funded|sponsored|led|driven|followed|used|chosen|selected|picked|checked|verified|cleared|accepted|commissioned|authored|drawn|illustrated|translated|voiced|narrated)\s+$/i;
+const NOT_AN_OCCASION_RE =
+  /^(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Today|Tomorrow|Tonight|Noon|Midnight|Morning|Afternoon|Evening|Night|Midday|Launch|Release|Kickoff|Delivery|Handover|Staging|Beta|Alpha|Production|Draft|Review|Approval|Deadline|Phase|Sprint|Version|Milestone|Start|End|Opening|Closing|Next|This|Mid|Early|Late|The|Then|Now|Email|Phone|WhatsApp|Google|Admin|Client|Owner|Me|Us|Them|Him|Her|Vercel|Netlify|Cloudflare|Shopify|Webflow|WordPress|Framer|Wix|Squarespace|Stripe|Razorpay|PayPal|HubSpot|Calendly|Adobe|Apple|Amazon|Microsoft|Meta|Instagram|Facebook|Tableau|Power|Acme)$/;
+const MONEY_RANGE_RE = /(?:-|–|\bto\b)/i;
+const INSTALLMENT_AFTER_RE = /^\s*(?:upfront|in advance|now|on handover|on delivery|on completion|on sign-?off|deposit|at kickoff)\b/i;
+
+const TURNOVER_ROLE_RE =
+  /\b(?:turnover|revenue|annual sales|gross sales|net sales|sales volume|valuation|funding|raised|profit|income|arr|mrr|gmv)\b/i;
+const INSTALLMENT_ROLE_RE =
+  /\b(?:upfront|in advance|on handover|on delivery|on completion|on sign-?off|on signing|upon (?:delivery|completion|handover|signing)|half on signing|installments?|instalments?|deposit|milestone|retainer|payment terms)\b/i;
+const OPERATING_COST_ROLE_RE =
+  /\b(?:each|apiece|a piece|per (?:ticket|item|unit|person|head|night|plate|kg|piece|class|session|seat|guest|day|week|month|year|user|hour|hr)|tickets?|admission|entry fee|entrance|priced at|prices? (?:is|are|at|of|from|start)|sells? (?:for|at)|selling|mrp|menu|products? (?:cost|at|from|range)|costs? (?=₹|rs|inr|\$|€|£)|rent|lease|salar(?:y|ies)|wages?|emi|loan|electricity|payroll|expenses?|inventory|retail[- ]value|stock\s+value|asset\s+value|insurance|permits?|damage\s+protection|protection\s+(?:plan|add-?on)|add-?on|retainer|ad spend|advertising|marketing spend|monthly spend|annual spend|operating costs?|overhead|(?:a|per) (?:day|week|month|year)|daily|weekly|monthly|yearly|annually|free (?:shipping|delivery)|minimum order|min\.? order|orders? (?:over|above|under|below)|discount|coupon|voucher|cashback|(?:hosting|server|domain|ssl|maintenance|plugin|subscription|plan|tool|licen[cs]e)s?\s+(?:costs?|is|are|fees?|charges?|at|starts?)|\/(?:day|week|wk|month|mo|year|yr|hour|hr))\b/i;
+const RATE_AFTER_MONEY_RE =
+  /^\s*(?:\/|per|a)\s*(?:day|week|wk|month|mo|year|yr|hour|hr|night|user|seat|person|guest|unit|item|ticket|sku)\b/i;
+
+const CONTRACT_PAYMENT_RE =
+  /\b(?:half\s+on\s+signing|on\s+signing|upon\s+signing|in\s+advance|upfront|on\s+handover|on\s+delivery|on\s+completion|on\s+sign-?off|upon\s+submission|service\s+report|payment\s+(?:shall|will)\s+be\s+made|quarterly|net\s*\d+|milestone\s+payments?|advance\s+payments?|final\s+payments?|partial\s+payments?|payment\s+(?:terms|schedule|split)|retainer|invoice\s+payments?)\b/i;
+const CONTRACT_PAYMENT_LABEL_RE =
+  /^(?:payment|payment terms|payment schedule|payment split|billing|invoicing|invoice|deposit|advance|installment|instalment|terms)$/i;
+const USER_PAYMENT_EVIDENCE_RE =
+  /\b(?:online\s+payments?|pay\s+online|checkout|payment\s+gateway|card\s+payments?|upi\s+payments?|stripe|razorpay|paypal|paytm|customers?\s+pay|users?\s+pay|buyers?\s+pay|members?\s+pay|guests?\s+pay|shoppers?\s+pay|visitors?\s+pay|students?\s+pay|patients?\s+pay|accept(?:ing)?\s+(?:online\s+)?payments?|collect(?:ing)?\s+(?:online\s+)?payments?|take\s+(?:online\s+)?payments?|process(?:ing)?\s+payments?|payments?\s+(?:via|through|with|by|in|on)\s+(?:card|upi|stripe|razorpay|paypal|paytm|app|site|website|portal|store|checkout)|(?<!\b(?:don't|dont|do\s+not|never|not)\s+)(?:need|want|include|add|support|enable|with)\s+(?:[\w-]+\s+){0,2}payments?\b)/i;
+
+const LAUNCH_MILESTONE_RE =
+  /\b(?:launch(?:ed|ing)?|live|go[- ]live|deadline|deliver(?:ed|y)?|handover|up\s+by|ready|finish(?:ed)?|complete(?:d)?|(?:need|want|require)\s+(?:it|this|(?:a|an|the|our|my)\s+(?:[\w-]+\s+){0,2}?(?:site|website|storefront|app|store|deck|film|video|explainer|brochure|workbook|logo|report|page|poster|flyer|menu|banner|cards?|dashboard|sheet|spreadsheet|timetable|forms?|guide|template|packaging|portal|pilot))|target(?:ing)?|aim(?:ing)?\s+(?:for|to)|timeline|turnaround)\b/i;
+const PRONOUN_DUE_RE =
+  /^(?:they|these|those|it|this)\s+(?:are|is|will be|should be|must be)\s+(?:due|ready|expected|delivered|sent|shared|supplied)\b/i;
+const ANAPHORIC_CHALLENGE_RE =
+  /^(?:(?:actually|no|nope|wait|sorry)[,\s]+)?(?:that|this|those)\s+(?:is|was|were|are)\s+(?:not\s+(?:for|in)\s+this\s+(?:release|version|phase|scope)|out\s+of\s+scope|for\s+(?:the\s+)?(?:old|previous|legacy|other|next|later)\b)/i;
 
 
 /** Decisions whose items can be excluded by a negation ("no login", "do not launch on 15 March"). */
@@ -25,23 +89,34 @@ export interface ExtractResult {
   speakers: SourceSpan[];
   /** Every clause with what it is doing (request, exclusion, tentative, context, question, unresolved). */
   clauses: ClauseReading[];
+  /** Single-parser per-clause context shared across rules and optional on-device AI. */
+  clauseContexts: ClauseContext[];
 }
 
 export function extract(request: string, now: Date = new Date()): ExtractResult {
   const st = segment(request);
   const speakers: SourceSpan[] = st.speakers.map((r) => span(request, r));
-  if (!request.trim()) return { findings: [], speakers, clauses: [] };
+  if (!request.trim()) return { findings: [], speakers, clauses: [], clauseContexts: [] };
 
-  let cands = collect(st, now);
-  cands = cands.filter((c) => !overlapsAny(st.speakers, c.start, c.end));
-  // Decide what each clause is doing before trusting familiar nouns, then read whole-clause shapes.
+  // Decide what each clause is doing before trusting familiar nouns, and build single-parser ClauseContext.
   const pre = preliminaryRoles(st);
-  const reading = interpret(st, pre, cands);
+  let clauseContexts = buildClauseContexts(st, pre);
+
+  let cands = collect(st, now, clauseContexts);
+  cands = cands.filter((c) => !overlapsAny(st.speakers, c.start, c.end));
+  clauseContexts = buildClauseContexts(st, pre, cands);
+  const reading = interpret(st, pre, cands, clauseContexts);
   cands = [...cands.filter((c) => !reading.drop.has(c)), ...reading.add];
   cands = resolveOverlaps(cands);
+  clauseContexts = buildClauseContexts(st, pre, cands);
 
-  const hedges = matches(request, HEDGE_RE);
+  const hedges = [...matches(request, HEDGE_RE), ...matches(request, ATTRIBUTED_ALL_RE)].sort((a, b) => a.start - b.start);
   const negPre = matches(request, NEGATION_PRE_RE);
+  for (const cl of st.clauses) {
+    const t = trimRange(request, cl);
+    const m = /^not\s+(?:a|an)\b/i.exec(request.slice(t.start, t.end));
+    if (m) negPre.push({ start: t.start, end: t.start + m[0].length });
+  }
   const negPost = matches(request, NEGATION_POST_RE);
   const negColonPost = matches(request, NEGATION_COLON_POST_RE);
 
@@ -49,8 +124,13 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   const itemFindings: { f: Finding; c: Candidate; clause: Range }[] = [];
 
   for (const c of cands) {
+    const clauseIdx = st.clauses.findIndex((cl) => c.start >= cl.start && c.start < cl.end);
+    const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
+    const candPhase: ScopePhase = clauseCtx?.phaseCue && clauseCtx.phaseCue !== 'unknown' ? clauseCtx.phaseCue : 'current';
+    const candRanges = (): Range[] => [{ start: c.start, end: c.end }, ...(c.extraSpans ?? [])];
+
     if (c.kind === 'review') {
-      findings.push(tag(make(request, c.decision, 'review', 'unclear', c.value, [{ start: c.start, end: c.end }], c.reason ?? 'Needs your review.'), c));
+      findings.push(tag(make(request, c.decision, 'review', 'unclear', c.value, candRanges(), c.reason ?? 'Needs your review.'), c));
       continue;
     }
     const clause = rangeAt(st.clauses, c.start) ?? { start: 0, end: request.length };
@@ -62,11 +142,15 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     const isQuestion = endPunct.includes('?') && !POLITE_REQUEST_Q_RE.test(sentenceText);
     const describesToday = CURRENT_STATE_RE.test(clauseText) && !REQUEST_VERB_RE.test(clauseText);
 
-    if (describesToday && c.kind === 'vague') continue; // "Right now everything happens on WhatsApp"
-    if (describesToday && c.kind === 'item' && (c.decision === 'features' || c.decision === 'integrations' || c.decision === 'platform')) {
-      findings.push(make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }], 'Described as how things work today, not asked for.'));
+    if (c.kind === 'statement' && c.decision === 'exclusions') {
+      findings.push({
+        ...tag(make(request, 'exclusions', 'exclusion', c.label ?? 'confirmed', c.value, candRanges(), c.reason ?? 'The client explicitly does not want this.'), c),
+        isExclusion: true,
+      });
       continue;
     }
+
+    if (describesToday && c.kind === 'vague') continue; // "Right now everything happens on WhatsApp"
     if (c.kind === 'vague') {
       findings.push(make(request, c.decision, 'vague', 'unclear', c.value, [{ start: c.start, end: c.end }], c.reason ?? 'Vague wording.'));
       continue;
@@ -76,12 +160,32 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     const negated = EXCLUDABLE.has(c.decision) && isNegated(request, clause, phrase, c, negPre, negPost, negColonPost);
 
     if (negated) {
+      // "not building a WordPress site" / "no Wix site": excluding a platform-qualified site excludes the platform, not having a website at all.
+      if (c.decision === 'deliverable' && c.value === 'Website'
+        && /\b(?:word ?press|wix|webflow|squarespace|shopify|framer|ghost|joomla|drupal)\s+$/i.test(request.slice(clause.start, c.start))) {
+        continue;
+      }
       const sp = hedge ? [union(hedge, c)] : [{ start: c.start, end: c.end }];
       findings.push({
         ...make(request, 'exclusions', 'exclusion', hedge ? 'unclear' : 'confirmed', c.value, sp,
           hedge ? 'An exclusion stated tentatively.' : 'The client explicitly does not want this.'),
         isExclusion: true,
+        relation: {
+          ...(clauseCtx?.speakerName ? { actor: clauseCtx.speakerName } : {}),
+          subject: c.value,
+          polarity: 'exclude',
+          phase: candPhase,
+          ...(c.relation?.milestoneRole ? { milestoneRole: c.relation.milestoneRole } : {}),
+          ...(hedge ? { ambiguous: true } : {}),
+        },
       });
+      continue;
+    }
+
+    if (describesToday && c.kind === 'item' && (c.decision === 'features' || c.decision === 'integrations' || c.decision === 'platform')) {
+      const f = make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }], 'Described as how things work today, not asked for.');
+      f.relation = { subject: c.value, polarity: 'unclear', phase: 'historical', ambiguous: true };
+      findings.push(f);
       continue;
     }
 
@@ -89,31 +193,66 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     if (c.kind === 'item' && EXCLUDABLE.has(c.decision) && c.decision !== 'deadline') {
       const lead = request.slice(clause.start, c.start);
       // "Drop the blog from the website": the website is where it is removed from, not removed itself.
-      if (REMOVAL_RE.test(lead) && /\bfrom\s+(?:the\s+|our\s+|my\s+|this\s+)?(?:current\s+|existing\s+|old\s+)?$/i.test(lead)) continue;
-      if (REMOVAL_RE.test(lead) && !/\bdrop\s+(?:by|in|us|me|a line)\b/i.test(clauseText)) {
+      // "Drop Ghost entirely and build this on Framer": positive transition after "and" starts a new request.
+      const remMatch = REMOVAL_RE.exec(lead);
+      const afterRemoval = remMatch ? lead.slice(remMatch.index + remMatch[0].length) : '';
+      const switchedToPositive = /\b(?:and|then)\s+(?:build|use|switch\s+to|move\s+to|go\s+with|make|create|keep|add|include|replace(?:\s+\w+)?\s+with)\b/i.test(afterRemoval);
+      if (remMatch && /\bfrom\s+(?:the\s+|our\s+|my\s+|this\s+)?(?:current\s+|existing\s+|old\s+)?$/i.test(lead)) continue;
+      if (remMatch && !switchedToPositive && !/\bdrop\s+(?:by|in|us|me|a line)\b/i.test(clauseText)) {
         findings.push({
           ...make(request, 'exclusions', 'exclusion', 'confirmed', c.value, [{ start: c.start, end: c.end }],
             'The client asked to remove this rather than include it.'),
           isExclusion: true,
+          relation: {
+            ...(clauseCtx?.speakerName ? { actor: clauseCtx.speakerName } : {}),
+            subject: c.value,
+            polarity: 'exclude',
+            phase: candPhase,
+          },
         });
         continue;
       }
     }
 
+    // User-facing payment feature gate: contract billing wording ("Payment: half on signing") never confirms Online payments.
+    if (c.kind === 'item' && c.decision === 'features' && c.value === 'Online payments') {
+      const matchText = request.slice(c.start, c.end);
+      const userPay = hasUserPaymentEvidence(clauseText, matchText, clauseCtx?.fieldLabel);
+      if (!userPay) continue;
+      c.relation = {
+        ...(c.relation ?? { polarity: 'include', phase: candPhase }),
+        userPaymentEvidence: true,
+      };
+    }
+
     if (c.kind === 'statement') {
       if (c.label !== 'unclear' && hedge) {
         const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
-        findings.push(tag(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
-          deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so confirm before relying on it.'), c));
+        const f = tag(make(request, c.decision, 'hedge', 'unclear', c.value, candRanges(),
+          deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : hedgeReason(request.slice(hedge.start, hedge.end), 'Stated tentatively, so confirm before relying on it.')), c);
+        f.relation = { ...(f.relation ?? { polarity: 'unclear', phase: deferred ? 'later' : 'unknown' }), polarity: 'unclear', phase: deferred ? 'later' : 'unknown', ambiguous: true };
+        findings.push(f);
         continue;
       }
       if (c.label !== 'unclear' && isQuestion) {
-        findings.push(tag(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
-          'Asked as a question rather than confirmed.'), c));
+        const f = tag(make(request, c.decision, 'hedge', 'unclear', c.value, candRanges(),
+          'Asked as a question rather than confirmed.'), c);
+        f.relation = { ...(f.relation ?? { polarity: 'unclear', phase: 'unknown' }), polarity: 'unclear', ambiguous: true };
+        findings.push(f);
         continue;
       }
-      findings.push(tag(make(request, c.decision, 'item', c.label ?? 'confirmed', c.value, [{ start: c.start, end: c.end }], c.reason ?? ''), c));
+      findings.push(tag(make(request, c.decision, 'item', c.label ?? 'confirmed', c.value, candRanges(), c.reason ?? ''), c));
       continue;
+    }
+
+    // "Migrate our legacy PHP blog to Astro" / "replacing our legacy Wix site": skip confirming the legacy platform being replaced.
+    if (c.kind === 'item' && c.decision === 'platform' && /\b(?:migrat(?:e|ing|ion)|mov(?:e|ing)|switch(?:ing)?|port(?:ing)?|re-?build(?:ing)?|replac(?:e|ing)|off)\b/i.test(clauseText)) {
+      const beforePlatform = request.slice(clause.start, c.start);
+      const afterPlatform = request.slice(c.end, clause.end);
+      if (/\b(?:legacy|old|existing|current|previous|from(?:\s+(?:our|my|the))?(?:\s+(?:old|legacy|existing|current))?)\s+$/i.test(beforePlatform)
+        && (/\b(?:to|with|into)\b/i.test(afterPlatform) || /\breplac(?:e|ing)\s+(?:our|my|the)\s+(?:legacy|old|existing|current|previous)\s+$/i.test(beforePlatform))) {
+        continue;
+      }
     }
 
     // "Connect to our existing Shopify store": an integration with something they own, not a new build.
@@ -125,8 +264,10 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     const colonHedge = colonAnswerAfter(request, c, clause, COLON_HEDGE_RE);
     if (c.kind === 'item' && colonHedge) {
       const deferred = DEFER_RE.test(request.slice(colonHedge.start, colonHedge.end));
-      findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [union(colonHedge, c)],
-        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.'));
+      const f = make(request, c.decision, 'hedge', 'unclear', c.value, [union(colonHedge, c)],
+        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.');
+      f.relation = { polarity: 'unclear', phase: deferred ? 'later' : 'unknown', ambiguous: true };
+      findings.push(f);
       continue;
     }
 
@@ -139,56 +280,187 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     // Current-possession or past/competitor references ("We don't have a website yet", "Our old site had a blog")
     if (c.kind === 'item' && c.value !== 'Website redesign') {
       const phraseLead = request.slice(phrase.start, c.start);
-      const hasRedesign = /\b(?:re-?design|revamp|re-?buil[dt]|redo|upgrade|updat(?:e|ing))\b/i.test(clauseText);
+      const pastRedesign = /\b(?:was|were)\s+(?:last\s+)?(?:re-?designed|re-?built|revamped|updated)\b/i.test(clauseText);
+      const hasRedesign = !pastRedesign && /\b(?:re-?design|revamp|re-?buil[dt]|redo|upgrade|updat(?:e|ing)|refresh(?:ing)?)\b/i.test(clauseText);
       if (!hasRedesign && ALREADY_OR_NO_HAVE_RE.test(phraseLead)) {
-        findings.push(make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }],
-          'Described as current status rather than a new item to build.'));
+        const f = make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }],
+          'Described as current status rather than a new item to build.');
+        f.relation = { subject: c.value, polarity: 'unclear', phase: 'historical', ambiguous: true };
+        findings.push(f);
         continue;
       }
       if (!hasRedesign && PAST_OR_COMPETITOR_RE.test(clauseText) && !REQUEST_VERB_RE.test(clauseText)
         && !(c.decision === 'integrations' && INTEGRATE_VERB_RE.test(clauseText))) {
-        findings.push(make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }],
-          'Mentioned as past or competitor context, not requested.'));
+        const f = make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }],
+          'Mentioned as past or competitor context, not requested.');
+        f.relation = { subject: c.value, polarity: 'unclear', phase: 'historical', ambiguous: true };
+        findings.push(f);
         continue;
       }
     }
 
     if (hedge) {
       const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
-      findings.push(tag(make(request, c.decision, 'hedge', 'unclear', c.value, [union(hedge, c)],
-        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.'), c));
+      const f = tag(make(request, c.decision, 'hedge', 'unclear', c.value, [union(hedge, c)],
+        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : hedgeReason(request.slice(hedge.start, hedge.end), 'Stated tentatively, so it may not be needed at launch.')), c);
+      f.relation = { ...(f.relation ?? { polarity: 'unclear', phase: deferred ? 'later' : 'unknown' }), polarity: 'unclear', phase: deferred ? 'later' : 'unknown', ambiguous: true };
+      findings.push(f);
       continue;
     }
 
     if (isQuestion && (c.label ?? 'confirmed') === 'confirmed') {
-      findings.push(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
-        'Asked as a question rather than confirmed.'));
+      const f = tag(make(request, c.decision, 'hedge', 'unclear', c.value, [{ start: c.start, end: c.end }],
+        'Asked as a question rather than confirmed.'), c);
+      f.relation = { ...(f.relation ?? { polarity: 'unclear', phase: 'unknown' }), polarity: 'unclear', ambiguous: true };
+      findings.push(f);
       continue;
     }
 
     const label: Label = c.label ?? 'confirmed';
-    const f = tag(make(request, c.decision, 'item', label, c.value, [{ start: c.start, end: c.end }], c.reason ?? 'Stated in the request.'), c);
+    const f = tag(make(request, c.decision, 'item', label, c.value, candRanges(), c.reason ?? 'Stated in the request.'), c);
     itemFindings.push({ f, c, clause });
   }
 
   findings.push(...groupAlternatives(request, st, itemFindings));
-  let out = resolveIncludeExclude(request, st, findings);
+  // A temporary exclusion immediately followed by a tentative clause in the same sentence
+  // ("We don't need row-level security for now but may need it once...") stays Unclear.
+  for (const f of findings) {
+    if (f.kind !== 'exclusion' || f.label !== 'confirmed' || !f.spans[0]) continue;
+    const cl = rangeAt(st.clauses, f.spans[0].start);
+    if (!cl) continue;
+    const clText = request.slice(cl.start, cl.end);
+    if (!/\b(?:for now|at this stage|at the moment|in v1|initially|right now)\b/i.test(clText)) continue;
+    const ci = st.clauses.findIndex((x) => x.start === cl.start && x.end === cl.end);
+    const nextCl = ci >= 0 ? st.clauses[ci + 1] : undefined;
+    if (!nextCl) continue;
+    const sameSentence = st.sentences.some((s) => s.start <= cl.start && nextCl.end <= s.end);
+    if (sameSentence && (HEDGE_ONE.test(request.slice(nextCl.start, nextCl.end)) || ATTRIBUTED_RE.test(request.slice(nextCl.start, nextCl.end)))) {
+      f.label = 'unclear';
+      f.reason = 'Excluded for now, but mentioned as possible later — confirm launch scope.';
+      f.relation = { ...(f.relation ?? { polarity: 'exclude', phase: 'current' }), ambiguous: true };
+    }
+  }
+  let out = resolveAnaphoricChallenges(request, clauseContexts, findings);
+  out = resolveIncludeExclude(request, st, out);
   out = resolveConflicts(request, st, out);
   out = addTensions(request, st, out, cands);
   out = dedupe(out);
-  return { findings: out, speakers, clauses: finalRoles(pre, cands) };
+  return { findings: out, speakers, clauses: finalRoles(pre, cands), clauseContexts };
 }
 
-/** Carries the clause-level shape (ability, owner, limit) from a candidate onto its finding. */
+/** Carries the clause-level shape (ability, owner, limit, typed relation) from a candidate onto its finding. */
 function tag(f: Finding, c: Candidate): Finding {
   if (c.facet) f.facet = c.facet;
   if (c.constraint) f.constraint = c.constraint;
+  if (c.relation) f.relation = c.relation;
   return f;
+}
+
+function classifyMonetaryRole(clauseText: string, rawMoney: string, afterMoney: string, fieldLabel?: string): MonetaryRole {
+  const labelNorm = fieldLabel?.toLowerCase().trim() ?? '';
+  if (labelNorm && /^(?:turnover|revenue|sales|income|profit|valuation|funding|annual turnover|monthly turnover|annual revenue|monthly revenue)$/i.test(labelNorm)) {
+    return 'turnover';
+  }
+  if (labelNorm && /^(?:deposit|advance|installment|instalment|payment|payment terms|payment schedule|payment split|billing|invoicing|invoice)$/i.test(labelNorm)) {
+    return 'installment';
+  }
+  if (labelNorm && /^(?:rent|salary|expenses|operating cost|operating costs|monthly rent|ad spend|monthly spend)$/i.test(labelNorm)) {
+    return 'operating_cost';
+  }
+  const isRate = RATE_AFTER_MONEY_RE.test(afterMoney) || /\/(?:day|week|wk|month|mo|year|yr|hour|hr|page)\b/i.test(rawMoney);
+  if (isRate) return 'operating_cost';
+  const hasExplicitBudgetPhrase =
+    /\b(?:total\s+budget|project\s+budget|our\s+budget|budget\s*(?:is|of|:|cap|range)|hard\s+(?:fixed\s+)?(?:budget\s+)?cap|fixed\s+(?:budget|fee)\s+(?:cap\s+)?for\s+(?:this|the)\s+(?:build|project|site|website|app|work)|approved\s+a\s+[^,.;]{0,20}?\bfixed\s+fee\s+for\s+(?:this|the)\s+(?:build|project))\b/i.test(clauseText);
+  if ((INSTALLMENT_AFTER_RE.test(afterMoney) || INSTALLMENT_ROLE_RE.test(clauseText)) && !hasExplicitBudgetPhrase) {
+    return 'installment';
+  }
+  if (TURNOVER_ROLE_RE.test(clauseText) && !hasExplicitBudgetPhrase) {
+    return 'turnover';
+  }
+  if ((OPERATING_COST_ROLE_RE.test(clauseText) || PRICE_CONTEXT_RE.test(clauseText)) && !hasExplicitBudgetPhrase) {
+    return 'operating_cost';
+  }
+  if (labelNorm && /^(?:budget|project budget|total budget|target budget|price|cost|pricing)$/i.test(labelNorm)) {
+    return 'project_price';
+  }
+  if (BUDGET_CUE_RE.test(clauseText)) return 'project_price';
+  return 'unknown';
+}
+
+function hasUserPaymentEvidence(clauseText: string, matchText: string, fieldLabel?: string): boolean {
+  const explicitUser =
+    USER_PAYMENT_EVIDENCE_RE.test(clauseText) ||
+    /^(?:online\s+payments?|card\s+payments?|upi\s+payments?|payment\s+gateway|checkout|pay\s+online)$/i.test(matchText.trim());
+  if (explicitUser) return true;
+  if (CONTRACT_PAYMENT_RE.test(clauseText)) return false;
+  if (fieldLabel && CONTRACT_PAYMENT_LABEL_RE.test(fieldLabel.trim())) return false;
+  return false;
+}
+
+/**
+ * Demotes an earlier confirmed request when a later anaphoric clause challenges it as historical
+ * or out of this release ("Rina: Please include a supplier directory. Omar: That was for the old portal.").
+ */
+function resolveAnaphoricChallenges(request: string, clauseContexts: ClauseContext[], findings: Finding[]): Finding[] {
+  const out = [...findings];
+  for (const ctx of clauseContexts) {
+    if (!ctx.needsContext || !ctx.antecedentSpan) continue;
+    const isChallenge =
+      ctx.phaseCue === 'historical' ||
+      ctx.phaseCue === 'later' ||
+      ANAPHORIC_CHALLENGE_RE.test(ctx.cleanSpan.text);
+    if (!isChallenge) continue;
+
+    const antCtx = clauseContexts.find(
+      (c) => c.cleanSpan.start === ctx.antecedentSpan!.start && c.cleanSpan.end === ctx.antecedentSpan!.end,
+    );
+    if (!antCtx) continue;
+
+    const crossSpeaker = Boolean(
+      ctx.speakerName &&
+        antCtx.speakerName &&
+        ctx.speakerName.toLowerCase() !== antCtx.speakerName.toLowerCase(),
+    );
+
+    const broadRetraction =
+      crossSpeaker && (ctx.phaseCue === 'historical' || ctx.phaseCue === 'later');
+    for (let i = 0; i < out.length; i++) {
+      const f = out[i]!;
+      if (f.label !== 'confirmed' || f.kind === 'exclusion' || f.kind === 'missing') continue;
+      const s0 = f.spans[0];
+      if (!s0 || s0.start < antCtx.cleanSpan.start || s0.end > antCtx.cleanSpan.end) continue;
+      if (!broadRetraction && ctx.antecedentDecision && f.decision !== ctx.antecedentDecision) continue;
+
+      const phase: ScopePhase = ctx.phaseCue === 'later' ? 'later' : 'historical';
+      const reason = crossSpeaker
+        ? `${antCtx.speakerName} requested this, but ${ctx.speakerName} said "${ctx.cleanSpan.text}". Confirm who has authority to include or remove it for this release.`
+        : `The request first asked for this, then said "${ctx.cleanSpan.text}". Confirm whether it belongs in this release.`;
+
+      out[i] = {
+        ...f,
+        kind: 'conflict',
+        label: 'unclear',
+        spans: [
+          span(request, { start: antCtx.cleanSpan.start, end: antCtx.cleanSpan.end }),
+          span(request, { start: ctx.cleanSpan.start, end: ctx.cleanSpan.end }),
+        ],
+        reason,
+        relation: {
+          ...(antCtx.speakerName ? { actor: antCtx.speakerName } : {}),
+          subject: f.value,
+          polarity: 'unclear',
+          phase,
+          ambiguous: true,
+        },
+      };
+    }
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ collect */
 
-function collect(st: Structure, now: Date): Candidate[] {
+function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Candidate[] {
   const text = st.text;
   const out: Candidate[] = [];
 
@@ -217,6 +489,15 @@ function collect(st: Structure, now: Date): Candidate[] {
     if (n === null) continue;
     out.push({ decision: 'pages', value: n === 1 ? '1 page' : `${n} pages`, start: m.index, end: m.index + m[0].length, kind: 'pagecount', key: String(n) });
   }
+  for (const m of text.matchAll(SCREEN_TAB_COUNT_RE)) {
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 12);
+    if (/^\s+per\b/i.test(after)) continue; // "one tab per class" handled as a full requirement
+    const numWord = m[0].replace(/^a /i, '').split(/[- ]/)[0] ?? '';
+    const n = toNumber(numWord);
+    if (n === null) continue;
+    const unit = /tab/i.test(m[0]) ? (n === 1 ? 'tab' : 'tabs') : (n === 1 ? 'screen' : 'screens');
+    out.push({ decision: 'pages', value: `${n} ${unit}`, start: m.index, end: m.index + m[0].length, kind: 'item' });
+  }
   const names = pageNames(st);
   out.push(...names);
   // "Home and About, maybe a blog": a blog listed with page names is a page.
@@ -232,41 +513,155 @@ function collect(st: Structure, now: Date): Candidate[] {
   for (const r of chrono.en.GB.parse(text, now, { forwardDate: true })) {
     const rawDate = r.text.trim();
     if (/^(?:right\s+)?now$/i.test(rawDate)) continue;
-    // "book a tractor by the hour", "paid by the day": a rate, not a date.
-    if (/^(?:the\s+)?(?:hour|day|week|month|minute|night)$/i.test(rawDate)) continue;
+    // "book a tractor by the hour", "3,000 visitors a month", "before the HR Tech Expo": a rate or acronym, not a date.
+    if (/^(?:the|a|an|per|every|each)\s+(?:second|sec|minute|min|hour|hr|day|week|month|year|night|weekend)s?$/i.test(rawDate)) continue;
+    if (/^(?:sec|secs|min|mins|hr|hrs|hour|day|week|month|minute|night|weekend|weekends)$/i.test(rawDate)) continue;
+    // Past-relative references ("last week's notes", "yesterday"): historical, never a launch deadline.
+    if (/^(?:(?:last|past|previous)\s+(?:week|month|year|night|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|yesterday)$/i.test(rawDate)) continue;
+    // "2D style", "3D model": a dimension, not the 2nd or 3rd of a month.
+    if (/^\d\s?d$/i.test(rawDate)) continue;
+    // "loads in 9 seconds", "takes less than three minutes": sub-day performance/duration, never a launch deadline.
+    if (/^(?:(?:within|in|under|less than|below|over|more than|about|around|roughly|at most|at least)\s+)*(?:\d+(?:\.\d+)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|fifty|sixty)\s*(?:ms|milliseconds?|seconds?|secs?|s|minutes?|mins?|hours?|hrs?)\b/i.test(rawDate)) continue;
     // "cancel up to 2 hours before the slot", "the evening before": an offset from an event, not a launch date.
     if (/^(?:\d+|an?|one|two|three)\s*(?:minutes?|mins?|hours?|hrs?)\s+(?:before|after|earlier|later|prior)\b/i.test(rawDate)
       || /^(?:the\s+)?(?:evening|night|morning|day)\s+(?:before|after)$/i.test(rawDate)) continue;
+    const isRelativeOffset = /^(?:\d+|an?|one|two|three|four|five|six|seven|ten|fourteen)\s+(?:days?|weeks?|months?)\s+(?:before|after|earlier|later|prior)\b/i.test(rawDate);
     const certainDay = r.start.isCertain('day') || r.start.isCertain('weekday');
-    if (!certainDay && !r.start.isCertain('month')) continue;
+    if (!isRelativeOffset && !certainDay && !r.start.isCertain('month')) continue;
     let start = r.index;
     const end = r.index + r.text.replace(/\.$/, '').length;
+    // Message header timestamps like "Message 2 (Dec 4):" are not launch deadlines.
+    if (/\bmessage\s+\d+\s*\(\s*$/i.test(text.slice(Math.max(0, start - 22), start))) continue;
     const before = text.slice(Math.max(0, start - 8), start);
     const endOf = /end of\s*$/i.exec(before);
     if (endOf && !/^end of/i.test(r.text)) start -= endOf[0].length;
-    const clause = rangeAt(st.clauses, r.index) ?? { start: 0, end: text.length };
+    const clauseIdx = st.clauses.findIndex((cl) => r.index >= cl.start && r.index < cl.end);
+    const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
+    const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
     const clauseText = text.slice(clause.start, clause.end);
+    // Recurring weekday or seasonal range ("typical Thursday or Friday afternoon between November and May", "every Friday"): not a launch date.
+    if (/\b(?:typical|every|each)\s+(?:[\w-]+\s+){0,2}$/i.test(text.slice(clause.start, start))) continue;
+    // Attributive weekday modifier ("Saturday morning reservations", "Friday afternoon pickup"): operational copy, not a launch deadline.
+    if (!r.start.isCertain('day') && r.start.isCertain('weekday') && !isRelativeOffset) {
+      const afterDay = text.slice(end, Math.min(text.length, end + 30));
+      if (/^\s+(?:reservations?|appointments?|bookings?|sessions?|classes?|deliveries?|pickups?|drop-?offs?|shifts?|hours?|slots?|tours?|trips?|check-?ins?|orders?|rentals?|meetings?)\b/i.test(afterDay)) {
+        continue;
+      }
+      if (!DEADLINE_CUE_RE.test(clauseText)) continue;
+    }
+    // Attributive month modifier ("our February neighborhood mailers", "April edition") or non-launch seasonal span ("between November and May").
+    if (!certainDay && !isRelativeOffset) {
+      const afterMonth = text.slice(end, Math.min(text.length, end + 35));
+      const beforeMonth = text.slice(Math.max(clause.start, start - 25), start);
+      if (/^\s+(?:[\w-]+\s+)?(?:mailers?|campaigns?|newsletters?|editions?|issues?|sales?|events?|shows?|expos?|meetings?|retreats?|promos?|ads|classes|batch|term|semester|bookings?)\b/i.test(afterMonth)
+        && !/\b(?:in|by|before|until|till|end\s+of)\s*$/i.test(beforeMonth)) {
+        continue;
+      }
+      if (/\bbetween\s+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+and\s+)?$/i.test(beforeMonth)
+        && !LAUNCH_MILESTONE_RE.test(clauseText)) {
+        continue;
+      }
+    }
+    // "school reopens 8 April", "after the board meets on 9 May": the date of some other event, not a deadline,
+    // unless the same comma segment ties it to the launch ("Launch: before the admissions open on 1 Oct")
+    // or the subject itself is the deliverable ("Our website opens on 15 May").
+    let isDeliverableOpen = false;
+    {
+      const beforeSeg = text.slice(clause.start, r.index);
+      const segment = beforeSeg.slice(Math.max(beforeSeg.lastIndexOf(','), beforeSeg.lastIndexOf(';')) + 1);
+      isDeliverableOpen = DELIVERABLE_OPEN_LEAD_RE.test(segment);
+      if (EVENT_DATE_LEAD_RE.test(segment) && !LAUNCH_MILESTONE_RE.test(segment) && !isDeliverableOpen) continue;
+    }
     const nearby = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 20));
-    const isDuration = /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate);
-    if (!isDuration && !DEADLINE_CUE_RE.test(clauseText) && !DEADLINE_CUE_RE.test(nearby)) continue;
+    const isDuration = isRelativeOffset || /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate) || /^within\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:days?|weeks?|months?)\b/i.test(rawDate);
+    if (!isDuration && !isDeliverableOpen && !DEADLINE_CUE_RE.test(clauseText) && !DEADLINE_CUE_RE.test(nearby)) continue;
+    if (isDuration && !LAUNCH_MILESTONE_RE.test(clauseText) && !/\b(?:deliver(?:ed|y)?|launch|live|ready|finish(?:ed)?|complete(?:d)?|turnaround|timeline|done)\b/i.test(clauseText)) {
+      continue;
+    }
     // "Meera will send the jingle file by 9 Nov": the date belongs to a handoff, not to the launch.
     // Only the stretch of the clause that leads to this date counts: "Photos will be shared by 20 Dec and the site must be live by 10 Jan".
     const leadText = text.slice(clause.start, start);
-    const cut = [...leadText.matchAll(/[,;]|\b(?:but|while|then|and (?=the|our|we|i|it|launch|go|site|app))\b/gi)].pop();
-    if (!isDuration && isHandoff(cut ? leadText.slice((cut.index ?? 0) + cut[0].length) : leadText)) continue;
-    const subject = lastSubject(text.slice(clause.start, start));
+    const cut = [...leadText.matchAll(/[,;]|\b(?:but|while|then|so\s+(?:the|our|we|i|it)|and (?=the|our|we|i|it|launch|go|site|app))\b/gi)].pop();
+    const localLeadOffset = cut ? (cut.index ?? 0) + cut[0].length : 0;
+    const localLead = leadText.slice(localLeadOffset);
+    if (!isDuration && isHandoff(localLead)) continue;
+    const subject = lastSubject(localLead) ?? lastSubject(leadText);
+    const launchTiedToEvent = LAUNCH_RELATIVE_EVENT_RE.test(localLead) || LAUNCH_RELATIVE_EVENT_RE.test(clauseText);
     if (subject && subject.group !== 'launch') {
-      // A date for the text, images, a draft or a payment is a milestone, not the launch deadline.
-      if (subject.group === 'content' || subject.group === 'assets') {
-        const s0 = clause.start + subject.index;
-        out.push({
-          decision: subject.group, value: text.slice(s0, end), start: s0, end, kind: 'statement', label: 'unclear', category: 'milestone',
-          reason: subject.group === 'content'
-            ? 'A date for the text is given, but not who writes it.'
-            : 'A date for images or brand files is given, but not who provides them.',
-        });
+      if (subject.group === 'other' && launchTiedToEvent) {
+        // "The report has to be ready for the board meeting on 22 June": launch tied to an event date.
+      } else {
+        // A date for the text, images, a draft or a payment is a milestone, not the launch deadline.
+        if (subject.group === 'content' || subject.group === 'assets') {
+          const s0 = clause.start + (lastSubject(localLead) ? localLeadOffset : 0) + subject.index;
+          out.push({
+            decision: subject.group, value: text.slice(s0, end), start: s0, end, kind: 'statement', label: 'unclear', category: 'milestone',
+            reason: subject.group === 'content'
+              ? 'A date for the text is given, but not who writes it.'
+              : 'A date for images or brand files is given, but not who provides them.',
+            relation: {
+              polarity: 'include',
+              phase: 'current',
+              milestoneRole: subject.group === 'content' ? 'content_handoff' : 'asset_handoff',
+              ambiguous: true,
+            },
+          });
+        }
+        continue;
       }
-      continue;
+    }
+    // Pronoun-led date sentence ("They are due on 16 May", "It is due on 16 May") resolves against bounded antecedent context:
+    // if the antecedent is images/copy ("The photographer will supply the images"), 16 May is a handoff milestone;
+    // if the antecedent is a deliverable ("The website is the final deliverable"), 16 May is the launch deadline;
+    // if there is no antecedent at all, milestoneRole stays 'unknown' and the deadline cannot be Confirmed.
+    let pronounLaunchSubject: string | undefined;
+    let pronounUnknownMilestone = false;
+    if (!subject && PRONOUN_DUE_RE.test(clauseText.trim())) {
+      const antDec = clauseCtx?.antecedentDecision;
+      if (antDec === 'content' || antDec === 'assets') {
+        const tr = trimRange(text, clause);
+        out.push({
+          decision: antDec, value: text.slice(tr.start, tr.end), start: tr.start, end: tr.end, kind: 'statement', label: 'unclear', category: 'milestone',
+          reason: antDec === 'content'
+            ? 'This date appears to refer to the written content from the sentence before; confirm.'
+            : 'This date appears to refer to the visual assets from the sentence before; confirm.',
+          relation: {
+            ...(clauseCtx?.antecedentSubject ? { subject: clauseCtx.antecedentSubject } : {}),
+            polarity: 'include',
+            phase: 'current',
+            milestoneRole: antDec === 'content' ? 'content_handoff' : 'asset_handoff',
+            ambiguous: true,
+          },
+        });
+        continue;
+      }
+      if (antDec === 'deliverable') {
+        pronounLaunchSubject = clauseCtx?.antecedentSubject;
+      } else {
+        // Fallback check on prior sentence when preliminary clause context has no explicit decision yet.
+        const sIdx = st.sentences.findIndex((s) => s.start <= clause.start && clause.start < s.end);
+        const prevSubj = sIdx > 0 ? lastSubject(text.slice(st.sentences[sIdx - 1]!.start, st.sentences[sIdx - 1]!.end)) : null;
+        if (prevSubj && (prevSubj.group === 'content' || prevSubj.group === 'assets')) {
+          const tr = trimRange(text, clause);
+          out.push({
+            decision: prevSubj.group, value: text.slice(tr.start, tr.end), start: tr.start, end: tr.end, kind: 'statement', label: 'unclear', category: 'milestone',
+            reason: prevSubj.group === 'content'
+              ? 'This date appears to refer to the written content from the sentence before; confirm.'
+              : 'This date appears to refer to the visual assets from the sentence before; confirm.',
+            relation: {
+              polarity: 'include',
+              phase: 'current',
+              milestoneRole: prevSubj.group === 'content' ? 'content_handoff' : 'asset_handoff',
+              ambiguous: true,
+            },
+          });
+          continue;
+        } else if (prevSubj?.group === 'launch') {
+          pronounLaunchSubject = clauseCtx?.antecedentSubject;
+        } else {
+          pronounUnknownMilestone = true;
+        }
+      }
     }
     if (isDuration) {
       out.push({
@@ -274,7 +669,10 @@ function collect(st: Structure, now: Date): Candidate[] {
         value: text.slice(start, end),
         start, end, kind: 'date', key: `duration:${rawDate.toLowerCase()}`,
         label: 'unclear',
-        reason: 'A relative duration without a fixed calendar launch date.',
+        reason: isRelativeOffset
+          ? 'A relative offset from another date without a single written calendar date.'
+          : 'A relative duration without a fixed calendar launch date.',
+        relation: { polarity: 'include', phase: 'current', milestoneRole: 'launch', ambiguous: true },
       });
       continue;
     }
@@ -290,32 +688,160 @@ function collect(st: Structure, now: Date): Candidate[] {
         start, end, kind: 'date', key: `range:${text.slice(start, end).toLowerCase()}`,
         label: 'unclear',
         reason: 'A date range is given, not one fixed date.',
+        relation: { polarity: 'include', phase: 'current', milestoneRole: 'launch', ambiguous: true },
       });
       continue;
     }
+    const milestoneRole: MilestoneRole = pronounUnknownMilestone
+      ? 'unknown'
+      : (subject?.group === 'launch' || launchTiedToEvent || Boolean(pronounLaunchSubject) || LAUNCH_MILESTONE_RE.test(clauseText))
+        ? 'launch'
+        : 'unknown';
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const unclearDate = isPastDate || !certainDay || milestoneRole !== 'launch';
     out.push({
       decision: 'deadline',
       value: `${text.slice(start, end)} (${certainDay ? iso : iso.slice(0, 7)})`,
       start, end, kind: 'date', key: certainDay ? iso : iso.slice(0, 7),
-      label: isPastDate || !certainDay ? 'unclear' : 'confirmed',
+      label: unclearDate ? 'unclear' : 'confirmed',
       reason: isPastDate
         ? 'This date is in the past; confirm the intended launch year.'
-        : certainDay
-          ? 'A date is stated.'
-          : 'Only a month is given, not a date.',
+        : milestoneRole !== 'launch'
+          ? 'A date is stated, but it is unclear which deliverable or milestone it applies to.'
+          : certainDay
+            ? 'A date is stated.'
+            : 'Only a month is given, not a date.',
+      relation: {
+        ...(pronounLaunchSubject ? { subject: pronounLaunchSubject } : {}),
+        polarity: 'include',
+        phase: 'current',
+        milestoneRole,
+        ...(unclearDate ? { ambiguous: true } : {}),
+      },
+    });
+  }
+
+  for (const m of text.matchAll(QUARTER_DEADLINE_RE)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    const clause = rangeAt(st.clauses, start) ?? { start: 0, end: text.length };
+    const clauseText = text.slice(clause.start, clause.end);
+    if (!DEADLINE_CUE_RE.test(clauseText) || isHandoff(clauseText)) continue;
+    if (/\b(?:edition|numbers|spec|plan|report|results|sales|revenue|data)\b/i.test(clauseText) && !LAUNCH_MILESTONE_RE.test(clauseText)) continue;
+    out.push({
+      decision: 'deadline',
+      value: m[0],
+      start, end, kind: 'date', key: `quarter:${m[0].toLowerCase().replace(/\s+/g, '')}`,
+      label: 'unclear',
+      reason: 'A calendar quarter is given, not one fixed date.',
+      relation: { polarity: 'include', phase: 'current', milestoneRole: 'launch', ambiguous: true },
+    });
+  }
+
+  // "go live before Sankranti", "ready by Diwali", "before diwali", "a Diwali launch", "around Diwali", "in time for Vishu":
+  // a named occasion the date parser cannot place. Always Unclear so the client supplies the exact date.
+  const occasionMatches = [
+    ...text.matchAll(KNOWN_FESTIVAL_DEADLINE_RE),
+    ...text.matchAll(NAMED_OCCASION_DEADLINE_RE),
+  ].sort((a, b) => a.index - b.index);
+  for (const m of occasionMatches) {
+    const name = (m.groups!.name ?? m.groups!.launchName ?? m.groups!.genericName ?? '').trim();
+    if (!name || NOT_AN_OCCASION_RE.test(name)) continue;
+    const start = m.index;
+    const end = start + m[0].length;
+    if (/^by\s+/i.test(m[0]) && PASSIVE_BY_BEFORE_RE.test(text.slice(Math.max(0, start - 36), start))) continue;
+    if (out.some((c) => c.decision === 'deadline' && c.start < end && c.end > start)) continue;
+    const clause = rangeAt(st.clauses, start) ?? { start: 0, end: text.length };
+    // If this clause already carries a concrete calendar deadline ("live by 22 Jan before HR Tech Expo"), do not add a conflicting occasion.
+    if (out.some((c) => c.decision === 'deadline' && c.start >= clause.start && c.end <= clause.end)) continue;
+    const clauseText = text.slice(clause.start, clause.end);
+    const leadText = text.slice(clause.start, start);
+    if (!m.groups!.launchName && isHandoff(leadText)) continue;
+    const occSubject = lastSubject(leadText);
+    const isCommissionedSubject = Boolean(
+      occSubject &&
+        /\b(?:need|want|require|build|create|design|make|deliver)\s+(?:a|an|the|our|my)\s+(?:[\w-]+\s+){0,2}$/i.test(
+          leadText.slice(0, occSubject.index),
+        ),
+    );
+    if (!m.groups!.launchName && occSubject && occSubject.group !== 'launch' && !isCommissionedSubject) {
+      if (!(occSubject.group === 'other' && LAUNCH_RELATIVE_EVENT_RE.test(clauseText))) continue;
+    }
+    if (!m.groups!.launchName && !LAUNCH_MILESTONE_RE.test(clauseText)) continue;
+    out.push({
+      decision: 'deadline',
+      value: m[0],
+      start, end, kind: 'date', key: `occasion:${name.toLowerCase()}`,
+      label: 'unclear',
+      reason: 'Tied to a named occasion, not a calendar date; confirm the exact date.',
+      relation: { polarity: 'include', phase: 'current', milestoneRole: 'launch', ambiguous: true },
+    });
+  }
+
+  // "need it by 15th": a day of the month with no month. Kept as Unclear so the month is asked, never guessed.
+  for (const m of text.matchAll(ORDINAL_DAY_DEADLINE_RE)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (out.some((c) => c.decision === 'deadline' && c.start < end && c.end > start)) continue;
+    const clause = rangeAt(st.clauses, start) ?? { start: 0, end: text.length };
+    const clauseText = text.slice(clause.start, clause.end);
+    const leadText = text.slice(clause.start, start);
+    if (isHandoff(leadText)) continue;
+    const ordSubject = lastSubject(leadText);
+    const isCommissionedOrdSubject = Boolean(
+      ordSubject &&
+        /\b(?:need|want|require|build|create|design|make|deliver)\s+(?:a|an|the|our|my)\s+(?:[\w-]+\s+){0,2}$/i.test(
+          leadText.slice(0, ordSubject.index),
+        ),
+    );
+    if (ordSubject && ordSubject.group !== 'launch' && !isCommissionedOrdSubject) {
+      if (!(ordSubject.group === 'other' && LAUNCH_RELATIVE_EVENT_RE.test(clauseText))) continue;
+    }
+    if (!LAUNCH_MILESTONE_RE.test(clauseText)) continue;
+    out.push({
+      decision: 'deadline',
+      value: m[0],
+      start, end, kind: 'date', key: `day:${m.groups!.day}`,
+      label: 'unclear',
+      reason: 'A day of the month is given without the month; confirm the full date.',
+      relation: { polarity: 'include', phase: 'current', milestoneRole: 'launch', ambiguous: true },
     });
   }
 
   const moneyRanges: Range[] = [];
   for (const m of text.matchAll(MONEY_RE)) {
     const raw = m[0].trim();
-    const clause = rangeAt(st.clauses, m.index) ?? { start: 0, end: text.length };
+    const clauseIdx = st.clauses.findIndex((cl) => m.index >= cl.start && m.index < cl.end);
+    const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
+    const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
     const clauseText = text.slice(clause.start, clause.end);
-    if (PRICE_CONTEXT_RE.test(clauseText) && !BUDGET_CUE_RE.test(clauseText)) continue; // "Tickets cost ₹500 each"
     const end = m.index + raw.length;
+    const afterMoney = text.slice(end, end + 28);
+    const monetaryRole = classifyMonetaryRole(clauseText, raw, afterMoney, clauseCtx?.fieldLabel);
+    if (monetaryRole === 'turnover' || monetaryRole === 'operating_cost' || monetaryRole === 'installment') continue;
     moneyRanges.push({ start: m.index, end });
-    out.push({ decision: 'budget', value: raw, start: m.index, end, kind: 'money', key: raw.toLowerCase().replace(/\s+/g, '') });
+    const isRange = MONEY_RANGE_RE.test(raw);
+    const unknownRole = monetaryRole !== 'project_price';
+    const relation: FindingRelation = {
+      polarity: 'include',
+      phase: clauseCtx?.phaseCue && clauseCtx.phaseCue !== 'unknown' ? clauseCtx.phaseCue : 'current',
+      monetaryRole,
+      ...(isRange || unknownRole ? { ambiguous: true } : {}),
+    };
+    out.push({
+      decision: 'budget',
+      value: raw,
+      start: m.index,
+      end,
+      kind: 'money',
+      key: raw.toLowerCase().replace(/\s+/g, ''),
+      relation,
+      ...(isRange
+        ? { label: 'unclear' as Label, reason: 'A budget range is given, not one fixed amount.' }
+        : unknownRole
+          ? { label: 'unclear' as Label, reason: 'An amount is mentioned, but its role as the project budget is unclear.' }
+          : {}),
+    });
   }
 
   for (const m of text.matchAll(BARE_BUDGET_RE)) {
@@ -323,12 +849,30 @@ function collect(st: Structure, now: Date): Candidate[] {
     const raw = m[0].trim();
     const end = start + raw.length;
     if (overlapsAny(moneyRanges, start, end)) continue;
-    const after = text.slice(end, end + 24);
+    const after = text.slice(end, end + 28);
     if (/^\s*(?:pages?|screens?|products?|items?|users?|members?|days?|weeks?|months?|years?|rounds?|revisions?|hours?|%|px|mb|gb)\b/i.test(after)) continue;
-    const clause = rangeAt(st.clauses, start) ?? { start: 0, end: text.length };
+    const clauseIdx = st.clauses.findIndex((cl) => start >= cl.start && start < cl.end);
+    const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
+    const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
     const clauseText = text.slice(clause.start, clause.end);
-    if (!BUDGET_CUE_RE.test(clauseText) || PRICE_CONTEXT_RE.test(clauseText)) continue;
-    out.push({ decision: 'budget', value: raw, start, end, kind: 'money', key: raw.toLowerCase().replace(/\s+/g, '') });
+    const monetaryRole = classifyMonetaryRole(clauseText, raw, after, clauseCtx?.fieldLabel);
+    if (monetaryRole !== 'project_price') continue;
+    const isRange = MONEY_RANGE_RE.test(raw);
+    out.push({
+      decision: 'budget',
+      value: raw,
+      start,
+      end,
+      kind: 'money',
+      key: raw.toLowerCase().replace(/\s+/g, ''),
+      relation: {
+        polarity: 'include',
+        phase: clauseCtx?.phaseCue && clauseCtx.phaseCue !== 'unknown' ? clauseCtx.phaseCue : 'current',
+        monetaryRole: 'project_price',
+        ...(isRange ? { ambiguous: true } : {}),
+      },
+      ...(isRange ? { label: 'unclear' as Label, reason: 'A budget range is given, not one fixed amount.' } : {}),
+    });
   }
 
   for (const p of STATEMENT_PATTERNS) {
@@ -372,7 +916,35 @@ function collect(st: Structure, now: Date): Candidate[] {
   return out;
 }
 
-const PAGE_LIST_CUE_RE = /\b(?:pages?|sections?)\s+(?:for|including|include|such as|like)\s+|\b(?:pages?|sections?)\s*:\s*/gi;
+const SCREEN_TAB_COUNT_RE =
+  /\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:[- ](?:main|core|key|separate|distinct))?[- ](?:screens?|tabs?)\b/gi;
+const PAGE_LIST_CUE_RE =
+  /\b(?:pages?|sections?|screens?|tabs?)\s+(?:for|including|include|such as|like)\s+|\b(?:pages?|sections?|screens?|tabs?)\s*(?:\(\s*\d+\s*\))?\s*:\s*/gi;
+const SITE_COLON_HOME_LIST_RE =
+  /\b\d+[- ]page\b[^.:\n]{0,60}:\s*(?=Home\b)/gi;
+const SITE_PAREN_HOME_LIST_RE =
+  /\b(?:web ?sites?|site|landing[- ]page|storefront)\b[^()\n]{0,45}\(\s*(?=Home\b)/gi;
+const SITE_WITH_PAGES_RE =
+  /\b(?:web ?sites?|site|landing[- ]page|storefront)\s+with\s+(?:(?:our|my|the)\s+)?/gi;
+const SITE_WITH_PAGE_TOPICS: { value: string; re: RegExp }[] = [
+  { value: 'Home page', re: /^home$/i },
+  { value: 'About page', re: /^about(?:\s+(?:us|me))?$/i },
+  { value: 'Services page', re: /^services$/i },
+  { value: 'Pricing page', re: /^(?:pricing|prices)$/i },
+  { value: 'Contact page', re: /^contact(?:\s+us)?$/i },
+  { value: 'Gallery page', re: /^(?:photo\s+)?gallery$/i },
+  { value: 'Portfolio page', re: /^portfolio$/i },
+  { value: 'Menu page', re: /^menu$/i },
+  { value: 'Team page', re: /^(?:our\s+)?team$/i },
+  { value: 'FAQ page', re: /^faqs?$/i },
+  { value: 'Reviews page', re: /^reviews$/i },
+  { value: 'Testimonials page', re: /^testimonials?$/i },
+  { value: 'Products page', re: /^products$/i },
+  { value: 'Projects page', re: /^projects$/i },
+  { value: 'Events page', re: /^events$/i },
+  { value: 'News page', re: /^news$/i },
+  { value: 'Careers page', re: /^careers$/i },
+];
 const INTEGRATE_VERB_RE = /\b(?:connect(?:ed|ing)?|integrat(?:e|ed|ion|ing)|sync(?:ed|ing)?|link(?:ed)? (?:to|with)|plug(?:ged)? into|hook(?:ed)? up)\b/i;
 const COLON_HEDGE_RE = /[*_]*\s*[:\-–—]\s*[*_]*(?:later|maybe|perhaps|optional|tbd|tbc|not sure|nice to have|undecided|if possible|phase (?:2|two|ii)|future|eventually)\b/gi;
 
@@ -410,7 +982,7 @@ const PRE_PAGES_ITEMS: { value: string; re: RegExp; checkHome?: boolean }[] = [
   { value: 'Privacy policy page', re: /\bprivacy policy$/i },
 ];
 
-const PRE_PAGES_SEP_RE = /(?:,\s*(?:\band\b|\bor\b)|,|&|\/|\band\b|\bor\b)\s*$/i;
+const PRE_PAGES_SEP_RE = /(?:,\s*(?:\band\b|\bor\b|\baur\b)|,|&|\/|\band\b|\bor\b|\baur\b)\s*$/i;
 
 function pageNames(st: Structure): Candidate[] {
   const text = st.text;
@@ -422,57 +994,122 @@ function pageNames(st: Structure): Candidate[] {
       const word = m[0];
       const after = text.slice(end, end + 20);
       if (/^\s*(?:forms?|buttons?|details|block|info(?:rmation)?|me\b|you\b|bar\b)/i.test(after)) continue;
-      if (/^home\b/i.test(word) && /^\s*(?:d[ée]cor|owners?|loans?|delivery|made|-based|services)/i.test(after)) continue;
+      if (/^home\b/i.test(word) && /^\s*(?:d[ée]cor|owners?|loans?|delivery|made|-based|services|linen)/i.test(after)) continue;
       if (p.needsCapitalOrPage) {
         const capital = /^[A-Z]/.test(word);
         const qualified = /\b(?:page|section|us|me)\b/i.test(word);
         if (!capital && !qualified) continue;
-        if (!qualified && !/^\s*(?:$|[,;/&|\n.)]|(?:and|or)\b)/.test(after)) continue;
+        if (!qualified && !/^\s*(?:$|[,;/&|\n.)]|(?:and|or|aur)\b)/.test(after)) continue;
       }
       const sentence = rangeAt(st.sentences, start) ?? { start: 0, end: text.length };
       raw.push({ c: { decision: 'pages', value: p.value, start, end, kind: 'pagename' }, sentence });
     }
   }
   const explicit: Candidate[] = [];
+  const pushListedPageItem = (rawStart: number, rawEnd: number, unitSuffix: 'page' | 'screen' | 'tab' = 'page') => {
+    const r = trimRange(text, { start: rawStart, end: rawEnd });
+    if (r.start >= r.end) return;
+    const chunk = text.slice(r.start, r.end).trim();
+    if (!chunk || chunk.length > 35 || chunk.split(/\s+/).length > 4) return;
+    if (/^(?:a|an|the)\s+(?:contact|booking|enquiry|inquiry|order|registration|sign-?up|search|login)\b/i.test(chunk)) return;
+    if (raw.some((x) => x.c.start < r.end && x.c.end > r.start)) return;
+    if (explicit.some((x) => x.start < r.end && x.end > r.start)) return;
+    if (unitSuffix === 'page') {
+      const named = PAGE_NAMES.find((p) => new RegExp(`^(?:${p.re.source})$`, 'i').test(chunk));
+      if (named) {
+        explicit.push({ decision: 'pages', value: named.value, start: r.start, end: r.end, kind: 'pagename' });
+        return;
+      }
+    }
+    if (/^(?:more|etc\.?|others?|soon|no|none|nope|n\/a|na|not\b|don'?t\b|do\s+not\b|we\b|i\b|they\b|skip\b)/i.test(chunk)) return;
+    if (/^(?:my|your|their|his|her|its|the|a|an)\b/i.test(chunk)) return;
+    if (/^our\b/i.test(chunk) && chunk.split(/\s+/).length === 2 && !/^[A-Z]/.test(chunk.split(/\s+/)[1] ?? '')) return;
+    const val = chunk.charAt(0).toUpperCase() + chunk.slice(1).toLowerCase();
+    const hasUnit = new RegExp(`\\b${unitSuffix}s?$`, 'i').test(val);
+    const value = hasUnit ? val : `${val} ${unitSuffix}`;
+    explicit.push({ decision: 'pages', value, start: r.start, end: r.end, kind: 'pagename' });
+  };
+  const parseListRange = (listStart: number, listEnd: number, unitSuffix: 'page' | 'screen' | 'tab' = 'page') => {
+    let cursor = listStart;
+    const listSlice = text.slice(listStart, listEnd);
+    const sepRe = /\s*(?:,\s*(?:and|or|aur)\s+|,|&|\band\b|\bor\b|\baur\b)\s*/gi;
+    for (const s of listSlice.matchAll(sepRe)) {
+      pushListedPageItem(cursor, listStart + s.index, unitSuffix);
+      cursor = listStart + s.index + s[0].length;
+    }
+    pushListedPageItem(cursor, listEnd, unitSuffix);
+  };
   for (const m of text.matchAll(PAGE_LIST_CUE_RE)) {
     const listStart = m.index + m[0].length;
     const clause = rangeAt(st.clauses, listStart) ?? { start: listStart, end: text.length };
     const slice = text.slice(listStart, clause.end);
     const stop = PAGE_STOP_RE.exec(slice);
     const listEnd = stop ? listStart + stop.index : clause.end;
-    let cursor = listStart;
     const listSlice = text.slice(listStart, listEnd);
-    const sepRe = /\s*(?:,|&|\band\b|\bor\b)\s*/gi;
+    if (/^\s*(?:(?:we|i|they)\s+(?:don'?t|do\s+not|won'?t|will\s+not|never)\b|no\b|none\b|nope\b|not\s+(?:needed|required|wanted|included)|skip\b|out\s+of\s+scope)/i.test(listSlice)) continue;
+    const unitSuffix: 'page' | 'screen' | 'tab' = /\bscreens?\b/i.test(m[0]) ? 'screen' : /\btabs?\b/i.test(m[0]) ? 'tab' : 'page';
     // "Landing page for our coffee brand": a singular cue with one item names a purpose, not a page list.
-    const plural = /\b(?:pages|sections)\b/i.test(m[0]) || m[0].includes(':');
-    const itemsInList = listSlice.split(/\s*(?:,|&|\band\b|\bor\b)\s*/i).filter((x) => x.trim()).length;
+    const plural = /\b(?:pages|sections|screens|tabs)\b/i.test(m[0]) || m[0].includes(':');
+    const itemsInList = listSlice.split(/\s*(?:,|&|\band\b|\bor\b|\baur\b)\s*/i).filter((x) => x.trim()).length;
     if (!plural && itemsInList < 2) continue;
-    const pushItem = (rawStart: number, rawEnd: number) => {
-      const r = trimRange(text, { start: rawStart, end: rawEnd });
-      if (r.start >= r.end) return;
-      const chunk = text.slice(r.start, r.end).trim();
-      if (!chunk || chunk.length > 35 || chunk.split(/\s+/).length > 3) return;
-      if (/^(?:a|an|the)\s+(?:contact|booking|enquiry|inquiry|order|registration|sign-?up|search|login)\b/i.test(chunk)) return;
-      if (raw.some((x) => x.c.start < r.end && x.c.end > r.start)) return;
-      const named = PAGE_NAMES.find((p) => new RegExp(`^(?:${p.re.source})$`, 'i').test(chunk));
-      if (named) {
-        explicit.push({ decision: 'pages', value: named.value, start: r.start, end: r.end, kind: 'pagename' });
-        return;
-      }
-      if (/^(?:more|etc\.?|others?|soon)$/i.test(chunk)) return;
-      if (/^(?:our|my|your|their|his|her|its|the|a|an)\b/i.test(chunk)) return; // "for our fans" is a purpose
-      const val = chunk.charAt(0).toUpperCase() + chunk.slice(1).toLowerCase();
-      const value = /\bpages?$/i.test(val) ? val : `${val} page`;
-      explicit.push({ decision: 'pages', value, start: r.start, end: r.end, kind: 'pagename' });
+    parseListRange(listStart, listEnd, unitSuffix);
+  }
+  // "4-page marketing website built on Squarespace: Home, Treatments, Clinicians, and Book a Visit"
+  for (const m of text.matchAll(SITE_COLON_HOME_LIST_RE)) {
+    const listStart = m.index + m[0].length;
+    const clause = rangeAt(st.clauses, listStart) ?? { start: listStart, end: text.length };
+    const slice = text.slice(listStart, clause.end);
+    const stop = PAGE_STOP_RE.exec(slice);
+    const listEnd = stop ? listStart + stop.index : clause.end;
+    parseListRange(listStart, listEnd, 'page');
+  }
+  // "landing site on Webflow (Home, Corporate Training, Case Studies)" / "Framer site (Home, Film Lineup, ...)"
+  for (const m of text.matchAll(SITE_PAREN_HOME_LIST_RE)) {
+    const listStart = m.index + m[0].length;
+    const close = text.indexOf(')', listStart);
+    if (close < 0 || close - listStart > 140) continue;
+    parseListRange(listStart, close, 'page');
+  }
+  // "a simple site with our services and prices" -> Services page, Pricing page
+  for (const m of text.matchAll(SITE_WITH_PAGES_RE)) {
+    const listStart = m.index + m[0].length;
+    const clause = rangeAt(st.clauses, listStart) ?? { start: listStart, end: text.length };
+    const listSlice = text.slice(listStart, clause.end);
+    const sepRe = /\s*(?:,\s*(?:and|&)\s+|,\s*|\s+and\s+|\s*&\s*)/gi;
+    const matched: Candidate[] = [];
+    let cursor = listStart;
+    const tryTopic = (a: number, b: number): boolean => {
+      const r = trimRange(text, { start: a, end: b });
+      if (r.start >= r.end) return false;
+      const chunk = text.slice(r.start, r.end).replace(/^(?:our|my|the)\s+/i, '');
+      const offset = text.slice(r.start, r.end).length - chunk.length;
+      const topic = SITE_WITH_PAGE_TOPICS.find((t) => t.re.test(chunk));
+      if (!topic) return false;
+      matched.push({ decision: 'pages', value: topic.value, start: r.start + offset, end: r.end, kind: 'pagename' });
+      return true;
     };
+    let stopped = false;
     for (const s of listSlice.matchAll(sepRe)) {
-      pushItem(cursor, listStart + s.index);
+      if (!tryTopic(cursor, listStart + s.index)) { stopped = true; break; }
       cursor = listStart + s.index + s[0].length;
     }
-    pushItem(cursor, listEnd);
+    if (!stopped) tryTopic(cursor, clause.end);
+    if (matched.length >= 2) {
+      for (const c of matched) {
+        if (!raw.some((x) => x.c.start < c.end && x.c.end > c.start) && !explicit.some((x) => x.start < c.end && x.end > c.start)) {
+          explicit.push(c);
+        }
+      }
+    }
   }
   for (const m of text.matchAll(/\b(?:pages|sections)\b/gi)) {
     const clause = rangeAt(st.clauses, m.index) ?? { start: 0, end: text.length };
+    // General capitalized list ending before "pages": "Home, New Arrivals, Kurtas, Home Linen, Our Weavers, aur Size Guide pages"
+    const beforePages = text.slice(clause.start, m.index);
+    const homeLead = /\bHome\s*,\s*/.exec(beforePages);
+    if (homeLead && beforePages.length - homeLead.index <= 140) {
+      parseListRange(clause.start + homeLead.index, m.index, 'page');
+    }
     let cursor = m.index;
     const found: Candidate[] = [];
     while (cursor > clause.start) {
@@ -496,7 +1133,7 @@ function pageNames(st: Structure): Candidate[] {
       }
       if (!bestMatch) break;
       const itemStart = itemEnd - bestMatch.len;
-      if (bestMatch.checkHome && /^\s*(?:d[ée]cor|owners?|loans?|delivery|made|-based|services)/i.test(text.slice(itemEnd, itemEnd + 20))) {
+      if (bestMatch.checkHome && /^\s*(?:d[ée]cor|owners?|loans?|delivery|made|-based|services|linen)/i.test(text.slice(itemEnd, itemEnd + 20))) {
         break;
       }
       found.push({ decision: 'pages', value: bestMatch.value, start: itemStart, end: itemEnd, kind: 'pagename' });
@@ -557,6 +1194,23 @@ function isNegated(
     if (n.end <= c.start && n.start >= clause.start) {
       // Colon labels like "**Not needed:** shop" or "Out of scope: payments" apply to items after ':' in this clause.
       if (isLabelPostNegation(n) && n.start < clause.start) continue;
+      // Double negation ("cannot launch without payments", "do not skip SEO") is mandatory, never an exclusion.
+      const negWord = text.slice(n.start, n.end).trim();
+      if (DOUBLE_NEG_TRIGGER_RE.test(negWord) && DOUBLE_NEG_BEFORE_RE.test(text.slice(clause.start, n.start))) {
+        continue;
+      }
+      if (!isLabelPostNegation(n)) {
+        const between = text.slice(n.end, c.start);
+        const commaIdx = between.indexOf(',');
+        if (commaIdx >= 0) {
+          const beforeComma = between.slice(0, commaIdx);
+          const afterComma = text.slice(n.end + commaIdx + 1, clause.end);
+          if (/\b(?:for now|right now|at launch|yet|in v1|initially)\b/i.test(beforeComma)
+            || /\b(?:only|instead)\b/i.test(afterComma)) {
+            continue;
+          }
+        }
+      }
       return true;
     }
   }
@@ -570,6 +1224,40 @@ function isNegated(
   for (const n of colonPost) {
     if (n.start >= c.end && n.end <= clause.end && /^[\s*_)]*$/.test(text.slice(c.end, n.start))) {
       return true;
+    }
+  }
+  // Form-label negated answer ("Payments: we don't need payments", "Blog section: we don't need a blog"):
+  // when the candidate sits in the label before ':', check if the answer immediately after ':' negates the label itself
+  // (not a positive answer followed by "without/instead of <other thing>" such as "Payments: Stripe without PayPal").
+  const afterCand = text.slice(c.end, clause.end);
+  const labelColon = /^[\s*_)]*(?:section|page|feature|module|area|option|system|support|tab)?[\s*_)]*:\s*/i.exec(afterCand);
+  if (labelColon) {
+    const beforeLabel = text.slice(clause.start, c.start).replace(/^[\s\-*•*_]+/, '');
+    if (beforeLabel.length === 0) {
+      const valStart = c.end + labelColon[0].length;
+      const valTail = text.slice(valStart, clause.end);
+      const firstBreak = valTail.search(/[,;]/);
+      const valHeadEnd = firstBreak >= 0 ? valStart + firstBreak : clause.end;
+      const valHead = text.slice(valStart, valHeadEnd);
+      if (!/^\s*(?:yes|yep|yeah|sure|required|needed)\b/i.test(valHead)) {
+        const directLabelNegRe =
+          /^\s*(?:(?:we|i|they|clients?|users?|customers?|visitors?|our\s+\w+|the\s+\w+)\s+)?(?:really\s+|definitely\s+|probably\s+|simply\s+|just\s+|can\s+)?(?:don'?t|do\s+not|doesn'?t|does\s+not|won'?t|will\s+not|must\s+not|mustn'?t|shouldn'?t|should\s+not|never|no\s+need|not\s+(?:needed|required|wanted|included|necessary|in\s+scope|interested|looking|building|adding|including)|none|no\b(?!\s+(?:later|more|less|matter|one|rush|hurry|worries|problem|doubt))|nope|n\/a|skip|omit|exclude|excluded|leave\s+out|drop|avoid|forget|out\s+of\s+scope)/i;
+        if (directLabelNegRe.test(valHead)) {
+          // Still honor double negation ("Payments: we cannot launch without payments").
+          const firstPre = pre.find((n) => n.start >= valStart && n.end <= valHeadEnd);
+          const isDoubleNeg = Boolean(
+            firstPre &&
+              DOUBLE_NEG_TRIGGER_RE.test(text.slice(firstPre.start, firstPre.end).trim()) &&
+              DOUBLE_NEG_BEFORE_RE.test(text.slice(valStart, firstPre.start)),
+          );
+          if (!isDoubleNeg) return true;
+        }
+        for (const n of post) {
+          if (n.start >= valStart && n.end <= valHeadEnd && !/\b(?:without|instead\s+of|rather\s+than|except)\b/i.test(text.slice(valStart, n.start))) {
+            return true;
+          }
+        }
+      }
     }
   }
   return false;
@@ -595,7 +1283,8 @@ function groupAlternatives(request: string, st: Structure, items: { f: Finding; 
       const prev = group[i - 1]!;
       const cur = group[i]!;
       const between = request.slice(prev.c.end, cur.c.start);
-      if (/\b(?:or|either)\b|\//i.test(between) && !/\band\b/i.test(between)) chain.push(cur);
+      const isAlt = (/\b(?:or|either)\b/i.test(between) || /^\s*\/\s*$/.test(between)) && !/\b(?:and|plus|aur|as well as)\b|&|,/i.test(between);
+      if (isAlt) chain.push(cur);
       else {
         chains.push(chain);
         chain = [cur];
@@ -610,7 +1299,9 @@ function groupAlternatives(request: string, st: Structure, items: { f: Finding; 
         ch.forEach((x) => used.add(x.f));
         const first = ch[0]!.c.start;
         const last = ch[ch.length - 1]!.c.end;
-        out.push(make(request, decision, 'item', ch[0]!.f.label, uniqueVals[0]!, [{ start: first, end: last }], ch[0]!.f.reason));
+        const merged = make(request, decision, 'item', ch[0]!.f.label, uniqueVals[0]!, [{ start: first, end: last }], ch[0]!.f.reason);
+        if (ch[0]!.f.relation) merged.relation = ch[0]!.f.relation;
+        out.push(merged);
       } else if (ch.length >= 2 || options) {
         ch.forEach((x) => used.add(x.f));
         const spans = ch.map((x) => ({ start: x.c.start, end: x.c.end }));
@@ -631,15 +1322,37 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
   const added: Finding[] = [];
   for (const x of findings) {
     if (x.kind !== 'exclusion' || x.label !== 'confirmed') continue;
-    const asked = findings.filter((f) => f.kind === 'item' && f.label === 'confirmed' && f.decision !== 'exclusions' && f.value === x.value);
+    const xClause = x.spans[0] ? rangeAt(st.clauses, x.spans[0].start) : null;
+    const asked = findings.filter((f) => {
+      if (f.kind !== 'item' || f.label !== 'confirmed' || f.decision === 'exclusions' || f.value !== x.value) return false;
+      // Same-clause label + negated answer ("Payments: we don't need payments", "Blog section: we don't need a blog") is an exclusion, not a self-conflict.
+      const fClause = f.spans[0] ? rangeAt(st.clauses, f.spans[0].start) : null;
+      if (xClause && fClause && xClause.start === fClause.start && xClause.end === fClause.end) {
+        const between = request.slice(f.spans[0]!.end, x.spans[0]!.start);
+        if (/^[\s*_)]*(?:section|page|feature|module|area|option|system|support|tab)?[\s*_)]*:/i.test(between)) {
+          removed.add(f);
+          return false;
+        }
+      }
+      return true;
+    });
     if (!asked.length) continue;
     removed.add(x);
     for (const f of asked) removed.add(f);
-    const ranges = [x, ...asked].map((f) => {
+    const seenRanges = new Set<string>();
+    const ranges: Range[] = [];
+    for (const f of [x, ...asked]) {
       const at = f.spans[0]!.start;
-      return trimRange(request, rangeAt(st.clauses, at) ?? { start: at, end: f.spans[0]!.end });
-    });
-    added.push(make(request, asked[0]!.decision, 'conflict', 'unclear', x.value, ranges, 'The request both rules this out and asks for it.'));
+      const r = trimRange(request, rangeAt(st.clauses, at) ?? { start: at, end: f.spans[0]!.end });
+      const key = `${r.start}:${r.end}`;
+      if (!seenRanges.has(key)) {
+        seenRanges.add(key);
+        ranges.push(r);
+      }
+    }
+    const cf = make(request, asked[0]!.decision, 'conflict', 'unclear', x.value, ranges, 'The request both rules this out and asks for it.');
+    cf.relation = { subject: x.value, polarity: 'unclear', phase: 'current', ambiguous: true };
+    added.push(cf);
   }
   return [...findings.filter((f) => !removed.has(f)), ...added];
 }
@@ -652,9 +1365,9 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
   const revConflictable = new Set<DecisionKey>(['deliverable', 'platform']);
   for (const f of findings) {
     const hedgedComparable = f.kind === 'hedge' && conflictable.has(f.decision) && isComparable(f);
-    const sameClauseMonthRange =
-      f.decision === 'deadline' && f.label === 'unclear' && /\(\d{4}-\d{2}\)$/.test(f.value);
-    if ((conflictable.has(f.decision) && ((f.kind === 'item' && f.label === 'confirmed') || hedgedComparable || sameClauseMonthRange) && isComparable(f))
+    const unclearCalendarDeadline =
+      f.decision === 'deadline' && f.kind === 'item' && f.label === 'unclear' && /\(\d{4}-\d{2}(?:-\d{2})?\)$/.test(f.value);
+    if ((conflictable.has(f.decision) && ((f.kind === 'item' && f.label === 'confirmed') || hedgedComparable || unclearCalendarDeadline) && isComparable(f))
       || (revConflictable.has(f.decision) && f.kind === 'item' && f.label === 'confirmed')) {
       keyed.set(f.decision, [...(keyed.get(f.decision) ?? []), f]);
     } else out.push(f);
@@ -701,7 +1414,9 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
             : decision === 'platform'
               ? 'The request switches or contradicts the platform choice.'
               : 'The request contradicts or changes the deliverable.';
-      out.push(make(request, decision, 'conflict', 'unclear', value, spans.map((s) => ({ start: s.start, end: s.end })), reason));
+      const cf = make(request, decision, 'conflict', 'unclear', value, spans.map((s) => ({ start: s.start, end: s.end })), reason);
+      cf.relation = { polarity: 'unclear', phase: 'current', ambiguous: true };
+      out.push(cf);
     } else out.push(...list);
   }
   return out;
@@ -715,6 +1430,15 @@ function isComparable(f: Finding): boolean {
 
 function compareKey(f: Finding): string {
   if (f.decision === 'deadline') return /\((\d{4}-\d{2}(?:-\d{2})?)\)$/.exec(f.value)?.[1] ?? f.value;
+  if (f.decision === 'budget') {
+    const clean = f.value.toLowerCase().replace(/,/g, '').trim();
+    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|crores?|million|mn)?$/.exec(clean);
+    if (m) {
+      const mult = !m[3] ? 1 : m[3] === 'k' || m[3] === 'thousand' ? 1_000 : /^l/.test(m[3]) ? 100_000 : /^c/.test(m[3]) ? 10_000_000 : 1_000_000;
+      const cur = (m[1] ?? '').replace(/^rs\.?$|^inr$/, '₹').replace(/^usd$/, '$').replace(/^eur$/, '€').replace(/^gbp$/, '£');
+      return `${cur}${Math.round(Number(m[2]) * mult)}`;
+    }
+  }
   return f.value.toLowerCase().replace(/\s+/g, '');
 }
 
@@ -742,6 +1466,38 @@ function addTensions(request: string, st: Structure, findings: Finding[], cands:
     out.push(make(request, 'deadline', 'tension', 'unclear', `${speed.value} while content is not ready`,
       [{ start: speed.spans[0]!.start, end: speed.spans[0]!.end }, { start: notReady.spans[0]!.start, end: notReady.spans[0]!.end }],
       'The request is urgent, but the content it depends on is not ready.'));
+  }
+  // Access-method dependency tension: personal/member dashboard or private portal + excluded login without an alternative access mechanism.
+  const personalDash = findings.find((f) => {
+    if (f.label !== 'confirmed' || f.kind === 'exclusion' || !f.spans[0]) return false;
+    const cl = rangeAt(st.clauses, f.spans[0].start);
+    const clText = cl ? request.slice(cl.start, cl.end) : f.value;
+    if (f.decision === 'features' && /\bdashboard\b/i.test(f.value)) {
+      return /\b(?:personal|member|student|customer|client|private|individual|user)\b/i.test(clText);
+    }
+    if ((f.decision === 'deliverable' || f.decision === 'features') && /\bportal\b/i.test(f.spans[0].text)) {
+      return /\b(?:private|personal|member|student|patient|client|customer|pet's\s+private)\b/i.test(clText);
+    }
+    return false;
+  });
+  const noLogin = findings.find(
+    (f) => f.kind === 'exclusion' && f.label === 'confirmed' && /login|accounts/i.test(f.value) && f.spans[0],
+  );
+  const hasAltAccess = /\b(?:magic\s+link|private\s+link|access\s+link|unique\s+(?:link|url)|shareable\s+link|one[- ]time\s+(?:link|code|pin)|passcode|access\s+code|otp|token|sso|oauth|email\s+link)\b/i.test(request);
+  if (personalDash && noLogin && !hasAltAccess) {
+    const dashClause = trimRange(request, rangeAt(st.clauses, personalDash.spans[0]!.start) ?? { start: personalDash.spans[0]!.start, end: personalDash.spans[0]!.end });
+    const loginClause = trimRange(request, rangeAt(st.clauses, noLogin.spans[0]!.start) ?? { start: noLogin.spans[0]!.start, end: noLogin.spans[0]!.end });
+    const dep = make(
+      request,
+      'features',
+      'tension',
+      'unclear',
+      `${personalDash.value} without login`,
+      [dashClause, loginClause],
+      'A personal dashboard is requested while user login is excluded; confirm how users access it (for example via private or magic links).',
+    );
+    dep.relation = { subject: personalDash.value, polarity: 'unclear', phase: 'current', ambiguous: true };
+    out.push(dep);
   }
   return out;
 }
@@ -776,6 +1532,7 @@ function lastSubject(lead: string): { group: 'content' | 'assets' | 'other' | 'l
 }
 
 function matches(text: string, re: RegExp): Range[] {
+  re.lastIndex = 0;
   return [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
 }
 

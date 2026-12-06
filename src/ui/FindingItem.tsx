@@ -1,17 +1,25 @@
-import { META, type DecisionKey, type Finding, type Label } from '../engine';
-import { splitInferredDate } from '../utils/formatters';
+import { type DecisionKey, type Finding, type Label } from '../engine';
+import {
+  DEFAULT_MISSING_QUESTIONS,
+  formatFindingReason,
+  formatMissingCopy,
+  splitInferredDate,
+} from '../utils/formatters';
 import { StatusIcon } from './Icons';
 
 interface FindingItemProps {
   finding: Finding;
   isSelected: boolean;
+  hideStatusBadge?: boolean;
   openQuestionText?: string;
-  onSelectQuote: (findingId: string) => void;
+  draftQuestionTexts?: Set<string>;
+  onSelectQuote: (findingId: string, offset: number, originId: string) => void;
   onConfirmFinding: (findingId: string) => void;
   onDismissFinding: (findingId: string) => void;
   onUndoFinding: (findingId: string) => void;
   onEditInBrief: (decision: DecisionKey) => void;
   onPointToIt?: (decision: DecisionKey) => void;
+  onAddQuestion?: (text: string) => void;
 }
 
 const LABEL_WORD: Record<Label, string> = {
@@ -37,13 +45,16 @@ function canConfirmDirectly(f: Finding): boolean {
 export function FindingItem({
   finding: f,
   isSelected,
+  hideStatusBadge = false,
   openQuestionText,
+  draftQuestionTexts,
   onSelectQuote,
   onConfirmFinding,
   onDismissFinding,
   onUndoFinding,
   onEditInBrief,
   onPointToIt,
+  onAddQuestion,
 }: FindingItemProps) {
   const eff = effectiveLabel(f);
   const dateMeta = f.decision === 'deadline' ? splitInferredDate(f.value) : null;
@@ -66,7 +77,16 @@ export function FindingItem({
     f.label === 'unclear' &&
     (f.kind === 'conflict' || f.kind === 'tension' || f.kind === 'alternative');
 
-  const missingCopy = `No ${META[f.decision].title.toLowerCase()} found in the request`;
+  const missingCopy = formatMissingCopy(f.decision);
+  const fallbackQuestion = f.kind === 'missing' && !openQuestionText ? DEFAULT_MISSING_QUESTIONS[f.decision] : null;
+  const fallbackAlreadyAdded = Boolean(
+    fallbackQuestion && draftQuestionTexts?.has(fallbackQuestion.trim().toLowerCase()),
+  );
+  const displayReason = f.kind === 'missing' ? missingCopy : formatFindingReason(f);
+  const hasSecondaryTags = Boolean(
+    f.userConfirmed || f.source === 'ai' || (f.kind === 'review' && !f.userConfirmed) || f.isExclusion,
+  );
+  const showBadgeRow = !hideStatusBadge || hasSecondaryTags;
 
   return (
     <li
@@ -74,29 +94,39 @@ export function FindingItem({
       tabIndex={-1}
       className={`finding-row finding-row--${eff}${isSelected ? ' finding-row--selected' : ''}`}
     >
-      <div className="finding-row__badges">
-        <span className={`status-badge status-badge--${eff}`}>
-          <StatusIcon label={eff} />
-          <span>{LABEL_WORD[eff]}</span>
-        </span>
-        {f.userConfirmed ? <span className="tag-inline tag-inline--edited">Confirmed by you</span> : null}
-        {f.kind === 'review' && !f.userConfirmed ? <span className="tag-inline">Needs your review</span> : null}
-        {f.isExclusion ? <span className="tag-inline">Exclusion</span> : null}
-      </div>
+      {showBadgeRow ? (
+        <div className="finding-row__badges">
+          {!hideStatusBadge ? (
+            <span className={`status-badge status-badge--${eff}`}>
+              <StatusIcon label={eff} />
+              <span>{LABEL_WORD[eff]}</span>
+            </span>
+          ) : null}
+          {f.userConfirmed ? <span className="tag-inline tag-inline--edited">Confirmed by you</span> : null}
+          {f.source === 'ai' ? <span className="tag-inline">On-device AI</span> : null}
+          {f.kind === 'review' && !f.userConfirmed ? <span className="tag-inline">Needs your review</span> : null}
+          {f.isExclusion ? <span className="tag-inline">Exclusion</span> : null}
+        </div>
+      ) : null}
 
-      <p className="finding-row__value">{primaryValue}</p>
+      <p className="finding-row__value">
+        {hideStatusBadge ? <span className="visually-hidden">{LABEL_WORD[eff]}: </span> : null}
+        {primaryValue}
+      </p>
       {dateMeta?.inferredIso ? (
         <p className="inferred-date-note">
           Inferred calendar date: <span className="agate">{dateMeta.inferredIso}</span>
         </p>
       ) : null}
 
-      <p className="finding-row__reason">
-        {f.kind === 'missing' ? missingCopy : f.reason}
-      </p>
+      <p className="finding-row__reason">{displayReason}</p>
 
       {f.kind === 'missing' && openQuestionText ? (
         <p className="finding-row__reason">Suggested question: {openQuestionText}</p>
+      ) : null}
+
+      {f.kind === 'missing' && fallbackQuestion ? (
+        <p className="finding-row__reason">Suggested question: {fallbackQuestion}</p>
       ) : null}
 
       {f.spans.length > 0 ? (
@@ -106,7 +136,8 @@ export function FindingItem({
               key={`${f.id}-sp-${idx}`}
               type="button"
               className="quote-pill-btn"
-              onClick={() => onSelectQuote(f.id)}
+              id={`finding-source-${f.id}-${idx}`}
+              onClick={(event) => onSelectQuote(f.id, span.start, event.currentTarget.id)}
             >
               &ldquo;{span.text}&rdquo;
             </button>
@@ -114,15 +145,30 @@ export function FindingItem({
         </div>
       ) : null}
 
-      {f.kind === 'missing' && onPointToIt ? (
+      {f.kind === 'missing' && (onPointToIt || (fallbackQuestion && onAddQuestion)) ? (
         <div className="finding-row__actions">
-          <button
-            type="button"
-            className="btn btn--quiet"
-            onClick={() => onPointToIt(f.decision)}
-          >
-            Point to it
-          </button>
+          {onPointToIt ? (
+            <button
+              type="button"
+              className="btn btn--quiet"
+              onClick={() => onPointToIt(f.decision)}
+            >
+              Point to it
+            </button>
+          ) : null}
+          {fallbackQuestion && onAddQuestion ? (
+            fallbackAlreadyAdded ? (
+              <span className="tag-inline tag-inline--edited">Added to questions</span>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--quiet"
+                onClick={() => onAddQuestion(fallbackQuestion)}
+              >
+                + Add to questions
+              </button>
+            )
+          ) : null}
         </div>
       ) : null}
 

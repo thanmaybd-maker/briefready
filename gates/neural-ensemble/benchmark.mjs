@@ -5,7 +5,7 @@
  *   node gates/neural-ensemble/benchmark.mjs                # Tuning & dev calibration (clauses.jsonl + unseen-1 + unseen-2 + dev-adversarial)
  *   node gates/neural-ensemble/benchmark.mjs --compact      # Also measure compact sequential memory profile (mobile simulation)
  *   node gates/neural-ensemble/benchmark.mjs --verbose      # Print per-clause/per-case details on tuning sets ONLY
- *   node gates/neural-ensemble/benchmark.mjs --locked       # Single blind run on gates/neural-ensemble/locked-set-3.json (prints TOTALS ONLY!)
+ *   node gates/neural-ensemble/benchmark.mjs --locked [--locked-file <path>]  # Single blind run (default: gates/neural-ensemble/locked-set-4.json, TOTALS ONLY!)
  *
  * Lock rule (ml/LABELS.md & coordination/AI_LAYER_PLAN.md):
  *   --locked NEVER prints per-case text, spans, or request details so the holdout remains blind.
@@ -14,10 +14,16 @@ import { createServer } from 'vite';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const args = new Set(argv);
 const RUN_LOCKED = args.has('--locked');
 const RUN_COMPACT = args.has('--compact');
 const VERBOSE = args.has('--verbose') && !RUN_LOCKED; // Never dump verbose output on locked set!
+const lockedFileIdx = argv.indexOf('--locked-file');
+const LOCKED_FILE =
+  lockedFileIdx >= 0 && argv[lockedFileIdx + 1]
+    ? argv[lockedFileIdx + 1]
+    : 'gates/neural-ensemble/locked-set-4.json';
 const NOW = new Date('2026-12-05T12:00:00+05:30');
 
 const root = process.cwd();
@@ -166,15 +172,17 @@ try {
   console.log(`\n=== BriefReady Neural Ensemble Benchmark (profile=${profile}, warmup=${warmupMs}ms, baseRss=${mb(baseRss)}MB) ===`);
 
   if (RUN_LOCKED) {
-    const lockedPath = resolve(root, 'gates/neural-ensemble/locked-set-3.json');
+    const lockedPath = resolve(root, LOCKED_FILE);
     if (!existsSync(lockedPath)) {
-      throw new Error('gates/neural-ensemble/locked-set-3.json not found.');
+      throw new Error(`Locked set file not found: ${LOCKED_FILE}`);
     }
     const cases = JSON.parse(readFileSync(lockedPath, 'utf8'));
     const baseTot = initTotals(cases.length);
     const aiTot = initTotals(cases.length);
     let lostFactsNewlyQuoted = 0;
-    let missedExclOrConflictsNewlyFlagged = 0;
+    let newExclusionsFlagged = 0;
+    let newConflictsFlagged = 0;
+    let rulesConfirmedDemoted = 0;
 
     for (const c of cases) {
       const baseReview = analyze(c.text, { now: NOW });
@@ -182,12 +190,13 @@ try {
       addToTotals(baseTot, bs);
 
       const t0 = performance.now();
-      const { review: aiReview } = await pipeline.enhance(baseReview);
+      const { review: aiReview, bundle } = await pipeline.enhance(baseReview);
       const dt = Math.round(performance.now() - t0);
       measureMem(peak);
 
       const as = scoreSetCase(c, aiReview);
       addToTotals(aiTot, as, dt);
+      rulesConfirmedDemoted += bundle.demotions.length;
 
       // Count how many baseline lost facts are now quoted (Unclear with a finding/question).
       const baseNotQuotedSet = new Set(bs.notQuotedAnywhere);
@@ -197,14 +206,13 @@ try {
           lostFactsNewlyQuoted += 1;
         }
       }
-      // Count baseline missed exclusions now flagged (or conflicts added on this request).
-      const exclDelta = Math.max(0, bs.notExcludedConfirmed.length - as.notExcludedOrFlagged.length);
-      const conflictDelta = Math.max(0, as.conflictCount - bs.conflictCount);
-      missedExclOrConflictsNewlyFlagged += exclDelta + conflictDelta;
+      // Track newly flagged exclusions and conflicts separately for full transparency.
+      newExclusionsFlagged += Math.max(0, bs.notExcludedConfirmed.length - as.notExcludedOrFlagged.length);
+      newConflictsFlagged += Math.max(0, as.conflictCount - bs.conflictCount);
     }
 
     const lat = summarizeLatencies(aiTot.latenciesMs);
-    console.log('\n[LOCKED SET 3 — AGGREGATE TOTALS ONLY]');
+    console.log(`\n[LOCKED RUN (${LOCKED_FILE}) — AGGREGATE TOTALS ONLY]`);
     console.log('Baseline rules:', JSON.stringify({
       cases: baseTot.cases,
       lostConfirmed: `${baseTot.lostConfirmed}/${baseTot.mustConfirm}`,
@@ -222,12 +230,15 @@ try {
       wrongConfirmed: `${aiTot.wrongConfirmed}/${aiTot.mustNotConfirm}`,
       newWrongConfirmations: aiTot.wrongConfirmed - baseTot.wrongConfirmed,
       aiConfirmedViolations: aiTot.aiConfirmed,
+      rulesConfirmedDemoted,
       missedExclusionsAfterFlagging: `${aiTot.notExcludedOrFlagged}/${aiTot.mustExclude}`,
-      newExclusionsOrConflictsFlagged: missedExclOrConflictsNewlyFlagged,
+      newExclusionsFlagged,
+      newConflictsFlagged,
       aiFindingsTotal: aiTot.aiFindings,
       groundingFailures: aiTot.groundingFailures,
       latency: lat,
       peakRssMB: mb(peak.rss),
+      deltaRssMB: mb(peak.rss - baseRss),
       peakHeapMB: mb(peak.heapUsed),
     }));
     await pipeline.dispose();

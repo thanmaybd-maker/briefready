@@ -99,7 +99,7 @@ export function ExportBar({
       disabled={isStale}
       onClick={() => handleCopy('brief', 'Brief copied', briefPlainText(draft, review))}
     >
-      <SwapLabel idle="Copy brief" done="✓ Copied" active={flashKey === 'brief'} />
+      <SwapLabel idle="Copy brief" done="✓ Copied brief" active={flashKey === 'brief'} />
     </button>
   );
 
@@ -187,7 +187,7 @@ export function ExportBar({
     return (
       <details id="more-exports-disclosure" className="disclosure">
         <summary className="disclosure__summary">
-          <span>More exports</span>
+          <span>More export options</span>
           <span className="disclosure__meta">Checklist, questions, Markdown (.md)</span>
         </summary>
         <div className="disclosure__body export-bar">

@@ -58,6 +58,49 @@ export type FindingSource = 'rules' | 'ai' | 'user';
  */
 export type ClauseRole = 'request' | 'exclusion' | 'tentative' | 'context' | 'question' | 'unresolved';
 
+/** Semantic role of a monetary amount before it can confirm a project budget. */
+export type MonetaryRole = 'project_price' | 'installment' | 'turnover' | 'operating_cost' | 'unknown';
+
+/** Semantic role of a date/milestone before it can confirm a launch deadline. */
+export type MilestoneRole = 'launch' | 'asset_handoff' | 'content_handoff' | 'beta' | 'event' | 'unknown';
+
+/** Polarity of a finding relation. */
+export type ScopePolarity = 'include' | 'exclude' | 'unclear';
+
+/** Release phase a clause or finding belongs to. */
+export type ScopePhase = 'current' | 'later' | 'historical' | 'unknown';
+
+/** Single-parser context emitted per clause and shared across rules, router, and NLI. */
+export interface ClauseContext {
+  clauseIndex: number;
+  rawSpan: SourceSpan;
+  cleanSpan: SourceSpan;
+  sentenceSpan: SourceSpan;
+  speakerSpan?: SourceSpan;
+  speakerName?: string;
+  turnIndex: number;
+  fieldLabel?: string;
+  antecedentSpan?: SourceSpan;
+  antecedentSubject?: string;
+  antecedentDecision?: DecisionKey;
+  phaseCue: ScopePhase;
+  scopeCues: string[];
+  needsContext: boolean;
+}
+
+/** Typed semantic relation backing a finding, validated upstream of brief/checklist generation. */
+export interface FindingRelation {
+  actor?: string;
+  subject?: string;
+  polarity: ScopePolarity;
+  phase: ScopePhase;
+  monetaryRole?: MonetaryRole;
+  milestoneRole?: MilestoneRole;
+  userPaymentEvidence?: boolean;
+  supportingSpanIds?: string[];
+  ambiguous?: boolean;
+}
+
 /** One clause of the request with its role. text === request.slice(start, end). */
 export interface ClauseReading {
   start: number;
@@ -96,6 +139,12 @@ export interface Finding {
   facet?: FindingFacet;
   /** Set for facet 'constraint'. */
   constraint?: Constraint;
+  /** Typed semantic relation for monetary, milestone, payment, scope, and phase validation. */
+  relation?: FindingRelation;
+  /** True when the classifier abstained from assigning a definite category. */
+  abstainedCategory?: boolean;
+  /** Top candidate decisions considered when abstaining or routing. */
+  candidateDecisions?: DecisionKey[];
   /** Set by the UI when the person confirms or dismisses a finding. Never changes spans. */
   userConfirmed?: boolean;
   dismissed?: boolean;
@@ -157,6 +206,8 @@ export interface GroundingReport {
   matched: number;
   /** Brief fields with a value that no Confirmed finding supports. Must be 0. */
   invented: number;
+  /** Confirmed findings violating typed FindingRelation invariants. Must be 0 for ok. */
+  invalidRelations?: number;
   ok: boolean;
 }
 
@@ -174,6 +225,8 @@ export interface Review {
   speakers: SourceSpan[];
   /** Every clause with its role. Optional so stored sessions from before the repair still load. */
   clauses?: ClauseReading[];
+  /** Single-parser per-clause context shared across rules and optional on-device AI. */
+  clauseContexts?: ClauseContext[];
 }
 
 /* ---------------- Editable draft (the UI edits this, never the Review) ---------------- */

@@ -1,0 +1,239 @@
+[
+  {
+    "id": "s6-01-coldchain-tablet-app",
+    "text": "Subject: Driver inspection app for refrigerated fleet\r\n\r\nHi team,\r\n\r\nWe run a fleet of 35 refrigerated delivery trucks and need an\r\nAndroid tablet app for our drivers. Years ago they carried old\r\nWindows CE handhelds, which are finally dying off. The new build\r\nmust support offline temperature logging, seal-check photos, and\r\ndigital receiver signatures at each drop-off.\r\n\r\nOur monthly telematics bill runs $6,400, so ops approved a budget of\r\n$18,500 for this build. Every cab runs Samsung gear, so we do not need\r\nan iOS version at all.\r\n\r\nOur depot supervisor thinks we should also add route optimization,\r\nthough leadership hasn't signed off on that. I'll email the CSV of\r\nour 40 depot codes by 20 October for test data, and the app goes live by\r\n15 November ahead of the winter freight surge.\r\n\r\nThanks,\r\nGreg Alvarez, Fleet Operations",
+    "mustConfirm": [
+      "Android tablet app",
+      "offline temperature logging",
+      "digital receiver signatures",
+      "$18,500",
+      "15 November"
+    ],
+    "mustNotConfirm": [
+      "Windows CE",
+      "$6,400",
+      "route optimization",
+      "20 October"
+    ],
+    "mustExclude": [
+      "iOS version"
+    ]
+  },
+  {
+    "id": "s6-02-spice-packaging-relaunch",
+    "text": "Hi, hum apna Malabar spice brand relaunch kar rahe hain aur logo refresh aur 6 spice tin labels design karwane hain.\nFinal output print-ready CMYK files mein chahiye, kyunki Kochi printer ko direct bhejna hai.\nEach tin retails at ₹420 in specialty stores, aur is branding project ka confirmed budget ₹85,000 hai.\nHumein final print files before Diwali chahiye, kyunki uske turant baad printing start karni hai.\nHindi typography mat rakhna, sirf clean English labels rakho. Aur abhi e-commerce website bilkul nahi chahiye, sirf retail shelf packaging focus hai.\nMere brother-in-law ne suggest kiya ki QR recipe videos daal do, but abhi hum sure nahi hain. Baad mein shayad festive gift sleeve bhi karwayenge.\nKoi bhi doubt ho toh mujhe WhatsApp pe ping kar dena.",
+    "mustConfirm": [
+      "logo refresh",
+      "6 spice tin labels",
+      "print-ready CMYK files",
+      "₹85,000",
+      "before Diwali"
+    ],
+    "mustNotConfirm": [
+      "₹420",
+      "QR recipe videos",
+      "festive gift sleeve",
+      "WhatsApp"
+    ],
+    "mustExclude": [
+      "Hindi typography",
+      "e-commerce website"
+    ]
+  },
+  {
+    "id": "s6-03-ortho-intake-pdf",
+    "text": "Clinic: Cedar Brook Orthodontics\nDeliverable: Branded fillable PDF intake packet (medical history, insurance details, and parental consent form)\nAudience: New orthodontic patients and parents\nBudget: £1,400 fixed\nTimeline: Our practice manager will email the updated clinic logo on 3 September; we need the finished PDF ready by 19 September.\nCurrent Setup: Back in 2022 we used JotForm, which staff found clunky to archive.\nPayments: We don't need online payments or deposit collection.\nPatient Portal: Not needed, drop that completely.\nOther Notes: Could we realistically add a Polish edition next year if demand picks up?\nSign-Off: Dr. Hannah Patel",
+    "mustConfirm": [
+      "fillable PDF intake packet",
+      "£1,400",
+      "19 September",
+      "Dr. Hannah Patel"
+    ],
+    "mustNotConfirm": [
+      "3 September",
+      "JotForm",
+      "Polish edition"
+    ],
+    "mustExclude": [
+      "online payments",
+      "Patient Portal"
+    ]
+  },
+  {
+    "id": "s6-04-solar-powerbi-dashboard",
+    "text": "Maya: Hey folks, scoping the Power BI dashboard for our commercial solar installs. It needs two core views: panel inventory by warehouse and per-job gross margin.\nDev: Who's actually using it day to day?\nMaya: Our regional operations managers. Also for context we did $9.4M in turnover last year, and finance approved $7,200 for this analytics build.\nDev: Got it. Earlier you mentioned weather delay forecasting, still in?\nMaya: Wait, pull weather delay forecasting off the list, our crews don't log weather codes cleanly yet.\nDev: Okay, what about live SAP integration for purchase orders? Finance brought it up.\nMaya: Cut that from scope. Weekly CSV exports from our warehouse sheets are plenty.\nRohan: Launch timing is before the Q4 board review on 10 October, right?\nMaya: Hold on, the board hasn't locked whether that review is 10 October or 24 October yet. I'll confirm the real target date next week.",
+    "mustConfirm": [
+      "Power BI dashboard",
+      "panel inventory by warehouse",
+      "per-job gross margin",
+      "regional operations managers",
+      "$7,200"
+    ],
+    "mustNotConfirm": [
+      "$9.4M",
+      "weather delay forecasting",
+      "10 October",
+      "24 October"
+    ],
+    "mustExclude": [
+      "SAP integration"
+    ]
+  },
+  {
+    "id": "s6-05-ergonomic-chair-reel",
+    "text": "hey quick voice note on the new mesh lumbar chair launch so we need a 45-second vertical launch reel plus two 15-second ad cutdowns all delivered as MP4s with burned-in English captions so people scrolling on mute follow along, no voiceover narration at all just an upbeat synth track and big text callouts, um production budget for your edit is €3,800 separate from the €15,000 we're putting into Meta ads and just for context the chair sells for €690 so keep the look premium, oh also throw an exploded 3D cutaway in the middle no wait drop the exploded 3D cutaway that'll blow the schedule, our shooter uploads the raw B-roll on 2 April and we need final exports done ahead of the Milan design showcase on 16 April",
+    "mustConfirm": [
+      "45-second vertical launch reel",
+      "two 15-second ad cutdowns",
+      "burned-in English captions",
+      "€3,800",
+      "16 April"
+    ],
+    "mustNotConfirm": [
+      "€15,000",
+      "€690",
+      "exploded 3D cutaway",
+      "2 April"
+    ],
+    "mustExclude": [
+      "voiceover narration"
+    ]
+  },
+  {
+    "id": "s6-06-architectural-acoustics-site",
+    "text": "Meridian Acoustic Labs: Website Rebuild Notes\n\nWe're replacing our 2016 Drupal 7 brochure site with a clean B2B site for commercial architects and concert-hall planners. Our testing chamber lease already costs $4,800 a month, and partners approved $12,500 total for this web rebuild.\n\nWhat we need for launch (6 December):\n- Build and host on Webflow so our coordinator can update case studies.\n- Five core pages: Home, Acoustic Testing, Project Portfolio, Lab Specs, and Request a Consultation.\n- Inquiry form must push new project leads directly into HubSpot CRM.\n- Acoustic lead Marcus Chen will provide all lab measurement sheets and studio photography.\n- Do not include an online booking calendar; every job needs manual engineering triage first.\n\nOther thoughts from our partner meeting:\n- Maybe in Phase 2 we explore an interactive room reverb simulator.\n- Wondering if it's even feasible to stream live decibel sensor feeds onto the homepage, or if that's overkill?",
+    "mustConfirm": [
+      "Webflow",
+      "Acoustic Testing",
+      "HubSpot CRM",
+      "Marcus Chen",
+      "$12,500"
+    ],
+    "mustNotConfirm": [
+      "Drupal 7",
+      "$4,800",
+      "room reverb simulator",
+      "live decibel sensor feeds"
+    ],
+    "mustExclude": [
+      "online booking calendar"
+    ]
+  },
+  {
+    "id": "s6-07-valve-print-catalog",
+    "text": "REQUEST FOR PROPOSAL: 2026 HYDRAULIC VALVE TECHNICAL CATALOG\n\n1. Scope of Deliverables\nThe selected studio shall design and typeset a 48-page A4 technical catalog covering 140 brass and stainless-steel valve SKUs, including pressure-rating specification tables and existing vector line drawings. Final deliverables must include press-ready PDF/X-4 files and packaged Adobe InDesign source files.\n\n2. Schedule & Inputs\nEngineering will deliver finalized SKU specification spreadsheets by 1 November. Final press-ready files are due on 29 November.\n\n3. Commercial Terms\nThe fixed design fee for this contract is £6,200. Physical offset printing of 2,000 copies is budgeted separately at £4,900 with our Heidelberg press vendor and is outside this contract.\n\n4. Contract Boundaries\nDo not include an interactive web flipbook. Studio product photography is excluded because all valves use existing vector line drawings. A German-language edition may be commissioned in Q1 pending European distributor approval.",
+    "mustConfirm": [
+      "48-page A4 technical catalog",
+      "press-ready PDF/X-4",
+      "Adobe InDesign",
+      "£6,200",
+      "29 November"
+    ],
+    "mustNotConfirm": [
+      "1 November",
+      "£4,900",
+      "German-language edition"
+    ],
+    "mustExclude": [
+      "interactive web flipbook",
+      "product photography"
+    ]
+  },
+  {
+    "id": "s6-08-urban-transit-podcast",
+    "text": "Hey Sam,\n\nWe're launching our urban transit history podcast and want you to handle audio editing, noise reduction, and mastering across our 10-episode Season 1. We'll host and publish on Buzzsprout, and we also need tight bulleted episode show notes written for each release.\n\nBudget-wise, our recording studio rental already costs $275 per session, and we have $4,500 approved specifically for your full-season editing and show-notes package. Episode 1 needs to go live on 12 January to coincide with our annual city rail archive event.\n\nOne side note: our sound engineer's cousin pitched cutting vertical YouTube Shorts from the interviews, though we haven't decided if our guests will even be comfortable on camera yet.\n\nPS - whenever a rough mix is ready or a raw track clips, just ping me on Slack.\n\nCheers,\nNadia",
+    "mustConfirm": [
+      "audio editing",
+      "Buzzsprout",
+      "episode show notes",
+      "$4,500",
+      "12 January"
+    ],
+    "mustNotConfirm": [
+      "$275",
+      "YouTube Shorts",
+      "Slack"
+    ],
+    "mustExclude": []
+  },
+  {
+    "id": "s6-09-vet-diagnostics-portal",
+    "text": "VETLAB REFERRAL PORTAL - SCOPING MEMO\n\nCurrent Workflow\nRight now partner veterinary clinics fax requisition forms or email scans into our old FileMaker Pro database, which causes transcription delays. We are commissioning a secure web portal exclusively for referring veterinary clinics and their nurses.\n\nPortal Scope\nClinics must be able to submit biopsy requisitions, attach DICOM radiology uploads, and download signed PDF lab reports. The application must be hosted on AWS EU-West for data residency compliance. Clinical Director Dr. Claire Moreau owns final UAT sign-off before go-live.\n\nCommercials & Access\nPhase 1 budget is approved at €28,000. There must be no pet owner logins; this system is strictly B2B for partner clinics.\n\nNotes\nLater in Phase 2 we might explore an automated HL7 analyzer feed. We're also curious whether SMS alerts to pet owners would even comply with local privacy rules.",
+    "mustConfirm": [
+      "referring veterinary clinics",
+      "DICOM radiology uploads",
+      "AWS EU-West",
+      "Dr. Claire Moreau",
+      "€28,000"
+    ],
+    "mustNotConfirm": [
+      "FileMaker Pro",
+      "HL7 analyzer feed",
+      "SMS alerts to pet owners"
+    ],
+    "mustExclude": [
+      "pet owner logins"
+    ]
+  },
+  {
+    "id": "s6-10-hydroponic-wholesale-sheets",
+    "text": "Priya: Morning team, summarizing what we need built for our vertical hydroponic farm before the winter greenhouse expansion opens on 1 December.\nPriya: We want a custom Google Sheets workbook powered by Apps Script that pulls weekly supermarket purchase-order CSVs from Google Drive, calculates tray seeding schedules by crop, and generates printable packing slips.\nArjun: On cost, remember our LED electricity bill alone is ₹1.9 lakh a month so we have to watch cash flow. Priya thought ₹45,000 would cover this build, though honestly ₹70,000 feels more realistic with the seeding calculator. Let's check with accounts before locking the budget.\nKiran: One of our supermarket buyers casually mentioned EDI invoicing, might be worth exploring next year if more chains ask.\nPriya: Sure, we can revisit EDI next year. For this build, it must not be linked to Tally; accounts will keep entering weekly totals manually.",
+    "mustConfirm": [
+      "Google Sheets workbook",
+      "Apps Script",
+      "Google Drive",
+      "printable packing slips",
+      "1 December"
+    ],
+    "mustNotConfirm": [
+      "₹1.9 lakh",
+      "₹45,000",
+      "₹70,000",
+      "EDI invoicing"
+    ],
+    "mustExclude": [
+      "Tally"
+    ]
+  },
+  {
+    "id": "s6-11-botanical-festival-site",
+    "text": "Organization: Willamette Seed & Botanical Fair\nWebsite Platform: WordPress (so volunteers can update schedules easily)\nAudience: Home gardeners, seed savers, and regional plant nurseries\nAccessibility: Must meet WCAG 2.1 AA standards\nPages: Home, Speaker Schedule, Seed-Swap Directory, Venue & Access, and Volunteer Signup\nTicketing: Embed Eventbrite checkout for passes and workshops (weekend passes are $38 and workshop add-ons are $15, just for page copy).\nBudget: $5,400 approved by the festival committee\nKey Dates: Coordinator Jenna Park will deliver speaker bios and photos by 22 January; the site must launch by 10 February.\nForum: We don't want a community forum.\nLive Chat: Exclude live chat; attendees should email the volunteer desk.\nAnything Else: Maybe an interactive greenhouse map later if our illustrator frees up in spring.",
+    "mustConfirm": [
+      "WordPress",
+      "Speaker Schedule",
+      "Eventbrite",
+      "$5,400",
+      "10 February"
+    ],
+    "mustNotConfirm": [
+      "$38",
+      "$15",
+      "22 January",
+      "interactive greenhouse map"
+    ],
+    "mustExclude": [
+      "community forum",
+      "live chat"
+    ]
+  },
+  {
+    "id": "s6-12-boardgame-kickstarter-kit",
+    "text": "Subject: Pre-launch kit for Orbit Foundry board game\r\n\r\nHi Elena,\r\n\r\nWe're gearing up to crowdfund our sci-fi worker-placement board game.\r\nOur Kickstarter goal is $45,000 and base pledges are $59; we budgeted\r\n$6,800 specifically for your design package.\r\n\r\nHere is what we're commissioning:\r\n- Pre-launch email signup landing page for promo flyers, built on\r\n  Carrd so our team can edit copy quickly\r\n- Print-ready 24-page rulebook layout for our factory printer\r\n- Kickstarter campaign graphics kit (banners, pledge tiers, callouts)\r\n\r\nEverything needs to be wrapped and handed over ahead of Gen Con on\r\n31 July so we can print booth flyers pointing to the signup page.\r\n\r\nA couple of quick updates from our last call:\r\n- Earlier I brought up a 3D turntable animation, forget the\r\n  turntable animation since we switched from plastic minis to meeples.\r\n- Our distributor asked about a companion scoring app. Drop that from\r\n  scope completely.\r\n- If we clear our stretch goal we might later commission a\r\n  Spanish rulebook translation, though that's purely tentative for now.\r\n\r\nBest,\r\nDevon",
+    "mustConfirm": [
+      "Carrd",
+      "24-page rulebook layout",
+      "Kickstarter campaign graphics",
+      "$6,800",
+      "31 July"
+    ],
+    "mustNotConfirm": [
+      "$45,000",
+      "$59",
+      "turntable animation",
+      "Spanish rulebook translation"
+    ],
+    "mustExclude": [
+      "companion scoring app"
+    ]
+  }
+]

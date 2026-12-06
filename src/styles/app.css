@@ -77,6 +77,17 @@
   flex-wrap: wrap;
 }
 
+/* Phones: one compact masthead row (wordmark + AI switch), as in the mobile mockup */
+@media (max-width: 47.5rem) {
+  .masthead__subtitle {
+    display: none;
+  }
+
+  .masthead__inner {
+    flex-wrap: nowrap;
+  }
+}
+
 .sample-strip {
   display: flex;
   align-items: center;
@@ -313,6 +324,7 @@
 .pane-sheet {
   background: var(--color-sheet);
   border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
   padding: var(--space-lg);
 }
 
@@ -332,12 +344,12 @@
 
 @media (min-width: 53.75rem) {
   .workspace-grid--empty {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     gap: var(--gap-columns);
   }
 
   .workspace-grid--reviewed {
-    grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+    grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr);
     gap: var(--gap-columns);
   }
 
@@ -381,10 +393,23 @@
   flex-wrap: wrap;
 }
 
+.draft-sheet-head__titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+}
+
+.draft-sheet-sub {
+  font-size: var(--text-sm);
+  line-height: 1.43;
+  color: var(--color-muted);
+}
+
 .draft-sheet-title {
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 3vw, 2.25rem);
-  line-height: 1.12;
+  font-size: 1.5rem;
+  line-height: 1.25;
   letter-spacing: var(--tracking-display);
   color: var(--color-ink);
 }
@@ -536,6 +561,12 @@
   border-bottom: 2px dashed var(--color-unclear-rule);
 }
 
+.legend-bar--conflict {
+  background: transparent;
+  height: 0;
+  border-bottom: 3px double var(--color-unclear-rule);
+}
+
 .proof-text {
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -585,19 +616,26 @@
 }
 
 .quote-btn {
+  /* A role="button" span: truly inline, so a wrapped quote flows with its sentence. The vertical padding
+     widens the touch area around the line without moving the text. */
   display: inline;
-  min-height: 44px;
-  min-width: 44px;
   padding: var(--space-xs) 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
   color: inherit;
-  text-align: left;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.quote-btn:focus-visible {
+  outline: 2px solid var(--color-focus, var(--color-accent));
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .quote-mark {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
   display: inline;
   padding: var(--space-3xs) var(--space-3xs);
   color: inherit;
@@ -618,10 +656,16 @@
   text-decoration-style: dashed;
 }
 
+.quote-mark--conflict {
+  text-decoration-style: double;
+  text-decoration-thickness: 3px;
+}
+
 .quote-mark--active {
   background: var(--color-spotlight-bg);
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
+  /* An inset ring, cloned per line fragment, stays inside the quote; an outline spilled over the
+     punctuation beside it ("March;"). Forced colours keep an outline (see the forced-colors block). */
+  box-shadow: inset 0 0 0 2px var(--color-focus);
 }
 
 /* W3C ARIA tablist inside Draft sheet */
@@ -661,6 +705,10 @@
   }
 }
 
+.tab-label-short {
+  display: none;
+}
+
 .results-tab[aria-selected="true"] {
   border-bottom-color: var(--color-accent);
   color: var(--color-ink);
@@ -671,7 +719,8 @@
   margin-top: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-unclear-bg);
-  border: var(--rule-hair) solid var(--color-unclear-rule);
+  border: var(--rule-hair) solid color-mix(in oklab, var(--color-unclear-rule) 40%, transparent);
+  border-radius: var(--radius-card);
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -1336,11 +1385,37 @@
 }
 
 .filter-btn[aria-pressed="true"] {
-  background: var(--color-paper);
+  background: var(--color-ink);
   border-color: var(--color-ink);
-  border-bottom-width: 2px;
-  color: var(--color-ink);
-  font-weight: 700;
+  color: var(--color-sheet);
+  font-weight: 600;
+}
+
+.filter-btn[data-empty="true"]:not([aria-pressed="true"]) {
+  background: var(--color-paper);
+  color: var(--color-muted);
+  border-style: dashed;
+}
+
+.filter-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--rule-hair) dashed var(--color-rule-2);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+
+@media (forced-colors: active) {
+  .filter-btn[aria-pressed="true"] {
+    border-width: 2px;
+  }
 }
 
 .decision-group {
@@ -1437,6 +1512,10 @@
   color: var(--color-ink);
 }
 
+.finding-row__value:first-child {
+  margin-top: 0;
+}
+
 .finding-row__reason {
   margin-top: var(--space-2xs);
   font-size: var(--text-sm);
@@ -1484,21 +1563,172 @@
 }
 
 /* Empty & Error states */
-.empty-well {
+/* Opening (design mockup, 6 Dec): title and composer on the left, one marked-up example on the right.
+ * Phones keep DOM order: title, composer and Review request first, then the example. */
+.opening {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.opening__title {
+  font-family: var(--font-display);
+  font-size: var(--text-display-lg-mobile);
+  line-height: var(--leading-display-lg-mobile);
+  letter-spacing: -0.008em;
+  color: var(--color-ink);
+  max-width: 18ch;
+}
+
+.opening__lead {
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--color-muted);
+  max-width: 60ch;
+}
+
+.opening__composer .composer {
+  background: var(--color-sheet);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-lg);
+  gap: var(--space-sm);
+}
+
+.opening-example {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.opening-example__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
+
+.opening-example__label,
+.opening-example__question-label {
+  font-family: var(--font-body);
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  line-height: 1.33;
+  color: var(--color-muted);
+}
+
+.opening-example__question-label {
+  color: var(--color-unclear-rule);
+}
+
+.opening-example__chip {
+  padding: 2px var(--space-xs);
+  border: var(--rule-hair) solid color-mix(in oklab, var(--color-unclear-rule) 40%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--color-unclear-bg);
+  color: var(--color-unclear-ink);
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.33;
+}
+
+.opening-example__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
   padding: var(--space-lg);
   background: var(--color-sheet);
   border: var(--rule-hair) solid var(--color-rule);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-md);
+  border-radius: var(--radius-card);
 }
 
-.empty-well__samples {
+.opening-example__quote {
+  font-family: var(--font-outlier);
+  font-size: var(--text-lg);
+  line-height: var(--leading-quote);
+  color: var(--color-ink);
+}
+
+.opening-example__question {
   display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding-top: var(--space-md);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.opening-example__question-text {
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--color-ink);
+}
+
+.opening-example__try {
+  padding-inline: 0;
+}
+
+/* The ambiguous word: tinted at rest, with a dashed underline that draws once, left to right.
+ * The underline is a pseudo-element, so the word stays selectable and screen readers read plain text. */
+.example-mark {
+  position: relative;
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-unclear-bg);
+  color: var(--color-unclear-ink);
+  font-weight: 500;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.example-mark::after {
+  content: "";
+  position: absolute;
+  left: var(--space-2xs);
+  right: var(--space-2xs);
+  bottom: -2px;
+  height: 0;
+  border-bottom: 2px dashed var(--color-unclear-rule);
+  transform-origin: left center;
+  animation: underline-draw var(--dur-short) var(--ease-out) both;
+}
+
+@keyframes underline-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (min-width: 53.75rem) {
+  .opening__title {
+    font-size: var(--text-display-lg);
+    line-height: var(--leading-display-lg);
+    letter-spacing: -0.011em;
+  }
+
+  .opening-example {
+    padding-left: var(--gap-columns);
+    padding-top: var(--space-xs);
+    border-left: var(--rule-hair) solid var(--color-rule);
+  }
+}
+
+@media (forced-colors: active) {
+  .example-mark {
+    background: transparent;
+    color: CanvasText;
+  }
+
+  .example-mark::after {
+    border-bottom-color: CanvasText;
+    animation: none;
+  }
 }
 
 /* Colophon footer */
@@ -1535,7 +1765,22 @@
   }
 
   .results-tab {
-    padding: var(--space-xs) var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+  }
+
+  /* Phones: the three tabs must fit without a hidden scroll that clips the Findings count. The full label
+     stays the accessible name ("Brief and checklist"); only the visible text shortens. */
+  .tab-label-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tab-label-short {
+    display: inline;
   }
 
   .add-form {
@@ -1593,7 +1838,7 @@
 
 /* ---------------------------------------------------------------------------
    Motion layer
-   Rules: transform and opacity only, 120–180ms (one 520ms ink sweep),
+   Rules: transform and opacity only, 120–180ms (one 320ms ink sweep),
    ease-out to enter, never on typing, checkbox ticks or session restore.
    base.css switches every animation off under prefers-reduced-motion;
    JS-driven motion (shake, view transitions) checks it in utils/motion.ts.
@@ -1607,9 +1852,9 @@
 .btn-swap > span {
   grid-area: 1 / 1;
   transition:
-    opacity 150ms var(--ease-out),
-    filter 150ms var(--ease-out),
-    transform 150ms var(--ease-out);
+    opacity var(--dur-swap) var(--ease-out),
+    filter var(--dur-swap) var(--ease-out),
+    transform var(--dur-swap) var(--ease-out);
 }
 
 .js .btn-swap__done {
@@ -1631,7 +1876,8 @@
 }
 
 /* Trace: one ink sweep across the quote the user just selected */
-.quote-mark--active {
+.quote-btn:focus .quote-mark--active,
+#proof-ledger:not(:has(.quote-btn:focus)) #selected-ledger-span .quote-mark--active {
   background-image: linear-gradient(
     100deg,
     transparent 35%,
@@ -1643,7 +1889,7 @@
   background-position: -150% 0;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  animation: ink-sweep 520ms var(--ease-out);
+  animation: ink-sweep var(--dur-sweep) var(--ease-out);
 }
 
 @keyframes ink-sweep {
@@ -1658,7 +1904,7 @@
 /* Readiness: the settled count rolls instead of swapping */
 .readiness-count {
   display: inline-block;
-  animation: count-roll 180ms var(--ease-out);
+  animation: count-roll var(--dur-settle) var(--ease-out);
 }
 
 @keyframes count-roll {
@@ -1670,20 +1916,9 @@
 
 /* Decision rows arrive cleanly when Review details opens or updates */
 .decision-list--enter .decision-list__item {
-  animation: chip-in 140ms var(--ease-out) backwards;
+  animation: chip-in var(--dur-panel) var(--ease-out) backwards;
 }
 
-.decision-list--enter .decision-list__item:nth-child(2) { animation-delay: 10ms; }
-.decision-list--enter .decision-list__item:nth-child(3) { animation-delay: 20ms; }
-.decision-list--enter .decision-list__item:nth-child(4) { animation-delay: 30ms; }
-.decision-list--enter .decision-list__item:nth-child(5) { animation-delay: 40ms; }
-.decision-list--enter .decision-list__item:nth-child(6) { animation-delay: 50ms; }
-.decision-list--enter .decision-list__item:nth-child(7) { animation-delay: 60ms; }
-.decision-list--enter .decision-list__item:nth-child(8) { animation-delay: 70ms; }
-.decision-list--enter .decision-list__item:nth-child(9) { animation-delay: 80ms; }
-.decision-list--enter .decision-list__item:nth-child(10) { animation-delay: 90ms; }
-.decision-list--enter .decision-list__item:nth-child(11) { animation-delay: 100ms; }
-.decision-list--enter .decision-list__item:nth-child(12) { animation-delay: 110ms; }
 
 @keyframes chip-in {
   from {
@@ -1694,7 +1929,7 @@
 
 /* Tabs: the panel enters from the side the user moved towards */
 .results-panel:not([hidden]) {
-  animation: panel-in-next 140ms var(--ease-out);
+  animation: panel-in-next var(--dur-panel) var(--ease-out);
 }
 
 .results-panel[data-enter="prev"]:not([hidden]) {
@@ -1717,7 +1952,7 @@
 
 /* A field opened from "Still open" eases into place */
 .brief-field--opened {
-  animation: field-open 180ms var(--ease-out);
+  animation: field-open var(--dur-settle) var(--ease-out);
 }
 
 @keyframes field-open {
@@ -1739,7 +1974,7 @@
 }
 
 ::view-transition-group(*) {
-  animation-duration: 180ms;
+  animation-duration: var(--dur-settle);
   animation-timing-function: var(--ease-in-out);
 }
 
@@ -1748,4 +1983,61 @@
     animation: none;
     background-image: none;
   }
+}
+
+/* Opt-in On-Device AI status & native progress strip (off by default) */
+.ai-status-bar {
+  margin-bottom: var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-paper);
+  border: var(--rule-hair) solid var(--color-rule-2);
+  border-radius: var(--radius-input);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.ai-status-bar__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.ai-status-bar__text {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-status-bar__pct {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-status-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
+}
+
+.ai-progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--color-accent);
+  border: 0;
+}
+
+.proof-well__head--tracing {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-sheet);
+}
+
+.quote-btn[aria-pressed="true"] {
+  scroll-margin-top: 7rem;
 }

@@ -419,4 +419,49 @@ describe('App integration', () => {
     expect(document.querySelector('#proof-ledger .proof-text')?.textContent).toBe(filmReq);
     expect(document.querySelector('#proof-ledger .ledger-context')).toBeNull();
   });
+
+  it('suppresses duplicate card-level status badge in single-finding decision groups while keeping screen-reader status and multi-finding badges', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(
+      screen.getByLabelText('Client request'),
+      'Build a website with a contact form and a blog. Budget is ₹30,000.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await user.click(screen.getByRole('tab', { name: /Findings/i }));
+
+    // Single-finding group (#decision-deliverable): header has status-badge, card suppresses duplicate visual chip but keeps visually-hidden status
+    const delivGroup = document.getElementById('decision-deliverable')!;
+    expect(delivGroup.querySelectorAll('.decision-group__head .status-badge').length).toBe(1);
+    expect(delivGroup.querySelectorAll('.finding-row .status-badge').length).toBe(0);
+    expect(delivGroup.querySelector('.finding-row .visually-hidden')?.textContent).toMatch(/Confirmed/i);
+
+    // Multi-finding group (#decision-features: Contact form + Blog): each card keeps its own status-badge
+    const featGroup = document.getElementById('decision-features')!;
+    expect(featGroup.querySelectorAll('.finding-row').length).toBeGreaterThanOrEqual(2);
+    expect(featGroup.querySelectorAll('.finding-row .status-badge').length).toBe(
+      featGroup.querySelectorAll('.finding-row').length,
+    );
+
+    // Interactive transition: Confirm an unclear single-finding group and Undo it; single-card badge stays suppressed when header and card statuses match
+    await user.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);
+    await user.clear(screen.getByLabelText('Client request'));
+    await user.type(screen.getByLabelText('Client request'), 'Build a website. Maybe add a blog later.');
+    await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await user.click(screen.getByRole('tab', { name: /Findings/i }));
+
+    const singleFeat = document.getElementById('decision-features')!;
+    expect(singleFeat.querySelectorAll('.finding-row .status-badge').length).toBe(0);
+    expect(singleFeat.querySelector('.finding-row .visually-hidden')?.textContent).toMatch(/Unclear/i);
+
+    await user.click(within(singleFeat).getByRole('button', { name: 'Confirm' }));
+    expect(singleFeat.querySelectorAll('.finding-row .status-badge').length).toBe(0);
+    expect(singleFeat.querySelector('.finding-row .visually-hidden')?.textContent).toMatch(/Confirmed/i);
+    expect(within(singleFeat).getByText('Confirmed by you')).toBeTruthy();
+
+    await user.click(within(singleFeat).getByRole('button', { name: 'Undo confirm' }));
+    expect(singleFeat.querySelectorAll('.finding-row .status-badge').length).toBe(0);
+    expect(singleFeat.querySelector('.finding-row .visually-hidden')?.textContent).toMatch(/Unclear/i);
+  });
 });

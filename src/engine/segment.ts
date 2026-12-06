@@ -14,17 +14,26 @@ export interface PhraseBreak extends Range {
   type: BreakType;
 }
 
+export interface SpeakerMatch extends Range {
+  /** Normalised speaker name without timestamp or trailing colon. */
+  name: string;
+}
+
 export interface Structure {
   text: string;
   /** Chat speaker prefixes such as "sarah:" or "Sarah Chen:" (name plus colon). */
   speakers: Range[];
+  /** Speaker prefixes with normalised speaker names. */
+  speakerMeta: SpeakerMatch[];
+  /** Leading speaker for each entry in `sentences`, or null if none directly prefixed that sentence. */
+  sentenceSpeakers: (SpeakerMatch | null)[];
   sentences: Range[];
   clauses: Range[];
   breaks: PhraseBreak[];
 }
 
-/** Words that look like "Name:" at a line start but are field labels, not speakers. */
-const FIELD_LABELS = new Set([
+/** Words that look like "Name:" at a line or sentence start but are field labels, not speakers. */
+export const FIELD_LABELS = new Set([
   'budget', 'deadline', 'timeline', 'pages', 'page', 'scope', 'features', 'feature', 'note', 'notes',
   'platform', 'hosting', 'content', 'design', 'goal', 'goals', 'objective', 'deliverables', 'deliverable',
   'requirements', 'requirement', 'project', 'subject', 're', 'update', 'ps', 'p.s', 'step', 'phase',
@@ -40,29 +49,91 @@ const FIELD_LABELS = new Set([
   'integration', 'integrations', 'copy', 'photos', 'images', 'assets', 'launch', 'delivery', 'maintenance',
   'support', 'admin', 'dashboard', 'checkout', 'cart', 'app', 'mobile', 'android', 'ios', 'theme', 'colours',
   'colors', 'fonts', 'style', 'must', 'nice', 'later', 'extras', 'optional', 'mvp',
+  'turnover', 'revenue', 'sales', 'income', 'profit', 'valuation', 'funding', 'rent', 'salary', 'expenses',
+  'billing', 'invoicing', 'invoice', 'deposit', 'advance', 'installment', 'instalment', 'terms', 'format',
+  'export', 'audience', 'users', 'browser', 'browsers', 'devices', 'security', 'privacy', 'compliance', 'region', 'currency',
 ]);
 
-/** "Login: not required", "Shop: later" — a value-shaped answer after the colon marks a field label. */
-const LABEL_ANSWER_RE = /^\s*(?:no|nope|none|yes|n\/a|na|not\b|later|maybe|optional|tbd|tbc|required|needed|must|nice to have|phase\b|skip|\d)/i;
+/** Multi-word commercial/spec labels kept intact in cleanSpan and surfaced via `fieldLabel`. */
+const MULTIWORD_FIELD_LABELS = new Set([
+  'not needed', 'not required', 'not wanted', 'not included', 'out of scope', 'no need',
+  'payment terms', 'payment schedule', 'payment split', 'annual turnover', 'monthly turnover',
+  'annual revenue', 'monthly revenue', 'project budget', 'total budget', 'target budget',
+  'launch date', 'go-live date', 'target date', 'delivery date', 'delivery format', 'output format',
+  'operating cost', 'operating costs', 'monthly rent', 'ad spend', 'monthly spend',
+  'key sections', 'core features', 'acceptance criteria', 'sign-off', 'nice to have',
+]);
+
+/** Discourse/structural words that may appear before a colon mid-line but are never chat speakers. */
+const NON_SPEAKER_LEAD = new Set([
+  'wait', 'actually', 'however', 'also', 'plus', 'first', 'second', 'third', 'next', 'then',
+  'finally', 'lastly', 'remember', 'clarification', 'context', 'reason', 'option', 'options',
+  'choice', 'choices', 'rule', 'rules', 'limit', 'limits', 'constraint', 'constraints',
+  'issue', 'problem', 'solution', 'result', 'results', 'hint', 'action', 'bonus', 'extra',
+  'caveat', 'exception', 'exceptions', 'assumption', 'assumptions', 'risk', 'risks',
+  'dependency', 'dependencies', 'target', 'tone', 'voice', 'references', 'reference',
+  'inspiration', 'links', 'urls', 'files', 'attachments', 'agenda', 'minutes', 'recap',
+  'feedback', 'comments', 'edits', 'changes', 'revisions', 'approval', 'signoff', 'sign-off',
+  'handover', 'handoff', 'schedule', 'dates', 'rates', 'fees', 'taxes', 'gst', 'vat',
+  'total', 'subtotal', 'discount', 'discounts', 'balance', 'refund', 'refunds', 'cancellation',
+  'shipping', 'returns', 'warranty', 'hours', 'address', 'yes', 'maybe', 'sorry', 'please',
+  'thanks', 'thank', 'hi', 'hello', 'hey', 'dear', 'regards', 'best', 'cheers',
+]);
+
+/**
+ * "Login: not required", "Shop: later" — a short value-only answer after the colon
+ * marks a field label rather than a chat speaker utterance ("Sneha: must work offline...",
+ * "Rohit: no online payment for now, cash/UPI on delivery only", "Meera: 5 pages total").
+ */
+const LABEL_ANSWER_RE =
+  /^\s*(?:no|nope|none|yes|n\/a|na|not\s+(?:needed|required|included|wanted|necessary|in scope)|out of scope|excluded|later|maybe(?:\s+later)?|optional|tbd|tbc|required|needed|nice to have|phase\s*(?:2|two|ii|\d+)|skip)(?:\s+(?:for now|at launch|yet|please|pls))?\s*[.!]?\s*$/i;
 
 const SPEAKER_RE =
-  /^([ \t]*)((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?(?:[A-Z][\w'’.-]*|[a-z][\w'’.-]*)(?: [A-Z][\w'’.-]*){0,2}))[ \t]*:[ \t]+(?=\S)/;
+  /^([ \t]*)((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?(?:[A-Z][\w'’.-]*|[a-z][\w'’.-]*)(?: [A-Z][\w'’.-]*){0,2}))[ \t]*:[ \t]+(?=\S)/;
+
+/** Inline mid-line speaker after a sentence boundary must start with a timestamp, honorific, or capitalised name. */
+const INLINE_SPEAKER_RE =
+  /^((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?[A-Z][\w'’.-]*(?: [A-Z][\w'’.-]*){0,2}))[ \t]*:[ \t]+(?=\S)/;
+
+const INLINE_SENTENCE_BOUNDARY_RE = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?]+[ \t]+/gi;
+
+const FIELD_LABEL_PREFIX_RE = /^(?:[*_]{0,2})([A-Za-z][A-Za-z0-9 /\-'.]{0,28}?)(?:[*_]{0,2})\s*:(?:\s+|$)/;
+
+/** Detects a semantic commercial/spec field label at the start of a cleaned clause (without stripping it). */
+export function detectFieldLabel(cleanText: string): string | undefined {
+  const t = cleanText.trim();
+  const m = FIELD_LABEL_PREFIX_RE.exec(t);
+  if (!m) return undefined;
+  const rawLabel = m[1]!.trim();
+  const norm = rawLabel.toLowerCase().replace(/\s+/g, ' ');
+  const rest = t.slice(m[0].length).trim();
+  if (FIELD_LABELS.has(norm) || MULTIWORD_FIELD_LABELS.has(norm)) return rawLabel;
+  if (rawLabel.split(/\s+/).length <= 3 && LABEL_ANSWER_RE.test(rest)) return rawLabel;
+  return undefined;
+}
 
 const SENTENCE_SEP = /\.{3}|…|(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?]+(?=\s|$)|\n+/gi;
 const CLAUSE_SEP =
   /;|\bbut\b|\bhowever\b|\balthough\b|\bthough\b|\bwhereas\b|—|(?<=\s)–(?=\s)|(?=\brather than\b|\binstead of\b)|,\s+(?=(?:just|only|instead|rather|include|add|build|make|create|design|use)\b)|(?:,|\band\b)\s+(?=(?:we|i|you|they|he|she|the client)\b)(?!(?:we|i)\s+(?:think|guess|suppose|believe)\s*,)/gi;
+const PHASE_LEAD_RE =
+  /^(?:for\s+(?:this|the|our)\s+(?:release|version|phase|stage|round|sprint|launch|mvp|v1|first\s+(?:version|release|phase))|in\s+(?:this\s+(?:release|version|phase|stage)|v1|version\s*1|phase\s*(?:1|one|i)|the\s+first\s+(?:version|release|phase))|at\s+launch|for\s+(?:now|v1|phase\s*1|launch)|on\s+launch|this\s+(?:release|version|time|phase))$/i;
 const PHRASE_SEP = /,|\band\b|&|\bplus\b|\bwith\b|\balso\b|\bas well as\b|\bor\b|\/|—|–|:|\(|\)/gi;
 
 export function segment(text: string): Structure {
-  const speakers = findSpeakers(text);
-  const sentences = splitRanges(text, { start: 0, end: text.length }, SENTENCE_SEP)
-    .map((r) => {
-      const sp = speakers.find((x) => x.start >= r.start && x.start < r.end);
-      return sp ? { start: Math.max(r.start, sp.end), end: r.end } : r;
-    })
-    .filter((r) => text.slice(r.start, r.end).trim());
+  const speakerMeta = findSpeakers(text);
+  const speakers: Range[] = speakerMeta.map(({ start, end }) => ({ start, end }));
+  const sentences: Range[] = [];
+  const sentenceSpeakers: (SpeakerMatch | null)[] = [];
+  for (const r of splitRanges(text, { start: 0, end: text.length }, SENTENCE_SEP)) {
+    const sp = speakerMeta.find((x) => x.start >= r.start && x.start < r.end && !text.slice(r.start, x.start).trim()) ?? null;
+    const clean = sp ? { start: Math.max(r.start, sp.end), end: r.end } : r;
+    if (text.slice(clean.start, clean.end).trim()) {
+      sentences.push(clean);
+      sentenceSpeakers.push(sp);
+    }
+  }
   const clauses: Range[] = [];
-  for (const s of sentences) clauses.push(...splitRanges(text, s, CLAUSE_SEP));
+  for (const s of sentences) clauses.push(...splitClauses(text, s));
   const breaks: PhraseBreak[] = [];
   PHRASE_SEP.lastIndex = 0;
   for (const m of text.matchAll(PHRASE_SEP)) {
@@ -70,35 +141,206 @@ export function segment(text: string): Structure {
     const type: BreakType = token === ',' ? 'comma' : token === 'and' || token === '&' || token === 'plus' ? 'and' : token === 'or' || token === '/' ? 'or' : 'other';
     breaks.push({ start: m.index, end: m.index + m[0].length, type });
   }
-  return { text, speakers, sentences, clauses, breaks };
+  return { text, speakers, speakerMeta, sentenceSpeakers, sentences, clauses, breaks };
 }
 
-function findSpeakers(text: string): Range[] {
-  const out: Range[] = [];
+function findSpeakers(text: string): SpeakerMatch[] {
+  const out: SpeakerMatch[] = [];
   let lineStart = 0;
-  const lines = text.split('\n');
-  for (const line of lines) {
+  const rawLines = text.split('\n');
+  for (const rawLine of rawLines) {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    // 1. Line-start speakers (allows lowercase chat handles like "sarah:" and "me:")
     const m = SPEAKER_RE.exec(line);
     if (m) {
       const fullLead = (m[2] ?? '').trim();
       const name = (m[3] ?? '').trim();
       const cleaned = name.replace(/^(?:Dr|Mr|Mrs|Ms|Prof)\.\s+/i, '');
       const first = cleaned.split(' ')[0]!.toLowerCase().replace(/[.']/g, '');
+      const rest = firstSentenceTail(line.slice(m[0].length));
+      const restWords = rest.split(/\s+/).filter(Boolean).length;
+      const isChatRoleSpeaker = /^(?:client|customer|founder|owner|manager|designer|developer|lead)$/i.test(name) && restWords >= 4;
+      const hasTimestamp = /\d{1,2}:\d{2}/.test(fullLead);
       const isLabel =
-        FIELD_LABELS.has(first) ||
-        FIELD_LABELS.has(name.toLowerCase()) ||
+        (!isChatRoleSpeaker && (FIELD_LABELS.has(first) || FIELD_LABELS.has(name.toLowerCase()) || MULTIWORD_FIELD_LABELS.has(name.toLowerCase()))) ||
         /^(?:not |out of |no )/i.test(name) ||
         /[*_`]/.test(fullLead) ||
-        LABEL_ANSWER_RE.test(line.slice(m[0].length));
+        (!hasTimestamp && LABEL_ANSWER_RE.test(rest));
       const twoLowerWords = /^[a-z]+ [a-z]/.test(cleaned);
       if (!isLabel && !twoLowerWords && name.length <= 30) {
         const start = lineStart + (m[1]?.length ?? 0);
         const colon = m[0].lastIndexOf(':');
-        out.push({ start, end: lineStart + colon + 1 });
+        out.push({ start, end: lineStart + colon + 1, name });
       }
     }
-    lineStart += line.length + 1;
+
+    // 2. Inline mid-line speaker turns after sentence punctuation ("Rina: ... Omar: ...")
+    INLINE_SENTENCE_BOUNDARY_RE.lastIndex = 0;
+    for (const b of line.matchAll(INLINE_SENTENCE_BOUNDARY_RE)) {
+      const pos = b.index + b[0].length;
+      const tail = line.slice(pos);
+      const im = INLINE_SPEAKER_RE.exec(tail);
+      if (!im) continue;
+      const fullLead = (im[1] ?? '').trim();
+      const name = (im[2] ?? '').trim();
+      const cleaned = name.replace(/^(?:Dr|Mr|Mrs|Ms|Prof)\.\s+/i, '');
+      const first = cleaned.split(' ')[0]!.toLowerCase().replace(/[.']/g, '');
+      const rest = firstSentenceTail(tail.slice(im[0].length));
+      const restWords = rest.split(/\s+/).filter(Boolean).length;
+      const isChatRoleSpeaker = /^(?:client|customer|founder|owner|manager|designer|developer|lead)$/i.test(name) && restWords >= 4;
+      const isAllCapsAcronym = /^[A-Z]{2,5}$/.test(cleaned);
+      const isLabel =
+        (!isChatRoleSpeaker && (FIELD_LABELS.has(first) || FIELD_LABELS.has(name.toLowerCase()) || MULTIWORD_FIELD_LABELS.has(name.toLowerCase()))) ||
+        NON_SPEAKER_LEAD.has(first) ||
+        isAllCapsAcronym ||
+        /^(?:not |out of |no )/i.test(name) ||
+        /[*_`]/.test(fullLead) ||
+        LABEL_ANSWER_RE.test(rest);
+      if (!isLabel && name.length <= 30 && restWords >= 2) {
+        const start = lineStart + pos;
+        const colon = im[0].lastIndexOf(':');
+        const end = lineStart + pos + colon + 1;
+        if (!out.some((x) => start < x.end && end > x.start)) {
+          out.push({ start, end, name });
+        }
+      }
+    }
+
+    lineStart += rawLine.length + 1;
   }
+  out.sort((a, b) => a.start - b.start);
+  return out;
+}
+
+/**
+ * Closed-class words a sentence cannot end on. A line that ends on one of these was wrapped mid-sentence
+ * (an email or a chat box breaking "must be able to / reserve a wheel").
+ */
+const WRAP_TAIL_WORDS = new Set([
+  'a', 'an', 'the', 'to', 'of', 'for', 'with', 'and', 'or', 'but', 'nor', 'in', 'on', 'at', 'by', 'from', 'into',
+  'onto', 'about', 'than', 'as', 'our', 'my', 'your', 'their', 'its', 'his', 'her', 'this', 'that', 'these',
+  'those', 'be', 'been', 'is', 'are', 'was', 'were', 'will', 'would', 'can', 'could', 'should', 'must', 'may',
+  'might', 'shall', 'able', 'have', 'has', 'had', 'not', 'so', 'if', 'when', 'which', 'who', 'where', 'some',
+  'any', 'each', 'every', 'also', 'very', 'more', 'most', 'up', 'out',
+]);
+const BULLET_LEAD_RE = /^\s*(?:[-*•–·]|\d{1,2}[.)]|[a-z][.)](?=\s))\s*/;
+const LABEL_LEAD_RE = /^[\p{L}][\p{L}\p{N} /'&-]{0,28}:(?:\s|$)/u;
+/** A wrapped line is long enough to be prose; short unpunctuated lines are list items ("contact form", "blog"). */
+const PROSE_LINE_CHARS = 40;
+
+/**
+ * Returns `text` with every soft-wrapped line break replaced by a space, keeping the same length so that
+ * all offsets stay valid against the original. A break is soft only when the line before it carries no
+ * sentence-ending punctuation, the next line continues in lower case (not a bullet, label or speaker turn),
+ * and the line before reads as wrapped prose: at least 40 characters, or three or more words ending on a word a sentence
+ * cannot end on. Blank lines, bullets, field labels and speaker turns always stay hard breaks.
+ */
+export function unwrapSoftBreaks(text: string): string {
+  if (!text.includes('\n')) return text;
+  const speakerStarts = new Set(findSpeakers(text).map((s) => s.start));
+  let out = '';
+  let lineStart = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch !== '\n') { out += ch; continue; }
+    const hasCr = i > 0 && text[i - 1] === '\r';
+    const prevLine = text.slice(lineStart, hasCr ? i - 1 : i);
+    lineStart = i + 1;
+    if (isSoftBreak(text, prevLine, i + 1, speakerStarts)) {
+      out = hasCr ? out.slice(0, -1) + '  ' : out + ' ';
+    } else {
+      out += '\n';
+    }
+  }
+  return out;
+}
+
+/**
+ * Produces a normalised reading copy where every soft break (LF or CRLF) is a single space and
+ * every hard CRLF/CR break is a single LF, plus an exact reading-index -> original-offset map
+ * (`map` is null when `text` has no `\r` and offsets are already 1:1).
+ *
+ * This guarantees Windows CRLF inputs parse identically to LF inputs (never creating double spaces
+ * that break multi-word patterns or leaving trailing `\r` on hard breaks) while every span maps
+ * back to exact verbatim UTF-16 offsets in `text`.
+ */
+export function unwrapForReading(text: string): { text: string; map: number[] | null } {
+  if (!text.includes('\n') && !text.includes('\r')) return { text, map: null };
+  if (!text.includes('\r')) return { text: unwrapSoftBreaks(text), map: null };
+  const speakerStarts = new Set(findSpeakers(text).map((s) => s.start));
+  const chars: string[] = [];
+  const map: number[] = [];
+  let lineStart = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === '\r') {
+      const hasLf = i + 1 < text.length && text[i + 1] === '\n';
+      const prevLine = text.slice(lineStart, i);
+      const nextStart = hasLf ? i + 2 : i + 1;
+      lineStart = nextStart;
+      chars.push(hasLf && isSoftBreak(text, prevLine, nextStart, speakerStarts) ? ' ' : '\n');
+      map.push(i);
+      if (hasLf) i++;
+      continue;
+    }
+    if (ch === '\n') {
+      const prevLine = text.slice(lineStart, i);
+      const nextStart = i + 1;
+      lineStart = nextStart;
+      chars.push(isSoftBreak(text, prevLine, nextStart, speakerStarts) ? ' ' : '\n');
+      map.push(i);
+      continue;
+    }
+    chars.push(ch);
+    map.push(i);
+  }
+  map.push(text.length);
+  return { text: chars.join(''), map };
+}
+
+function isSoftBreak(text: string, prevLine: string, nextStart: number, speakerStarts: Set<number>): boolean {
+  const prev = prevLine.trimEnd();
+  if (!prev.trim()) return false;
+  if (/[.!?:;…]["'”’)\]]*$/.test(prev)) return false;
+  let p = nextStart;
+  while (p < text.length && (text[p] === ' ' || text[p] === '\t')) p++;
+  const first = text[p];
+  if (!first || !/\p{Ll}/u.test(first)) return false;
+  if (speakerStarts.has(p) || speakerStarts.has(nextStart)) return false;
+  const lineEnd = text.indexOf('\n', p);
+  const nextLine = text.slice(p, lineEnd === -1 ? text.length : lineEnd).replace(/\r$/, '');
+  if (BULLET_LEAD_RE.test(nextLine) || LABEL_LEAD_RE.test(nextLine)) return false;
+  const content = prev.replace(BULLET_LEAD_RE, '');
+  if (content.length >= PROSE_LINE_CHARS) return true;
+  // One or two words on a line is a list item ("About", "home page"), whatever the word.
+  const words = content.trim().split(/\s+/);
+  const lastWord = (/([\p{L}']+)[^\p{L}']*$/u.exec(content)?.[1] ?? '').toLowerCase();
+  return words.length >= 3 && WRAP_TAIL_WORDS.has(lastWord);
+}
+
+/** Slices up to the end of the current sentence on the same line, for label-answer checks. */
+function firstSentenceTail(s: string): string {
+  const m = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?]+(?=\s|$)/i.exec(s);
+  return (m ? s.slice(0, m.index) : s).trim();
+}
+
+/** Splits a sentence into clauses without detaching short phase leads ("For this release, only export invoices"). */
+function splitClauses(text: string, range: Range): Range[] {
+  const out: Range[] = [];
+  const slice = text.slice(range.start, range.end);
+  let cursor = 0;
+  CLAUSE_SEP.lastIndex = 0;
+  for (const m of slice.matchAll(CLAUSE_SEP)) {
+    if (m[0].trimStart().startsWith(',')) {
+      const beforeText = text.slice(range.start + cursor, range.start + m.index).trim();
+      if (PHASE_LEAD_RE.test(beforeText)) continue;
+    }
+    const piece = { start: range.start + cursor, end: range.start + m.index };
+    if (text.slice(piece.start, piece.end).trim()) out.push(piece);
+    cursor = m.index + m[0].length;
+  }
+  const last = { start: range.start + cursor, end: range.end };
+  if (text.slice(last.start, last.end).trim()) out.push(last);
   return out;
 }
 

@@ -89,6 +89,8 @@ export function Questions({
                   <div className="question-row__meta">
                     <label className="check-target-inline">
                       <input
+                        id={`q-include-${q.id}`}
+                        name={`q-include-${q.id}`}
                         type="checkbox"
                         className="checklist-row__check"
                         checked={q.included}

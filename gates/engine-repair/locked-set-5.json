@@ -1,0 +1,196 @@
+[
+ {
+  "id": "s5-01-museum-audio-guide",
+  "text": "Dear Sir/Madam,\n\nThe Harbour Maritime Museum invites a quotation for a visitor audio guide. The guide shall cover twelve gallery stops and be delivered as a web app accessible by QR code. Narration scripts will be supplied by our curators; we require English and Welsh recordings. Our previous guide, produced by Tidewell Audio in 2019, was handheld devices and is mentioned for reference only. A kiosk version might be considered in a later phase. Please confirm whether subtitles are feasible. Final scripts will be sent by 14 March. Launch must precede the summer opening on 2 May. Payment is not to be linked to ticketing. Written acceptance by our Director is required for sign-off.\n\nYours faithfully,\nM. Prior",
+  "mustConfirm": [
+   "twelve gallery stops",
+   "web app accessible by QR code",
+   "English and Welsh recordings",
+   "Launch must precede the summer opening",
+   "Written acceptance by our Director"
+  ],
+  "mustNotConfirm": [
+   "kiosk version",
+   "handheld devices",
+   "whether subtitles are feasible",
+   "sent by 14 March"
+  ],
+  "mustExclude": [
+   "linked to ticketing"
+  ]
+ },
+ {
+  "id": "s5-02-farm-coop-dashboard",
+  "text": "hi, its ravi from greenfield co-op. need a dashboard for our milk collection numbers. 3 screens: daily collection, per-farmer payout, and village comparison. data comes from our google sheet. someone said we should add sms alerts but i dont think we need that. maybe a hindi version later if budget allows. our old excel report was ugly lol dont copy it. hosting on our own server at the society office. budget is 40k rupees. send me the first look by friday, final whenever. i will sign off after the secretary checks it",
+  "mustConfirm": [
+   "3 screens",
+   "daily collection",
+   "per-farmer payout",
+   "data comes from our google sheet",
+   "hosting on our own server",
+   "budget is 40k rupees"
+  ],
+  "mustNotConfirm": [
+   "sms alerts",
+   "hindi version later",
+   "old excel report"
+  ],
+  "mustExclude": []
+ },
+ {
+  "id": "s5-03-wedding-film-hinglish",
+  "text": "Bhai namaste, shaadi ka highlight film chahiye, around 5 minutes. Footage 2 drives mein hai, mai courier kar dunga. Sangeet aur pheras ka coverage must hai. Background music wahi song jo Rohan ne suggest kiya tha, but mujhe pata nahi pasand aayega ya nahi. Drone shots add kar sakte ho kya? Pichli film jo Mehta ji ne banwayi thi wo bahut lambi thi, waisa nahi chahiye. Subtitles nahi chahiye, sirf Hindi voice rehne do. Delivery 1080p mp4 Google Drive link pe. Photos album ka kaam alag hai, uski date 20 Jan hai.",
+  "mustConfirm": [
+   "highlight film chahiye",
+   "around 5 minutes",
+   "Sangeet aur pheras ka coverage must hai",
+   "1080p mp4 Google Drive link"
+  ],
+  "mustNotConfirm": [
+   "wahi song jo Rohan ne suggest kiya tha",
+   "Drone shots add kar sakte ho kya",
+   "Pichli film jo Mehta ji ne banwayi thi",
+   "20 Jan"
+  ],
+  "mustExclude": [
+   "Subtitles"
+  ]
+ },
+ {
+  "id": "s5-04-school-timetable-chat",
+  "text": "Anita: We need the timetable for Term 2 as a spreadsheet, one tab per class.\nSuresh: Classes 6 to 10, so five tabs.\nAnita: Yes. Teachers' free periods should be highlighted.\nSuresh: Should I ask for a printable PDF as well?\nAnita: Not sure yet, ask me after the first draft.\nSuresh: Mrs Dalal wants colour coding by subject.\nAnita: That's her idea, I haven't decided. No exam schedule in this file, that is separate.\nSuresh: What about the clash checker from last year's sheet?\nAnita: Leave that out. Need it before 1 April, school reopens 8 April.",
+  "mustConfirm": [
+   "timetable for Term 2 as a spreadsheet",
+   "one tab per class",
+   "Classes 6 to 10",
+   "free periods should be highlighted",
+   "Need it before 1 April"
+  ],
+  "mustNotConfirm": [
+   "printable PDF as well",
+   "colour coding by subject",
+   "school reopens 8 April"
+  ],
+  "mustExclude": [
+   "exam schedule",
+   "clash checker"
+  ]
+ },
+ {
+  "id": "s5-05-clinic-forms-bullets",
+  "text": "Clinic forms project - Dr. Nair's Dental\n- 3 fillable PDF forms: new patient, consent, medical history\n- Must work in Adobe Reader and on phones\n- Our logo and clinic address on top of each form (logo file attached)\n- Patients should be able to email the form back from the PDF? not sure if that is possible\n- Insurance claim form: maybe phase 2\n- Copy the layout of the Smile Dental forms? only for inspiration\n- Text for the consent form will come from our lawyer by 10 Feb\n- No e-signature feature, we print and sign\n- Budget up to $600\n- Dr. Nair signs off after test printing",
+  "mustConfirm": [
+   "3 fillable PDF forms",
+   "Adobe Reader and on phones",
+   "Our logo and clinic address",
+   "Budget up to $600",
+   "Dr. Nair signs off after test printing"
+  ],
+  "mustNotConfirm": [
+   "Patients should be able to email the form back",
+   "Insurance claim form",
+   "Copy the layout of the Smile Dental forms",
+   "10 Feb"
+  ],
+  "mustExclude": [
+   "e-signature feature"
+  ]
+ },
+ {
+  "id": "s5-06-pharmacy-data-wrapped",
+  "text": "Hi Priya,\n\nWe run a chain of four pharmacies and our monthly sales data\nis a mess across several Excel files. I would like you to clean and\nmerge the files into one database table and build a Power BI report\nwith sales by branch and sales by product category. Last year a\nfreelancer made a Tableau thing which nobody could use, so please\ndo not reuse it. We could possibly add a forecast page at some\npoint, no rush. Did you want the files in a shared drive? The\nreport has to be ready for the board meeting on 22 June. The\nfiles themselves will be sent by Friday. We do not need any\nautomatic refresh.\n\nThanks, Karan",
+  "mustConfirm": [
+   "merge the files into one database table",
+   "Power BI report",
+   "sales by branch and sales by product category",
+   "ready for the board meeting on 22 June"
+  ],
+  "mustNotConfirm": [
+   "Tableau thing",
+   "add a forecast page",
+   "Did you want the files in a shared drive",
+   "sent by Friday"
+  ],
+  "mustExclude": [
+   "automatic refresh"
+  ]
+ },
+ {
+  "id": "s5-07-cafe-logo-terse",
+  "text": "hey need a logo for my cafe called brew & bean. 3 concepts then i pick one. final files in svg and png. colours dark green and cream. my cousin says we should do a mascot, not sure tho. maybe business cards later when we have money. i like how starbucks does it simple but dont make it look like theirs. no stickers or merch stuff. need it by 15th for the signboard guy. i approve on whatsapp",
+  "mustConfirm": [
+   "logo for my cafe called brew & bean",
+   "3 concepts then i pick one",
+   "svg and png",
+   "dark green and cream",
+   "need it by 15th"
+  ],
+  "mustNotConfirm": [
+   "do a mascot",
+   "business cards later",
+   "how starbucks does it simple"
+  ],
+  "mustExclude": [
+   "stickers or merch stuff"
+  ]
+ },
+ {
+  "id": "s5-08-dance-academy-form",
+  "text": "Project type: Website for our dance academy\nPages: Home, Classes, Teachers, Contact\nBooking system: yes, parents book trial classes online\nBlog: no blog please\nPayments: we don't need payments, they pay at the studio\nCurrent site: danceworld-old.com is outdated, ignore its pages\nVideo gallery: would be nice if budget allows\nDomain: we already own dancehub.in\nContent: our teacher Meera will write the text, due 5 Sept\nLaunch: before the admissions open on 1 Oct\nQuestion: can you also do Instagram feed embed?",
+  "mustConfirm": [
+   "Home, Classes, Teachers, Contact",
+   "parents book trial classes online",
+   "we already own dancehub.in",
+   "before the admissions open on 1 Oct"
+  ],
+  "mustNotConfirm": [
+   "would be nice if budget allows",
+   "due 5 Sept",
+   "can you also do Instagram feed embed",
+   "danceworld-old.com"
+  ],
+  "mustExclude": [
+   "blog",
+   "payments"
+  ]
+ },
+ {
+  "id": "s5-09-dog-walking-app",
+  "text": "We want an Android app for our dog walking business. Owners book a walk, see the walker's GPS route live, and get a photo at the end. Our walkers will use a simple version to accept jobs. iOS? My brother says we need it but I think Android first is fine, we haven't discussed budget for it. Uber's app is what I have in mind for the live map, just the idea. Push notifications yes. No in-app chat, they can call. Beta for 20 owners by end of July, full launch is September. Will you host the backend or should we?",
+  "mustConfirm": [
+   "Android app for our dog walking business",
+   "Owners book a walk",
+   "see the walker's GPS route live",
+   "Push notifications yes"
+  ],
+  "mustNotConfirm": [
+   "iOS?",
+   "My brother says we need it",
+   "Uber's app",
+   "Will you host the backend or should we"
+  ],
+  "mustExclude": [
+   "in-app chat"
+  ]
+ },
+ {
+  "id": "s5-10-water-charity-video",
+  "text": "Subject: explainer video\n\nHello, we are a water charity and want a 90 second animated explainer for our fundraising page. 2D style, voiceover in English by a female voice. Script is ready, we will share it after the board meets on 9 May. Can you make a Hindi dub too? Our trustee Mr Rao thinks we should include real footage from the villages, but the board hasn't agreed. Last year's video by Aqua India was too corporate, we don't want to look like that. Deliver MP4 for web, and a version for Instagram. Nothing with background music, we want it quiet. Final approval by our director Sunita.",
+  "mustConfirm": [
+   "90 second animated explainer",
+   "2D style",
+   "voiceover in English by a female voice",
+   "Deliver MP4 for web",
+   "a version for Instagram"
+  ],
+  "mustNotConfirm": [
+   "Hindi dub too",
+   "include real footage from the villages",
+   "9 May",
+   "Aqua India"
+  ],
+  "mustExclude": [
+   "background music"
+  ]
+ }
+]

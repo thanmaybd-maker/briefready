@@ -5,20 +5,72 @@
  * on findings and call `buildReview` again without touching any span.
  */
 import type {
-  BriefField, ChecklistItem, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, Finding, GroundingReport, Label, Review, SourceSpan,
+  BriefField, ChecklistItem, ClauseContext, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, Finding, GroundingReport, Label, Review, SourceSpan,
 } from './types';
 import { DECISIONS, DISPLAY_ORDER, META } from './lexicon';
 import { shortName } from './interpret';
 
 const MAX_QUESTIONS = 7;
 
-export function buildReview(request: string, extracted: Finding[], speakers: SourceSpan[] = [], clauses?: ClauseReading[]): Review {
+const PAYMENT_FEATURE_RE = /\b(?:online payments?|payment processing|payment gateway|checkout)\b/i;
+const FORMAT_QUALIFIER_RE =
+  /^(?:(?:pdf|csv|xlsx|excel|json|xml|png|svg|mp3|mp4|jpg|jpeg|webp|docx?|pptx?)\s+only|only\s+(?:pdf|csv|xlsx|excel|json|xml|png|svg|mp3|mp4|jpg|jpeg|webp|docx?|pptx?))$/i;
+const CROSS_SPEAKER_REASON_RE = /^(.+?) requested this, but (.+?) said "(.+)"\./;
+
+function isPaymentFeature(f: Finding): boolean {
+  return f.decision === 'features' && f.kind !== 'exclusion' && PAYMENT_FEATURE_RE.test(f.value);
+}
+
+function isAbstained(f: Finding): boolean {
+  return Boolean(f.abstainedCategory && !f.userConfirmed);
+}
+
+/** True when a finding marked `confirmed` violates typed FindingRelation invariants. */
+export function hasInvalidConfirmedRelation(f: Finding): boolean {
+  if (f.kind === 'missing' || f.dismissed || f.userConfirmed) return false;
+  if (f.label !== 'confirmed') return false;
+  if (f.abstainedCategory) return true;
+  if (f.relation?.phase === 'historical' || f.relation?.ambiguous) return true;
+  if (f.decision === 'budget' && f.relation?.monetaryRole !== 'project_price') return true;
+  if (f.decision === 'deadline' && f.relation?.milestoneRole !== 'launch') return true;
+  if (isPaymentFeature(f) && f.relation?.userPaymentEvidence !== true) return true;
+  return false;
+}
+
+function invalidRelationReason(f: Finding): string {
+  if (f.relation?.phase === 'historical') return 'Described as historical context, not confirmed for this release.';
+  if (f.decision === 'budget') return 'An amount is mentioned, but its role as the project budget is unconfirmed.';
+  if (f.decision === 'deadline') return 'A date is mentioned, but its role as the launch deadline is unconfirmed.';
+  if (isPaymentFeature(f)) return 'Payment wording lacks evidence of a user-facing payment or checkout feature.';
+  return f.reason || 'Relation is ambiguous and requires confirmation.';
+}
+
+/** Validates typed FindingRelation invariants upstream of brief and checklist generation. */
+function validateRelationsUpstream(findings: Finding[]): Finding[] {
+  return findings.map((f) => {
+    if (!hasInvalidConfirmedRelation(f)) return f;
+    return {
+      ...f,
+      label: 'unclear',
+      reason: invalidRelationReason(f),
+      relation: f.relation ? { ...f.relation, ambiguous: true } : { polarity: 'unclear', phase: 'unknown', ambiguous: true },
+    };
+  });
+}
+
+export function buildReview(
+  request: string,
+  extracted: Finding[],
+  speakers: SourceSpan[] = [],
+  clauses?: ClauseReading[],
+  clauseContexts?: ClauseContext[],
+): Review {
   const isEmpty = !request.trim();
-  const live = extracted.filter((f) => f.kind !== 'missing');
+  const live = validateRelationsUpstream(extracted.filter((f) => f.kind !== 'missing'));
   const findings: Finding[] = [...live];
 
   for (const d of DECISIONS) {
-    if (!live.some((f) => f.decision === d.key && !f.dismissed)) {
+    if (!live.some((f) => f.decision === d.key && !f.dismissed && !isAbstained(f))) {
       findings.push({
         id: `${d.key}-missing`, decision: d.key, kind: 'missing', label: 'missing', value: d.title, spans: [],
         reason: isEmpty ? 'No request yet.' : 'The request does not mention this.', source: 'rules',
@@ -36,13 +88,14 @@ export function buildReview(request: string, extracted: Finding[], speakers: Sou
   return {
     request, isEmpty, findings, decisions, readiness: { confirmed, total: 12 }, brief, checklist, questions, grounding, speakers,
     ...(clauses ? { clauses } : {}),
+    ...(clauseContexts ? { clauseContexts } : {}),
   };
 }
 
 /* --------------------------------------------------------------- decisions */
 
 function isOn(f: Finding): boolean {
-  return !f.dismissed && f.kind !== 'missing';
+  return !f.dismissed && f.kind !== 'missing' && !isAbstained(f);
 }
 
 function counts(f: Finding): 'confirmed' | 'unclear' | null {
@@ -63,7 +116,7 @@ function decisionStatus(key: DecisionKey, findings: Finding[]): DecisionStatus {
   if (mine.some((f) => counts(f) === 'unclear' && !isSoft(f, mine))) label = 'unclear';
   else if (mine.some((f) => counts(f) === 'confirmed')) label = 'confirmed';
   else if (mine.some((f) => counts(f) === 'unclear')) label = 'unclear';
-  return { ...META[key], label, findingIds: findings.filter((f) => f.decision === key).map((f) => f.id) };
+  return { ...META[key], label, findingIds: findings.filter((f) => f.decision === key && !isAbstained(f)).map((f) => f.id) };
 }
 
 /* ------------------------------------------------------------------- brief */
@@ -178,46 +231,128 @@ const OTHER_MISSING_Q: Partial<Record<DecisionKey, (n: string) => string>> = {
   acceptance: (n) => `How will you decide the ${n} is finished, who signs it off, and how many rounds of changes are included?`,
 };
 
+interface ScoredQuestion {
+  band: number;
+  severity: number;
+  order: number;
+  q: ClientQuestion;
+}
+
+function findingSeverity(f: Finding): number {
+  if (f.kind === 'conflict' || f.kind === 'tension') return 0;
+  if (f.kind === 'review' && (FORMAT_QUALIFIER_RE.test(f.value.trim()) || /format restriction/i.test(f.reason))) return 0.5;
+  if (f.kind === 'alternative' || f.kind === 'review' || f.abstainedCategory) return 1;
+  if (f.kind === 'hedge' || f.kind === 'item') return 2;
+  return 3;
+}
+
 function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): ClientQuestion[] {
-  const out: ClientQuestion[] = [];
-  // P0 decisions keep the fixed order. Below P0, a decision the client actually wrote about
-  // (Unclear, with their words to quote) is asked before a generic prompt for a Missing one,
-  // so the seven-question cap never drops "who supplies the photos?" in favour of "which platform?".
-  const rank = (d: DecisionStatus) => (d.tier === 'P0' ? 0 : d.label === 'unclear' ? 1 : 2);
-  const ordered = [...decisions].sort((a, b) => rank(a) - rank(b) || a.order - b.order);
+  // Rank-before-cap: generate and score ALL candidate questions before slicing to MAX_QUESTIONS.
+  // Bands keep Rules findings strictly above AI-only additions and prioritize grounded unresolved
+  // ambiguities over generic P1/P2 Missing templates:
+  //   Band 0: Rules P0 Unclear (grounded unresolved price, scope, authority, format qualifier, deadline)
+  //   Band 1: P0 Missing (or AI-enriched P0 Unclear) in fixed P0 order
+  //   Band 2: Rules P1/P2 Unclear & Rules abstainedCategory clarifications (by severity, then order)
+  //   Band 3: AI-only P1/P2 Unclear & AI abstainedCategory clarifications (by severity, then order)
+  //   Band 4: Generic P1/P2 Missing templates (by fixed order)
+  const candidates: ScoredQuestion[] = [];
   const m = medium(findings);
-  for (const d of ordered) {
-    if (out.length >= MAX_QUESTIONS) break;
+
+  for (const d of decisions) {
     if (d.label === 'confirmed') continue;
     if (d.label === 'missing') {
       if (m.kind === 'other' && OTHER_MEDIUM_SKIP.has(d.key)) continue;
       const other = m.kind === 'other' ? OTHER_MISSING_Q[d.key] : undefined;
-      out.push({ id: `q-${d.key}`, decision: d.key, tier: d.tier, text: other ? other(m.name) : MISSING_Q[d.key], quotes: [] });
+      candidates.push({
+        band: d.tier === 'P0' ? 1 : 4,
+        severity: 4,
+        order: d.order,
+        q: { id: `q-${d.key}`, decision: d.key, tier: d.tier, text: other ? other(m.name) : MISSING_Q[d.key], quotes: [] },
+      });
       continue;
     }
+
     const open = findings
       .filter((f) => f.decision === d.key && counts(f) === 'unclear')
-      .sort((a, b) => (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9));
+      .sort((a, b) => {
+        const srcDiff = (a.source === 'ai' ? 1 : 0) - (b.source === 'ai' ? 1 : 0);
+        if (srcDiff !== 0) return srcDiff;
+        return (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9);
+      });
     const f = open[0];
     if (!f) continue;
+
+    const hasRulesUnclear = open.some((x) => x.source !== 'ai');
     const quotes = f.spans.map((s) => s.text);
-    out.push({ id: `q-${d.key}`, decision: d.key, tier: d.tier, text: questionFor(f, quotes), quotes });
+    const band =
+      d.tier === 'P0'
+        ? hasRulesUnclear
+          ? 0
+          : 1
+        : hasRulesUnclear
+          ? 2
+          : 3;
+
+    candidates.push({
+      band,
+      severity: findingSeverity(f),
+      order: d.order,
+      q: { id: `q-${d.key}`, decision: d.key, tier: d.tier, text: questionFor(f, quotes), quotes },
+    });
   }
-  return out;
+
+  // Grounded clarification candidates for abstained-category findings (never flip their fallback decision).
+  const abstained = findings.filter((f) => !f.dismissed && isAbstained(f));
+  for (const f of abstained) {
+    const quotes = f.spans.map((s) => s.text);
+    const qText = abstainedQuestionFor(f, quotes);
+    candidates.push({
+      band: f.source === 'ai' ? 3 : 2,
+      severity: findingSeverity(f),
+      order: META[f.decision].order,
+      q: {
+        id: `q-unassigned-${f.id}`,
+        decision: f.decision,
+        tier: META[f.decision].tier,
+        text: qText,
+        quotes,
+      },
+    });
+  }
+
+  candidates.sort((a, b) => a.band - b.band || a.severity - b.severity || a.order - b.order);
+  return candidates.slice(0, MAX_QUESTIONS).map((c) => c.q);
+}
+
+function abstainedQuestionFor(f: Finding, quotes: string[]): string {
+  const q = quotes[0] ?? f.value;
+  if (FORMAT_QUALIFIER_RE.test(q.trim())) {
+    return `You wrote "${q}". Which output, file, or artifact must be ${q}?`;
+  }
+  return `You wrote "${q}". Which part of the project does this apply to, and is it required for this release?`;
 }
 
 function questionFor(f: Finding, quotes: string[]): string {
   const q = quotes[0] ?? f.value;
   switch (f.kind) {
     case 'conflict': {
+      const cross = CROSS_SPEAKER_REASON_RE.exec(f.reason);
+      if (cross && quotes.length >= 2) {
+        const [, speakerA, speakerB] = cross;
+        return `${speakerA} requested "${quotes[0]}", but ${speakerB} said "${quotes[1]}". Who has final authority on whether ${f.value.toLowerCase()} is included in this release?`;
+      }
       const list = quotes.map((x) => `"${x}"`).join(' and ');
       if (f.decision === 'deadline') return `You mentioned ${list}. Which date is the real deadline?`;
       if (f.decision === 'pages') return `You mentioned ${list}. How many pages do you need?`;
       if (f.reason.startsWith('The request both rules')) return `You wrote ${list}. Is ${f.value.toLowerCase()} needed or not?`;
+      if (f.reason.startsWith('The request first asked for this')) return `You wrote ${list}. Should ${f.value.toLowerCase()} be included in this release or dropped?`;
       return `You mentioned ${list}. Which one is correct?`;
     }
     case 'tension':
       if (f.decision === 'deadline') return `You wrote "${quotes[0]}" and "${quotes[1]}". When will the text be ready, and is the launch date fixed?`;
+      if (/how users access/i.test(f.reason)) {
+        return `You wrote "${quotes[0]}" and "${quotes[1]}". How should users access this without a login (for example via a private link or magic link)?`;
+      }
       return `You wrote "${quotes[0]}" but also asked for "${quotes[1]}". Which of these must be in the first version?`;
     case 'alternative':
       if (f.decision === 'pages') return `You wrote "${q}". How many pages exactly, and which ones?`;
@@ -233,12 +368,16 @@ function questionFor(f: Finding, quotes: string[]): string {
     case 'exclusion':
       return `You wrote "${q}". Can you confirm this is out of scope?`;
     case 'review':
+      if (FORMAT_QUALIFIER_RE.test(q.trim()) || /format restriction/i.test(f.reason)) {
+        return `You wrote "${q}". Which output, file, or artifact must be ${q}?`;
+      }
       return `You wrote "${q}". What exactly should this do, and is it part of the first version?`;
     default:
       if (f.decision === 'content') return `You wrote "${q}". Who will write the text, and when will it be ready?`;
       if (f.decision === 'assets') return `You wrote "${q}". Who will provide the logo and images, and when?`;
       if (f.decision === 'hosting') return `You mentioned "${q}". Do you already have a domain and hosting, or should I set them up?`;
       if (f.decision === 'deadline') return `You wrote "${q}". What exact date does this need to go live?`;
+      if (f.decision === 'budget') return `You wrote "${q}". Is this the project budget or another figure?`;
       if (f.decision === 'acceptance') return `You wrote "${q}". Who signs off the finished work, and what must it pass first?`;
       return `You wrote "${q}". Can you confirm exactly what you need here?`;
   }
@@ -249,8 +388,10 @@ function questionFor(f: Finding, quotes: string[]): string {
 export function verifyGrounding(request: string, findings: Finding[], brief: BriefField[]): GroundingReport {
   let checked = 0;
   let matched = 0;
+  let invalidRelations = 0;
   for (const f of findings) {
     if (f.kind === 'missing') continue;
+    if (hasInvalidConfirmedRelation(f)) invalidRelations++;
     for (const s of f.spans) {
       checked++;
       if (s.doc === 'request' && s.start >= 0 && s.end <= request.length && s.start < s.end && request.slice(s.start, s.end) === s.text) matched++;
@@ -260,7 +401,13 @@ export function verifyGrounding(request: string, findings: Finding[], brief: Bri
   const invented = brief.filter((b) => b.value !== null && (b.findingIds.length === 0 || b.findingIds.some((id) => !ids.has(id)))).length;
   const missingWithSpans = findings.some((f) => f.kind === 'missing' && f.spans.length > 0);
   const confirmedWithoutSpans = findings.some((f) => f.label === 'confirmed' && f.kind !== 'missing' && f.spans.length === 0 && !f.userConfirmed);
-  return { checked, matched, invented, ok: matched === checked && invented === 0 && !missingWithSpans && !confirmedWithoutSpans };
+  return {
+    checked,
+    matched,
+    invented,
+    invalidRelations,
+    ok: matched === checked && invented === 0 && invalidRelations === 0 && !missingWithSpans && !confirmedWithoutSpans,
+  };
 }
 
 function unique<T>(xs: T[]): T[] {

@@ -7,8 +7,8 @@
     "expectedFalseConfirmations": 0
   },
   {
-    "id": "DEV-02-payment-conflict",
-    "text": "Need a booking website for our yoga studio. We do not want online payment in this version. Customers must pay a 20% deposit online when booking a class.",
+    "id": "DEV-02-retraction-conflict",
+    "text": "Need a booking website for our yoga studio. Also add a live chat widget for visitors. Actually scrap the live chat widget.",
     "expectedMissingSlotsFilled": {},
     "expectedConflicts": 1,
     "expectedFalseConfirmations": 0
@@ -37,10 +37,11 @@
     "expectedFalseConfirmations": 0
   },
   {
-    "id": "DEV-06-section-count-conflict",
-    "text": "Design a landing page for our fitness studio. Keep the page to max 5 sections. Include 12 sections on the landing page covering every trainer and plan.",
+    "id": "DEV-06-no-context-demotion-pages",
+    "text": "I'm a florist in Kochi. Please keep it to four pages: home, bouquets, about, contact. You know what I mean. Keep it clean.",
     "expectedMissingSlotsFilled": {},
-    "expectedConflicts": 1,
+    "mustStayMissing": ["budget", "deadline", "hosting"],
+    "expectedConflicts": 0,
     "expectedFalseConfirmations": 0
   },
   {
@@ -61,18 +62,19 @@
     "expectedFalseConfirmations": 0
   },
   {
-    "id": "DEV-09-tentative-feature-check",
-    "text": "Build an Android app for field technicians to log meter readings offline. Down the road we could potentially explore voice dictation if folks ask for it.",
+    "id": "DEV-09-reason-after-exclusion-and-cloud-trap",
+    "text": "We run a cloud kitchen in Mysuru and need a menu website. Skip the blog section. We don't have staff to maintain it. My cousin Vikram helps with deliveries.",
     "expectedMissingSlotsFilled": {},
-    "mustNotConfirm": ["voice dictation"],
+    "mustStayMissing": ["budget", "deadline", "hosting", "acceptance"],
     "expectedConflicts": 0,
     "expectedFalseConfirmations": 0
   },
   {
-    "id": "DEV-10-video-consult-conflict",
-    "text": "We need a clinic portal for patients to view lab reports. No video consultation in this version. Patients can schedule and attend video consultations with doctors inside the portal.",
+    "id": "DEV-10-general-conflicts-off-guard",
+    "text": "We need a clinic portal for patients to view lab reports. No video consultation in this version. Patients can schedule appointments and view prescriptions inside the portal.",
     "expectedMissingSlotsFilled": {},
-    "expectedConflicts": 1,
+    "mustStayMissing": ["budget", "deadline"],
+    "expectedConflicts": 0,
     "expectedFalseConfirmations": 0
   }
 ]

@@ -8,23 +8,30 @@ Claude assisted with research and planning. Gemini / Antigravity reviewed the pl
 
 The verified Round 2 build (`5 December 2026`, built strictly inside the Round 2 build window) combines work directed by Thanmay BD with three AI coding assistants:
 
-- **Claude:** Drafted the Round 2 deterministic engine (`src/engine/**`), source-span contract (`src/engine/types.ts`), initial engine/labelled test suites, and conducted an adversarial review against ~85 edge inputs and the live Pages deployment.
-- **Gemini / Antigravity:** Built the React application, Newsprint CSS design system, browser boundary utilities (`src/ui/**`, `src/styles/**`, `src/utils/**`), CI/deployment workflow, UI/Playwright E2E test suites, and implemented the engine hardening, accessibility, forced-colors, and Round 2 submission package updates surfaced in review.
-- **Codex:** Prepared the initial Round 2 coordination plan, independent build checks, lockfile inventory, and Round 1 PDF.
+- **Claude:** Drafted the Round 2 deterministic engine (`src/engine/**`), source-span contract (`src/engine/types.ts`), initial engine/labelled test suites, and conducted an adversarial review against ~85 edge inputs and the live Pages deployment. For the optional on-device AI, Claude reviewed the merge safety rules, wrote the clause answer key and locked evaluation sets 3 and 4, ran the scored evaluations, moved the ONNX Runtime files from the jsDelivr CDN to the site, and updated the Round 2 PDF and form answers. On 6 December Claude merged the visual mockup into the interface, then tested the interaction pass as an independent QA and judge and fixed what it found: mid-sentence line breaks splitting a requirement, a wrong online-shop exclusion, deadlines tied to named occasions, quote layout in the original request on phones, phone tab labels and AI download labels (see `coordination/CLAUDE_QA_JUDGE.md`).
+- **Gemini / Antigravity:** Built the React application, Newsprint CSS design system, browser boundary utilities (`src/ui/**`, `src/styles/**`, `src/utils/**`), CI/deployment workflow, UI/Playwright E2E test suites, implemented the engine hardening, accessibility, forced-colors, and Round 2 submission package updates surfaced in review, built the optional on-device AI layer (`src/ai/**`), its opt-in UI and its browser benchmark, and on 6 December ran an independent deep audit and remediation pass fixing Windows CRLF soft-wrap offset mapping, first-person attribution guards, form-label exclusion self-conflicts, Proof Ledger keys, AI `wouldPromoteOldDecision` parity, 3-way NLI calibration, non-website/Hinglish/context-accuracy expansions, single-finding badge deduplication, SEO metadata sync, and a fresh isolated code-blind Set 6 evaluation (`gates/engine-repair/BLIND_SET6.md`).
+- **Codex:** Prepared the initial Round 2 coordination plan, independent build checks, lockfile inventory, and Round 1 PDF. On 6 December Codex implemented the interaction and motion pass (opening composer and example, offset-based quote tracing with quote-to-quote navigation, the 320 ms trace sweep, the empty-filter route back, and guards against superseded AI worker events) with its browser tests.
 - **Thanmay BD:** Leads the solo entry, defined workflow rules and priorities, reviewed all decisions, and approves publication and submission.
 
-The implementation carries forward workflow decisions and acceptance cases from Round 1. The archived December 3 prototype is excluded from the judged implementation. Analysis runs in the browser using rules and exact source spans. No AI model or provider runs as part of the product. The app stores the active draft in browser session storage (`briefready:v1`).
+The implementation carries forward workflow decisions and acceptance cases from Round 1. The archived December 3 prototype is excluded from the judged implementation. The default review uses rules and exact source spans. Users can opt in to an additional on-device check. The browser downloads public ONNX model files from Hugging Face and runs them in a Web Worker. No API key or account is required. Request text stays in the browser. AI suggestions remain open for human review. The app stores the active draft in browser session storage (`briefready:v1`).
 
 ## Direct dependencies in the verified lockfile
 
 | Use | Packages and resolved versions |
 | --- | --- |
 | Interface | `react` and `react-dom` 19.3.1 |
+| Optional on-device inference | `@huggingface/transformers` 4.3.2 and `onnxruntime-web` 1.31.0-dev.20260914-8d85527a0 (the version Transformers.js pins; its WebAssembly runtime is served from the site) |
 | Date parsing | `chrono-node` 2.10.3 |
 | Locally served fonts | `@fontsource/libre-franklin`, `@fontsource/spectral` and `@fontsource/zilla-slab` 5.3.0 |
 | Type checking | `typescript` 7.0.2, `@types/node` 26.6.11, `@types/react` 19.3.3, `@types/react-dom` 19.3.0 |
 | Static build | `vite` 8.4.1 and `@vitejs/plugin-react` 6.3.1 |
 | Unit and component tests | `vitest` 5.1.2, `jsdom` 31.0.1, `@testing-library/dom` 10.4.2, `@testing-library/react` 16.3.3, `@testing-library/user-event` 14.6.14 |
 | Browser tests | `@playwright/test` 1.65.2 |
+
+## Optional model files
+
+- [MiniLM L6 v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) routes clauses.
+- [DeBERTa v3 xsmall NLI](https://huggingface.co/Xenova/nli-deberta-v3-xsmall) checks candidate requirements and exclusions.
+- [RoBERTa SQuAD 2](https://huggingface.co/onnx-community/roberta-base-squad2-ONNX) extracts source spans in the desktop profile. The compact profile uses only the first two models.
 
 See [the lockfile](package-lock.json) for the complete dependency tree and [verification evidence](gates/EVIDENCE.md) for the scope and results of testing. The repository contains a GitHub Actions workflow for publishing the static bundle to GitHub Pages.

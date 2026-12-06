@@ -35,35 +35,38 @@ export interface NeuralConfig {
   routerMinScore: number;
   /** Minimum margin between top-1 and top-2 decision cosine scores. */
   routerMinMargin: number;
-  /** Minimum NLI entailment probability to demote a Confirmed finding as tentative/context/exclusion. */
+  /** Minimum NLI entailment probability to demote a Confirmed finding as tentative (>= 0.94). */
   nliDemoteThreshold: number;
   /** Minimum NLI entailment probability to flag an unmapped clause as a missed exclusion. */
   nliExclusionThreshold: number;
-  /** Minimum NLI entailment probability to rescue an uncovered unresolved clause as a review item. */
+  /** Minimum NLI entailment probability to rescue an uncovered requirement clause. */
   nliRequirementThreshold: number;
-  /** Maximum NLI context/other probability allowed when rescuing an uncovered clause. */
+  /** Maximum NLI context probability allowed when rescuing an uncovered clause. */
   nliMaxContextForRescue: number;
-  /** Minimum NLI contradiction probability to flag a semantic conflict. */
+  /** Minimum NLI contradiction probability to flag a retraction conflict. */
   nliConflictThreshold: number;
+  /** Keep general AI conflicts disabled in Round 2; allow only explicit retractions naming the same topic. */
+  enableGeneralConflicts: boolean;
   /** Minimum SQuAD 2.0 (bestSpanLogit - nullLogit) margin to accept a Missing-slot extraction. */
   qaMinNullMargin: number;
   /** Minimum normalized softmax span confidence for Stage 3 QA. */
   qaMinScore: number;
   /** Max answer length in characters for Stage 3 QA extracted spans. */
   qaMaxSpanChars: number;
-  /** Execution profile: 'compact' disposes each stage to cap RAM on phones; 'warm' caches models. */
+  /** Execution profile: 'compact' skips Stage 3 on <= 4 GB phones; 'warm' caches models. */
   memoryProfile: NeuralMemoryProfile;
 }
 
 export const DEFAULT_NEURAL_CONFIG: NeuralConfig = {
   models: DEFAULT_NEURAL_MODELS,
-  routerMinScore: 0.30,
-  routerMinMargin: 0.02,
+  routerMinScore: 0.38,
+  routerMinMargin: 0.06,
   nliDemoteThreshold: 0.94,
   nliExclusionThreshold: 0.72,
-  nliRequirementThreshold: 0.50,
+  nliRequirementThreshold: 0.62,
   nliMaxContextForRescue: 0.55,
   nliConflictThreshold: 0.90,
+  enableGeneralConflicts: false,
   qaMinNullMargin: 0.25,
   qaMinScore: 0.30,
   qaMaxSpanChars: 120,
@@ -78,6 +81,21 @@ export interface NeuralProgressEvent {
   progress?: number;
   loadedBytes?: number;
   totalBytes?: number;
+  /** The model file this percentage belongs to (each model downloads several files). */
+  file?: string;
+}
+
+/** Full 3-way NLI softmax probabilities retaining `neutral`. */
+export interface NliThreeWay {
+  entailment: number;
+  neutral: number;
+  contradiction: number;
+}
+
+export interface NeuralDecisionCandidate {
+  decision: DecisionKey;
+  score: number;
+  label: string;
 }
 
 export interface NeuralRouteSuggestion {
@@ -88,19 +106,26 @@ export interface NeuralRouteSuggestion {
   score: number;
   margin: number;
   anchorLabel: string;
+  secondDecision?: DecisionKey;
+  secondScore?: number;
+  abstained?: boolean;
+  abstainReason?: string;
 }
 
 export interface NeuralDemotion {
   findingId: string;
+  /** Context demotions disabled after Locked Set 3; only 'tentative' is accepted in merge.ts. */
   suggestedRole: 'tentative' | 'context' | 'exclusion';
   score: number;
   hypothesis: string;
+  threeWay?: NliThreeWay;
 }
 
 export interface NeuralExclusionCandidate {
   clauseIndex: number;
   span: SourceSpan;
   score: number;
+  threeWay?: NliThreeWay;
 }
 
 export interface NeuralRescueCandidate {
@@ -110,6 +135,11 @@ export interface NeuralRescueCandidate {
   requirementScore: number;
   contextScore: number;
   routeScore: number;
+  abstainedCategory?: boolean;
+  candidateDecisions?: DecisionKey[];
+  requirement3Way?: NliThreeWay;
+  context3Way?: NliThreeWay;
+  qualifierRecovered?: string;
 }
 
 export interface NeuralConflictCandidate {
@@ -120,6 +150,8 @@ export interface NeuralConflictCandidate {
   score: number;
   /** Short human-readable summary of the conflicting topic. */
   summary: string;
+  pairing?: 'retraction' | 'referent' | 'general';
+  entailment?: number;
 }
 
 export interface NeuralSpanExtraction {
@@ -148,4 +180,48 @@ export interface NeuralBundle {
   extractions: NeuralSpanExtraction[];
   timingsMs: NeuralTimingsMs;
   memoryProfile: NeuralMemoryProfile;
+}
+
+export interface MergeTraceEntry {
+  stage: 'demotion' | 'conflict' | 'exclusion' | 'qa' | 'rescue' | 'route';
+  clauseIndex?: number;
+  findingId?: string;
+  spanText?: string;
+  accepted: boolean;
+  reason?: string;
+}
+
+export interface NeuralClauseDiagnostic {
+  clauseIndex: number;
+  rawClause: string;
+  modelInput: string;
+  speakerName?: string;
+  fieldLabel?: string;
+  antecedentText?: string;
+  top2Decisions: NeuralDecisionCandidate[];
+  abstainedCategory?: boolean;
+  abstainReason?: string;
+  nli3Way?: Record<'tentative' | 'context' | 'exclusion' | 'requirement', NliThreeWay>;
+  mergeOutcome: string;
+  mergeRejectionReason?: string;
+}
+
+export interface QaDiagnosticEntry {
+  decision: DecisionKey;
+  rawAnswer: string;
+  bestLogit: number;
+  nullLogit: number;
+  nullMargin: number;
+  score: number;
+  accepted: boolean;
+  windowStart?: number;
+  windowEnd?: number;
+  rejectionReason?: string;
+}
+
+/** Opt-in in-memory-only local diagnostics; never persisted or exported. */
+export interface NeuralRunDiagnostics {
+  clauses: NeuralClauseDiagnostic[];
+  qaDiagnostics: QaDiagnosticEntry[];
+  mergeTrace: MergeTraceEntry[];
 }

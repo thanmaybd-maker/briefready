@@ -1,0 +1,7 @@
+# BriefReady. All crawlers, including AI assistants' crawlers, may read the app.
+# Note: on GitHub project pages this file is served at /briefready/robots.txt; crawlers only read
+# robots.txt at the domain root, so it takes effect if the app moves to its own domain.
+User-agent: *
+Allow: /
+
+Sitemap: https://thanmaybd-maker.github.io/briefready/sitemap.xml

@@ -53,7 +53,8 @@ export function ResultsTabs({
         onClick={() => onSelectTab('brief')}
         onKeyDown={(e) => handleTabKeyDown(e, 'brief')}
       >
-        Brief and checklist
+        <span className="tab-label-full">Brief and checklist</span>
+        <span className="tab-label-short" aria-hidden="true">Brief</span>
       </button>
 
       <button
@@ -70,7 +71,8 @@ export function ResultsTabs({
         onClick={() => onSelectTab('questions')}
         onKeyDown={(e) => handleTabKeyDown(e, 'questions')}
       >
-        <span>Client questions</span>
+        <span className="tab-label-full">Client questions</span>
+        <span className="tab-label-short" aria-hidden="true">Questions</span>
         <span className="agate">{includedQuestionsCount}</span>
       </button>
 

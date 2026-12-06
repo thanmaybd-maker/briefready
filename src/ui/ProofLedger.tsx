@@ -14,6 +14,7 @@ interface ProofLedgerProps {
   onCloseMobile?: () => void;
   onSelectFinding: (id: string) => void;
   onBackToFinding: (id: string) => void;
+  onVisitSpan?: (offset: number) => void;
 }
 
 const CONTEXT_TOOLTIP = 'Mentioned as reference or current state, not scope';
@@ -84,6 +85,7 @@ export function ProofLedger({
   onCloseMobile,
   onSelectFinding,
   onBackToFinding,
+  onVisitSpan,
 }: ProofLedgerProps) {
   const textRef = useRef<HTMLParagraphElement>(null);
   const [capturedSelection, setCapturedSelection] = useState('');
@@ -112,6 +114,11 @@ export function ProofLedger({
     [review.findings],
   );
 
+  const hasConflict = useMemo(
+    () => review.findings.some((f) => f.kind === 'conflict' && !f.dismissed),
+    [review.findings],
+  );
+
   const handleCapture = () => {
     if (!pointingDecision) return;
     const text = readSelectionInside(textRef.current);
@@ -127,6 +134,7 @@ export function ProofLedger({
     setCapturedSelection('');
   };
 
+  const selectedSpans = selectedFindingId ? findingsById.get(selectedFindingId)?.spans ?? [] : [];
   let seenSelected = false;
 
   return (
@@ -136,7 +144,7 @@ export function ProofLedger({
       aria-labelledby="ledger-heading"
     >
       <div className="proof-well">
-        <div className="proof-well__head">
+        <div className={`proof-well__head${returnToFindingId ? ' proof-well__head--tracing' : ''}`}>
           <h2 id="ledger-heading" tabIndex={-1}>
             Original request
           </h2>
@@ -149,6 +157,12 @@ export function ProofLedger({
               <span className="legend-bar legend-bar--unclear" aria-hidden="true" />
               <span>Unclear</span>
             </span>
+            {hasConflict ? (
+              <span className="legend-swatch">
+                <span className="legend-bar legend-bar--conflict" aria-hidden="true" />
+                <span>Conflict</span>
+              </span>
+            ) : null}
             {returnToFindingId ? (
               <button
                 type="button"
@@ -168,6 +182,15 @@ export function ProofLedger({
               </button>
             ) : null}
           </div>
+          {selectedSpans.length > 1 && onVisitSpan ? (
+            <div className="proof-well__legend" role="group" aria-label="Cited quotes">
+              {selectedSpans.map((span, index) => (
+                <button key={`${span.start}-${span.end}-${index}`} type="button" className="btn btn--quiet" onClick={() => onVisitSpan(span.start)}>
+                  Quote {index + 1} of {selectedSpans.length}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         {pointingDecision ? (
@@ -228,6 +251,10 @@ export function ProofLedger({
               isSelected && !seenSelected ? 'selected-ledger-span' : undefined;
             if (isSelected) seenSelected = true;
 
+            const isConflict = orderedIds.some((id) => {
+              const f = findingsById.get(id);
+              return f?.kind === 'conflict' && !f.dismissed;
+            });
             const currentIdx = selectedFindingId ? orderedIds.indexOf(selectedFindingId) : -1;
             const targetId =
               currentIdx >= 0 && orderedIds.length > 1
@@ -235,23 +262,35 @@ export function ProofLedger({
                 : orderedIds[0]!;
 
             return (
-              <button
+              // A <span role="button">, not a <button>: a button always lays out as one block, so a quote that
+              // wraps (a long phrase on a phone, or one that crosses the client's line break) would lift its
+              // first line above the surrounding words. An inline span wraps with the sentence it belongs to.
+              <span
                 key={run.key}
                 id={anchorId}
-                type="button"
+                role="button"
+                tabIndex={0}
                 className="quote-btn"
                 aria-label={accessibleQuoteLabel(orderedIds, findingsById)}
                 aria-pressed={isSelected}
+                data-quote-start={run.start}
+                data-quote-end={run.end}
                 onClick={() => onSelectFinding(targetId)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelectFinding(targetId);
+                  }
+                }}
               >
                 <mark
-                  className={`quote-mark quote-mark--${run.label}${
+                  className={`quote-mark quote-mark--${run.label}${isConflict ? ' quote-mark--conflict' : ''}${
                     isSelected ? ' quote-mark--active' : ''
                   }`}
                 >
                   {run.text}
                 </mark>
-              </button>
+              </span>
             );
           })}
         </p>
