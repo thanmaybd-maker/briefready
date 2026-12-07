@@ -8,6 +8,7 @@ import '@fontsource/libre-franklin/latin-500.css';
 import './styles/app.css';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
+import { mountIntro } from './intro/mount';
 
 document.documentElement.classList.add('js');
 
@@ -20,4 +21,5 @@ if (rootEl) {
       </ErrorBoundary>
     </StrictMode>,
   );
+  mountIntro(rootEl);
 }
