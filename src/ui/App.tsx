@@ -7,6 +7,7 @@ import { BriefPanel } from './BriefPanel';
 import { Composer } from './Composer';
 import { ExportBar } from './ExportBar';
 import { GuidedReview } from './GuidedReview';
+import { decisionChanges } from './changes';
 import { Findings } from './Findings';
 import { ProofLedger } from './ProofLedger';
 import { Questions } from './Questions';
@@ -624,6 +625,11 @@ export function App() {
               <div id="panel-findings" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-findings" hidden={state.activeTab !== 'findings'}>
                 <Findings
                   review={review}
+                  resolutions={Object.fromEntries(
+                    decisionChanges(state.draft, review)
+                      .filter((c) => c.now.status === 'ai' || c.now.status === 'you')
+                      .map((c) => [c.key, { text: c.now.text, by: c.now.by, status: c.now.status as 'ai' | 'you' }]),
+                  )}
                   draftQuestionTexts={new Set(state.draft.questions.map((q) => q.text.trim().toLowerCase()))}
                   activeFilter={state.activeFilter}
                   selectedFindingId={state.selectedFindingId}

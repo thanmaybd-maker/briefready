@@ -20,6 +20,8 @@ interface FindingsProps {
   onEditInBrief: (decision: DecisionKey) => void;
   onPointToIt?: (decision: DecisionKey) => void;
   onAddQuestion?: (text: string) => void;
+  /** Decisions settled after the review (by the person or Let AI decide), shown on their finding groups. */
+  resolutions?: Partial<Record<DecisionKey, { text: string; by: string; status?: 'ai' | 'you' }>>;
 }
 
 const LABEL_WORD: Record<Label, string> = {
@@ -48,6 +50,7 @@ export function Findings({
   onEditInBrief,
   onPointToIt,
   onAddQuestion,
+  resolutions,
 }: FindingsProps) {
   useEffect(() => {
     if (!isActiveTab || focusFindingSeq === 0 || !selectedFindingId) return;
@@ -193,6 +196,7 @@ export function Findings({
 
         if (groupFindings.length === 0) return null;
         const openQuestion = questionsByDecision.get(key);
+        const resolved = decision.label !== 'confirmed' ? resolutions?.[key] : undefined;
         const hideCardBadge =
           groupFindings.length === 1 &&
           !groupFindings[0]!.dismissed &&
@@ -204,11 +208,25 @@ export function Findings({
               <h3 id={`decision-heading-${key}`} tabIndex={-1} className="decision-group__title">
                 {decision.title}
               </h3>
-              <span className={`status-badge status-badge--${decision.label}`}>
-                <StatusIcon label={decision.label} />
-                <span>{LABEL_WORD[decision.label]}</span>
-              </span>
+              {resolved ? (
+                <span className="status-badge status-badge--decided">
+                  <span aria-hidden="true">✓</span>
+                  <span>Decided</span>
+                </span>
+              ) : (
+                <span className={`status-badge status-badge--${decision.label}`}>
+                  <StatusIcon label={decision.label} />
+                  <span>{LABEL_WORD[decision.label]}</span>
+                </span>
+              )}
             </div>
+            {resolved ? (
+              <p className="decision-group__resolved">
+                <span className="decision-group__resolved-text">Now: {resolved.text}</span>
+                <span className={`tag tag--${resolved.status ?? 'ai'}`}>{resolved.by}</span>
+                <span className="decision-group__resolved-was">Was {LABEL_WORD[decision.label].toLowerCase()} in the client’s words.</span>
+              </p>
+            ) : null}
 
             <ul className="finding-list">
               {groupFindings.map((f) => (

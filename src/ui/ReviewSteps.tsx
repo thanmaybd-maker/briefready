@@ -1,0 +1,346 @@
+import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
+import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Review } from '../engine';
+import { copyText } from '../utils/clipboard';
+import { prefersReducedMotion } from '../utils/motion';
+import { clientMessage, clientOptions, decisionChanges, openQuestions, settledCount, updatedRequestLines, updatedRequestText } from './changes';
+import type { AppAction, ReviewStep } from './state';
+
+const STEPS: { key: ReviewStep; label: string }[] = [
+  { key: 'review', label: 'Brief' },
+  { key: 'changes', label: 'What changed' },
+  { key: 'ask', label: 'Client questions' },
+];
+
+export function Stepper({ current, dispatch }: { current: ReviewStep; dispatch: Dispatch<AppAction> }) {
+  const at = STEPS.findIndex((s) => s.key === current);
+  return (
+    <nav className="stepper" aria-label="Review steps">
+      <ol className="stepper__list">
+        {STEPS.map((s, i) => (
+          <li key={s.key} className={`stepper__item${i === at ? ' is-current' : ''}${i < at ? ' is-done' : ''}`}>
+            <button type="button" className="stepper__btn" aria-current={i === at ? 'step' : undefined} onClick={() => dispatch({ type: 'GO_STEP', step: s.key })}>
+              <span className="stepper__num" aria-hidden="true">{i < at ? '✓' : i + 1}</span>
+              <span className="stepper__label">{s.label}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function useCopy(): [string | null, (key: string, text: string) => void] {
+  const [done, setDone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!done) return;
+    const t = window.setTimeout(() => setDone(null), 1800);
+    return () => window.clearTimeout(t);
+  }, [done]);
+  return [done, (key, text) => {
+    void copyText(text).then((r) => setDone(r === 'copied' ? key : null));
+  }];
+}
+
+function Bar({ pct }: { pct: number }) {
+  return (
+    <svg className="settle-meter__bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+      <rect className="settle-meter__track" width="100" height="8" rx="2" />
+      <rect className="settle-meter__fill" width={Math.max(0, Math.min(100, pct))} height="8" rx="2" />
+    </svg>
+  );
+}
+
+const RING_C = 2 * Math.PI * 26;
+
+function Ring({ value }: { value: number }) {
+  return (
+    <span className="ring" role="img" aria-label={`Brief readiness ${value} percent`}>
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <circle className="ring__track" cx="32" cy="32" r="26" />
+        <circle className="ring__fill" cx="32" cy="32" r="26" strokeDasharray={`${(RING_C * value) / 100} ${RING_C}`} transform="rotate(-90 32 32)" />
+      </svg>
+      <span className="ring__val">{value}<small>%</small></span>
+    </span>
+  );
+}
+
+const NOW_TAG: Record<string, string> = { client: 'tag--client', ai: 'tag--ai', you: 'tag--you', open: 'tag--open' };
+
+/* ---------- Step 2: what changed ---------- */
+
+export function ChangesPage({ draft, review, dispatch }: { draft: Draft; review: Review; dispatch: Dispatch<AppAction> }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus({ preventScroll: false }), []);
+  const changes = decisionChanges(draft, review);
+  const lines = updatedRequestLines(draft, review);
+  const before = review.decisions.filter((d) => d.label === 'confirmed').length;
+  const now = settledCount(draft);
+  const open = changes.filter((c) => c.now.status === 'open').length;
+  const [copied, copy] = useCopy();
+  const total = changes.length;
+
+  // The client's words with their verdict marks, for the side-by-side.
+  const marked = useMemo(() => {
+    const spans = review.findings
+      .filter((f) => !f.dismissed && f.kind !== 'missing' && (f.label === 'confirmed' || f.label === 'unclear' || f.userConfirmed))
+      .flatMap((f) => f.spans.map((sp) => ({ start: sp.start, end: sp.end, label: f.userConfirmed ? 'confirmed' : f.label })))
+      .sort((a, b) => a.start - b.start);
+    const parts: { text: string; label?: string }[] = [];
+    let at = 0;
+    for (const sp of spans) {
+      if (sp.start < at) continue;
+      if (sp.start > at) parts.push({ text: review.request.slice(at, sp.start) });
+      parts.push({ text: review.request.slice(sp.start, sp.end), label: sp.label });
+      at = sp.end;
+    }
+    if (at < review.request.length) parts.push({ text: review.request.slice(at) });
+    return parts;
+  }, [review]);
+
+  return (
+    <section className="step-page pane-sheet" aria-labelledby="changes-heading">
+      <Stepper current="changes" dispatch={dispatch} />
+      <header className="step-page__head">
+        <h2 id="changes-heading" ref={headingRef} tabIndex={-1} className="step-page__title">What changed</h2>
+        <p className="step-page__sub">Every answer, yours or the AI’s, is applied here, in the brief, the findings and the client questions.</p>
+      </header>
+
+      <div className="settle-meter" role="img" aria-label={`Settled: ${before} of ${total} before, ${now} of ${total} now`}>
+        <div className="settle-meter__row">
+          <span className="settle-meter__label">From the client’s words</span>
+          <Bar pct={(before / total) * 100} />
+          <span className="settle-meter__val">{before} of {total}</span>
+        </div>
+        <div className="settle-meter__row settle-meter__row--now">
+          <span className="settle-meter__label">Settled now</span>
+          <Bar pct={(now / total) * 100} />
+          <span className="settle-meter__val">{now} of {total}</span>
+        </div>
+      </div>
+
+      <div className="compare">
+        <section className="compare__col" aria-labelledby="orig-heading">
+          <h3 id="orig-heading" className="compare__title">Original request</h3>
+          <blockquote className="compare__quote">
+            {marked.map((p, i) => (p.label ? <mark key={i} className={`vmark vmark--${p.label}`}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+          </blockquote>
+        </section>
+        <section className="compare__col compare__col--now" aria-labelledby="upd-heading">
+          <div className="compare__head">
+            <h3 id="upd-heading" className="compare__title">Updated request</h3>
+            <button type="button" className="btn btn--secondary btn--small" data-done={copied === 'upd' ? 'true' : undefined} onClick={() => copy('upd', updatedRequestText(draft, review))}>
+              {copied === 'upd' ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <ul className="upd-list">
+            {lines.map((l) => (
+              <li key={l.title} className="upd-list__row">
+                <span className="upd-list__title">{l.title}</span>
+                <span className="upd-list__text">{l.text}</span>
+                <span className={`tag ${NOW_TAG[l.status]}`}>{l.by}</span>
+              </li>
+            ))}
+          </ul>
+          {open ? (
+            <p className="upd-open">
+              <span className="upd-open__label">Still to confirm with the client</span>
+              <span className="upd-open__list">
+                {changes.filter((c) => c.now.status === 'open').map((c) => <span key={c.key} className="tag tag--open">{c.title}</span>)}
+              </span>
+            </p>
+          ) : null}
+        </section>
+      </div>
+
+      <section className="changes-table" aria-labelledby="findings-upd-heading">
+        <h3 id="findings-upd-heading" className="compare__title">Findings, updated</h3>
+        <ol className="ctable">
+          {changes.map((c) => (
+            <li key={c.key} className={`ctable__row ctable__row--${c.now.status}`}>
+              <span className="ctable__title">{c.title}</span>
+              <span className="ctable__before">
+                <span className={`vchip vchip--${c.before.label}`}>{c.before.label === 'confirmed' ? 'Confirmed' : c.before.label === 'unclear' ? 'Unclear' : 'Missing'}</span>
+                <span className="ctable__btext">{c.before.text}</span>
+              </span>
+              <span className="ctable__arrow" aria-hidden="true">→</span>
+              <span className="ctable__now">
+                <span className="ctable__ntext">{c.now.text}</span>
+                <span className={`tag ${NOW_TAG[c.now.status]}`}>{c.now.status === 'open' ? 'Ask the client' : c.now.by}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <footer className="step-page__foot">
+        <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'GO_STEP', step: 'review' })}>Back to brief</button>
+        <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
+        <button type="button" className="btn btn--primary" onClick={() => dispatch({ type: 'GO_STEP', step: 'ask' })}>
+          {open ? `Proceed: ${open} client ${open === 1 ? 'question' : 'questions'}` : 'Proceed: send it'} <span aria-hidden="true">→</span>
+        </button>
+      </footer>
+    </section>
+  );
+}
+
+/* ---------- Step 3: client questions, one card at a time ---------- */
+
+type CardAction = 'keep' | 'drop' | 'answer';
+
+export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Review; dispatch: Dispatch<AppAction> }) {
+  // The deck is fixed when the step opens, so answering or dropping a card never reshuffles the rest.
+  const [deck] = useState<DraftQuestion[]>(() => openQuestions(draft));
+  const [settledAtStart] = useState(() => settledCount(draft));
+  const [index, setIndex] = useState(0);
+  const [log, setLog] = useState<{ id: string; action: CardAction; key: DraftQuestion['decision'] }[]>([]);
+  const [answering, setAnswering] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [leaving, setLeaving] = useState<CardAction | null>(null);
+  const [copied, copy] = useCopy();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const reduced = useMemo(() => prefersReducedMotion(), []);
+
+  const card = deck[index];
+  // Readiness: decisions in play (settled when the step opened, plus every card) that are now handled.
+  const inPlay = settledAtStart + deck.length;
+  const score = inPlay ? Math.round(((settledAtStart + log.length) / inPlay) * 100) : 100;
+  let streak = 0;
+  for (let i = log.length - 1; i >= 0 && log[i]!.action !== 'drop'; i--) streak++;
+
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, [index]);
+
+  const act = (action: CardAction, text?: string) => {
+    if (!card || leaving) return;
+    if (action === 'drop') dispatch({ type: 'TOGGLE_QUESTION', id: card.id });
+    if (action === 'answer') {
+      const value = (text ?? answer).trim();
+      if (!value) return;
+      dispatch({ type: 'ANSWER_QUESTION', id: card.id, key: card.decision ?? 'features', answer: value });
+    }
+    setLog((l) => [...l, { id: card.id, action, key: card.decision }]);
+    setAnswering(false);
+    setAnswer('');
+    setLeaving(action);
+    window.setTimeout(() => {
+      setLeaving(null);
+      setIndex((i) => i + 1);
+    }, reduced ? 0 : 230);
+  };
+
+  const undo = () => {
+    const last = log[log.length - 1];
+    if (!last || leaving) return;
+    if (last.action === 'drop') dispatch({ type: 'TOGGLE_QUESTION', id: last.id });
+    if (last.action === 'answer' && last.key) dispatch({ type: 'UNDO_DECISION', key: last.key });
+    setLog((l) => l.slice(0, -1));
+    setIndex((i) => Math.max(0, i - 1));
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (answering || !card) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
+      const k = e.key.toLowerCase();
+      if (k === 'k') { e.preventDefault(); act('keep'); }
+      else if (k === 'd') { e.preventDefault(); act('drop'); }
+      else if (k === 'a') { e.preventDefault(); setAnswering(true); }
+      else if (k === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const options = card ? clientOptions(card) : [];
+  const message = clientMessage(draft);
+  const toSend = openQuestions(draft).length;
+
+  return (
+    <section className="step-page pane-sheet ask" aria-labelledby="ask-heading">
+      <Stepper current="ask" dispatch={dispatch} />
+      <header className="ask__head">
+        <div>
+          <h2 id="ask-heading" ref={headingRef} tabIndex={-1} className="step-page__title">
+            {card ? 'Client questions' : 'Ready to send'}
+          </h2>
+          <p className="step-page__sub">
+            {card ? 'Keep it for the client, answer it yourself, or drop it. One tap each.' : `${toSend} ${toSend === 1 ? 'question' : 'questions'} for the client, with tap-to-reply options.`}
+          </p>
+        </div>
+        <div className="ask__score" aria-live="polite">
+          <Ring value={score} />
+          <span className="ask__score-label">Brief readiness</span>
+          {streak >= 2 && card ? <span key={streak} className="ask__streak">{streak} in a row</span> : null}
+        </div>
+      </header>
+
+      {card ? (
+        <>
+          <div className="ask__progress" aria-hidden="true">
+            {deck.map((q, i) => <span key={q.id} className={i < index ? 'is-done' : i === index ? 'is-on' : undefined} />)}
+          </div>
+          <article className={`qcard${leaving ? ` qcard--leave-${leaving}` : ' qcard--enter'}`} key={card.id} aria-labelledby="qcard-text">
+            <p className="qcard__meta">Question {index + 1} of {deck.length}</p>
+            <h3 id="qcard-text" className="qcard__text">{card.text}</h3>
+            {options.length ? (
+              <div className="qcard__opts">
+                <p className="qcard__optlabel">The client can reply with</p>
+                <ol className="qcard__optlist">
+                  {options.map((o, i) => (
+                    <li key={o}>
+                      <button type="button" className="qopt" onClick={() => act('answer', o)} title="Use this as your answer">
+                        <span className="qopt__letter" aria-hidden="true">{['A', 'B', 'C'][i]}</span>{o}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : null}
+            {answering ? (
+              <form className="qcard__answer" onSubmit={(e) => { e.preventDefault(); act('answer'); }}>
+                <label htmlFor="qcard-answer" className="qcard__optlabel">Your answer</label>
+                <textarea id="qcard-answer" className="field-textarea field-textarea--compact" rows={2} value={answer} autoFocus onChange={(e) => setAnswer(e.target.value)} />
+                <span className="qcard__answer-actions">
+                  <button type="submit" className="btn btn--primary" disabled={!answer.trim()}>Save answer</button>
+                  <button type="button" className="btn btn--quiet" onClick={() => setAnswering(false)}>Cancel</button>
+                </span>
+              </form>
+            ) : (
+              <div className="qcard__actions">
+                <button type="button" className="btn btn--primary" onClick={() => act('keep')}>Ask the client <kbd>K</kbd></button>
+                <button type="button" className="btn btn--secondary" onClick={() => setAnswering(true)}>I know this <kbd>A</kbd></button>
+                <button type="button" className="btn btn--quiet" onClick={() => act('drop')}>Drop it <kbd>D</kbd></button>
+              </div>
+            )}
+          </article>
+          <p className="ask__foot">
+            {log.length ? <button type="button" className="btn btn--link" onClick={undo}>Undo last</button> : null}
+            <span className="guided__muted">Tapping a reply saves it as your answer. Questions you keep go to the client.</span>
+          </p>
+        </>
+      ) : (
+        <div className="send">
+          <div className="send__actions">
+            <button type="button" className="btn btn--primary" data-done={copied === 'msg' ? 'true' : undefined} onClick={() => copy('msg', message)}>
+              {copied === 'msg' ? 'Copied' : 'Copy message for the client'}
+            </button>
+            <button type="button" className="btn btn--secondary" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', briefPlainText(draft, review))}>
+              {copied === 'brief' ? 'Copied' : 'Copy brief'}
+            </button>
+            <button type="button" className="btn btn--secondary" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', briefPrompt(draft, review))}>
+              {copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}
+            </button>
+          </div>
+          <p className="send__label">The message, ready for WhatsApp or email</p>
+          <pre className="send__preview">{message}</pre>
+          <p className="ask__foot">
+            {log.length ? <button type="button" className="btn btn--link" onClick={undo}>Undo last</button> : null}
+            <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}

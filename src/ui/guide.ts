@@ -56,7 +56,7 @@ export function localSuggestions(key: DecisionKey, request: string, question = '
       if (threeD) return ['The client will supply the 3D model (GLB or similar)', 'Please quote for creating the 3D model', photos ? 'Advice needed: are the existing photos enough for the 3D work?' : 'Advice needed: what files are needed for the 3D work?'];
       return [photos ? 'The client supplies the photos; we check they are good enough to use' : 'The client supplies the logo, photos and brand colours', 'Please quote for logo design and photography', 'Use good stock images to start, replaced later'];
     case 'platform':
-      return ['A website that works well on phones and desktops', 'Recommend the platform that fits the budget', 'The client prefers [platform]'];
+      return ['Recommend the platform that fits the budget', 'A website that works well on phones and desktops', 'The client prefers [platform]'];
     case 'hosting':
       // A default is a decision the freelancer can act on, not a guess about what the client owns.
       return ['Set up hosting and a domain, unless the client already has them', 'The client already has hosting and a domain', 'Please set up hosting and the domain'];
@@ -82,12 +82,13 @@ export function localSuggestions(key: DecisionKey, request: string, question = '
  * The client's vague words, read the way an experienced freelancer would, as a default the client can
  * confirm. These rules are the last tier of "Let AI decide": they always answer, with no network.
  */
+// A style word describes the look, so its reading only ever answers Visual assets and brand.
 const VAGUE: { re: RegExp; keys: DecisionKey[]; answer: string }[] = [
   { re: /\b(?:quick(?:ly)?|asap|urgent(?:ly)?|soon|fast|immediately|right away|at the earliest|yesterday|rush)\b/i, keys: ['deadline'], answer: 'Launch within two to three weeks of design approval; exact date to be confirmed with the client.' },
-  { re: /\b(?:modern|clean|minimal(?:ist)?|sleek|simple|contemporary|fresh)\b/i, keys: ['assets', 'features', 'platform'], answer: 'A clean, modern look: plenty of white space, one strong typeface and simple navigation; the client shares two or three sites they like to confirm it.' },
-  { re: /\b(?:premium|luxur\w*|elegant|high[- ]end|classy|sophisticated)\b/i, keys: ['assets', 'features'], answer: 'A premium, understated look: generous spacing, refined type, a restrained palette and high-quality imagery; to be confirmed with two or three reference sites.' },
-  { re: /\b(?:fun|playful|colou?rful|bold|vibrant|quirky)\b/i, keys: ['assets', 'features'], answer: 'A bright, playful look with bold colour and friendly type; to be confirmed with two or three reference sites.' },
-  { re: /\b(?:professional|corporate|trustworthy|serious)\b/i, keys: ['assets', 'features'], answer: 'A professional, trustworthy look: calm colours, clear type and a tidy layout; to be confirmed with two or three reference sites.' },
+  { re: /\b(?:modern|clean|minimal(?:ist)?|sleek|simple|contemporary|fresh)\b/i, keys: ['assets'], answer: 'A clean, modern look: plenty of white space, one strong typeface and simple navigation; the client shares two or three sites they like to confirm it.' },
+  { re: /\b(?:premium|luxur\w*|elegant|high[- ]end|classy|sophisticated)\b/i, keys: ['assets'], answer: 'A premium, understated look: generous spacing, refined type, a restrained palette and high-quality imagery; to be confirmed with two or three reference sites.' },
+  { re: /\b(?:fun|playful|colou?rful|bold|vibrant|quirky)\b/i, keys: ['assets'], answer: 'A bright, playful look with bold colour and friendly type; to be confirmed with two or three reference sites.' },
+  { re: /\b(?:professional|corporate|trustworthy|serious)\b/i, keys: ['assets'], answer: 'A professional, trustworthy look: calm colours, clear type and a tidy layout; to be confirmed with two or three reference sites.' },
   { re: /\b(?:cheap|affordable|low[- ]cost|low budget|tight budget|small budget|budget[- ]friendly)\b/i, keys: ['budget'], answer: 'Keep to the essentials to fit a tight budget; a fixed quote follows once the scope is agreed.' },
   { re: /\b(?:big|large|huge|complete|full)\b/i, keys: ['pages'], answer: 'Home, About, Services, Portfolio or Products, Blog and Contact, refined once the client confirms what they offer.' },
   { re: /\b(?:small|basic|starter|one[- ]page|single[- ]page|landing)\b/i, keys: ['pages'], answer: 'A single page with sections for what the client offers, about, and contact.' },

@@ -160,7 +160,8 @@ test('"Let AI decide all" settles every open point and the AI prompt copy lists 
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
   await page.getByRole('button', { name: 'Let AI decide all', exact: true }).click();
   await expect(page.locator('.open-item')).toHaveCount(0);
-  await expect(page.getByText('Chosen by AI · check it').first()).toBeVisible();
+  // No gateway in this build, so the built-in rules choose, and the label says so.
+  await expect(page.getByText('Chosen by BriefReady’s rules · check it').first()).toBeVisible();
   await page.getByRole('button', { name: 'Copy as AI prompt', exact: true }).click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toMatch(/^Build a website for my client\./);

@@ -103,7 +103,8 @@ export async function fetchDecisions(
   const data = await response.json().catch(() => ({})) as { answers?: unknown; provider?: unknown; error?: string };
   if (response.status === 400) throw new DecideUnsupported(data.error ?? 'The gateway does not support decide mode.');
   if (!response.ok) throw new Error(data.error ?? 'The AI is unavailable right now.');
-  if (!Array.isArray(data.answers)) throw new Error('The AI did not return answers.');
+  // A 200 without answers is a gateway that ignored the mode: treat it like one that refused it.
+  if (!Array.isArray(data.answers)) throw new DecideUnsupported('The gateway did not return answers for decide mode.');
   const answers = data.answers
     .filter((a): a is CloudDecision => typeof a === 'object' && a !== null && typeof (a as CloudDecision).id === 'string' && typeof (a as CloudDecision).answer === 'string')
     .map((a) => ({ id: a.id, answer: a.answer.trim() }))

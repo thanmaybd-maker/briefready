@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { briefPlainText, briefPrompt, DECISIONS, isClarification, questionsMessage, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, isClarification, saveReviewAnswer, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { copyText } from '../utils/clipboard';
 import { prefersReducedMotion } from '../utils/motion';
 import { betterHomeFor, fitsClient, localSuggestions, PLACEHOLDER_RE } from './guide';
-import { decidable, decidedTag, decideOpenPoints, excludedText, STAGE_LABEL, type DecideStage } from './decide';
+import { decidable, decidedTag, decideOpenPoints, excludedText, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
+import { clientMessage } from './changes';
+import { AskPage, ChangesPage, Stepper } from './ReviewSteps';
 import type { AppAction, GuideState } from './state';
 import type { LocalAiState } from './useLocalAi';
 
@@ -15,7 +17,7 @@ const pointTitle = (q: DraftQuestion) => (isClarification(q) ? 'To clarify' : TI
 const ORDER: DecisionKey[] = ['deliverable', 'features', 'pages', 'content', 'assets', 'integrations', 'platform', 'hosting', 'deadline', 'budget', 'acceptance', 'exclusions'];
 
 interface Props {
-  view: 'review' | 'guide';
+  view: 'review' | 'guide' | 'changes' | 'ask';
   review: Review;
   draft: Draft;
   guide: GuideState | null;
@@ -97,7 +99,10 @@ function CopyButton({ label, text, primary }: { label: string; text: () => strin
 }
 
 export function GuidedReview(props: Props) {
-  return props.view === 'guide' && props.guide ? <GuideStep {...props} guide={props.guide} /> : <BriefPage {...props} />;
+  if (props.view === 'guide' && props.guide) return <GuideStep {...props} guide={props.guide} />;
+  if (props.view === 'changes') return <ChangesPage draft={props.draft} review={props.review} dispatch={props.dispatch} />;
+  if (props.view === 'ask') return <AskPage draft={props.draft} review={props.review} dispatch={props.dispatch} />;
+  return <BriefPage {...props} />;
 }
 
 /* ---------- The brief: one page, plain words ---------- */
@@ -197,31 +202,29 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
     if (item) dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
     setDeciding((m) => ({ ...m, [q.id]: false }));
   };
-  // Deciding can move a waiting point into the list, so each round reads the latest draft.
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  // Answering a point can move a waiting point into the list. Every round runs on a local copy of the
+  // draft and all answers are saved in one update at the end, so the brief changes once, with no flicker.
   const reviewNow = useRef(review);
   reviewNow.current = review;
   const decideAll = async () => {
     setDecidingAll(true);
     setDecidedNote(null);
     const tried = new Set<string>();
-    const sources = new Set<string>();
-    let total = 0;
-    // One batch per round, all answers saved at once. A round can open a waiting point; at most three rounds.
+    const all: DecidedItem[] = [];
+    let sim = draft;
     for (let round = 0; round < 3; round++) {
-      const next = decidable(draftRef.current.questions).filter((q) => !tried.has(q.id));
+      const next = decidable(sim.questions).filter((q) => !tried.has(q.id));
       if (!next.length) break;
       next.forEach((q) => tried.add(q.id));
       const items = await decideOpenPoints(reviewNow.current, next, { cloud, onStage: setStage });
-      items.forEach((i) => sources.add(i.source));
-      total += items.length;
-      if (items.length) dispatch({ type: 'DECIDE_MANY', items });
-      await new Promise((r) => window.setTimeout(r, 0)); // let the saved answers render before reading the draft again
+      all.push(...items);
+      sim = items.reduce((d, i) => saveReviewAnswer(d, i.key, i.answer, i.id, 'ai', i.source), sim);
     }
+    if (all.length) dispatch({ type: 'DECIDE_MANY', items: all });
     setStage(null);
     setDecidingAll(false);
-    if (total) setDecidedNote(`${total} ${total === 1 ? 'point' : 'points'} decided by ${[...sources].join(', ').replace('Rules', 'BriefReady’s rules')}. Check them, then proceed.`);
+    const sources = [...new Set(all.map((i) => i.source))];
+    if (all.length) setDecidedNote(`${all.length} ${all.length === 1 ? 'point' : 'points'} decided by ${sources.join(', ').replace('Rules', 'BriefReady’s rules')}. Check them, then proceed.`);
   };
 
   const addCloud = (a: CloudAddition) => {
@@ -232,6 +235,7 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
 
   return (
     <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
+      <Stepper current="review" dispatch={dispatch} />
       <header className="brief-page__head">
         <div>
           <h2 id="guided-heading" ref={headingRef} tabIndex={-1} className="brief-page__title">Your brief</h2>
@@ -401,11 +405,14 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
               </li>
             ))}
           </ol>
-          <CopyButton label="Copy questions for client" text={() => questionsMessage(draft)} />
+          <CopyButton label="Copy questions for client" text={() => clientMessage(draft)} />
         </section>
       ) : null}
 
       <footer className="brief-page__foot">
+        <button type="button" className="btn btn--primary brief-page__proceed" disabled={decidingAll} onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}>
+          Proceed: see what changed <span aria-hidden="true">→</span>
+        </button>
         <button type="button" className="btn btn--quiet" onClick={onEditRequest}>Edit request</button>
         <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
         <details className="brief-page__source">

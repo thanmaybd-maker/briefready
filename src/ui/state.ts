@@ -47,8 +47,12 @@ export interface CopyFeedback {
 
 export type ResultsTab = 'brief' | 'questions' | 'findings';
 
-/** Which screen a reviewed request shows: the summary, one question at a time, or the full editor. */
-export type AppView = 'review' | 'guide' | 'editor';
+/** Which screen a reviewed request shows: the brief, one question at a time, what changed, the client
+ * questions, or the full editor. */
+export type AppView = 'review' | 'guide' | 'editor' | 'changes' | 'ask';
+
+/** The guided flow's steps, in order. */
+export type ReviewStep = 'review' | 'changes' | 'ask';
 
 export interface GuideState {
   /** Question ids in the order they are asked, fixed when the guide opens. */
@@ -129,6 +133,8 @@ export type AppAction =
   | { type: 'OPEN_GUIDE'; at?: string }
   | { type: 'DECIDE_QUESTION'; id: string; key: DecisionKey; answer: string; source?: string }
   | { type: 'DECIDE_MANY'; items: { id: string; key: DecisionKey; answer: string; source: string }[] }
+  | { type: 'ANSWER_QUESTION'; id: string; key: DecisionKey; answer: string }
+  | { type: 'GO_STEP'; step: ReviewStep }
   | { type: 'UNDO_DECISION'; key: DecisionKey }
   | { type: 'GUIDE_ANSWER'; id: string; text: string }
   | { type: 'GUIDE_TARGET'; id: string; key: DecisionKey }
@@ -418,6 +424,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       if (!state.draft || !action.answer.trim()) return state;
       return updateDraft(state, (d) => saveReviewAnswer(d, action.key, action.answer, action.id, 'ai', action.source));
     }
+
+    case 'ANSWER_QUESTION': {
+      // The person answered a client question themselves (from the client-questions cards).
+      if (!state.draft || !action.answer.trim()) return state;
+      return updateDraft(state, (d) => saveReviewAnswer(d, action.key, action.answer, action.id, 'person'));
+    }
+
+    case 'GO_STEP':
+      return state.draft ? { ...state, view: action.step } : state;
 
     case 'DECIDE_MANY': {
       // "Let AI decide all": every answer lands in one update, so the brief changes once, not point by point.

@@ -32,13 +32,17 @@ export const TOUR_PALETTES: Palette[] = [
 ];
 
 /** Scene centres along the path, and where the camera stands for each (objects sit right of centre). */
+const FOV = 42;
 const CENTRES = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(90, 6, -50), new THREE.Vector3(190, -2, -20), new THREE.Vector3(290, 4, -70)];
 
-function cameraFor(i: number, mobile: boolean): { pos: THREE.Vector3; look: THREE.Vector3 } {
+function cameraFor(i: number, mobile: boolean, aspect = 0.46): { pos: THREE.Vector3; look: THREE.Vector3 } {
   const c = CENTRES[i]!;
   // Desktop: the panel is on the left, so the camera looks a little left of the object.
   const look = c.clone().add(new THREE.Vector3(mobile ? 5 : -2, mobile ? -4 : 0, 0));
-  const pos = c.clone().add(new THREE.Vector3(mobile ? 0 : -4, mobile ? 4 : 3, mobile ? 36 : 27));
+  // Phone: back off until each scene's widest object (about 19 units) fits the narrow portrait view.
+  const halfH = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * Math.max(0.3, aspect);
+  const far = mobile ? Math.min(64, Math.max(36, 9.5 / halfH)) : 27;
+  const pos = c.clone().add(new THREE.Vector3(mobile ? 0 : -4, mobile ? 4 + (far - 36) * 0.12 : 3, far));
   return { pos, look };
 }
 
@@ -463,7 +467,7 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   const bg = new THREE.Color(TOUR_PALETTES[0]!.bg);
   scene.background = bg;
   scene.fog = new THREE.Fog(bg.clone(), TOUR_PALETTES[0]!.fogNear, TOUR_PALETTES[0]!.fogFar);
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 600);
   // A soft studio environment so metal reads as metal and the lens has something to refract.
   const pmrem = new THREE.PMREMGenerator(renderer);
   const roomEnv = new RoomEnvironment();
@@ -498,7 +502,7 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   window.addEventListener('resize', resize);
 
   let current = 0;
-  const startCam = cameraFor(0, opts.mobile);
+  const startCam = cameraFor(0, opts.mobile, camera.aspect);
   // The tour opens with a short push in toward the paper.
   camera.position.copy(startCam.pos).add(new THREE.Vector3(0, 2, 14));
   const look = startCam.look.clone();
@@ -564,8 +568,8 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   return {
     goTo(i: number) {
       return new Promise<void>((resolve) => {
-        const from = cameraFor(current, opts.mobile);
-        const to = cameraFor(i, opts.mobile);
+        const from = cameraFor(current, opts.mobile, camera.aspect);
+        const to = cameraFor(i, opts.mobile, camera.aspect);
         const pal: [Palette, Palette] = [TOUR_PALETTES[current]!, TOUR_PALETTES[i]!];
         const mid = from.pos.clone().lerp(to.pos, 0.5).add(new THREE.Vector3(0, 9, 18));
         const finish = () => {

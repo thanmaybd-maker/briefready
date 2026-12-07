@@ -413,13 +413,21 @@ export async function callAi(input: CloudInput, options: AiChainOptions): Promis
   if (options.gemini) {
     const g = options.gemini;
     attempts.push({ name: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: g.model, fetcher: options.fetcher, signal }) });
+    // Free-tier quotas are per model, so a busy or failing primary model gets one try on the second model.
+    if (g.model !== FALLBACK_MODEL) {
+      attempts.push({ name: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal }) });
+    }
   }
   for (const p of options.extras) attempts.push({ name: p.name, run: (signal) => callOpenAiCompatible(input, p, options.fetcher, signal) });
   if (!attempts.length) throw new GatewayError(503, 'No AI provider is configured.');
   let last: unknown = null;
   let sawQuota = false;
+  let lastName = '';
   for (const a of attempts) {
     if (options.signal.aborted) break;
+    // A provider that hung (timeout, network) is down for both models: move straight to the next provider.
+    if (a.name === lastName && !(last instanceof GatewayError)) continue;
+    lastName = a.name;
     try {
       const signal = AbortSignal.any([options.signal, AbortSignal.timeout(options.perProviderMs ?? 12_000)]);
       return { ...(await a.run(signal)), provider: a.name };

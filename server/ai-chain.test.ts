@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callAi, extraProviders, GatewayError, parseDecisions, parseInput, type DecideInput } from './gemini-core';
+import { callAi, extraProviders, FALLBACK_MODEL, GatewayError, parseDecisions, parseInput, type DecideInput } from './gemini-core';
 
 const decide: DecideInput = {
   mode: 'decide',
@@ -65,18 +65,34 @@ describe('callAi: the provider chain', () => {
     }) as unknown as typeof fetch;
     const out = await callAi(decide, { gemini: { apiKey: 'k', model: 'gemini-x' }, extras, fetcher, signal: new AbortController().signal });
     expect(out.provider).toBe('openrouter');
-    expect(seen).toEqual(['gemini', 'groq', 'openrouter']);
+    expect(seen).toEqual(['gemini', 'gemini', 'groq', 'openrouter']);
   });
 
-  it('moves on when a provider hangs past its time slot', async () => {
+  it('tries a second Gemini model, with its own free quota, before leaving Gemini', async () => {
+    const urls: string[] = [];
+    const fetcher = (async (u: string) => {
+      const url = String(u);
+      urls.push(url);
+      return url.includes('gemini-x:') ? new Response('{}', { status: 429 }) : geminiReply(answers);
+    }) as unknown as typeof fetch;
+    const out = await callAi(decide, { gemini: { apiKey: 'k', model: 'gemini-x' }, extras, fetcher, signal: new AbortController().signal });
+    expect(out.provider).toBe('gemini');
+    expect(urls).toHaveLength(2);
+    expect(urls[1]).toContain(`/models/${FALLBACK_MODEL}:generateContent`);
+  });
+
+  it('moves on when a provider hangs past its time slot, without waiting on its second model too', async () => {
+    let google = 0;
     const fetcher = ((u: string, init: RequestInit) => {
       if (String(u).includes('googleapis')) {
+        google++;
         return new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
       }
       return Promise.resolve(openAiReply(answers));
     }) as unknown as typeof fetch;
     const out = await callAi(decide, { gemini: { apiKey: 'k', model: 'gemini-x' }, extras, fetcher, signal: new AbortController().signal, perProviderMs: 50 });
     expect(out.provider).toBe('groq');
+    expect(google).toBe(1);
   });
 
   it('reports 429 when every provider is busy, and 503 when none is configured', async () => {

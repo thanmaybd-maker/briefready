@@ -104,7 +104,7 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
         for (let q = queue.shift(); q && !budget.aborted; q = queue.shift()) {
           try {
             const options = await each({ request: review.request, question: q.text, decision: keyOf(q), currentValue: '' }, withTimeout(budget, 10_000));
-            for (const o of options) take(q, o, 'Gemini');
+            for (const o of options) take(q, o, 'AI'); // suggest mode does not say which model answered
           } catch {
             // The next tier answers it.
           }

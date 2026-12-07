@@ -49,7 +49,7 @@ describe('decideOpenPoints: every open point always gets an answer', () => {
       each: async () => { each++; return ['A sensible default the client can confirm.']; },
     });
     expect(each).toBe(qs.length);
-    expect(items.every((i) => i.source === 'Gemini')).toBe(true);
+    expect(items.every((i) => i.source === 'AI')).toBe(true);
   });
 
   it('uses Chrome AI when the cloud fails, then the rules for anything left', async () => {
@@ -87,6 +87,16 @@ describe('ruleAnswer', () => {
       expect(a.length).toBeGreaterThan(5);
       expect(a).not.toMatch(/\[/);
     }
+  });
+
+  it('keeps a style word to Visual assets: features and platform never get a description of the look', () => {
+    const request = 'Build a modern, premium website quickly';
+    expect(ruleAnswer('assets', request, 'You wrote "modern". What does that look like to you?')).toMatch(/clean, modern look/);
+    for (const key of ['features', 'platform'] as const) {
+      const a = ruleAnswer(key, request, key === 'features' ? 'What should visitors be able to do on it?' : 'Do you prefer a platform?');
+      expect(a).not.toMatch(/\blook\b/);
+    }
+    expect(ruleAnswer('platform', request, 'Do you prefer a platform?')).toMatch(/platform/i);
   });
 });
 
