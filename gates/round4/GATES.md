@@ -63,4 +63,4 @@ Scope: finish the UI before any engine work. Branch `round4` off `f234549`; push
 - [x] G21: Full e2e suite passes (desktop and mobile).
   EVIDENCE: Final run with the Skip-button test: 112 tests, 105 passed, 7 skipped (project-conditional `test.skip` in the layout and workflow specs, by design), 0 failed, 3.2 min.
 - [ ] G22: Committed, pushed to main, deploy green; live wall shows distinct posters; live decide-all with a clean console.
-  EVIDENCE: pending
+  EVIDENCE: partial. Committed `774afcf` on `round4` and pushed that branch. BLOCKED: the push to `main` (which deploys Pages) was refused by the session's auto-mode check and needs the owner's approval; the live wall and live decide-all checks wait on that deploy.
