@@ -55,6 +55,25 @@
   flex-wrap: wrap;
 }
 
+.masthead__home {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -6px -8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.masthead__home:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+@media (hover: hover) {
+  .masthead__home:hover { background: var(--color-paper-2); }
+}
+
 .masthead__wordmark {
   font-family: var(--font-display);
   font-weight: 700;
@@ -250,15 +269,16 @@
 }
 
 .btn--secondary {
-  background: transparent;
-  color: var(--color-accent);
-  border: var(--rule-hair) solid var(--color-accent);
+  /* Ink, not coral: the signal colour is kept for the one primary action on a screen. */
+  background: var(--color-sheet);
+  color: var(--color-ink);
+  border: var(--rule-hair) solid var(--color-ink);
   padding-inline: var(--space-sm);
 }
 
 @media (hover: hover) {
   .btn--secondary:hover:not(:disabled) {
-    background: var(--color-confirmed-bg);
+    background: var(--color-paper-2);
   }
 }
 
@@ -282,7 +302,7 @@
   padding-inline: var(--space-xs);
   border: 0;
   background: transparent;
-  color: var(--color-accent);
+  color: var(--color-ink);
   font-weight: 600;
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -291,6 +311,7 @@
 
 @media (hover: hover) {
   .btn--link:hover:not(:disabled) {
+    color: var(--color-accent);
     text-decoration-thickness: 2px;
   }
 }
@@ -2712,7 +2733,7 @@
   border-radius: var(--radius-card);
   background: var(--color-sheet);
 }
-.compare__col--now { border-color: var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); }
+.compare__col--now { border-color: var(--color-ink); box-shadow: var(--shadow-card); }
 .compare__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 .compare__title {
   margin: 0;
@@ -2830,10 +2851,10 @@
   display: grid;
   gap: var(--space-md);
   padding: var(--space-xl);
-  border: 1.5px solid var(--color-ink);
+  border: 1px solid var(--color-ink);
   border-radius: 10px;
   background: var(--color-sheet);
-  box-shadow: 6px 6px 0 var(--color-ink);
+  box-shadow: var(--shadow-card);
   transform-origin: 50% 100%;
 }
 .qcard--enter { animation: qcard-in 300ms var(--ease-out) both; }
@@ -2922,13 +2943,12 @@
   .upd-list__row { grid-template-columns: 1fr; }
   .upd-list__row .tag { grid-column: 1; }
   .compare__col { padding: var(--space-md); }
-  .compare__col--now { box-shadow: 3px 3px 0 var(--color-ink); }
   .ask__head { flex-direction: column-reverse; align-items: stretch; gap: var(--space-sm); }
   .ask__score { grid-template-columns: auto 1fr; justify-items: start; align-items: center; column-gap: var(--space-sm); }
   .ask__streak { position: static; grid-column: 2; justify-self: start; }
   .ring { inline-size: 56px; block-size: 56px; }
   .ring__val { font-size: var(--text-sm); }
-  .qcard { padding: var(--space-md); box-shadow: 4px 4px 0 var(--color-ink); }
+  .qcard { padding: var(--space-md); }
   .qcard__text { font-size: var(--text-xl); }
   .qcard__actions .btn, .send__actions .btn, .step-page__foot .btn { flex: 1 1 100%; }
   .step-page__foot .btn--primary { min-inline-size: 0; order: -1; }
@@ -2937,4 +2957,55 @@
 @media (prefers-reduced-motion: reduce) {
   .qcard--enter, .qcard--leave-keep, .qcard--leave-answer, .qcard--leave-drop, .ask__streak { animation: none; }
   .ring__fill, .settle-meter__fill, .ask__progress span, .qopt, .stepper__btn { transition: none; }
+}
+
+
+/* ============================================================
+ * Round 4 "Terminal restraint": mono for small labels and metadata, a soft lift for white cards on the page.
+ * ============================================================ */
+.masthead__subtitle,
+.opening-example__label,
+.opening-example__question-label,
+.opening-example__chip,
+.composer__label,
+.composer__hint,
+.compare__title,
+.qcard__meta,
+.send__label,
+.upd-list__title,
+.upd-open__label,
+.ask__score-label,
+.settle-meter__val,
+.stepper__num,
+.tag,
+.btn kbd {
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+}
+.opening-example__label,
+.composer__label,
+.compare__title,
+.qcard__meta,
+.send__label,
+.upd-open__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.composer,
+.opening-example__card,
+.compare__col,
+.settle-meter,
+.send__preview {
+  box-shadow: var(--shadow-card);
+}
+
+/* Headings that take focus when a step opens: a calm ring (3.5:1 on white), not the coral of an action. */
+.step-page__title:focus-visible,
+.guided__title:focus-visible,
+[tabindex="-1"]:is(h1, h2, h3):focus-visible {
+  outline: 2px solid var(--color-rule-2);
+  outline-offset: 4px;
+  border-radius: 2px;
 }

@@ -9,6 +9,7 @@ import './styles/app.css';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { mountIntro } from './intro/mount';
+import { REPLAY_INTRO_EVENT } from './intro/show';
 
 document.documentElement.classList.add('js');
 
@@ -22,4 +23,9 @@ if (rootEl) {
     </StrictMode>,
   );
   mountIntro(rootEl);
+  // The masthead wordmark plays the intro again over the current work; a reload never does.
+  window.addEventListener(REPLAY_INTRO_EVENT, (e) => {
+    const from = (e as CustomEvent<HTMLElement | null>).detail ?? null;
+    mountIntro(rootEl, { force: true, returnFocus: from });
+  });
 }

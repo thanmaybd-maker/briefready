@@ -69,6 +69,18 @@ describe('storage utility', () => {
     expect(loadSession(store).data).toBeNull();
   });
 
+  it('keeps the step the person was on, and ignores an unknown step', () => {
+    const store = makeMockStorage();
+    const text = 'Build a modern website quickly';
+    const draft = createDraft(analyze(text));
+    saveSession({ request: text, draft, findingChanges: [], view: 'changes' }, store);
+    expect(loadSession(store).data?.view).toBe('changes');
+    const raw = JSON.parse(store.getItem(STORAGE_KEY)!) as Record<string, unknown>;
+    store.setItem(STORAGE_KEY, JSON.stringify({ ...raw, view: 'somewhere' }));
+    expect(loadSession(store).data?.view).toBeUndefined();
+    expect(loadSession(store).data?.request).toBe(text);
+  });
+
   it('discards version-mismatched, element-corrupted ([null]), or malformed payloads without throwing', () => {
     const store = makeMockStorage();
     store.setItem(STORAGE_KEY, JSON.stringify({ v: 99, request: 'old' }));

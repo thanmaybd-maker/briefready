@@ -18,11 +18,16 @@ class IntroBoundary extends Component<{ onFail: () => void; children: ReactNode 
 }
 
 /**
- * Plays the opening intro over the app when `shouldShowIntro()` says so. The intro and three.js load as
- * their own chunk, so returning visitors and automated runs never download them.
+ * Plays the opening intro over the app when `shouldShowIntro()` says so, or always with `force` (the
+ * masthead wordmark replays it). The app underneath keeps its state. The intro and three.js load as their
+ * own chunk, so returning visitors and automated runs never download them until asked.
  */
-export function mountIntro(appRoot: HTMLElement): void {
-  if (!shouldShowIntro()) return;
+let playing = false;
+
+export function mountIntro(appRoot: HTMLElement, opts: { force?: boolean; returnFocus?: HTMLElement | null } = {}): void {
+  if (playing) return;
+  if (!opts.force && !shouldShowIntro()) return;
+  playing = true;
   const html = document.documentElement;
   html.classList.add('intro-active');
   appRoot.inert = true;
@@ -45,6 +50,8 @@ export function mountIntro(appRoot: HTMLElement): void {
     window.setTimeout(() => {
       root.unmount();
       host.remove();
+      playing = false;
+      opts.returnFocus?.focus({ preventScroll: true });
     }, 0);
   };
 

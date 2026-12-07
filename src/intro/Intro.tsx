@@ -1,25 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { prefersReducedMotion } from '../utils/motion';
 import { OPENING_VIDEO, ROOMS } from './content';
-import { collectDotRects, startDotField, type DotField } from './dotField';
+import { startDotField, type DotField } from './dotField';
 import { smoothstep } from './motion';
 import { startPosterWall, type PosterWall } from './posterWall';
-import { markIntroSeen } from './show';
+import { AUTO_REVEAL_MS, markIntroSeen } from './show';
 import { startTour, type Tour } from './tour';
 import './intro.css';
 
 /**
  * wall    the Peacock-style poster wall with the wordmark (or the opening clip, when one is set)
- * dots    the dot matrix rains in and settles into the product window
+ * dots    "BriefReady" printed in thousands of glyphs of a real brief, standing from the first frame
  * ready   the dots are interactive; Start a brief or Take the tour
- * enter   the dots sharpen into the real window and the camera pushes through it onto the app
+ * enter   the glyphs settle onto their letters, become the solid title, and the title pushes through onto the app
  * tour    four 3D scenes; the last one opens the app
  */
 type Phase = 'video' | 'wall' | 'wall-out' | 'dots' | 'ready' | 'enter' | 'tour' | 'exit';
 
 const WALL_MS = 4200;
 const LAST = ROOMS.length - 1;
-const STATION = ['night', 'graphite', 'indigo', 'day'] as const;
+const STATION = ['coral', 'cobalt', 'indigo', 'day'] as const;
 
 export interface IntroProps {
   /** Make the app visible underneath (the overlay is still on top). */
@@ -41,45 +41,6 @@ function BrandMark({ className }: { className?: string }) {
   );
 }
 
-/* ---------- the product window: the dot target, and the window the camera flies through ---------- */
-
-function ProductWindow({ state, ref }: { state: 'hidden' | 'sharp' | 'gone'; ref: Ref<HTMLDivElement> }) {
-  return (
-    <div ref={ref} className={`pw pw--${state}`} aria-hidden="true">
-      <div className="pw__bar">
-        <BrandMark className="pw__mark" />
-        <span className="pw__app" data-dot="text">BriefReady</span>
-        <span className="pw__crumb" data-dot="text">Your brief</span>
-      </div>
-      <div className="pw__body">
-        <p className="pw__label" data-dot="text">Client request</p>
-        <p className="pw__quote">
-          <span data-dot="text">“Build a </span>
-          <span className="pmark pmark--u" data-dot="unclear">modern</span>
-          <span data-dot="text"> </span>
-          <span className="pmark pmark--c" data-dot="confirmed">website</span>
-          <span data-dot="text"> </span>
-          <span className="pmark pmark--u" data-dot="unclear">quickly</span>
-          <span data-dot="text">.”</span>
-        </p>
-        <div className="pw__strip">
-          {Array.from({ length: 12 }, (_, i) => (
-            <span key={i} className={`pw__seg${i === 0 ? ' is-on' : ''}`} data-dot={i === 0 ? 'confirmed' : undefined} />
-          ))}
-        </div>
-        <p className="pw__settled" data-dot="text">1 of 12 decisions settled</p>
-        <div className="pw__q">
-          <span className="pw__qlabel" data-dot="text">Ask the client</span>
-          <span className="pw__qtext" data-dot="text">What date should the website go live?</span>
-        </div>
-        <div className="pw__actions">
-          <span className="pw__btn" data-dot="accent">Copy brief</span>
-          <span className="pw__btn pw__btn--ghost" data-dot="text">Copy as AI prompt</span>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /* ---------- tour panels ---------- */
 
@@ -134,7 +95,6 @@ export function Intro({ onReveal, onDone }: IntroProps) {
   const reduced = useMemo(() => prefersReducedMotion(), []);
   const mobile = useMemo(() => window.innerWidth < 720, []);
   const [phase, setPhase] = useState<Phase>(OPENING_VIDEO ? 'video' : 'wall');
-  const [product, setProduct] = useState<'hidden' | 'sharp' | 'gone'>('hidden');
   const [room, setRoom] = useState(0);
   const [moving, setMoving] = useState(false);
   const [skipping, setSkipping] = useState(false);
@@ -143,7 +103,6 @@ export function Intro({ onReveal, onDone }: IntroProps) {
   const wallHostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const tourHostRef = useRef<HTMLDivElement>(null);
-  const productRef = useRef<HTMLDivElement>(null);
   const ctaRef = useRef<HTMLButtonElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const wall = useRef<PosterWall | null>(null);
@@ -198,81 +157,65 @@ export function Intro({ onReveal, onDone }: IntroProps) {
     let alive = true;
     const start = () => {
       if (!alive) return;
-      const el = productRef.current;
       const host = stageRef.current;
-      if (!el || !host) {
-        setProduct('sharp');
-        setPhase('ready');
-        return;
-      }
-      dots.current = startDotField(host, {
-        reduced,
-        spacing: mobile ? 6 : 7,
-        onSettled: () => alive && setPhase((p) => (p === 'dots' ? 'ready' : p)),
-      });
+      dots.current = host
+        ? startDotField(host, {
+            reduced,
+            onSettled: () => alive && setPhase((p) => (p === 'dots' ? 'ready' : p)),
+          })
+        : null;
       if (!dots.current) {
-        setProduct('sharp');
         setPhase('ready');
         return;
       }
-      dots.current.build(collectDotRects(el));
+      dots.current.build();
     };
-    const ready = document.fonts ? document.fonts.ready : Promise.resolve();
-    ready.then(() => requestAnimationFrame(start), () => requestAnimationFrame(start));
-    // A safety net: the buttons appear even if the dots never report that they settled.
+    // The title is drawn in Zilla Slab: wait for it so the glyphs land on the real letterforms.
+    const fonts = document.fonts
+      ? Promise.all([document.fonts.load('700 100px "Zilla Slab"'), document.fonts.ready]).catch(() => undefined)
+      : Promise.resolve();
+    void fonts.then(() => requestAnimationFrame(start));
+    // A safety net: the buttons appear even if the glyphs never report that they settled.
     const net = window.setTimeout(() => alive && setPhase((p) => (p === 'dots' ? 'ready' : p)), 5000);
     return () => {
       alive = false;
       clearTimeout(net);
     };
-  }, [phase, reduced, mobile]);
-
-  // Rebuild the dots on resize, so they stay on the window's real layout.
-  useEffect(() => {
-    if (phase !== 'dots' && phase !== 'ready') return;
-    let t = 0;
-    const onResize = () => {
-      clearTimeout(t);
-      t = window.setTimeout(() => {
-        const el = productRef.current;
-        if (el && dots.current) dots.current.build(collectDotRects(el));
-      }, 160);
-    };
-    window.addEventListener('resize', onResize);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('resize', onResize);
-    };
-  }, [phase]);
+  }, [phase, reduced]);
 
   useEffect(() => {
     if (phase === 'ready') ctaRef.current?.focus({ preventScroll: true });
   }, [phase]);
 
-  /* Start a brief: sharpen, push through the window, land on the app */
+  /* Start a brief: the glyphs become the solid title, the title pushes through, the app is there */
   const enterApp = useCallback(async () => {
     if (busy.current || phase !== 'ready') return;
     busy.current = true;
     setPhase('enter');
-    setProduct('sharp');
     onReveal();
-    await dots.current?.sharpen(reduced ? 0 : 650);
-    dots.current?.stop();
-    dots.current = null;
-    setProduct('gone');
+    await dots.current?.resolve(reduced ? 0 : 750);
     const overlay = overlayRef.current;
     if (overlay && !reduced) overlay.classList.add('is-leaving');
-    window.setTimeout(finish, reduced ? 0 : 900);
+    await dots.current?.exit(reduced ? 0 : 650);
+    dots.current?.stop();
+    dots.current = null;
+    window.setTimeout(finish, reduced ? 0 : 120);
   }, [phase, reduced, onReveal, finish]);
+
+  // Nobody chose after two minutes on the dots, even while playing with them: reveal the app anyway.
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const id = window.setTimeout(() => void enterApp(), AUTO_REVEAL_MS);
+    return () => clearTimeout(id);
+  }, [phase, enterApp]);
 
   /* Take the tour */
   const startTheTour = useCallback(async () => {
     if (busy.current || phase !== 'ready') return;
     busy.current = true;
-    await dots.current?.sharpen(reduced ? 0 : 450);
+    await dots.current?.exit(reduced ? 0 : 450);
     dots.current?.stop();
     dots.current = null;
-    setProduct('gone');
     setPhase('tour');
     setRoom(0);
     busy.current = false;
@@ -392,8 +335,8 @@ export function Intro({ onReveal, onDone }: IntroProps) {
 
       {showStage ? (
         <div className={`intro-stage${phase === 'enter' ? ' is-entering' : ''}`} ref={stageRef}>
-          <ProductWindow ref={productRef} state={product} />
-          {phase === 'ready' ? <p className="intro-stage__hint" aria-hidden="true">{mobile ? 'Touch and drag the dots' : 'Move over the dots. Press and hold to pull them in.'}</p> : null}
+          <h2 className="visually-hidden">BriefReady</h2>
+          {phase === 'ready' ? <p className="intro-stage__hint" aria-hidden="true">{mobile ? 'Touch and drag the letters. Hold to pull them in.' : 'Move over the letters. Press and hold to pull them in.'}</p> : null}
         </div>
       ) : null}
 
@@ -430,7 +373,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
           </button>
           <button type="button" className="ibtn ibtn--ghost" onClick={() => void startTheTour()}>Take the tour</button>
         </div>
-        <p className="intro-cta__hint">The tour shows four scenes in about 20 seconds. Esc skips.</p>
+        <p className="intro-cta__hint">The tour shows four scenes in about 20 seconds. Esc skips. The app opens by itself after two minutes.</p>
       </div>
 
       {phase !== 'exit' && phase !== 'enter' ? (

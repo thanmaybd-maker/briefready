@@ -9,12 +9,17 @@ export interface FindingChange {
   dismissed?: boolean;
 }
 
+/** The screen a reload returns to. The guide is not saved; a reload inside it lands on the brief. */
+export type StoredView = 'review' | 'changes' | 'ask' | 'editor';
+const STORED_VIEWS: readonly string[] = ['review', 'changes', 'ask', 'editor'];
+
 export interface StoredSession {
   v: 1;
   request: string;
   draft: Draft;
   findingChanges: FindingChange[];
   savedAt: string;
+  view?: StoredView;
 }
 
 export interface LoadResult {
@@ -122,6 +127,7 @@ export function loadSession(storage?: Storage): LoadResult {
         draft: parsed.draft,
         findingChanges: parsed.findingChanges,
         savedAt: parsed.savedAt,
+        ...(typeof parsed.view === 'string' && STORED_VIEWS.includes(parsed.view) ? { view: parsed.view as StoredView } : {}),
       },
       ok: true,
     };
@@ -144,6 +150,7 @@ export function saveSession(
       draft: payload.draft,
       findingChanges: payload.findingChanges,
       savedAt: new Date().toISOString(),
+      ...(payload.view ? { view: payload.view } : {}),
     };
     store.setItem(STORAGE_KEY, JSON.stringify(record));
     return true;

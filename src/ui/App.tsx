@@ -16,6 +16,7 @@ import { ResultsTabs } from './ResultsTabs';
 import { appReducer, deriveReview, INITIAL_STATE, isResultStale, type ResultsTab } from './state';
 import { StatusBanners } from './StatusBanners';
 import { useLocalAi, useLocalAiSettled } from './useLocalAi';
+import { REPLAY_INTRO_EVENT } from '../intro/show';
 
 function readTabFromUrl(): ResultsTab | null {
   if (typeof window === 'undefined') return null;
@@ -134,9 +135,10 @@ export function App() {
       request: state.reviewed.text,
       draft: state.draft,
       findingChanges: state.reviewed.findingChanges,
+      view: state.view === 'guide' ? 'review' : state.view,
     });
     if (!ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
-  }, [state.reviewed, state.draft, state.storageOk]);
+  }, [state.reviewed, state.draft, state.storageOk, state.view]);
 
   const review = useMemo(
     () => deriveReview(state.reviewed, state.aiEnhanced),
@@ -330,7 +332,16 @@ export function App() {
       <header className="masthead">
         <div className="container masthead__inner">
           <div className="masthead__brand">
-            <h1 className="masthead__wordmark">BriefReady</h1>
+            <h1 className="masthead__wordmark">
+              <button
+                type="button"
+                className="masthead__home"
+                title="Play the intro again"
+                onClick={(e) => window.dispatchEvent(new CustomEvent(REPLAY_INTRO_EVENT, { detail: e.currentTarget }))}
+              >
+                BriefReady
+              </button>
+            </h1>
             <span className="masthead__subtitle">Evidence-first project brief review</span>
           </div>
           <div className="masthead__actions">

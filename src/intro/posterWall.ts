@@ -7,7 +7,7 @@
  * network), motion is time-based instead of every third frame, and everything is disposed on stop.
  */
 import * as THREE from 'three';
-import { atlasCell, drawPosterAtlas, POSTERS } from './posters';
+import { atlasCell, drawPosterAtlas } from './posters';
 
 export const POSTER = { h: 40, w: 27, padding: 2, cols: 11, rows: 10 } as const;
 /** Reference speed: 0.3 units every 3rd frame at 60 fps = 6 units per second. */
@@ -54,6 +54,11 @@ function posterGeometry(shape: THREE.Shape, i: number): THREE.ShapeGeometry {
   return geo;
 }
 
+/** The poster shown in a wall slot: every slot has its own, so nothing on the wall repeats. */
+export function slotPoster(row: number, col: number): number {
+  return row * POSTER.cols + col;
+}
+
 export interface PosterWall {
   /** Adds a burst of speed, as the reference does on mousewheel. */
   nudge(deltaY: number): void;
@@ -69,10 +74,20 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean }): 
   } catch {
     return null;
   }
-  const atlasCanvas = drawPosterAtlas();
+  let atlasCanvas = drawPosterAtlas();
   if (!atlasCanvas) {
     renderer.dispose();
     return null;
+  }
+  // The atlas is 2112 × 2840; a GPU with a smaller texture limit gets a scaled copy instead of a black wall.
+  const maxTex = renderer.capabilities.maxTextureSize;
+  if (atlasCanvas.width > maxTex || atlasCanvas.height > maxTex) {
+    const k = maxTex / Math.max(atlasCanvas.width, atlasCanvas.height);
+    const small = document.createElement('canvas');
+    small.width = Math.floor(atlasCanvas.width * k);
+    small.height = Math.floor(atlasCanvas.height * k);
+    small.getContext('2d')?.drawImage(atlasCanvas, 0, 0, small.width, small.height);
+    atlasCanvas = small;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0x000000, 1);
@@ -86,7 +101,7 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean }): 
 
   const shape = new THREE.Shape();
   roundedRect(shape, 0, 0, POSTER.w, POSTER.h, 3);
-  const geometries = POSTERS.map((_, i) => posterGeometry(shape, i));
+  const geometries: THREE.ShapeGeometry[] = [];
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, map: texture, roughness: 0.55, metalness: 0 });
 
   const group = new THREE.Group();
@@ -97,17 +112,16 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean }): 
 
   const rows: THREE.Group[] = [];
   let y = 0;
-  let n = 0;
   for (let r = 0; r < POSTER.rows; r++) {
     y += ROW_STEP;
     const row = new THREE.Group();
     row.position.y = y;
     for (let c = 0; c < POSTER.cols; c++) {
-      // A stride that never lines the same poster up in a column or a row.
-      const mesh = new THREE.Mesh(geometries[(n * 7 + r * 3) % geometries.length]!, material);
+      const geo = posterGeometry(shape, slotPoster(r, c));
+      geometries.push(geo);
+      const mesh = new THREE.Mesh(geo, material);
       mesh.position.x = c * (POSTER.w + POSTER.padding);
       row.add(mesh);
-      n++;
     }
     group.add(row);
     rows.push(row);

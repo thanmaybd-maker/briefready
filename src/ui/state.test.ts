@@ -233,4 +233,14 @@ describe('appReducer', () => {
     expect(restored.draft?.fields.find((f) => f.key === 'deadline')?.value).toBe('15 May 2027');
     expect(restored.draft?.fields.find((f) => f.key === 'deadline')?.edited).toBe(true);
   });
+
+  it('a reload lands on the step the person was on, and on the editor when the session predates steps', () => {
+    const text = 'Build a modern website quickly';
+    const s1 = appReducer(INITIAL_STATE, { type: 'LOAD_SAMPLE', text });
+    const base = { v: 1 as const, request: text, draft: s1.draft!, findingChanges: [], savedAt: new Date().toISOString() };
+    for (const view of ['review', 'changes', 'ask', 'editor'] as const) {
+      expect(appReducer(INITIAL_STATE, { type: 'RESTORE_SESSION', session: { ...base, view } }).view).toBe(view);
+    }
+    expect(appReducer(INITIAL_STATE, { type: 'RESTORE_SESSION', session: base }).view).toBe('editor');
+  });
 });

@@ -5,6 +5,10 @@
  */
 
 export const INTRO_SEEN_KEY = 'briefready:intro-seen';
+/** If nobody picks Start a brief or the tour, the dots reveal the app by themselves after this long. */
+export const AUTO_REVEAL_MS = 120_000;
+/** Fired on window by the masthead wordmark: play the intro again over the current work. */
+export const REPLAY_INTRO_EVENT = 'briefready:replay-intro';
 
 export interface IntroEnv {
   search: string;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decideIntro } from './show';
-import { loopRows, POSTER } from './posterWall';
+import { loopRows, POSTER, slotPoster } from './posterWall';
 import { atlasCell, POSTERS } from './posters';
-import { classify, PHYS, stepDot } from './dotField';
+import { PHYS, softwareGl, stepDot } from './dotField';
 import { TOUR_PALETTES } from './tour';
 
 describe('decideIntro', () => {
@@ -58,6 +58,27 @@ describe('poster wall (port of the reference loop)', () => {
     }
   });
 
+  it('has a unique poster for every slot on the wall: no title or line appears twice', () => {
+    const slots = POSTER.cols * POSTER.rows;
+    expect(POSTERS.length).toBeGreaterThanOrEqual(slots);
+    expect(new Set(POSTERS.map((p) => p.title.toLowerCase())).size).toBe(POSTERS.length);
+    expect(new Set(POSTERS.map((p) => p.line.toLowerCase())).size).toBe(POSTERS.length);
+    const used = new Set<number>();
+    for (let r = 0; r < POSTER.rows; r++) for (let c = 0; c < POSTER.cols; c++) used.add(slotPoster(r, c));
+    expect(used.size).toBe(slots);
+    for (const i of used) expect(i).toBeLessThan(POSTERS.length);
+  });
+
+  it('never puts the same look (palette and layout) side by side in a row', () => {
+    for (let r = 0; r < POSTER.rows; r++) {
+      for (let c = 1; c < POSTER.cols; c++) {
+        const a = POSTERS[slotPoster(r, c - 1)]!;
+        const b = POSTERS[slotPoster(r, c)]!;
+        expect(`${a.bg.join()}|${a.layout}` === `${b.bg.join()}|${b.layout}`, `row ${r} col ${c}`).toBe(false);
+      }
+    }
+  });
+
   it('uses no green in any poster', () => {
     for (const p of POSTERS) {
       for (const hex of [...p.bg, p.ink, p.mark]) {
@@ -109,18 +130,6 @@ describe('dot field physics', () => {
     stepDot(p, v, new Float32Array(3), 0, 1 / 120, false, still);
     expect(Math.hypot(v[0]!, v[1]!, v[2]!)).toBeLessThanOrEqual(PHYS.maxSpeed + 1e-3);
   });
-
-  it('classifies marks before text before the frame', () => {
-    const rects = [
-      { x: 0, y: 0, w: 100, h: 100, kind: 'frame' as const },
-      { x: 10, y: 10, w: 50, h: 10, kind: 'text' as const },
-      { x: 20, y: 10, w: 10, h: 10, kind: 'unclear' as const },
-    ];
-    expect(classify(25, 15, rects)).toBe('unclear');
-    expect(classify(12, 15, rects)).toBe('text');
-    expect(classify(80, 80, rects)).toBe('frame');
-    expect(classify(200, 200, rects)).toBeNull();
-  });
 });
 
 describe('tour palettes', () => {
@@ -132,5 +141,22 @@ describe('tour palettes', () => {
       const b = bg & 255;
       expect(g > r + 24 && g > b + 24).toBe(false);
     }
+  });
+});
+
+describe('software GL tier', () => {
+  const fake = (name: string | null) => ({
+    getContext: () =>
+      ({
+        getExtension: () => (name === null ? null : { UNMASKED_RENDERER_WEBGL: 1 }),
+        getParameter: () => name,
+      }) as unknown as WebGLRenderingContext,
+  });
+  it('spots CPU rasterisers and leaves real GPUs alone', () => {
+    expect(softwareGl(fake('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)'))).toBe(true);
+    expect(softwareGl(fake('ANGLE (Mesa, Vulkan 1.4 (llvmpipe (LLVM 20.1.2 256 bits)), llvmpipe)'))).toBe(true);
+    expect(softwareGl(fake('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0)'))).toBe(false);
+    expect(softwareGl(fake('Apple M2'))).toBe(false);
+    expect(softwareGl(fake(null))).toBe(false);
   });
 });

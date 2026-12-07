@@ -640,8 +640,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           draft: restoredDraft,
           storageOk: state.storageOk,
           activeTab: state.activeTab,
-          // A restored session already holds the person's work: show it in the editor.
-          view: 'editor',
+          // A reload lands where the person was; sessions saved before steps existed open the editor.
+          view: action.session.view ?? 'editor',
         };
       } catch {
         return state;

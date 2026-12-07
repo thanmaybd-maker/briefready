@@ -40,6 +40,17 @@ test.describe('Opening intro', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the Skip intro button skips straight to a usable app', async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto('/?intro=1');
+    const intro = page.getByRole('dialog', { name: 'BriefReady introduction' });
+    await expect(intro).toBeVisible();
+    await page.getByRole('button', { name: /Skip intro/ }).click();
+    await expect(intro).toHaveCount(0);
+    await page.getByLabel('Client request').fill('Need a logo');
+    expect(errors).toEqual([]);
+  });
+
   test('Start a brief flies through the window onto the app', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/?intro=1');
@@ -65,5 +76,49 @@ test.describe('Opening intro', () => {
     await walkThrough(page);
     await expect(page.getByRole('heading', { name: 'Turn a client request into a brief' })).toBeVisible();
     await context.close();
+  });
+});
+
+test.describe('Intro timing and replay', () => {
+  test('with no choice, the dots reveal the app by themselves after two minutes', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/?intro=1');
+    const intro = page.getByRole('dialog', { name: 'BriefReady introduction' });
+    await expect(intro).toBeVisible();
+    // Wall (4.2 s), its fade (0.65 s), then the dots; the 5 s safety net brings the buttons at the latest.
+    await page.clock.fastForward(4_300);
+    await page.clock.fastForward(700);
+    await page.clock.fastForward(200);
+    await page.clock.fastForward(5_100);
+    const start = page.getByRole('button', { name: 'Start a brief' });
+    await expect(start).toBeVisible();
+    await page.clock.fastForward(118_000);
+    await expect(intro).toBeVisible();
+    await page.clock.fastForward(2_500);
+    await page.clock.runFor(2_500);
+    await expect(intro).toHaveCount(0);
+    await expect(page.getByLabel('Client request')).toBeVisible();
+  });
+
+  test('the BriefReady wordmark replays the intro over the current step; a reload keeps the step and skips it', async ({ page }) => {
+    await page.goto('/');
+    await page.getByLabel('Client request').fill('Build a modern website quickly');
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
+    const changes = page.getByRole('heading', { name: 'What changed', exact: true });
+    await expect(changes).toBeVisible();
+
+    const wordmark = page.getByRole('button', { name: 'BriefReady', exact: true });
+    await wordmark.click();
+    const intro = page.getByRole('dialog', { name: 'BriefReady introduction' });
+    await expect(intro).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(intro).toHaveCount(0);
+    await expect(changes).toBeVisible();
+    await expect(wordmark).toBeFocused();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'What changed', exact: true })).toBeVisible();
+    await expect(intro).toHaveCount(0);
   });
 });

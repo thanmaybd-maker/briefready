@@ -45,52 +45,58 @@
   --dur-settle: 180ms;  /* field open, count roll, shake */
   --dur-sweep: 320ms;   /* source-trace ink sweep */
 
-  /* Proof desk palette, round 3: paper canvas, pitch-black ink and action (no green), #81511A ambiguity */
-  --color-paper: #f5f5f0;
-  --color-sheet: #fcfcf9;
-  --color-paper-2: #ecece4;
-  --color-paper-3: #e6e6e2;
-  --color-ink: #0a0a0a;
-  --color-ink-2: #262626;
-  --color-muted: #555555;
-  --color-rule: #d6d6ce;
-  /* Field and control borders: #767676 keeps 3:1 non-text contrast on the sheet */
-  --color-rule-2: #767676;
+  /* Signal palette, round 4 (reasons in gates/round4/THEME.md): white cards on a light neutral page,
+     near-black ink, one signal colour (coral) for action and focus only, highlighter yellow for Unclear.
+     No green, no burgundy, no dark mode. Every text pair passes AA (computed). */
+  --color-paper: #f5f5f2;
+  --color-sheet: #ffffff;
+  --color-paper-2: #ebebe6;
+  --color-paper-3: #e2e2dc;
+  --color-ink: #121212;
+  --color-ink-2: #33332f;
+  --color-muted: #5e5e58;
+  --color-rule: #e3e3dd;
+  /* Field and control borders: #8a8a84 keeps 3:1 non-text contrast on white */
+  --color-rule-2: #8a8a84;
 
-  --color-accent: #0a0a0a;
-  --color-accent-strong: #000000;
-  --color-accent-ink: #fafaf6;
-  --color-focus: #0a0a0a;
+  /* Coral: white text on it 4.99:1; as text 4.57:1 on the page, 5:1 on white. */
+  --color-accent: #cc3b1a;
+  --color-accent-strong: #a92f13;
+  --color-accent-ink: #ffffff;
+  --color-focus: #cc3b1a;
   --color-error: #b3261e;
   --color-error-tint: #ffedea;
-  --color-success: #0a0a0a;
+  --color-success: #121212;
 
-  --color-confirmed-ink: #0a0a0a;
-  --color-confirmed-bg: #e4e4de;
-  --color-confirmed-rule: #0a0a0a;
+  --color-confirmed-ink: #121212;
+  --color-confirmed-bg: #eceef2;
+  --color-confirmed-rule: #121212;
 
-  --color-unclear-ink: #4a2800;
-  --color-unclear-bg: #ffeee0;
-  --color-unclear-rule: #81511a;
+  --color-unclear-ink: #5c3d00;
+  --color-unclear-bg: #fff1c2;
+  --color-unclear-rule: #b37a00;
 
-  --color-missing-ink: #444444;
-  --color-missing-bg: #f0f2ef;
-  --color-missing-rule: #8e8e8e;
+  --color-missing-ink: #4a4a45;
+  --color-missing-bg: #f5f5f2;
+  --color-missing-rule: #8a8a84;
 
-  --color-pencil-tint: #ecece6;
-  --color-spotlight-bg: #efe3be;
-  --color-ink-sweep: oklch(97% 0.02 100 / 0.9);
+  --color-pencil-tint: #f0f0ec;
+  --color-spotlight-bg: #fff1c2;
+  --color-ink-sweep: oklch(97% 0.05 95 / 0.9);
 
   --font-display: "Zilla Slab", ui-serif, Georgia, serif;
   --font-body: "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
   --font-outlier: "Spectral", ui-serif, Georgia, serif;
+  /* Small labels and metadata, the Terminal reference's restraint. System faces only: nothing to download. */
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 
   --radius-card: 6px;
   --radius-btn: 6px;
   --radius-input: 4px;
   --radius-pill: 4px;
   --rule-hair: 1px;
-  --shadow-card: none;
+  /* A soft lift so white cards stand off the page; no hard offset shadows. */
+  --shadow-card: 0 1px 2px rgb(18 18 18 / 0.05), 0 8px 24px -12px rgb(18 18 18 / 0.12);
   --tracking-display: -0.02em;
   --display-weight: 700;
 
