@@ -1,8 +1,7 @@
 import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Intro } from './Intro';
 import { shouldShowIntro } from './show';
-import './intro.css';
+import './boot.css';
 
 /** If anything in the intro throws, drop it and show the app; the intro is never worth a broken page. */
 class IntroBoundary extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
@@ -18,7 +17,10 @@ class IntroBoundary extends Component<{ onFail: () => void; children: ReactNode 
   }
 }
 
-/** Plays the opening intro over the app when `shouldShowIntro()` says so. */
+/**
+ * Plays the opening intro over the app when `shouldShowIntro()` says so. The intro and three.js load as
+ * their own chunk, so returning visitors and automated runs never download them.
+ */
 export function mountIntro(appRoot: HTMLElement): void {
   if (!shouldShowIntro()) return;
   const html = document.documentElement;
@@ -40,18 +42,22 @@ export function mountIntro(appRoot: HTMLElement): void {
     if (document.activeElement instanceof HTMLElement && host.contains(document.activeElement)) {
       document.activeElement.blur();
     }
-    // Unmount after the current React commit finishes.
     window.setTimeout(() => {
       root.unmount();
       host.remove();
     }, 0);
   };
 
-  root.render(
-    <StrictMode>
-      <IntroBoundary onFail={done}>
-        <Intro onReveal={reveal} onDone={done} />
-      </IntroBoundary>
-    </StrictMode>,
-  );
+  import('./Intro')
+    .then(({ Intro }) => {
+      if (closed) return;
+      root.render(
+        <StrictMode>
+          <IntroBoundary onFail={done}>
+            <Intro onReveal={reveal} onDone={done} />
+          </IntroBoundary>
+        </StrictMode>,
+      );
+    })
+    .catch(done);
 }

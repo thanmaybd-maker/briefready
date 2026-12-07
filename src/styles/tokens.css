@@ -45,39 +45,39 @@
   --dur-settle: 180ms;  /* field open, count roll, shake */
   --dur-sweep: 320ms;   /* source-trace ink sweep */
 
-  /* Proof desk palette (START-HERE.md): #F5F5F0 canvas, crisp tinted sheet, #182B2A ink, #126454 action, #81511A ambiguity */
+  /* Proof desk palette, round 3: paper canvas, pitch-black ink and action (no green), #81511A ambiguity */
   --color-paper: #f5f5f0;
   --color-sheet: #fcfcf9;
   --color-paper-2: #ecece4;
-  --color-paper-3: #e4e8e3;
-  --color-ink: #182b2a;
-  --color-ink-2: #2b403f;
-  --color-muted: #4e6261;
+  --color-paper-3: #e6e6e2;
+  --color-ink: #0a0a0a;
+  --color-ink-2: #262626;
+  --color-muted: #555555;
   --color-rule: #d6d6ce;
-  /* Field and control borders: #7A8581 keeps 3:1 non-text contrast on the sheet */
-  --color-rule-2: #7a8581;
+  /* Field and control borders: #767676 keeps 3:1 non-text contrast on the sheet */
+  --color-rule-2: #767676;
 
-  --color-accent: #126454;
-  --color-accent-strong: #0d4e42;
+  --color-accent: #0a0a0a;
+  --color-accent-strong: #000000;
   --color-accent-ink: #fafaf6;
-  --color-focus: #126454;
+  --color-focus: #0a0a0a;
   --color-error: #b3261e;
   --color-error-tint: #ffedea;
-  --color-success: #126454;
+  --color-success: #0a0a0a;
 
-  --color-confirmed-ink: #00382d;
-  --color-confirmed-bg: #e6f2ee;
-  --color-confirmed-rule: #126454;
+  --color-confirmed-ink: #0a0a0a;
+  --color-confirmed-bg: #e4e4de;
+  --color-confirmed-rule: #0a0a0a;
 
   --color-unclear-ink: #4a2800;
   --color-unclear-bg: #ffeee0;
   --color-unclear-rule: #81511a;
 
-  --color-missing-ink: #3d4f4d;
+  --color-missing-ink: #444444;
   --color-missing-bg: #f0f2ef;
-  --color-missing-rule: #8d9c98;
+  --color-missing-rule: #8e8e8e;
 
-  --color-pencil-tint: #e4f1ec;
+  --color-pencil-tint: #ecece6;
   --color-spotlight-bg: #efe3be;
   --color-ink-sweep: oklch(97% 0.02 100 / 0.9);
 

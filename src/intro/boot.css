@@ -1,0 +1,9 @@
+/* Loaded with the app: hides it behind a pitch-black page while the intro chunk downloads. */
+html.intro-active,
+html.intro-active body {
+  background: #000;
+  overflow: hidden;
+}
+html.intro-active #root {
+  visibility: hidden;
+}
