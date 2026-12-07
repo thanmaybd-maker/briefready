@@ -77,4 +77,4 @@ Scope: Thanmay's 7 Dec 23:04 orders. Every box needs evidence. Branch `round3`, 
 - [x] G23: The full e2e suite passes (desktop and mobile).
   EVIDENCE: npx playwright test 8 Dec (after the click-race fix): 99 passed, 0 failed, 7 skipped (desktop-only layout and height specs, skipped on the mobile project by design).
 - [ ] G24: Pushed to main, the deploy run is green, and the live site was checked with no console errors.
-  EVIDENCE: pending
+  EVIDENCE: main at 67e7ac1; deploy run 47894402829 success (58 s). Live check 8 Dec (qa/live3.mjs, 1440x900 and 390x844): decide-all answers all 11 points ("decided by AI, BriefReady’s rules"), What changed shows 12 rows, Client questions reaches "Ready to send", 0 page errors. OPEN: the console still logs 400/429/502 network statuses from the old deployed Worker (no decide mode, 10/min limit). Closes when the owner runs `npx wrangler deploy` in worker/; this sandbox has no Cloudflare login.
