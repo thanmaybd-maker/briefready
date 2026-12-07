@@ -351,7 +351,8 @@ export interface ExtraProvider {
   model: string;
 }
 
-export const GROQ_DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+// llama-3.3-70b-versatile was shut down on 16 Aug 2026; Groq names gpt-oss-120b as its replacement.
+export const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-120b';
 export const OPENROUTER_DEFAULT_MODEL = 'openrouter/free';
 const PROVIDER_MODEL_RE = /^[a-z0-9][a-z0-9._:/-]{0,120}$/i;
 
@@ -369,9 +370,22 @@ export function extraProviders(env: Record<string, string | undefined>): ExtraPr
 
 export async function callOpenAiCompatible(input: CloudInput, provider: ExtraProvider, fetcher: typeof fetch, signal: AbortSignal): Promise<CloudResult> {
   const spec = modeSpec(input);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Authorization: `Bearer ${provider.apiKey}` };
+  // Reasoning models spend tokens thinking before the JSON, so they get headroom and the lightest effort,
+  // with the reasoning kept out of the reply so only the JSON comes back.
+  let reasoning: Record<string, unknown> = {};
+  let headroom = 0;
+  if (provider.name === 'openrouter') {
+    headers['HTTP-Referer'] = 'https://thanmaybd-maker.github.io/briefready/';
+    headers['X-Title'] = 'BriefReady';
+    reasoning = { reasoning: { effort: 'low', exclude: true } };
+    headroom = 1_024;
+  } else if (provider.name === 'groq' && /^openai\/gpt-oss/i.test(provider.model)) {
+    reasoning = { reasoning_effort: 'low', include_reasoning: false };
+    headroom = 1_024;
+  }
   const response = await fetcher(provider.url, {
-    method: 'POST', redirect: 'manual', signal,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${provider.apiKey}` },
+    method: 'POST', redirect: 'manual', signal, headers,
     body: JSON.stringify({
       model: provider.model,
       messages: [
@@ -380,7 +394,8 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
       ],
       response_format: { type: 'json_object' },
       temperature: spec.temperature,
-      max_tokens: spec.maxTokens,
+      max_tokens: spec.maxTokens + headroom,
+      ...reasoning,
     }),
   });
   if (!response.ok) {

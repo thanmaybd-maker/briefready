@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callAi, extraProviders, FALLBACK_MODEL, GatewayError, parseDecisions, parseInput, type DecideInput } from './gemini-core';
+import { callAi, callOpenAiCompatible, extraProviders, FALLBACK_MODEL, GatewayError, parseDecisions, parseInput, type DecideInput } from './gemini-core';
 
 const decide: DecideInput = {
   mode: 'decide',
@@ -99,6 +99,30 @@ describe('callAi: the provider chain', () => {
     const busy = (async () => new Response('{}', { status: 429 })) as unknown as typeof fetch;
     await expect(callAi(decide, { gemini: { apiKey: 'k', model: 'gemini-x' }, extras, fetcher: busy, signal: new AbortController().signal })).rejects.toMatchObject({ status: 429 });
     await expect(callAi(decide, { extras: [], fetcher: busy, signal: new AbortController().signal })).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('defaults Groq to its supported replacement model with light reasoning kept out of the reply', async () => {
+    expect(extraProviders({ GROQ_API_KEY: 'g' })[0]).toMatchObject({ name: 'groq', model: 'openai/gpt-oss-120b' });
+    let sent: { headers: Record<string, string>; body: Record<string, unknown> } | null = null;
+    const fetcher = (async (_u: string, init: RequestInit) => {
+      sent = { headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+      return openAiReply(answers);
+    }) as unknown as typeof fetch;
+    await callOpenAiCompatible(decide, extraProviders({ GROQ_API_KEY: 'g' })[0]!, fetcher, new AbortController().signal);
+    expect(sent!.body).toMatchObject({ model: 'openai/gpt-oss-120b', reasoning_effort: 'low', include_reasoning: false, response_format: { type: 'json_object' } });
+    expect(sent!.body.max_tokens as number).toBeGreaterThan(3_072);
+  });
+
+  it('names BriefReady to OpenRouter and asks its free router for low, hidden reasoning', async () => {
+    let sent: { headers: Record<string, string>; body: Record<string, unknown> } | null = null;
+    const fetcher = (async (_u: string, init: RequestInit) => {
+      sent = { headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+      return openAiReply(answers);
+    }) as unknown as typeof fetch;
+    await callOpenAiCompatible(decide, extraProviders({ OPENROUTER_API_KEY: 'o' })[0]!, fetcher, new AbortController().signal);
+    expect(sent!.headers).toMatchObject({ 'HTTP-Referer': 'https://thanmaybd-maker.github.io/briefready/', 'X-Title': 'BriefReady', Authorization: 'Bearer o' });
+    expect(sent!.body).toMatchObject({ model: 'openrouter/free', reasoning: { effort: 'low', exclude: true } });
+    expect(sent!.body).not.toHaveProperty('include_reasoning');
   });
 
   it('only adds providers that have a key, with overridable models', () => {
