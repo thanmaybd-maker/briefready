@@ -29,6 +29,15 @@ interface Props {
   onEditRequest: () => void;
 }
 
+/**
+ * Whether the AI gateway answers, decided at the moment of the click: a click that lands before the
+ * page's availability check has finished waits for it (at most 4 s) instead of skipping the AI.
+ */
+async function cloudNow(known: boolean): Promise<boolean> {
+  if (known) return true;
+  return Promise.race([cloudAvailable(), new Promise<boolean>((r) => window.setTimeout(() => r(false), 4_000))]);
+}
+
 function useCloudEnabled(): boolean {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
@@ -198,7 +207,7 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
 
   const decideOne = async (q: DraftQuestion) => {
     setDeciding((m) => ({ ...m, [q.id]: true }));
-    const [item] = await decideOpenPoints(review, [q], { cloud });
+    const [item] = await decideOpenPoints(review, [q], { cloud: await cloudNow(cloud) });
     if (item) dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
     setDeciding((m) => ({ ...m, [q.id]: false }));
   };
@@ -212,11 +221,12 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
     const tried = new Set<string>();
     const all: DecidedItem[] = [];
     let sim = draft;
+    const useCloud = await cloudNow(cloud);
     for (let round = 0; round < 3; round++) {
       const next = decidable(sim.questions).filter((q) => !tried.has(q.id));
       if (!next.length) break;
       next.forEach((q) => tried.add(q.id));
-      const items = await decideOpenPoints(reviewNow.current, next, { cloud, onStage: setStage });
+      const items = await decideOpenPoints(reviewNow.current, next, { cloud: useCloud, onStage: setStage });
       all.push(...items);
       sim = items.reduce((d, i) => saveReviewAnswer(d, i.key, i.answer, i.id, 'ai', i.source), sim);
     }
@@ -551,7 +561,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
             disabled={deciding}
             onClick={async () => {
               setDeciding(true);
-              const [pick] = await decideOpenPoints(review, [question], { cloud });
+              const [pick] = await decideOpenPoints(review, [question], { cloud: await cloudNow(cloud) });
               setDeciding(false);
               if (!pick) return;
               dispatch({ type: 'GUIDE_ANSWER', id, text: pick.answer });

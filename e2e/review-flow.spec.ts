@@ -111,3 +111,25 @@ test('undo on the client questions step puts the last card back and takes its an
   await step(page, /What changed$/).click();
   await expect(page.locator('.ctable__row--you')).toHaveCount(0);
 });
+
+test('a click on "Let AI decide all" before the AI check finishes waits for it instead of skipping the AI', async ({ page }) => {
+  await page.route('**/api/refine**', async (route) => {
+    const r = route.request();
+    if (r.method() === 'GET') {
+      await new Promise((done) => setTimeout(done, 1500));
+      return route.fulfill({ json: { available: true } });
+    }
+    const body = r.postDataJSON() as { mode?: string; questions?: { id: string; decision: string }[] };
+    if (body.mode === 'decide') {
+      return route.fulfill({ json: { provider: 'gemini', answers: (body.questions ?? []).map((q) => ({ id: q.id, answer: `Agreed with the client: a plan for ${q.decision}.` })) } });
+    }
+    return route.fulfill({ json: { additions: [] } });
+  });
+  await page.goto('/');
+  await page.getByLabel('Client request').fill(requestText);
+  await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  await page.getByRole('button', { name: 'Let AI decide all', exact: true }).click();
+  await expect(page.locator('.open-item')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: /decided by Gemini\./ })).toBeVisible();
+  await expect(page.getByText('Chosen by Gemini · check it').first()).toBeVisible();
+});

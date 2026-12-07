@@ -49,7 +49,7 @@ Scope: Thanmay's 7 Dec 23:04 orders. Every box needs evidence. Branch `round3`, 
 - [x] G12: Fallback chain: Gemini batch, then a second Gemini model, then any extra provider key the gateway has (Groq / OpenRouter), then Chrome's built-in AI when present, then the improved local rules. Every open point always gets an answer.
   EVIDENCE: server/ai-chain.test.ts, 9 tests: Gemini OK; primary Gemini 429 then a second Gemini model (own free quota) answers; Gemini busy then Groq junk then OpenRouter; a hung Gemini skips its second model and goes to Groq (1 Google call, proven failing without the skip); 429 when all busy, 503 when none set. Client src/ui/decide.ts: batch, then per-question on an old gateway (400, or 200 without answers), then Chrome AI, then rules, which always answer.
 - [x] G13: No flicker. Answers land in one state update with a single progress indicator.
-  EVIDENCE: Root cause found 8 Dec: answering 7 points opened 4 waiting ones, so decide-all dispatched twice (open list 7 to 4 to 0). Fix: rounds run on a local draft copy, one DECIDE_MANY at the end. e2e/review-flow.spec.ts records the open list with a MutationObserver: [7, 0] on desktop and mobile.
+  EVIDENCE: Live check 8 Dec found a second cause: a click before the AI availability check finished skipped the AI entirely; now the click waits for it (max 4 s), e2e proves pass with the fix and fail without. First cause: answering 7 points opened 4 waiting ones, so decide-all dispatched twice (open list 7 to 4 to 0). Fix: rounds run on a local draft copy, one DECIDE_MANY at the end. e2e/review-flow.spec.ts records the open list with a MutationObserver: [7, 0] on desktop and mobile.
 - [x] G14: With the network cut off, "Let AI decide all" still answers every point (e2e).
   EVIDENCE: e2e/review-flow.spec.ts aborts every /api/refine call; all open points still answered, labelled "Chosen by BriefReady’s rules · check it". Passes desktop + mobile.
 - [x] G15: Local rules give request-aware answers ("quickly" leads to a near launch window; "modern" leads to a clean, modern design), not generic blanks.
@@ -73,8 +73,8 @@ Scope: Thanmay's 7 Dec 23:04 orders. Every box needs evidence. Branch `round3`, 
 - [x] G22: npm run verify passes.
   CHECK: npm run verify 2>&1 | grep -E "Tests|Static check|built in"
   EXPECT: /passed/
-  EVIDENCE: npm run verify 8 Dec: static check passed (60 files, 0 violations); 28 files, 467 tests passed; built in 968 ms.
+  EVIDENCE: npm run verify 8 Dec (after the click-race fix): static check passed (60 files, 0 violations); 28 files, 467 tests passed; built in 1.28 s.
 - [x] G23: The full e2e suite passes (desktop and mobile).
-  EVIDENCE: npx playwright test 8 Dec: 97 passed, 0 failed, 7 skipped (desktop-only layout and height specs, skipped on the mobile project by design).
+  EVIDENCE: npx playwright test 8 Dec (after the click-race fix): 99 passed, 0 failed, 7 skipped (desktop-only layout and height specs, skipped on the mobile project by design).
 - [ ] G24: Pushed to main, the deploy run is green, and the live site was checked with no console errors.
   EVIDENCE: pending
