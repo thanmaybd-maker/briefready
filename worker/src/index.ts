@@ -4,19 +4,26 @@
  *
  * POST /api/refine  { request, question, decision, currentValue, context? }  -> { suggestions: string[] }
  * POST /api/refine  { mode: "review", request, context? }                    -> { additions: Addition[] }
+ * POST /api/refine  { mode: "decide", request, context?, questions[] }        -> { answers: { id, answer }[] }
  * GET  /api/refine                                                            -> { available: boolean }
  *
- * Only origins listed in ALLOWED_ORIGINS may call it. Each caller IP gets a per-minute budget, and the
- * Worker never logs request text or the key.
+ * Providers are tried in order until one answers with valid output: Gemini (GEMINI_API_KEY), then Groq
+ * (GROQ_API_KEY) and OpenRouter (OPENROUTER_API_KEY) when their secrets are set. Only origins listed in
+ * ALLOWED_ORIGINS may call it. Each caller IP gets a per-minute budget, and the Worker never logs request
+ * text or keys.
  */
-import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, callGemini, parseInput } from '../../server/gemini-core';
+import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, callAi, extraProviders, parseInput } from '../../server/gemini-core';
 
 interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  GROQ_API_KEY?: string;
+  GROQ_MODEL?: string;
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_MODEL?: string;
   /** Comma-separated origins, e.g. "https://thanmaybd-maker.github.io,http://localhost:4173". */
   ALLOWED_ORIGINS?: string;
-  /** Requests per minute per caller IP (default 10). */
+  /** Requests per minute per caller IP (default 30). */
   PER_IP_PER_MINUTE?: string;
 }
 
@@ -59,12 +66,14 @@ export default {
 
     const apiKey = env.GEMINI_API_KEY?.trim();
     const model = env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
-    const available = Boolean(apiKey && MODEL_RE.test(model));
-    if (request.method === 'GET') return json(200, { available }, origin);
+    const gemini = apiKey && MODEL_RE.test(model) ? { apiKey, model } : undefined;
+    const extras = extraProviders(env as unknown as Record<string, string | undefined>);
+    const available = Boolean(gemini || extras.length);
+    if (request.method === 'GET') return json(200, { available, providers: [...(gemini ? ['gemini'] : []), ...extras.map((p) => p.name)] }, origin);
     if (request.method !== 'POST') return json(405, { error: 'Use GET or POST.' }, origin);
-    if (!apiKey || !available) return json(503, { error: 'Gemini refinement is not configured.' }, origin);
+    if (!available) return json(503, { error: 'No AI provider is configured.' }, origin);
 
-    limiter ??= new Limiter(Number(env.PER_IP_PER_MINUTE) || 10, 8);
+    limiter ??= new Limiter(Number(env.PER_IP_PER_MINUTE) || 30, 12);
     const caller = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     try {
       if ((request.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() !== 'application/json') {
@@ -77,15 +86,15 @@ export default {
       const input = parseInput(payload);
       if (!limiter.take(caller, Date.now())) throw new GatewayError(429, 'Too many requests. Try again in a minute.');
       try {
-        const result = await callGemini(input, { apiKey, model, fetcher: (u, init) => fetch(u, init), signal: AbortSignal.timeout(25_000) });
+        const result = await callAi(input, { gemini, extras, fetcher: (u, init) => fetch(u, init), signal: AbortSignal.timeout(28_000) });
         return json(200, result, origin);
       } finally {
         limiter.release();
       }
     } catch (error) {
       if (error instanceof GatewayError) return json(error.status, { error: error.message }, origin);
-      if (error instanceof Error && error.name === 'TimeoutError') return json(504, { error: 'Gemini timed out. Try again.' }, origin);
-      return json(502, { error: 'Gemini refinement is temporarily unavailable.' }, origin);
+      if (error instanceof Error && error.name === 'TimeoutError') return json(504, { error: 'The AI timed out. Try again.' }, origin);
+      return json(502, { error: 'The AI is temporarily unavailable.' }, origin);
     }
   },
 };

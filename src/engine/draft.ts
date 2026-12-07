@@ -58,6 +58,7 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
       if (f.answeredInReview && v !== f.value) {
         delete next.answeredInReview;
         delete next.decidedByAi;
+        delete next.decidedBy;
         delete next.answeredQuestionId;
         delete next.reviewAnswer;
       }
@@ -68,7 +69,7 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
 }
 
 export function resetField(d: Draft, key: DraftField['key']): Draft {
-  return { ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, answeredQuestionId: undefined, reviewAnswer: undefined } : f)) };
+  return { ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined } : f)) };
 }
 
 /**
@@ -78,7 +79,7 @@ export function resetField(d: Draft, key: DraftField['key']): Draft {
  * answer on its own and that it came from review, and the question leaves the client list. Answering the
  * same field again replaces the earlier answer, never the confirmed facts.
  */
-export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: string, questionId: string, by: 'person' | 'ai' = 'person'): Draft {
+export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: string, questionId: string, by: 'person' | 'ai' = 'person', source?: string): Draft {
   const v = answer.trim();
   if (!v) return d;
   const combine = (f: DraftField): string => {
@@ -94,7 +95,7 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const value = combine(f);
-      return { ...f, value, edited: value !== f.original, answeredInReview: true, decidedByAi: by === 'ai', answeredQuestionId: questionId, reviewAnswer: v };
+      return { ...f, value, edited: value !== f.original, answeredInReview: true, decidedByAi: by === 'ai', decidedBy: by === 'ai' ? source : undefined, answeredQuestionId: questionId, reviewAnswer: v };
     }),
     // The question is settled only when the answer was saved under the field it asks about. An answer
     // filed elsewhere (a 3D animation given for the assets question) leaves that question for the client.

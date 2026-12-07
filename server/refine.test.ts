@@ -70,7 +70,7 @@ describe('local /api/refine gateway', () => {
     const body = JSON.stringify({ request: 'Build a site', question: 'When?', decision: 'deadline', currentValue: '' });
     const res = await call(port, 'POST', { Host: `localhost:${port}`, Origin: `http://localhost:${port}`, 'Content-Type': 'application/json' }, body);
     expect(res.status).toBe(200);
-    expect(JSON.parse(res.body)).toEqual({ suggestions: ['Launch by 1 May.'] });
+    expect(JSON.parse(res.body)).toEqual({ suggestions: ['Launch by 1 May.'], provider: 'gemini' });
     expect(seen).toHaveLength(1);
   });
 

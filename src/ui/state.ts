@@ -127,11 +127,12 @@ export type AppAction =
   | { type: 'SHOW_SUMMARY' }
   | { type: 'OPEN_EDITOR' }
   | { type: 'OPEN_GUIDE'; at?: string }
-  | { type: 'DECIDE_QUESTION'; id: string; key: DecisionKey; answer: string }
+  | { type: 'DECIDE_QUESTION'; id: string; key: DecisionKey; answer: string; source?: string }
+  | { type: 'DECIDE_MANY'; items: { id: string; key: DecisionKey; answer: string; source: string }[] }
   | { type: 'UNDO_DECISION'; key: DecisionKey }
   | { type: 'GUIDE_ANSWER'; id: string; text: string }
   | { type: 'GUIDE_TARGET'; id: string; key: DecisionKey }
-  | { type: 'GUIDE_SAVE'; id: string; by?: 'person' | 'ai' }
+  | { type: 'GUIDE_SAVE'; id: string; by?: 'person' | 'ai'; source?: string }
   | { type: 'GUIDE_SKIP'; id: string }
   | { type: 'GUIDE_BACK' };
 
@@ -399,7 +400,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const answer = (g.answers[action.id] ?? '').trim();
       if (!answer) return state;
       const key = g.targets[action.id] ?? 'features';
-      const saved = updateDraft(state, (d) => saveReviewAnswer(d, key, answer, action.id, action.by ?? 'person'));
+      const saved = updateDraft(state, (d) => saveReviewAnswer(d, key, answer, action.id, action.by ?? 'person', action.source));
       return advanceGuide(saved, { ...g, saved: { ...g.saved, [action.id]: true }, skipped: { ...g.skipped, [action.id]: false } });
     }
 
@@ -415,7 +416,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'DECIDE_QUESTION': {
       // "Let AI decide" from the brief page: the answer is saved and marked as the AI's choice.
       if (!state.draft || !action.answer.trim()) return state;
-      return updateDraft(state, (d) => saveReviewAnswer(d, action.key, action.answer, action.id, 'ai'));
+      return updateDraft(state, (d) => saveReviewAnswer(d, action.key, action.answer, action.id, 'ai', action.source));
+    }
+
+    case 'DECIDE_MANY': {
+      // "Let AI decide all": every answer lands in one update, so the brief changes once, not point by point.
+      const items = action.items.filter((i) => i.answer.trim());
+      if (!state.draft || !items.length) return state;
+      return updateDraft(state, (d) => items.reduce((acc, i) => saveReviewAnswer(acc, i.key, i.answer, i.id, 'ai', i.source), d));
     }
 
     case 'UNDO_DECISION':

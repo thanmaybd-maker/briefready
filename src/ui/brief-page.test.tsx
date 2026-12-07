@@ -11,6 +11,10 @@ vi.mock('../ai/cloud', () => ({
   cloudAvailable: () => Promise.resolve(cloud.on),
   fetchAdditions: () => Promise.resolve([]),
   fetchSuggestions: () => Promise.resolve(cloud.suggestions),
+  // The batch call answers every point with the same mocked suggestion.
+  fetchDecisions: (input: { questions: { id: string }[] }) =>
+    Promise.resolve({ provider: 'Gemini', answers: input.questions.map((q) => ({ id: q.id, answer: cloud.suggestions[0] ?? '' })) }),
+  DecideUnsupported: class extends Error {},
 }));
 
 afterEach(() => {
@@ -44,7 +48,8 @@ describe('a clause no field could take', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Let AI decide all' }));
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Let AI decide all' }).hasAttribute('disabled')).toBe(false));
-    const decided = dispatch.mock.calls.map(([a]) => a).filter((a) => a.type === 'DECIDE_QUESTION');
+    // Every answer lands in one DECIDE_MANY; the clarification is never among them.
+    const decided = dispatch.mock.calls.map(([a]) => a).filter((a) => a.type === 'DECIDE_MANY').flatMap((a) => a.items as { id: string }[]);
     expect(decided.length).toBeGreaterThan(0);
     expect(decided.some((a) => a.id === 'q-unassigned-x')).toBe(false);
   });

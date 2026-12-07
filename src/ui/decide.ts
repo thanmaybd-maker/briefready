@@ -1,0 +1,139 @@
+/**
+ * "Let AI decide": every open point always gets an answer.
+ *
+ * Tiers, each only for the points the tier before it could not answer well:
+ * 1. The gateway in one batch call (Gemini, then the gateway's backup providers such as Groq or OpenRouter).
+ * 2. Point by point through the gateway, when the deployed gateway predates batch mode.
+ * 3. Chrome's built-in on-device model, when it is already downloaded.
+ * 4. BriefReady's own rules, which always answer, with no network.
+ *
+ * Every AI answer is checked against the client's own words (fitsClient) before it can be used, so an
+ * invented date, amount or service falls through to the next tier instead of reaching the brief.
+ */
+import { isClarification, type DecisionKey, type DraftQuestion, type Review } from '../engine';
+import { DecideUnsupported, fetchDecisions, fetchSuggestions } from '../ai/cloud';
+import { decideWithBrowserAi } from '../ai/browserAi';
+import { fitsClient, PLACEHOLDER_RE, ruleAnswer } from './guide';
+
+export interface DecidedItem {
+  id: string;
+  key: DecisionKey;
+  answer: string;
+  /** "Gemini", "Groq", "OpenRouter", "Chrome AI" or "Rules". */
+  source: string;
+}
+
+export type DecideStage = 'cloud' | 'cloud-each' | 'browser' | 'rules';
+
+export const STAGE_LABEL: Record<DecideStage, string> = {
+  cloud: 'Asking Gemini',
+  'cloud-each': 'Asking the AI point by point',
+  browser: 'Using the on-device AI',
+  rules: 'Filling in with BriefReady’s rules',
+};
+
+/** An answer a client who does not know could accept: no [blanks], no "ask the client" non-answers. */
+export function usableAnswer(s: string): boolean {
+  const t = s.trim();
+  return Boolean(t) && !PLACEHOLDER_RE.test(t) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(t) && !t.endsWith('?');
+}
+
+/** What the client ruled out, for checking answers against. */
+export function excludedText(review: Review): string {
+  return review.findings
+    .filter((f) => f.decision === 'exclusions' && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed))
+    .map((f) => `${f.value} ${f.spans.map((sp) => sp.text).join(' ')}`)
+    .join(' ');
+}
+
+/** Points "Let AI decide" may answer: open, not blank, and not a clarification only the client can give. */
+export function decidable(questions: DraftQuestion[]): DraftQuestion[] {
+  return questions.filter((q) => q.included && q.text.trim() && !isClarification(q));
+}
+
+function settledContext(review: Review): string {
+  return review.findings
+    .filter((f) => !f.dismissed && f.kind !== 'missing' && (f.label === 'confirmed' || f.userConfirmed))
+    .map((f) => `${f.decision}: ${f.value}`)
+    .join('\n')
+    .slice(0, 4_000);
+}
+
+function withTimeout(signal: AbortSignal, ms: number): AbortSignal {
+  return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+}
+
+export interface DecideOptions {
+  cloud: boolean;
+  signal?: AbortSignal;
+  onStage?: (stage: DecideStage) => void;
+  /** Test seams. */
+  browser?: typeof decideWithBrowserAi;
+  batch?: typeof fetchDecisions;
+  each?: typeof fetchSuggestions;
+}
+
+export async function decideOpenPoints(review: Review, questions: DraftQuestion[], opts: DecideOptions): Promise<DecidedItem[]> {
+  const signal = opts.signal ?? new AbortController().signal;
+  const excluded = excludedText(review);
+  const keyOf = (q: DraftQuestion): DecisionKey => q.decision ?? 'features';
+  const out = new Map<string, DecidedItem>();
+  const take = (q: DraftQuestion, raw: string | undefined, source: string) => {
+    if (!raw || out.has(q.id)) return;
+    const checked = fitsClient(raw, review.request, excluded, keyOf(q));
+    if (checked && usableAnswer(checked)) out.set(q.id, { id: q.id, key: keyOf(q), answer: checked, source });
+  };
+  const left = () => questions.filter((q) => !out.has(q.id));
+  const asked = (qs: DraftQuestion[]) => qs.map((q) => ({ id: q.id, decision: keyOf(q), question: q.text }));
+
+  if (opts.cloud && questions.length) {
+    opts.onStage?.('cloud');
+    let unsupported = false;
+    try {
+      const { answers, provider } = await (opts.batch ?? fetchDecisions)({ request: review.request, context: settledContext(review), questions: asked(questions) }, withTimeout(signal, 22_000));
+      for (const q of questions) take(q, answers.find((a) => a.id === q.id)?.answer, provider);
+    } catch (error) {
+      unsupported = error instanceof DecideUnsupported;
+    }
+    if (unsupported && left().length && !signal.aborted) {
+      opts.onStage?.('cloud-each');
+      const each = opts.each ?? fetchSuggestions;
+      const budget = withTimeout(signal, 20_000);
+      const queue = [...left()];
+      const worker = async () => {
+        for (let q = queue.shift(); q && !budget.aborted; q = queue.shift()) {
+          try {
+            const options = await each({ request: review.request, question: q.text, decision: keyOf(q), currentValue: '' }, withTimeout(budget, 10_000));
+            for (const o of options) take(q, o, 'Gemini');
+          } catch {
+            // The next tier answers it.
+          }
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+    }
+  }
+
+  if (left().length && !signal.aborted) {
+    opts.onStage?.('browser');
+    const answers = await (opts.browser ?? decideWithBrowserAi)(review.request, asked(left()), withTimeout(signal, 12_000));
+    if (answers) for (const q of left()) take(q, answers.find((a) => a.id === q.id)?.answer, 'Chrome AI');
+  }
+
+  if (left().length) {
+    opts.onStage?.('rules');
+    for (const q of left()) {
+      const answer = ruleAnswer(keyOf(q), review.request, q.text);
+      out.set(q.id, { id: q.id, key: keyOf(q), answer, source: 'Rules' });
+    }
+  }
+
+  return questions.map((q) => out.get(q.id)!).filter(Boolean);
+}
+
+/** The tag a decided field shows. */
+export function decidedTag(source: string | undefined): string {
+  if (!source) return 'Chosen by AI · check it';
+  if (source === 'Rules') return 'Chosen by BriefReady’s rules · check it';
+  return `Chosen by ${source} · check it`;
+}

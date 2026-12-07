@@ -74,6 +74,44 @@ export async function fetchAdditions(request: string, context: string, signal: A
   return verifiedAdditions(data.additions, request);
 }
 
+export interface CloudDecision {
+  id: string;
+  answer: string;
+}
+
+/** The deployed gateway predates "decide" mode; the caller should ask point by point instead. */
+export class DecideUnsupported extends Error {}
+
+const PROVIDER_NAMES: Record<string, string> = { gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter' };
+
+/**
+ * "Let AI decide all" in one request: every open point goes to the gateway together, which tries Gemini
+ * and then any backup provider it has. Resolves with the answers and the provider that gave them.
+ */
+export async function fetchDecisions(
+  input: { request: string; context?: string; questions: { id: string; decision: string; question: string }[] },
+  signal: AbortSignal,
+  endpoint = refineEndpoint(),
+): Promise<{ answers: CloudDecision[]; provider: string }> {
+  if (!endpoint) throw new Error('No AI gateway is set up for this site.');
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'decide', ...input }),
+    signal,
+  });
+  const data = await response.json().catch(() => ({})) as { answers?: unknown; provider?: unknown; error?: string };
+  if (response.status === 400) throw new DecideUnsupported(data.error ?? 'The gateway does not support decide mode.');
+  if (!response.ok) throw new Error(data.error ?? 'The AI is unavailable right now.');
+  if (!Array.isArray(data.answers)) throw new Error('The AI did not return answers.');
+  const answers = data.answers
+    .filter((a): a is CloudDecision => typeof a === 'object' && a !== null && typeof (a as CloudDecision).id === 'string' && typeof (a as CloudDecision).answer === 'string')
+    .map((a) => ({ id: a.id, answer: a.answer.trim() }))
+    .filter((a) => a.answer);
+  const provider = typeof data.provider === 'string' ? PROVIDER_NAMES[data.provider] ?? 'AI' : 'Gemini';
+  return { answers, provider };
+}
+
 const KEYS: readonly string[] = ['deliverable', 'deadline', 'pages', 'features', 'integrations', 'content', 'assets', 'platform', 'hosting', 'budget', 'acceptance', 'exclusions'];
 
 export function verifiedAdditions(items: unknown[], request: string): CloudAddition[] {

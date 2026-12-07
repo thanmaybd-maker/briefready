@@ -4,6 +4,7 @@ import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } 
 import { copyText } from '../utils/clipboard';
 import { prefersReducedMotion } from '../utils/motion';
 import { betterHomeFor, fitsClient, localSuggestions, PLACEHOLDER_RE } from './guide';
+import { decidable, decidedTag, decideOpenPoints, excludedText, STAGE_LABEL, type DecideStage } from './decide';
 import type { AppAction, GuideState } from './state';
 import type { LocalAiState } from './useLocalAi';
 
@@ -52,18 +53,6 @@ export function clientVoice(text: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/** An answer a client who does not know could accept: no [blanks], no "ask the client" non-answers. */
-function usableAnswer(s: string): boolean {
-  return Boolean(s.trim()) && !PLACEHOLDER_RE.test(s) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(s.trim());
-}
-
-/** What the client ruled out, for checking suggestions against. */
-function excludedText(review: Review): string {
-  return review.findings
-    .filter((f) => f.decision === 'exclusions' && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed))
-    .map((f) => `${f.value} ${f.spans.map((sp) => sp.text).join(' ')}`)
-    .join(' ');
-}
 
 /** Suggestions that survive the check against the client's own words, rewritten in the brief's voice. */
 function checkedSuggestions(review: Review, options: string[], decision: DecisionKey): string[] {
@@ -71,19 +60,6 @@ function checkedSuggestions(review: Review, options: string[], decision: Decisio
   return options.map((o) => fitsClient(o, review.request, excluded, decision)).filter((o): o is string => Boolean(o));
 }
 
-async function pickAiAnswer(review: Review, q: DraftQuestion, cloud: boolean, signal: AbortSignal = new AbortController().signal): Promise<string> {
-  const decision = q.decision ?? 'features';
-  if (cloud) {
-    try {
-      const options = await fetchSuggestions({ request: review.request, question: q.text, decision, currentValue: '' }, signal);
-      const pick = checkedSuggestions(review, options, decision).find(usableAnswer);
-      if (pick) return pick;
-    } catch {
-      // Fall back to the built-in sensible default below.
-    }
-  }
-  return localSuggestions(decision, decision === 'features' ? q.text : review.request, q.text).find(usableAnswer) ?? '';
-}
 
 function CopyButton({ label, text, primary }: { label: string; text: () => string; primary?: boolean }) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
@@ -142,6 +118,8 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
   const [editing, setEditing] = useState<{ key: DecisionKey; text: string } | null>(null);
   const [deciding, setDeciding] = useState<Record<string, boolean>>({});
   const [decidingAll, setDecidingAll] = useState(false);
+  const [stage, setStage] = useState<DecideStage | null>(null);
+  const [decidedNote, setDecidedNote] = useState<string | null>(null);
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: false });
@@ -215,25 +193,35 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
 
   const decideOne = async (q: DraftQuestion) => {
     setDeciding((m) => ({ ...m, [q.id]: true }));
-    const answer = await pickAiAnswer(review, q, cloud);
-    if (answer) dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: q.decision ?? 'features', answer });
+    const [item] = await decideOpenPoints(review, [q], { cloud });
+    if (item) dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
     setDeciding((m) => ({ ...m, [q.id]: false }));
   };
-  // Deciding one point can move a waiting point into the list, so the loop reads the latest draft each time.
+  // Deciding can move a waiting point into the list, so each round reads the latest draft.
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const reviewNow = useRef(review);
+  reviewNow.current = review;
   const decideAll = async () => {
     setDecidingAll(true);
+    setDecidedNote(null);
     const tried = new Set<string>();
-    for (;;) {
-      // A clarification asks what the client meant; only the person (or the client) can answer it.
-      const next = draftRef.current.questions.find((q) => q.included && q.text.trim() && !isClarification(q) && !tried.has(q.id));
-      if (!next) break;
-      tried.add(next.id);
-      await decideOne(next); // one at a time keeps within the gateway's per-minute limit
-      await new Promise((r) => window.setTimeout(r, 0)); // let the saved answer render before reading the draft again
+    const sources = new Set<string>();
+    let total = 0;
+    // One batch per round, all answers saved at once. A round can open a waiting point; at most three rounds.
+    for (let round = 0; round < 3; round++) {
+      const next = decidable(draftRef.current.questions).filter((q) => !tried.has(q.id));
+      if (!next.length) break;
+      next.forEach((q) => tried.add(q.id));
+      const items = await decideOpenPoints(reviewNow.current, next, { cloud, onStage: setStage });
+      items.forEach((i) => sources.add(i.source));
+      total += items.length;
+      if (items.length) dispatch({ type: 'DECIDE_MANY', items });
+      await new Promise((r) => window.setTimeout(r, 0)); // let the saved answers render before reading the draft again
     }
+    setStage(null);
     setDecidingAll(false);
+    if (total) setDecidedNote(`${total} ${total === 1 ? 'point' : 'points'} decided by ${[...sources].join(', ').replace('Rules', 'BriefReady’s rules')}. Check them, then proceed.`);
   };
 
   const addCloud = (a: CloudAddition) => {
@@ -280,6 +268,14 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
         </div>
       ) : null}
 
+      {decidingAll && stage ? (
+        <p className="brief-page__status" role="status">
+          <span className="brief-page__dot" aria-hidden="true" />
+          {STAGE_LABEL[stage]}…
+        </p>
+      ) : null}
+      {!decidingAll && decidedNote ? <p className="brief-page__status brief-page__status--done" role="status">{decidedNote}</p> : null}
+
       <section className="brief-block" aria-labelledby="decided-heading">
         <h3 id="decided-heading" className="brief-block__title">What the client wants</h3>
         {decided.length ? (
@@ -322,7 +318,7 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
                         ))}
                       </ul>
                       <span className="bp-row__meta">
-                        {field.decidedByAi ? <span className="brief-tag brief-tag--ai">Chosen by AI · check it</span> : null}
+                        {field.decidedByAi ? <span className="brief-tag brief-tag--ai">{decidedTag(field.decidedBy)}</span> : null}
                         {!field.decidedByAi && field.answeredInReview ? <span className="brief-tag">Your answer</span> : null}
                         {!field.decidedByAi && !field.answeredInReview && field.edited ? <span className="brief-tag">Edited</span> : null}
                         <button type="button" className="btn btn--link" onClick={() => setEditing({ key, text: field.value ?? '' })}>
@@ -548,12 +544,12 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
             disabled={deciding}
             onClick={async () => {
               setDeciding(true);
-              const pick = await pickAiAnswer(review, question, cloud);
+              const [pick] = await decideOpenPoints(review, [question], { cloud });
               setDeciding(false);
               if (!pick) return;
-              dispatch({ type: 'GUIDE_ANSWER', id, text: pick });
+              dispatch({ type: 'GUIDE_ANSWER', id, text: pick.answer });
               if (target !== guide.targets[id]) dispatch({ type: 'GUIDE_TARGET', id, key: target });
-              dispatch({ type: 'GUIDE_SAVE', id, by: 'ai' });
+              dispatch({ type: 'GUIDE_SAVE', id, by: 'ai', source: pick.source });
             }}
           >
             {deciding ? 'Deciding…' : 'Let AI decide'}

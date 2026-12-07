@@ -6,6 +6,12 @@ preview_urls = false
 [vars]
 ALLOWED_ORIGINS = "https://thanmaybd-maker.github.io,http://localhost:4173,http://127.0.0.1:4173,http://localhost:5173,http://127.0.0.1:5173"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
-PER_IP_PER_MINUTE = "10"
+PER_IP_PER_MINUTE = "30"
+# Optional fallback models (defaults: llama-3.3-70b-versatile on Groq, openrouter/free on OpenRouter)
+# GROQ_MODEL = "llama-3.3-70b-versatile"
+# OPENROUTER_MODEL = "openrouter/free"
 
-# The key is a secret, never a var:  npx wrangler secret put GEMINI_API_KEY
+# Keys are secrets, never vars:
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put GROQ_API_KEY        (optional fallback)
+#   npx wrangler secret put OPENROUTER_API_KEY  (optional fallback)

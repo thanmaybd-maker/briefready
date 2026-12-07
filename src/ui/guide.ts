@@ -78,6 +78,51 @@ export function localSuggestions(key: DecisionKey, request: string, question = '
   }
 }
 
+/**
+ * The client's vague words, read the way an experienced freelancer would, as a default the client can
+ * confirm. These rules are the last tier of "Let AI decide": they always answer, with no network.
+ */
+const VAGUE: { re: RegExp; keys: DecisionKey[]; answer: string }[] = [
+  { re: /\b(?:quick(?:ly)?|asap|urgent(?:ly)?|soon|fast|immediately|right away|at the earliest|yesterday|rush)\b/i, keys: ['deadline'], answer: 'Launch within two to three weeks of design approval; exact date to be confirmed with the client.' },
+  { re: /\b(?:modern|clean|minimal(?:ist)?|sleek|simple|contemporary|fresh)\b/i, keys: ['assets', 'features', 'platform'], answer: 'A clean, modern look: plenty of white space, one strong typeface and simple navigation; the client shares two or three sites they like to confirm it.' },
+  { re: /\b(?:premium|luxur\w*|elegant|high[- ]end|classy|sophisticated)\b/i, keys: ['assets', 'features'], answer: 'A premium, understated look: generous spacing, refined type, a restrained palette and high-quality imagery; to be confirmed with two or three reference sites.' },
+  { re: /\b(?:fun|playful|colou?rful|bold|vibrant|quirky)\b/i, keys: ['assets', 'features'], answer: 'A bright, playful look with bold colour and friendly type; to be confirmed with two or three reference sites.' },
+  { re: /\b(?:professional|corporate|trustworthy|serious)\b/i, keys: ['assets', 'features'], answer: 'A professional, trustworthy look: calm colours, clear type and a tidy layout; to be confirmed with two or three reference sites.' },
+  { re: /\b(?:cheap|affordable|low[- ]cost|low budget|tight budget|small budget|budget[- ]friendly)\b/i, keys: ['budget'], answer: 'Keep to the essentials to fit a tight budget; a fixed quote follows once the scope is agreed.' },
+  { re: /\b(?:big|large|huge|complete|full)\b/i, keys: ['pages'], answer: 'Home, About, Services, Portfolio or Products, Blog and Contact, refined once the client confirms what they offer.' },
+  { re: /\b(?:small|basic|starter|one[- ]page|single[- ]page|landing)\b/i, keys: ['pages'], answer: 'A single page with sections for what the client offers, about, and contact.' },
+];
+
+/** A default for every field, used only when nothing better fits. Never empty, never a placeholder. */
+const DEFAULT_ANSWER: Record<DecisionKey, string> = {
+  deliverable: 'A website that works well on phones and desktops.',
+  deadline: 'No fixed date yet: agree one once the design is approved.',
+  pages: 'Home, About, Services, Contact.',
+  features: 'Only the essentials at launch, such as a contact form; extras in a second phase.',
+  integrations: 'No integrations needed at launch.',
+  content: 'The client writes and sends all text.',
+  assets: 'The client supplies the logo, photos and brand colours.',
+  platform: 'Recommend the platform that fits the budget.',
+  hosting: 'Set up hosting and a domain, unless the client already has them.',
+  budget: 'Budget to be agreed after a quote.',
+  acceptance: 'The client approves the final version in writing.',
+  exclusions: 'Anything not listed in this brief is not included.',
+};
+
+/**
+ * The rules' own pick for one open point: a reading of the client's vague word when the question quotes
+ * one, otherwise the first usable built-in suggestion, otherwise the field's safe default.
+ */
+export function ruleAnswer(key: DecisionKey, request: string, question = ''): string {
+  const quoted = quotedPhrase(question) ?? '';
+  for (const v of VAGUE) {
+    if (v.keys.includes(key) && (v.re.test(quoted) || (!quoted && v.re.test(request)))) return v.answer;
+  }
+  const usable = localSuggestions(key, key === 'features' ? question || request : request, question)
+    .find((s) => s.trim() && !PLACEHOLDER_RE.test(s) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(s.trim()));
+  return usable ?? DEFAULT_ANSWER[key];
+}
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const DATE_RE = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi;
 const AMOUNT_RE = /(?:[₹$£€]|\b(?:rs\.?|inr|usd|eur|gbp)\s*)?(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|cr|crores?|thousand|million|m)?\b/gi;

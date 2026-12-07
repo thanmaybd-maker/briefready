@@ -245,6 +245,8 @@ export interface DraftField {
   answeredInReview?: boolean;
   /** Set when "Let AI decide" chose the value; the brief and exports ask the person to check it. */
   decidedByAi?: boolean;
+  /** Which AI or rule picked the value ("Gemini", "Groq", "OpenRouter", "Chrome AI", "Rules"), for the brief's tag. */
+  decidedBy?: string;
   /** The client question this value answered, so Undo can put the question back. */
   answeredQuestionId?: string;
   /** The guided-review answer on its own; value also keeps the facts the rules had confirmed. */

@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
 
-import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, callGemini, parseInput, type CloudInput } from './gemini-core';
+import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, callAi, extraProviders, parseInput, type CloudInput, type ExtraProvider } from './gemini-core';
 
 function send(res: ServerResponse, status: number, body: object) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -57,14 +57,17 @@ interface GatewayOptions {
   model?: string;
   fetcher?: typeof fetch;
   timeoutMs?: number;
+  extras?: ExtraProvider[];
 }
 
 export function createRefineMiddleware(options: GatewayOptions): Connect.NextHandleFunction {
   const apiKey = options.apiKey?.trim();
   const model = options.model?.trim() || DEFAULT_MODEL;
-  const available = Boolean(apiKey && MODEL_RE.test(model));
+  const gemini = apiKey && MODEL_RE.test(model) ? { apiKey, model } : undefined;
+  const extras = options.extras ?? [];
+  const available = Boolean(gemini || extras.length);
   const fetcher = options.fetcher ?? fetch;
-  const limiter = new Limiter(12, 2);
+  const limiter = new Limiter(30, 4);
 
   return async (req, res, next) => {
     if (req.url?.split('?')[0] !== '/api/refine') return next();
@@ -74,7 +77,7 @@ export function createRefineMiddleware(options: GatewayOptions): Connect.NextHan
       res.setHeader('Allow', 'GET, POST');
       return send(res, 405, { error: 'Use GET or POST.' });
     }
-    if (!apiKey || !available) return send(res, 503, { error: 'Gemini refinement is not configured.' });
+    if (!available) return send(res, 503, { error: 'No AI provider is configured.' });
 
     try {
       const input = await readInput(req);
@@ -84,9 +87,9 @@ export function createRefineMiddleware(options: GatewayOptions): Connect.NextHan
       const stop = () => disconnected.abort();
       res.once('close', stop);
       try {
-        send(res, 200, await callGemini(input, { apiKey, model, fetcher, signal: AbortSignal.any([timeout, disconnected.signal]) }));
+        send(res, 200, await callAi(input, { gemini, extras, fetcher, signal: AbortSignal.any([timeout, disconnected.signal]) }));
       } catch (error) {
-        if (timeout.aborted) throw new GatewayError(504, 'Gemini timed out. Try again.');
+        if (timeout.aborted) throw new GatewayError(504, 'The AI timed out. Try again.');
         throw error;
       } finally {
         limiter.release();
@@ -101,7 +104,7 @@ export function createRefineMiddleware(options: GatewayOptions): Connect.NextHan
 }
 
 export function refinePlugin(env: Record<string, string | undefined>): Plugin {
-  const middleware = createRefineMiddleware({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL });
+  const middleware = createRefineMiddleware({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL, extras: extraProviders(env) });
   return {
     name: 'briefready-local-refinement',
     configureServer(server) { server.middlewares.use(middleware); },
