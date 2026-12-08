@@ -32,7 +32,9 @@ describe('real on-device ONNX inference for "Let AI decide" (cloud disabled)', (
 
     expect(direct.modelsUsed).toContain('router');
     expect(direct.modelsUsed).toContain('nli');
-    expect(direct.answers).toHaveLength(qs.length);
+    // A point whose options the request argues against is left to the rules (abstained), never guessed.
+    expect(direct.answers.length).toBeGreaterThan(0);
+    expect(direct.answers.length).toBeLessThanOrEqual(qs.length);
     for (const a of direct.answers) {
       expect(Number.isFinite(a.similarity)).toBe(true);
       const sum = a.nli.entailment + a.nli.neutral + a.nli.contradiction;
@@ -47,8 +49,10 @@ describe('real on-device ONNX inference for "Let AI decide" (cloud disabled)', (
     });
 
     expect(decided).toHaveLength(qs.length);
+    // The models are credited only where they chose among two or more checked options; the rest are the rules'.
+    expect(decided.some((item) => item.source === 'On-device AI')).toBe(true);
     for (const item of decided) {
-      expect(item.source).toBe('On-device AI');
+      expect(['On-device AI', 'Rules']).toContain(item.source);
       expect(item.answer).not.toMatch(/\bblog\b/i);
       expect(item.answer).not.toMatch(/\b(?:stripe|razorpay|paypal|online payments?)\b/i);
     }

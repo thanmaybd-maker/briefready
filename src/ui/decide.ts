@@ -15,7 +15,7 @@ import { DecideUnsupported, fetchDecisions, fetchSuggestions } from '../ai/cloud
 import { decideWithBrowserAi } from '../ai/browserAi';
 import { localClient } from '../ai/localClient';
 import type { LocalDecideQuestion, LocalDecideResult } from '../ai/types';
-import { contradictsExclusion, fieldPresets, fitsClient, localSuggestions, PLACEHOLDER_RE, ruleAnswer, safeRuleAnswer } from './guide';
+import { contradictsExclusion, fieldPresets, fitsClient, localSuggestions, PLACEHOLDER_RE, ruleAnswer, ruleReading, safeRuleAnswer } from './guide';
 
 export interface DecidedItem {
   id: string;
@@ -183,18 +183,28 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
     }
   }
 
-  if (left().length && !signal.aborted && (opts.local || canUseLocalModels())) {
+  // The models only choose among checked options, so a point is sent to them only when there is a real
+  // choice: two or more options, and no reading of the client's own words (a vague word read, a figure
+  // kept) that already answers it. Everything else stays with the rules and is labelled as theirs.
+  const readsClient = (q: DraftQuestion) => {
+    const reading = ruleReading(keyOf(q), review.request, q.text);
+    return Boolean(reading && fitsClient(reading, review.request, excluded, keyOf(q)));
+  };
+  const localQs: LocalDecideQuestion[] = left()
+    .filter((q) => !readsClient(q))
+    .map((q) => ({ id: q.id, decision: keyOf(q), question: q.text, candidates: buildLocalCandidates(keyOf(q), review.request, excluded, q.text) }))
+    .filter((q) => q.candidates.length >= 2);
+  if (localQs.length && !signal.aborted && (opts.local || canUseLocalModels())) {
     opts.onStage?.('local');
-    const localQs: LocalDecideQuestion[] = left().map((q) => ({
-      id: q.id,
-      decision: keyOf(q),
-      question: q.text,
-      candidates: buildLocalCandidates(keyOf(q), review.request, excluded, q.text),
-    }));
     const localRes = await (opts.local ?? defaultLocalDecide)(review, localQs, excluded, withTimeout(signal, 25_000));
-    // Only credit 'On-device AI' when real neural inference actually ran (at least router + NLI).
+    // Only credit 'On-device AI' when real neural inference actually ran (at least router + NLI), and only
+    // for an answer that is one of the options the point was sent with.
     if (localRes && localRes.modelsUsed.includes('router') && localRes.modelsUsed.includes('nli')) {
-      for (const q of left()) take(q, localRes.answers.find((a) => a.id === q.id)?.answer, 'On-device AI');
+      for (const q of localQs) {
+        const pick = localRes.answers.find((a) => a.id === q.id)?.answer;
+        const target = left().find((x) => x.id === q.id);
+        if (target && pick && q.candidates.includes(pick)) take(target, pick, 'On-device AI');
+      }
     }
   }
 

@@ -336,17 +336,23 @@ export class NeuralEnsemblePipeline {
       const q = enriched[qi]!;
       const top = shortlisted[qi]!;
       let best: { text: string; score: number; sim: number; nli: NliThreeWay } | null = null;
+      let support = Number.NEGATIVE_INFINITY;
       for (const item of top) {
         const rn = reqNli[reqCursor++] ?? { entailment: 0, neutral: 1, contradiction: 0 };
         const en = exclSnippet && q.decision !== 'exclusions' ? exclNli[exclCursor++] : undefined;
+        const fit = rn.entailment - rn.contradiction;
+        // A claim about the client, or a new exclusion, is only picked with clear support in their words.
+        if (needsSupport(item.text, q.decision) && !item.isQa && fit < DECIDE_CLAIM_MIN) continue;
+        support = Math.max(support, fit);
         // Reject candidates that DeBERTa flags as strongly contradicting an explicit client exclusion.
         const exclContra = en && en.contradiction >= 0.72 && en.contradiction > en.entailment + 0.35;
-        const combined = 0.65 * item.sim + 0.35 * (rn.entailment - rn.contradiction) + (item.isQa ? 0.15 : 0) - (exclContra ? 1.5 : 0);
+        const combined = 0.65 * item.sim + 0.35 * fit + (item.isQa ? 0.15 : 0) - (exclContra ? 1.5 : 0);
         if (!best || combined > best.score) {
           best = { text: item.text, score: combined, sim: item.sim, nli: rn };
         }
       }
-      if (best) {
+      // The client's words argue against every option: leave the point to the rules rather than guess.
+      if (best && support >= DECIDE_ABSTAIN_BELOW) {
         answers.push({ id: q.id, answer: best.text, similarity: best.sim, nli: best.nli });
       }
     }
@@ -414,4 +420,15 @@ function buildDiagnostics(
   });
 
   return { clauses: clauseDiags, qaDiagnostics, mergeTrace: trace };
+}
+
+/** Entailment minus contradiction below this for every option: the client's words argue against them all. */
+export const DECIDE_ABSTAIN_BELOW = -0.5;
+/** A claim about the client or a new exclusion needs at least this much support before it is picked. */
+export const DECIDE_CLAIM_MIN = 0.3;
+/** "The client already has hosting", "The client supplies the photos": a claim about the client, not a plan. */
+export const CLIENT_CLAIM_RE = /^the client (?:already |will )?(?:has|have|supplies|supply|writes|sends|prefers|owns|provides)\b/i;
+
+function needsSupport(option: string, decision: string): boolean {
+  return CLIENT_CLAIM_RE.test(option) || (decision === 'exclusions' && /^no\b/i.test(option.trim()));
 }

@@ -230,6 +230,21 @@ export function ruleAnswer(key: DecisionKey, request: string, question = ''): st
 }
 
 /**
+ * The rules' reading of the client's own words for this point, when there is one: a vague word the question
+ * quotes (or the request uses) read as a default, or a figure the client named kept as the budget. Such a
+ * reading answers the client directly, so "Let AI decide" never trades it for a generic option.
+ */
+export function ruleReading(key: DecisionKey, request: string, question = ''): string | null {
+  const quoted = quotedPhrase(question) ?? '';
+  const cleanedReq = quoted ? '' : request.replace(NON_VAGUE_MODIFIERS_RE, ' ');
+  for (const v of VAGUE) {
+    if (v.keys.includes(key) && (v.re.test(quoted) || (!quoted && v.re.test(cleanedReq)))) return v.answer;
+  }
+  if (key === 'budget' && quoted && MONEY_RE.test(quoted)) return localSuggestions(key, request, question)[0] ?? null;
+  return null;
+}
+
+/**
  * Rules fallback checked through `fitsClient`: if the first rule reading mentions something the client
  * ruled out (for example "big" proposing a Blog page when the client wrote "No blog"), try the remaining
  * built-in options and finally a neutral exclusion-free default.
