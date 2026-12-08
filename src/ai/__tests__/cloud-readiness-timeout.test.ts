@@ -53,3 +53,18 @@ describe('checkCloudReadiness time limit', () => {
     expect(result.providers.every((p) => p.state === 'error')).toBe(true);
   });
 });
+
+describe('checkCloudReadiness: the model that actually answered', () => {
+  it('keeps a served model name the gateway reports, and drops one that is not a plain model id', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      available: true,
+      checks: [
+        { name: 'openrouter', model: 'openrouter/free', served: 'qwen/qwen3-coder:free', state: 'ready', ms: 4100 },
+        { name: 'groq', model: 'openai/gpt-oss-120b', served: '<img src=x>', state: 'ready', ms: 500 },
+      ],
+    }), { status: 200 })));
+    const result = await checkCloudReadiness('https://gateway.example/api/refine');
+    expect(result.providers[0]).toEqual({ name: 'openrouter', model: 'openrouter/free', served: 'qwen/qwen3-coder:free', state: 'ready', ms: 4100 });
+    expect(result.providers[1]).toEqual({ name: 'groq', model: 'openai/gpt-oss-120b', state: 'ready', ms: 500 });
+  });
+});

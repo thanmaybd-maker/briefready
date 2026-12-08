@@ -66,7 +66,7 @@ export function AiStatus({ readiness }: { readiness: Readiness }) {
             <li className="ai-status__row"><span>Cloud AI</span><span>Not set up for this site</span></li>
           ) : providers.map((p) => (
             <li key={p.name} className={`ai-status__row ai-status__row--${p.state === 'ready' ? 'ok' : p.state === 'not-configured' || p.state === 'unverified' ? 'idle' : 'bad'}`}>
-              <span>{PROVIDER_NAME[p.name] ?? p.name}{p.model ? <span className="ai-status__model"> {p.model}</span> : null}</span>
+              <span>{PROVIDER_NAME[p.name] ?? p.name}{p.model ? <span className="ai-status__model"> {p.model}{p.served ? `, answered by ${p.served}` : ''}</span> : null}</span>
               <span>{PROVIDER_STATE[p.state]}</span>
             </li>
           ))}

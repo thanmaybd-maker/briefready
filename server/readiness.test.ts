@@ -47,6 +47,19 @@ describe('readiness checks really call every provider', () => {
     expect(states(await checkProviders({ gemini, extras: [], fetcher: garbled.fetcher })).gemini).toBe('bad-output');
   });
 
+  it('names the model OpenRouter actually used for openrouter/free, and nothing extra when the model is fixed', async () => {
+    const served = (model: string) => () => new Response(JSON.stringify({ model, choices: [{ message: { content: answer } }] }), { status: 200 });
+    const { fetcher } = router({ gemini: geminiOk, 'gemini-fallback': geminiOk, groq: served('openai/gpt-oss-120b'), openrouter: served('meta-llama/llama-3.3-70b-instruct:free') });
+    const checks = await checkProviders({ gemini, extras, fetcher });
+    const by = Object.fromEntries(checks.map((c) => [c.name, c]));
+    expect(by.openrouter).toMatchObject({ state: 'ready', model: 'openrouter/free', served: 'meta-llama/llama-3.3-70b-instruct:free' });
+    expect(by.groq).toMatchObject({ state: 'ready', model: 'openai/gpt-oss-120b' });
+    expect(by.groq!.served).toBeUndefined();
+    // A model name that is not a plain model id is never passed on.
+    const odd = await checkProviders({ extras, fetcher: router({ groq: openAiOk, openrouter: served('<script>x</script>') }).fetcher });
+    expect(odd.find((c) => c.name === 'openrouter')!.served).toBeUndefined();
+  });
+
   it('names providers without keys as not configured, and never returns a key', async () => {
     const { fetcher } = router({ gemini: geminiOk, 'gemini-fallback': geminiOk });
     const checks = await checkProviders({ gemini, extras: [], fetcher });

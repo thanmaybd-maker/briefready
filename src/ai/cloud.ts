@@ -38,6 +38,8 @@ export type ProviderState = 'ready' | 'not-configured' | 'auth' | 'quota' | 'mod
 export interface ProviderStatus {
   name: string;
   model?: string;
+  /** The model that actually answered the check, when the provider picks one per call (openrouter/free). */
+  served?: string;
   state: ProviderState;
   ms?: number;
 }
@@ -85,7 +87,13 @@ export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: 
     if (Array.isArray(data.checks)) {
       const providers = data.checks
         .filter((c): c is ProviderStatus => typeof c === 'object' && c !== null && typeof (c as ProviderStatus).name === 'string' && typeof (c as ProviderStatus).state === 'string')
-        .map((c) => ({ name: c.name, state: c.state, ...(typeof c.model === 'string' ? { model: c.model } : {}), ...(typeof c.ms === 'number' ? { ms: c.ms } : {}) }));
+        .map((c) => ({
+          name: c.name,
+          state: c.state,
+          ...(typeof c.model === 'string' ? { model: c.model } : {}),
+          ...(typeof c.served === 'string' && /^[a-z0-9][a-z0-9._:/-]{0,120}$/i.test(c.served) ? { served: c.served } : {}),
+          ...(typeof c.ms === 'number' ? { ms: c.ms } : {}),
+        }));
       return { gateway: true, providers, unverified: false, ...(typeof data.checkedAt === 'string' ? { checkedAt: data.checkedAt } : {}) };
     }
     // An older gateway only says which keys are set: report them as configured but not proven.

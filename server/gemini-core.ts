@@ -468,7 +468,11 @@ export function extraProviders(env: Record<string, string | undefined>): ExtraPr
   return out;
 }
 
-export async function callOpenAiCompatible(input: CloudInput, provider: ExtraProvider, fetcher: typeof fetch, signal: AbortSignal): Promise<CloudResult> {
+/**
+ * `onServed` hears the model the provider says it actually used (openrouter/free picks one per call), from
+ * the answer that won, when that name is a plain model id.
+ */
+export async function callOpenAiCompatible(input: CloudInput, provider: ExtraProvider, fetcher: typeof fetch, signal: AbortSignal, onServed?: (model: string) => void): Promise<CloudResult> {
   const spec = modeSpec(input);
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Authorization: `Bearer ${provider.apiKey}` };
   // Reasoning models spend tokens thinking before the JSON, so they get headroom and the lightest effort,
@@ -484,7 +488,7 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
     reasoning = { reasoning_effort: 'low', include_reasoning: false };
     headroom = 1_024;
   }
-  const sendOnce = async (callSignal: AbortSignal, model = provider.model): Promise<CloudResult> => {
+  const sendOnce = async (callSignal: AbortSignal, model = provider.model): Promise<{ result: CloudResult; served?: string }> => {
     const response = await fetcher(provider.url, {
       method: 'POST', redirect: 'manual', signal: callSignal, headers,
       body: JSON.stringify({
@@ -507,15 +511,18 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
     const choice: unknown = isRecord(body) && Array.isArray(body.choices) ? body.choices[0] : undefined;
     const text = isRecord(choice) && isRecord(choice.message) && typeof choice.message.content === 'string' ? choice.message.content : '';
     if (!text) throw new GatewayError(502, `${provider.name} returned no answer.`);
-    return spec.read(text);
+    const served = isRecord(body) && typeof body.model === 'string' && PROVIDER_MODEL_RE.test(body.model) ? body.model : undefined;
+    return { result: spec.read(text), ...(served ? { served } : {}) };
   };
   // Hedged: a copy starts if the provider has not answered after EXTRA_HEDGE_MS. openrouter/free picks a
   // random free model each time, so a stalled or busy (429, 503) pick is often beaten by the next one, and
   // a busy reply there starts the copy at once; a fixed model that is busy hands over to the next provider.
   const randomPick = provider.name === 'openrouter' && provider.model === OPENROUTER_DEFAULT_MODEL;
-  return hedged((callSignal) => sendOnce(callSignal), EXTRA_HEDGE_MS, signal, {
+  const won = await hedged((callSignal) => sendOnce(callSignal), EXTRA_HEDGE_MS, signal, {
     retryEarly: (err) => randomPick && err instanceof GatewayError && (err.upstream === 429 || err.upstream === 503),
   });
+  if (won.served) onServed?.(won.served);
+  return won.result;
 }
 
 export interface AiChainOptions {
@@ -606,6 +613,8 @@ export interface ProviderCheck {
   ms?: number;
   /** Upstream HTTP status when a provider returned a non-2xx error (never includes keys or bodies). */
   status?: number;
+  /** The model that actually answered, when it differs from `model` (openrouter/free picks one per call). */
+  served?: string;
 }
 
 function stateOf(error: unknown): ProviderState {
@@ -661,7 +670,9 @@ export async function checkProviders(options: { gemini?: { apiKey: string; model
     })());
   }
   for (const p of options.extras) {
-    lanes.push(runJob({ name: p.name, model: p.model, run: (signal) => callOpenAiCompatible(CANARY_INPUT, p, options.fetcher, signal) }).then((r) => [r]));
+    let served: string | undefined;
+    lanes.push(runJob({ name: p.name, model: p.model, run: (signal) => callOpenAiCompatible(CANARY_INPUT, p, options.fetcher, signal, (m) => { served = m; }) })
+      .then((r) => [r.state === 'ready' && served && served !== p.model ? { ...r, served } : r]));
   }
   const done = (await Promise.all(lanes)).flat();
   const configured = new Set(done.map((d) => d.name));
