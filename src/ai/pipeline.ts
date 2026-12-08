@@ -114,6 +114,17 @@ export class NeuralEnsemblePipeline {
       }
     }
 
+    if (!(routerOk && nliOk)) {
+      // Every model keeps its own line. The sample run needs the router and the NLI model together, so when one
+      // of them did not load, the models that did load cannot be proved yet: say so instead of dropping them.
+      const down = [!routerOk && 'topic model', !nliOk && 'wording model'].filter(Boolean).join(' and ');
+      const waiting = (stage: LocalModelCheck['stage'], model: string) =>
+        checks.push({ stage, model, state: 'failed', ms: 0, detail: `Loaded, but not checked: it needs the ${down}, which did not load.` });
+      if (routerOk) waiting('router', models.router);
+      if (nliOk) waiting('nli', models.nli);
+      if (warm && qaOk) waiting('qa', models.qa);
+    }
+
     if (!warm) {
       // Phone profile: prove the QA model works, then release it so the other two keep their memory.
       const s = performance.now();

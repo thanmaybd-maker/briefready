@@ -59,6 +59,10 @@ Skills used: unlazy (this ledger), superpowers (root cause first, failing test f
   EXPECT: I3 confirmed inside a trap: 0
   EVIDENCE: run alone 15:14: `I1 crashes or slow: 0` (slowest 247.9 ms), `I2 quotes not verbatim: 0`, `I3 confirmed inside a trap: 0`, `I4 negation recall: 3741/3741`. A first run under CPU contention flagged 2 messages at 276 ms and 269 ms (slow, not crashes): the 250 ms budget is tight under load.
 - [x] H2: Sets re-scored on the final code: Set 8 lost 4 / falseConfirm 0 / exclusionsMissed 0; Set 7 lost 8 / 0; Set 1 lost 0; Set 2 lost 2 / 0; Set 5 lost 5 / falseConfirm 1 (unchanged from before engine6).
+- [x] H3: On-device self-test regression tests for the three models (`src/ai/__tests__/pipeline-selftest.test.ts`).
+  CHECK: npx vitest run src/ai/__tests__/pipeline-selftest.test.ts | grep "Tests "
+  EXPECT: 6 passed
+  EVIDENCE: the router-down test failed first (`expected [ 'router' ] to deeply equal [ 'router', 'nli', 'qa' ]`): a topic-model failure dropped the wording and answer models from the status panel. Fixed in `src/ai/pipeline.ts` (each loaded model keeps a line: "Loaded, but not checked: it needs the topic model, which did not load."); 6/6 pass. Real models (`gates/engine6/local-selftest-router-fail.mjs`): `[router failed "Unauthorized access to file…does-not-exist"], [nli failed "Loaded, but not checked…"], [qa failed "Loaded, but not checked…"]`.
 - ABANDON (this handoff): B3, needs the Worker deploy the owner has not approved; the deploy workflow file stays untracked and unpushed.
 - ABANDON (this handoff): F1-F3, sending the code to ChatGPT or Antigravity is sending data to other services.
 - ABANDON (this handoff): G1 push and live check, no push to main. Local verify and commit only.
