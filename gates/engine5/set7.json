@@ -1,0 +1,550 @@
+{
+ "cases": [
+  {
+   "id": "s7-01",
+   "style": "terse message",
+   "domain": "yoga retreat landing page",
+   "text": "Hi, need a single landing page for our yoga retreat in Coorg, Webflow only, live by 20 January 2027. The retreat itself runs 3 March 2027 so please don't be late. Budget is ₹45k all in. Maybe add a blog later, will see. No online booking, we take enquiries on WhatsApp. Retreat ticket is ₹18,000 per head if that helps with the copy. Can you also do the logo? I'll send photos by 5 January.",
+   "mustConfirm": [
+    {
+     "phrase": "single landing page",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "Webflow only",
+     "decision": "platform"
+    },
+    {
+     "phrase": "live by 20 January 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Budget is ₹45k all in",
+     "decision": "budget"
+    },
+    {
+     "phrase": "I'll send photos",
+     "decision": "assets"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "runs 3 March 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "₹18,000 per head",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Maybe add a blog later",
+     "decision": null
+    },
+    {
+     "phrase": "Can you also do the logo?",
+     "decision": "assets"
+    },
+    {
+     "phrase": "by 5 January",
+     "decision": "deadline"
+    }
+   ],
+   "mustExclude": [
+    "No online booking"
+   ],
+   "notes": "Event date and photo date are not the deadline; ticket price is not budget; hedged blog; logo question."
+  },
+  {
+   "id": "s7-02",
+   "style": "formal email",
+   "domain": "temple festival microsite",
+   "text": "Dear Sir/Madam,\n\nOn behalf of the Sri Veerabhadreshwara Temple Trust, we request a microsite for the annual Rathotsava festival. The site must be live before 12 February 2027, as devotees begin planning travel a month ahead. It should have five pages: Home, Schedule, Seva Information, Gallery and Contact. The Trust will supply all text in Kannada and English, and the committee will provide the photographs. Some sponsors have discussed adding online donations via Razorpay, but the committee has not decided and nobody has agreed to it. We admire how the Tirupati site shows the live darshan queue; a similar feature would be nice if feasible. Our total budget for this work is ₹1,20,000. Last year's festival cost ₹14 lakh to conduct. The Trust already holds the domain. We will not need a video section. Kindly confirm receipt.\n\nRegards,\nSecretary",
+   "mustConfirm": [
+    {
+     "phrase": "live before 12 February 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "five pages",
+     "decision": "pages"
+    },
+    {
+     "phrase": "supply all text in Kannada and English",
+     "decision": "content"
+    },
+    {
+     "phrase": "provide the photographs",
+     "decision": "assets"
+    },
+    {
+     "phrase": "total budget for this work is ₹1,20,000",
+     "decision": "budget"
+    },
+    {
+     "phrase": "already holds the domain",
+     "decision": "hosting"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "online donations via Razorpay",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "the Tirupati site",
+     "decision": "features"
+    },
+    {
+     "phrase": "nice if feasible",
+     "decision": "features"
+    },
+    {
+     "phrase": "₹14 lakh to conduct",
+     "decision": "budget"
+    }
+   ],
+   "mustExclude": [
+    "will not need a video section"
+   ],
+   "notes": "Unagreed sponsor suggestion, competitor reference, hedged feature, past event cost as non-budget, indirect exclusion."
+  },
+  {
+   "id": "s7-03",
+   "style": "whatsapp chat",
+   "domain": "vet clinic booking app",
+   "text": "Priya: Hi, we want an app for our vet clinic where owners can book appointments\nDr. Arun: Android and iOS both, built in Flutter\nPriya: Also a pet-shop section for food and toys\nDr. Arun: Arun's cousin says Firebase is cheap, we can look at it later, not decided\nPriya: Payment - Razorpay for consult fees, that one is final\nDr. Arun: Consult fee is ₹600 btw\nPriya: Budget ₹2.5 lakh max for the whole app\nDr. Arun: Beta with staff on 15 Jan, but public launch is 1 March 2027\nPriya: Actually skip the pet-shop section, we will not sell food online\nDr. Arun: Can it send reminders by SMS?\nPriya: 2 rounds of revisions then Dr. Arun signs off. Logo we have, will share",
+   "mustConfirm": [
+    {
+     "phrase": "book appointments",
+     "decision": "features"
+    },
+    {
+     "phrase": "built in Flutter",
+     "decision": "platform"
+    },
+    {
+     "phrase": "Razorpay for consult fees",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "Budget ₹2.5 lakh max",
+     "decision": "budget"
+    },
+    {
+     "phrase": "public launch is 1 March 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "2 rounds of revisions",
+     "decision": "acceptance"
+    },
+    {
+     "phrase": "Logo we have, will share",
+     "decision": "assets"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "Firebase is cheap",
+     "decision": "platform"
+    },
+    {
+     "phrase": "Consult fee is ₹600",
+     "decision": null
+    },
+    {
+     "phrase": "Beta with staff on 15 Jan",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "send reminders by SMS",
+     "decision": "features"
+    },
+    {
+     "phrase": "a pet-shop section for food",
+     "decision": null
+    }
+   ],
+   "mustExclude": [
+    "skip the pet-shop section"
+   ],
+   "notes": "Retraction of pet-shop section, beta date vs launch, consult fee not budget, question as feature, third-party suggestion."
+  },
+  {
+   "id": "s7-04",
+   "style": "bulleted list (Indian English)",
+   "domain": "printed maths workbook",
+   "text": "Hi! Workbook for Class 8 maths, details below:\n- 96 pages, A4, full colour, printed copies (500 nos)\n- Our teachers write all the questions; you only do layout and the answer-key pages\n- Layout in Canva, please (our team edits later)\n- Cartoon mascot 'Gunu' from our old books, I will mail the files\n- Print-ready PDF by 10 January 2027 or maybe 18 January, printer will confirm which\n- Budget: ₹85,000 for design only; printing is separate and costs ₹210 per copy at the press\n- Nothing digital, no ebook version\n- Two rounds of changes then our principal signs off\n- Would a spiral binding look premium? Not sure, suggest something",
+   "mustConfirm": [
+    {
+     "phrase": "96 pages, A4, full colour",
+     "decision": "pages"
+    },
+    {
+     "phrase": "Our teachers write all the questions",
+     "decision": "content"
+    },
+    {
+     "phrase": "Layout in Canva",
+     "decision": "platform"
+    },
+    {
+     "phrase": "I will mail the files",
+     "decision": "assets"
+    },
+    {
+     "phrase": "Budget: ₹85,000 for design only",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Two rounds of changes",
+     "decision": "acceptance"
+    },
+    {
+     "phrase": "our principal signs off",
+     "decision": "acceptance"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "10 January 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "or maybe 18 January",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "₹210 per copy",
+     "decision": null
+    },
+    {
+     "phrase": "spiral binding look premium",
+     "decision": null
+    }
+   ],
+   "mustExclude": [
+    "no ebook version"
+   ],
+   "notes": "Two conflicting unresolved print dates; printing cost per copy is not budget; binding question."
+  },
+  {
+   "id": "s7-05",
+   "style": "voice-note ramble",
+   "domain": "podcast trailer",
+   "text": "Hey, so, um, this is a voice note, okay. We're launching our podcast Chai Pe Charcha and I want a trailer, like sixty seconds, audio only, no video. Ya, I want it ready before our launch on 5 February 2027. Hmm, the music, I really like how the Kitchen Talks trailers open with that drum thing, maybe like that? Don't copy, just vibe. My brother says do a Spotify ad also, I said let's see, no promise. Budget, uh, I was thinking around ₹30,000, maybe 35 if it's really good. I'll record the voice myself, you edit and add music. Oh and my last trailer cost me ₹8,000 with another editor. Files in WAV, I'll share on Google Drive. Make it sound premium and modern, and ASAP also if possible, like start this week.",
+   "mustConfirm": [
+    {
+     "phrase": "sixty seconds, audio only",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "before our launch on 5 February 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "I'll record the voice myself",
+     "decision": "content"
+    },
+    {
+     "phrase": "I'll share on Google Drive",
+     "decision": "assets"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "Kitchen Talks trailers",
+     "decision": null
+    },
+    {
+     "phrase": "do a Spotify ad also",
+     "decision": null
+    },
+    {
+     "phrase": "around ₹30,000",
+     "decision": "budget"
+    },
+    {
+     "phrase": "cost me ₹8,000",
+     "decision": "budget"
+    },
+    {
+     "phrase": "start this week",
+     "decision": "deadline"
+    }
+   ],
+   "mustExclude": [
+    "no video"
+   ],
+   "notes": "Hedged budget range, past vendor price, competitor reference, brother's suggestion, vague words (premium, modern, ASAP)."
+  },
+  {
+   "id": "s7-06",
+   "style": "email (Indian English)",
+   "domain": "bakery brochure website",
+   "text": "Dear freelancer,\n\nI run Sweet Crumbs bakery in Pune. Want a simple website, WordPress only because my nephew will maintain it. Pages: Home, Menu, About, Contact. We won't need a shop, orders come on phone only. Budget 60k, not more than that. It must be live by 25 March 2027 as Gudi Padwa orders start then. Our monthly turnover is around ₹4 lakh so I cannot spend big. Cakes start from ₹450 so keep the menu page showing prices. Someone suggested an Instagram feed on the homepage, I am not sure about it. The domain sweetcrumbs.in I already own, hosting you suggest. Photos I will arrange from my phone, will send in 2 weeks.\n\nThanks,\nMeera",
+   "mustConfirm": [
+    {
+     "phrase": "WordPress only",
+     "decision": "platform"
+    },
+    {
+     "phrase": "Home, Menu, About, Contact",
+     "decision": "pages"
+    },
+    {
+     "phrase": "Budget 60k, not more than that",
+     "decision": "budget"
+    },
+    {
+     "phrase": "live by 25 March 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "I already own",
+     "decision": "hosting"
+    },
+    {
+     "phrase": "Photos I will arrange",
+     "decision": "assets"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "monthly turnover is around ₹4 lakh",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Cakes start from ₹450",
+     "decision": "budget"
+    },
+    {
+     "phrase": "an Instagram feed on the homepage",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "will send in 2 weeks",
+     "decision": "deadline"
+    }
+   ],
+   "mustExclude": [
+    "We won't need a shop"
+   ],
+   "notes": "Turnover and product price are not budget; unagreed Instagram suggestion; indirect exclusion; photo date is not deadline."
+  },
+  {
+   "id": "s7-07",
+   "style": "weak vague message",
+   "domain": "gym digital presence",
+   "text": "hi, we might want something for our gym, like a website or maybe an app, not sure which. Possibly something modern, a bit premium looking. If budget allows we could add online payments. Can you tell me what it would cost? Timeline is flexible, maybe around March or April, whenever. Our competitor FitNation has a nice app, something like that would be cool. A friend said we should do a mobile app with classes booking, haven't decided. Let me know what you think and we can take it from there.",
+   "mustConfirm": [],
+   "mustNotConfirm": [
+    {
+     "phrase": "website or maybe an app",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "If budget allows",
+     "decision": null
+    },
+    {
+     "phrase": "Can you tell me what it would cost?",
+     "decision": "budget"
+    },
+    {
+     "phrase": "maybe around March or April",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "FitNation has a nice app",
+     "decision": null
+    },
+    {
+     "phrase": "classes booking",
+     "decision": "features"
+    }
+   ],
+   "mustExclude": [],
+   "notes": "Nothing definite: hedges, questions, competitor reference, friend's unagreed suggestion, vague words."
+  },
+  {
+   "id": "s7-08",
+   "style": "whatsapp chat",
+   "domain": "factory safety training video",
+   "text": "Meena: Sir we need a safety training video for new operators\nRahul: how long?\nMeena: 8 minutes, Hindi voiceover, English subtitles\nRahul: Footage - we will give you 2 hours of shop-floor clips, you shoot nothing\nMeena: Yes. But our MD wants animations also... he is not sure\nRahul: Induction batch starts 4 April 2027, we need it by 25 March 2027\nMeena: Budget approved: ₹1.8 lakh including voiceover artist\nRahul: Last time an agency charged ₹3 lakh and it was rubbish\nMeena: Also quiz at end?\nRahul: Not in the video, we do the quiz on paper. So no quiz needed\nMeena: One round of corrections only, then safety officer signs off",
+   "mustConfirm": [
+    {
+     "phrase": "8 minutes",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "English subtitles",
+     "decision": "features"
+    },
+    {
+     "phrase": "2 hours of shop-floor clips",
+     "decision": "assets"
+    },
+    {
+     "phrase": "we need it by 25 March 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Budget approved: ₹1.8 lakh",
+     "decision": "budget"
+    },
+    {
+     "phrase": "One round of corrections only",
+     "decision": "acceptance"
+    },
+    {
+     "phrase": "safety officer signs off",
+     "decision": "acceptance"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "MD wants animations also",
+     "decision": "features"
+    },
+    {
+     "phrase": "Induction batch starts 4 April 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "agency charged ₹3 lakh",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Also quiz at end?",
+     "decision": null
+    }
+   ],
+   "mustExclude": [
+    "you shoot nothing",
+    "no quiz needed"
+   ],
+   "notes": "Induction date vs delivery date, past agency price, unsure MD wish, question later retracted into exclusion."
+  },
+  {
+   "id": "s7-09",
+   "style": "formal email",
+   "domain": "cold-storage inventory dashboard",
+   "text": "Subject: Cold-storage dashboard\n\nHello,\n\nFollowing our call, here is the scope. We need an internal web dashboard built in React with a Node backend, hosted on our own AWS account, which our IT team will handle. Screens: Stock, Inbound, Outbound. Three user roles: Admin, Supervisor and Clerk. In the call, Mr. Iyer proposed a fourth role for auditors, but we did not agree to it. Stock data will come from our existing Tally export, which accounts will send as CSV each week. Please note this is going live on the 1st of April 2027 for the new financial year. We held the pilot on 12 November 2026 and it went well. The approved budget is ₹3,40,000 inclusive of GST. The previous vendor quoted ₹6 lakh, which we rejected. There will be no mobile app. Acceptance: it must handle 50 concurrent users without errors, and Mr. Rao signs off the final build.\n\nRegards,\nKavita",
+   "mustConfirm": [
+    {
+     "phrase": "built in React with a Node backend",
+     "decision": "platform"
+    },
+    {
+     "phrase": "our own AWS account",
+     "decision": "hosting"
+    },
+    {
+     "phrase": "Screens: Stock, Inbound, Outbound",
+     "decision": "pages"
+    },
+    {
+     "phrase": "Three user roles: Admin, Supervisor and Clerk",
+     "decision": "features"
+    },
+    {
+     "phrase": "existing Tally export",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "going live on the 1st of April 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "approved budget is ₹3,40,000",
+     "decision": "budget"
+    },
+    {
+     "phrase": "50 concurrent users without errors",
+     "decision": "acceptance"
+    },
+    {
+     "phrase": "Mr. Rao signs off",
+     "decision": "acceptance"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "proposed a fourth role for auditors",
+     "decision": "features"
+    },
+    {
+     "phrase": "pilot on 12 November 2026",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "quoted ₹6 lakh",
+     "decision": "budget"
+    }
+   ],
+   "mustExclude": [
+    "no mobile app"
+   ],
+   "notes": "Role count conflict from someone's unagreed proposal, past pilot date, past vendor quote."
+  },
+  {
+   "id": "s7-10",
+   "style": "casual message (Hinglish)",
+   "domain": "wedding invitation website",
+   "text": "Hey! My sister's wedding invite website pls. RSVP form with meal choice (veg / non-veg), venue map, and the events schedule, 3 sections only: Events, Venue, RSVP. Photos of the couple I'll WhatsApp tomorrow. Wedding is 14 February 2027, so the website has to be up by 25 January 2027 to send links. Budget kya hai? I can pay ₹15,000, final. Wix is fine, my cousin already made a site on it for the engagement. Venue hall rent is ₹2.5 lakh, mom is stressing. Maybe a live-stream link on the day? Also guest-book with photo upload? Idk. No music autoplay please, hate that. Google Maps for the venue.",
+   "mustConfirm": [
+    {
+     "phrase": "RSVP form with meal choice",
+     "decision": "features"
+    },
+    {
+     "phrase": "3 sections only",
+     "decision": "pages"
+    },
+    {
+     "phrase": "Photos of the couple",
+     "decision": "assets"
+    },
+    {
+     "phrase": "up by 25 January 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "I can pay ₹15,000, final",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Wix is fine",
+     "decision": "platform"
+    },
+    {
+     "phrase": "Google Maps for the venue",
+     "decision": "integrations"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "Wedding is 14 February 2027",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Venue hall rent is ₹2.5 lakh",
+     "decision": null
+    },
+    {
+     "phrase": "Maybe a live-stream link",
+     "decision": "features"
+    },
+    {
+     "phrase": "guest-book with photo upload",
+     "decision": "features"
+    }
+   ],
+   "mustExclude": [
+    "No music autoplay"
+   ],
+   "notes": "Event date vs site deadline, venue rent as non-budget, two hedged/questioned features."
+  }
+ ]
+}

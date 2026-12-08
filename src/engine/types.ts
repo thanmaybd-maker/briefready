@@ -59,7 +59,8 @@ export type FindingSource = 'rules' | 'ai' | 'user';
 export type ClauseRole = 'request' | 'exclusion' | 'tentative' | 'context' | 'question' | 'unresolved';
 
 /** Semantic role of a monetary amount before it can confirm a project budget. */
-export type MonetaryRole = 'project_price' | 'installment' | 'turnover' | 'operating_cost' | 'unknown';
+/** 'other_price' is a figure about something else: a past vendor's quote, last year's event cost, a fee the client charges. */
+export type MonetaryRole = 'project_price' | 'installment' | 'turnover' | 'operating_cost' | 'other_price' | 'unknown';
 
 /** Semantic role of a date/milestone before it can confirm a launch deadline. */
 export type MilestoneRole = 'launch' | 'asset_handoff' | 'content_handoff' | 'beta' | 'event' | 'unknown';

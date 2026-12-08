@@ -5,6 +5,7 @@
  * prefixes, commercial field labels (`Budget:`, `Turnover:`, `Payment:`), and
  * bounded antecedents are unified across rules and neural stages.
  */
+import { classifyMonetaryRole } from '../engine/extract';
 import { pipeline, type FeatureExtractionPipeline } from '@huggingface/transformers';
 import type { ClauseContext, ClauseReading, DecisionKey, SourceSpan } from '../engine/types';
 import { DECISION_ANCHORS } from './anchors';
@@ -167,6 +168,10 @@ export function buildContextualModelInput(ctx: ClauseContext): string {
 export function isNonProjectMoneyClause(text: string, fieldLabel?: string): boolean {
   if (fieldLabel && NON_PROJECT_MONEY_LABEL_RE.test(fieldLabel.trim())) return true;
   if (PROJECT_BUDGET_EXPLICIT_RE.test(text)) return false;
+  // The rules' own reading of money decides too, so a fee, a past quote or a per-copy price is never
+  // a budget on one path and a budget on the other.
+  const role = classifyMonetaryRole(text, '', '', fieldLabel);
+  if (role === 'turnover' || role === 'operating_cost' || role === 'installment' || role === 'other_price') return true;
   return NON_PROJECT_MONEY_TEXT_RE.test(text);
 }
 

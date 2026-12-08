@@ -9,7 +9,7 @@ import type {
 import {
   ALREADY_OR_NO_HAVE_RE, ATTRIBUTED_ALL_RE, ATTRIBUTED_RE, BARE_BUDGET_RE, BUDGET_CUE_RE, CURRENT_STATE_RE, DATE_SUBJECT_RE,
   REQUEST_VERB_RE, DEADLINE_CUE_RE, DEFER_RE, HEDGE_RE, PRICE_CONTEXT_RE, HOSTING_OWNER_RE, HOSTING_RE,
-  ITEM_PATTERNS, MONEY_RE, NEGATION_COLON_POST_RE, NEGATION_POST_RE, NEGATION_PRE_RE, OPTIONS_CUE_RE,
+  ITEM_PATTERNS, MONEY_RE, TRAILING_DOUBT_RE, NEGATION_COLON_POST_RE, NEGATION_POST_RE, NEGATION_PRE_RE, OPTIONS_CUE_RE,
   PAGE_COUNT_RE, PAGE_NAMES, PAGE_RANGE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
   REVISION_CUE_RE, SPEED_CONTEXT_RE, STATEMENT_PATTERNS, VAGUE_TERMS, toNumber,
 } from './lexicon';
@@ -26,7 +26,7 @@ function hedgeReason(hedgeText: string, fallback: string): string {
 }
 const QUARTER_DEADLINE_RE = /\b(?:(?:end of |early |mid[- ]?|late )?Q[1-4](?:\s+\d{4})?)\b/gi;
 /** The verb of another event right before its date: "school reopens", "the board meets on". */
-const EVENT_DATE_LEAD_RE = /\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?)\s+(?:on\s+)?$/i;
+const EVENT_DATE_LEAD_RE = /\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?|runs?|falls)\s+(?:on\s+)?$|\b(?:wedding|conference|festival|event|retreat|ceremony|party|concert|exhibition|expo|fair|show|summit|workshop|seminar|webinar|tournament|marathon|celebration|function|reception|anniversary|birthday|inauguration|convocation|graduation|induction|orientation|rathotsava|puja|pooja|mela|utsav)\s+(?:itself\s+)?(?:is|will be|falls|happens|takes place|is held|runs|starts|begins)\s+(?:on\s+)?$/i;
 /** Direct deliverable-subject launch date ("Our website opens on 15 May") is NOT an external event. */
 const DELIVERABLE_OPEN_LEAD_RE =
   /\b(?:our|my|the|new)\s+(?:[\w-]+\s+){0,2}?(?:web ?site|site|web ?app|mobile\s+app|app|storefront|online\s+(?:store|shop)|e-?commerce\s+(?:store|site)|portal|platform)\s+(?:opens?|goes?\s+live|starts?)\s+(?:on\s+)?$/i;
@@ -64,7 +64,13 @@ const INSTALLMENT_ROLE_RE =
 const OPERATING_COST_ROLE_RE =
   /\b(?:each|apiece|a piece|per (?:ticket|item|unit|person|head|night|plate|kg|piece|class|session|seat|guest|day|week|month|year|user|hour|hr)|tickets?|admission|entry fee|entrance|priced at|prices? (?:is|are|at|of|from|start)|sells? (?:for|at)|selling|mrp|menu|products? (?:cost|at|from|range)|costs? (?=₹|rs|inr|\$|€|£)|rent|lease|salar(?:y|ies)|wages?|emi|loan|electricity|payroll|expenses?|inventory|retail[- ]value|stock\s+value|asset\s+value|insurance|permits?|damage\s+protection|protection\s+(?:plan|add-?on)|add-?on|retainer|ad spend|advertising|marketing spend|monthly spend|annual spend|operating costs?|overhead|(?:a|per) (?:day|week|month|year)|daily|weekly|monthly|yearly|annually|free (?:shipping|delivery)|minimum order|min\.? order|orders? (?:over|above|under|below)|discount|coupon|voucher|cashback|(?:hosting|server|domain|ssl|maintenance|plugin|subscription|plan|tool|licen[cs]e)s?\s+(?:costs?|is|are|fees?|charges?|at|starts?)|\/(?:day|week|wk|month|mo|year|yr|hour|hr))\b/i;
 const RATE_AFTER_MONEY_RE =
-  /^\s*(?:\/|per|a)\s*(?:day|week|wk|month|mo|year|yr|hour|hr|night|user|seat|person|guest|unit|item|ticket|sku)\b/i;
+  /^\s*(?:\/|per|a)\s*(?:day|week|wk|month|mo|year|yr|hour|hr|night|user|seat|person|guest|unit|item|ticket|sku|copy|copies|print|piece|head|plate|class|session|visit)\b/i;
+/** A fee the client charges its own customers ("Consultation fee is ₹500"), not what this project costs. */
+const SERVICE_FEE_RE =
+  /\b(?:consult(?:ation)?|registration|entry|entrance|joining|admission|membership|course|class(?:es)?|tuition|delivery|service|booking|cancellation|late|session|appointment|visit|ticket|cover|subscription|monthly|annual)\s+(?:fees?|charges?|rates?|prices?|costs?)\b/i;
+/** A figure about another job or another time ("The previous agency quoted ₹90,000", "Last year the event cost ₹5 lakh"). */
+const OTHER_PRICE_RE =
+  /\b(?:(?:previous|last|earlier|old|other|another|former)\s+(?:agency|vendor|developer|designer|freelancer|editor|studio|company|firm|contractor|team|guy|person|quote|quotation|trailer|site|website|app|video|project|event|festival|edition|campaign)|last\s+(?:time|year|season|month)|(?:quoted|charged|billed|asked\s+for)\b[^.;\n]{0,40}?\b(?:which|that)\s+(?:we|i)\s+(?:declined|rejected|refused|turned\s+down)|cost\s+(?:me|us)\b|cost\b[^.;\n]{0,20}?\bto\s+(?:run|conduct|organi[sz]e|host|hold|stage|produce|make|build))\b/i;
 
 const CONTRACT_PAYMENT_RE =
   /\b(?:half\s+on\s+signing|on\s+signing|upon\s+signing|in\s+advance|upfront|on\s+handover|on\s+delivery|on\s+completion|on\s+sign-?off|upon\s+submission|service\s+report|payment\s+(?:shall|will)\s+be\s+made|quarterly|net\s*\d+|milestone\s+payments?|advance\s+payments?|final\s+payments?|partial\s+payments?|payment\s+(?:terms|schedule|split)|retainer|invoice\s+payments?)\b/i;
@@ -80,6 +86,9 @@ const PRONOUN_DUE_RE =
 const ANAPHORIC_CHALLENGE_RE =
   /^(?:(?:actually|no|nope|wait|sorry)[,\s]+)?(?:that|this|those)\s+(?:is|was|were|are)\s+(?:not\s+(?:for|in)\s+this\s+(?:release|version|phase|scope)|out\s+of\s+scope|for\s+(?:the\s+)?(?:old|previous|legacy|other|next|later)\b)/i;
 
+
+/** A bracketed aside with its own subject ("(our team edits later)", "(we will update it later)"). */
+export const ASIDE_RE = /\((?:our|my|the|we|i|they|he|she)\b[^()\n]{2,60}\)/gi;
 
 /** Decisions whose items can be excluded by a negation ("no login", "do not launch on 15 March"). */
 const EXCLUDABLE = new Set<DecisionKey>(['deliverable', 'pages', 'features', 'integrations', 'platform', 'deadline']);
@@ -110,7 +119,12 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   cands = resolveOverlaps(cands);
   clauseContexts = buildClauseContexts(st, pre, cands);
 
-  const hedges = [...matches(request, HEDGE_RE), ...matches(request, ATTRIBUTED_ALL_RE)].sort((a, b) => a.start - b.start);
+  // "Layout in Canva please (our team edits later)": an aside with its own subject says when they edit, not that
+  // the layout is deferred, so a hedge inside it does not hedge the clause around it.
+  const asides = [...request.matchAll(ASIDE_RE)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  const hedges = [...matches(request, HEDGE_RE), ...matches(request, ATTRIBUTED_ALL_RE)]
+    .filter((h) => !asides.some((a) => h.start >= a.start && h.end <= a.end))
+    .sort((a, b) => a.start - b.start);
   const negPre = matches(request, NEGATION_PRE_RE);
   for (const cl of st.clauses) {
     const t = trimRange(request, cl);
@@ -156,7 +170,8 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
       continue;
     }
 
-    const hedge = hedgeFor(st, clause, phrase, c, hedges, c.kind === 'statement');
+    // A clause right after it in the same sentence that only doubts it ("..., I am not sure about it") hedges it too.
+    const hedge = hedgeFor(st, clause, phrase, c, hedges, c.kind === 'statement') ?? trailingDoubt(st, clause);
     const negated = EXCLUDABLE.has(c.decision) && isNegated(request, clause, phrase, c, negPre, negPost, negColonPost);
 
     if (negated) {
@@ -356,7 +371,8 @@ function tag(f: Finding, c: Candidate): Finding {
   return f;
 }
 
-function classifyMonetaryRole(clauseText: string, rawMoney: string, afterMoney: string, fieldLabel?: string): MonetaryRole {
+/** What an amount in this clause is for. Shared with the on-device AI router so both paths read money the same way. */
+export function classifyMonetaryRole(clauseText: string, rawMoney = '', afterMoney = '', fieldLabel?: string): MonetaryRole {
   const labelNorm = fieldLabel?.toLowerCase().trim() ?? '';
   if (labelNorm && /^(?:turnover|revenue|sales|income|profit|valuation|funding|annual turnover|monthly turnover|annual revenue|monthly revenue)$/i.test(labelNorm)) {
     return 'turnover';
@@ -371,6 +387,8 @@ function classifyMonetaryRole(clauseText: string, rawMoney: string, afterMoney: 
   if (isRate) return 'operating_cost';
   const hasExplicitBudgetPhrase =
     /\b(?:total\s+budget|project\s+budget|our\s+budget|budget\s*(?:is|of|:|cap|range)|hard\s+(?:fixed\s+)?(?:budget\s+)?cap|fixed\s+(?:budget|fee)\s+(?:cap\s+)?for\s+(?:this|the)\s+(?:build|project|site|website|app|work)|approved\s+a\s+[^,.;]{0,20}?\bfixed\s+fee\s+for\s+(?:this|the)\s+(?:build|project))\b/i.test(clauseText);
+  if (OTHER_PRICE_RE.test(clauseText) && !hasExplicitBudgetPhrase) return 'other_price';
+  if (SERVICE_FEE_RE.test(clauseText) && !hasExplicitBudgetPhrase) return 'operating_cost';
   if ((INSTALLMENT_AFTER_RE.test(afterMoney) || INSTALLMENT_ROLE_RE.test(clauseText)) && !hasExplicitBudgetPhrase) {
     return 'installment';
   }
@@ -469,6 +487,9 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       const start = m.index;
       const end = start + m[0].length;
       const sentence = rangeAt(st.sentences, start) ?? { start: 0, end: text.length };
+      // "shop-floor footage", "app-based booking": a word joined by a hyphen to the next word modifies it,
+      // so it is not that item ("-only" still names it: "Android-only").
+      if (/^-(?!only\b)[a-z]/i.test(text.slice(end, end + 8))) continue;
       if (p.accept && !p.accept({
         before: text.slice(Math.max(0, start - 48), start),
         after: text.slice(end, end + 30),
@@ -818,7 +839,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     const end = m.index + raw.length;
     const afterMoney = text.slice(end, end + 28);
     const monetaryRole = classifyMonetaryRole(clauseText, raw, afterMoney, clauseCtx?.fieldLabel);
-    if (monetaryRole === 'turnover' || monetaryRole === 'operating_cost' || monetaryRole === 'installment') continue;
+    if (monetaryRole === 'turnover' || monetaryRole === 'operating_cost' || monetaryRole === 'installment' || monetaryRole === 'other_price') continue;
     moneyRanges.push({ start: m.index, end });
     const isRange = MONEY_RANGE_RE.test(raw);
     const unknownRole = monetaryRole !== 'project_price';
@@ -919,7 +940,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
 const SCREEN_TAB_COUNT_RE =
   /\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:[- ](?:main|core|key|separate|distinct))?[- ](?:screens?|tabs?)\b/gi;
 const PAGE_LIST_CUE_RE =
-  /\b(?:pages?|sections?|screens?|tabs?)\s+(?:for|including|include|such as|like)\s+|\b(?:pages?|sections?|screens?|tabs?)\s*(?:\(\s*\d+\s*\))?\s*:\s*/gi;
+  /\b(?:pages?|sections?|screens?|tabs?)\s+(?:for|including|include|such as|like)\s+|\b(?:pages?|sections?|screens?|tabs?)\s*(?:\(\s*\d+\s*\))?\s*(?:only\s*)?:\s*/gi;
 const SITE_COLON_HOME_LIST_RE =
   /\b\d+[- ]page\b[^.:\n]{0,60}:\s*(?=Home\b)/gi;
 const SITE_PAREN_HOME_LIST_RE =
@@ -1006,7 +1027,7 @@ function pageNames(st: Structure): Candidate[] {
     }
   }
   const explicit: Candidate[] = [];
-  const pushListedPageItem = (rawStart: number, rawEnd: number, unitSuffix: 'page' | 'screen' | 'tab' = 'page') => {
+  const pushListedPageItem = (rawStart: number, rawEnd: number, unitSuffix: 'page' | 'screen' | 'tab' | 'section' = 'page') => {
     const r = trimRange(text, { start: rawStart, end: rawEnd });
     if (r.start >= r.end) return;
     const chunk = text.slice(r.start, r.end).trim();
@@ -1029,7 +1050,7 @@ function pageNames(st: Structure): Candidate[] {
     const value = hasUnit ? val : `${val} ${unitSuffix}`;
     explicit.push({ decision: 'pages', value, start: r.start, end: r.end, kind: 'pagename' });
   };
-  const parseListRange = (listStart: number, listEnd: number, unitSuffix: 'page' | 'screen' | 'tab' = 'page') => {
+  const parseListRange = (listStart: number, listEnd: number, unitSuffix: 'page' | 'screen' | 'tab' | 'section' = 'page') => {
     let cursor = listStart;
     const listSlice = text.slice(listStart, listEnd);
     const sepRe = /\s*(?:,\s*(?:and|or|aur)\s+|,|&|\band\b|\bor\b|\baur\b)\s*/gi;
@@ -1047,11 +1068,11 @@ function pageNames(st: Structure): Candidate[] {
     const listEnd = stop ? listStart + stop.index : clause.end;
     const listSlice = text.slice(listStart, listEnd);
     if (/^\s*(?:(?:we|i|they)\s+(?:don'?t|do\s+not|won'?t|will\s+not|never)\b|no\b|none\b|nope\b|not\s+(?:needed|required|wanted|included)|skip\b|out\s+of\s+scope)/i.test(listSlice)) continue;
-    const unitSuffix: 'page' | 'screen' | 'tab' = /\bscreens?\b/i.test(m[0]) ? 'screen' : /\btabs?\b/i.test(m[0]) ? 'tab' : 'page';
+    const unitSuffix: 'page' | 'screen' | 'tab' | 'section' = /\bscreens?\b/i.test(m[0]) ? 'screen' : /\btabs?\b/i.test(m[0]) ? 'tab' : /\bsections?\b/i.test(m[0]) ? 'section' : 'page';
     // "Landing page for our coffee brand": a singular cue with one item names a purpose, not a page list.
     const plural = /\b(?:pages|sections|screens|tabs)\b/i.test(m[0]) || m[0].includes(':');
-    const itemsInList = listSlice.split(/\s*(?:,|&|\band\b|\bor\b|\baur\b)\s*/i).filter((x) => x.trim()).length;
-    if (!plural && itemsInList < 2) continue;
+    // "a merch section for t-shirts and mugs" / "a page for our bakery, Webflow only": one section described, not a list.
+    if (!plural) continue;
     parseListRange(listStart, listEnd, unitSuffix);
   }
   // "4-page marketing website built on Squarespace: Home, Treatments, Clinicians, and Book a Visit"
@@ -1162,6 +1183,16 @@ function pageNames(st: Structure): Candidate[] {
 }
 
 /* ------------------------------------------------------------- context rules */
+
+/** The next clause of the same sentence, when all it does is doubt this one ("but nobody has agreed to it"). */
+export function trailingDoubt(st: Structure, clause: Range): Range | null {
+  const i = st.clauses.findIndex((cl) => cl.start <= clause.start && clause.start < cl.end);
+  const next = i >= 0 ? st.clauses[i + 1] : undefined;
+  if (!next) return null;
+  if (!st.sentences.some((s) => s.start <= clause.start && next.end <= s.end)) return null;
+  const t = trimRange(st.text, next);
+  return t.start < t.end && TRAILING_DOUBT_RE.test(st.text.slice(t.start, t.end)) ? t : null;
+}
 
 function hedgeFor(st: Structure, clause: Range, phrase: Range, c: Candidate, hedges: Range[], includeInside = false): Range | null {
   const text = st.text;
@@ -1323,8 +1354,20 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
   for (const x of findings) {
     if (x.kind !== 'exclusion' || x.label !== 'confirmed') continue;
     const xClause = x.spans[0] ? rangeAt(st.clauses, x.spans[0].start) : null;
+    // An earlier clause that names the excluded thing in the client's words ("Also a pet-shop section for food
+    // and toys" ... "Actually skip the pet-shop section"): items quoted inside that mention were asked for too.
+    const xWords = (x.spans[0]?.text ?? '').trim().toLowerCase();
+    const mentions: Range[] = [];
+    if (xWords.length >= 4 && x.spans[0]) {
+      const lower = request.toLowerCase();
+      for (let at = lower.indexOf(xWords); at >= 0; at = lower.indexOf(xWords, at + 1)) {
+        if (at + xWords.length <= x.spans[0].start && !(xClause && at >= xClause.start)) mentions.push({ start: at, end: at + xWords.length });
+      }
+    }
     const asked = findings.filter((f) => {
-      if (f.kind !== 'item' || f.label !== 'confirmed' || f.decision === 'exclusions' || f.value !== x.value) return false;
+      if (f.kind !== 'item' || f.label !== 'confirmed' || f.decision === 'exclusions') return false;
+      const inMention = f.spans.length > 0 && f.spans.every((sp) => mentions.some((m) => sp.start >= m.start && sp.end <= m.end));
+      if (f.value !== x.value && !inMention) return false;
       // Same-clause label + negated answer ("Payments: we don't need payments", "Blog section: we don't need a blog") is an exclusion, not a self-conflict.
       const fClause = f.spans[0] ? rangeAt(st.clauses, f.spans[0].start) : null;
       if (xClause && fClause && xClause.start === fClause.start && xClause.end === fClause.end) {
@@ -1337,6 +1380,15 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
       return true;
     });
     if (!asked.length) continue;
+    // "Actually skip the online store" after asking for one: the later, revised word stands. The exclusion stays
+    // Confirmed and what it takes back goes; without a revision cue the client is asked which is right.
+    const xSentence = x.spans[0] ? rangeAt(st.sentences, x.spans[0].start) : null;
+    const revised = Boolean(xSentence && REVISION_CUE_RE.test(request.slice(xSentence.start, xSentence.end)))
+      && asked.every((f) => f.spans[0]!.start < x.spans[0]!.start);
+    if (revised) {
+      for (const f of asked) removed.add(f);
+      continue;
+    }
     removed.add(x);
     for (const f of asked) removed.add(f);
     const seenRanges = new Set<string>();

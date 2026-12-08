@@ -88,6 +88,11 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'deliverable', value: 'Portfolio website', re: /\bportfolio (?:site|website)\b/gi },
   { decision: 'deliverable', value: 'Website', re: /\b(?:web ?sites?|site)\b/gi,
     accept: (c) => !/\bon-$|\bweb ?$/i.test(c.before) && !(/^sites?$/i.test(c.match) && (/\b(?:construction|building|job|work|camp|dump|landfill|mining|crash|crime|historic|heritage|unesco|burial|archaeological|testing|vaccination|launch|project|field)\s*$/i.test(c.before) || /^\s*(?:safety|visit|inspection|manager|supervisor|engineer|survey|work|plan|office|map)\b/i.test(c.after))) },
+  { decision: 'deliverable', value: 'Web dashboard', re: /\b(?:(?:internal|custom|online|web|analytics|reporting|sales|inventory|stock|operations?|management)\s+){1,3}dashboard\b/gi,
+    accept: (c) => /\b(?:need|want|build|create|develop|make|design|require|looking for|commission)\s+(?:(?:a|an|the|our|one)\s+)?$/i.test(c.before) },
+  { decision: 'deliverable', value: 'Web dashboard', re: /\b[A-Za-z][\w-]*(?:\s+[A-Za-z][\w-]*){0,2}\s+dashboard\b/gi,
+    // A subject line that names the work ("Subject: Cold-storage dashboard").
+    accept: (c) => /(?:^|\n)\s*(?:subject|re)\s*:\s*$/i.test(c.before) },
   { decision: 'deliverable', value: 'Logo design', re: /\b(?:logo (?:design|creation)|(?:design|create|make) (?:a |our |my )?(?:new )?logo)\b/gi },
   { decision: 'deliverable', value: 'Brochure', re: /\b(?:brochures?|company profile)\b/gi },
 
@@ -109,19 +114,24 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'features', value: 'Memberships and subscriptions', re: /\b(?:memberships?|subscriptions?)\b/gi, complex: true, accept: (c) => !/(?:newsletter|email|mailing) $/i.test(c.before) },
   { decision: 'features', value: 'Search and filters', re: /\b(?:search(?: bar| function(?:ality)?| feature)?|filters?)\b/gi, accept: notFollowedBy(/^\s*engines?/i) },
   { decision: 'features', value: 'Admin dashboard', re: /\badmin(?: dashboard| panel| area| portal)?\b/gi, complex: true,
-    accept: (c) => !/^\s*(?:access|guide|credentials|login)/i.test(c.after) && !/^@/.test(c.after) && !/@[\w.-]*$/.test(c.before) },
+    accept: (c) => !/^\s*(?:access|guide|credentials|login)/i.test(c.after) && !/^@/.test(c.after) && !/@[\w.-]*$/.test(c.before)
+      // "Two user roles: Admin and Editor" names a role, not a dashboard.
+      && !(/^admin$/i.test(c.match) && (/\broles?\b[^.;\n]{0,40}$/i.test(c.before) || /^\s*(?:,|and|&|\/)\s*[A-Z][a-z]+/.test(c.after) || /^\s+(?:users?|role|accounts?)\b/i.test(c.after))) },
   { decision: 'features', value: 'Dashboard', re: /\bdashboard\b/gi, complex: true,
     accept: (c) => !/\b(?:admin|power\s+bi|tableau|looker|metabase|grafana)\s*$/i.test(c.before) && !/^\s*(?:access|guide|credentials|login)/i.test(c.after) && !/^@/.test(c.after) && !/@[\w.-]*$/.test(c.before) },
   { decision: 'features', value: 'Self-editable content (CMS)', re: /\b(?:cms|content management(?: system)?|easy[- ]to[- ](?:update|edit|manage)(?: backend)?|(?:edit|update|change)(?:ing)? (?:the )?(?:text|content|images|photos|posts)\b[^.;\n]{0,40}?\b(?:myself|ourselves|on (?:my|our) own|without (?:touching )?code))\b/gi },
   { decision: 'features', value: 'Newsletter signup', re: /\b(?:newsletter|mailing list|email (?:sign[- ]?up|subscription|list))\b/gi },
   { decision: 'features', value: 'WhatsApp or chat button', re: /\b(?:whats ?app(?: button| chat| link| widget)?|live chat|chat ?bot|click[- ]to[- ]chat)\b/gi,
     // WhatsApp as the way the client talks to the builder ("I approve on WhatsApp", "send it on WhatsApp") is not a feature.
+    // WhatsApp as a verb ("I'll WhatsApp you the photos", "will WhatsApp tomorrow") is how files travel, not a feature.
     accept: (c) =>
       /\b(?:button|widget|link|live chat|chat ?bot|click[- ]to[- ]chat)\b/i.test(c.match)
-      || !(/\b(?:approv(?:e|ed|es|ing)|approval|sign(?:ed|ing|s)?[- ]?off|discuss(?:ed|es|ing)?|send(?:s|ing)?|sent|shar(?:e|ed|es|ing)|messag(?:e|ed|es|ing)|msg|ping(?:ed|ing|s)?|call(?:ed|ing|s)?|text(?:ed|ing|s)?|updat(?:e|ed|es|ing)|reach(?:ed|ing)?|contact(?:ed|ing)?|talk(?:ed|ing)?|chat(?:ted|ting)?\s+with|tell(?:ing)?|told|forward(?:ed|ing|s)?|deliver(?:ed|ing|s)?|repl(?:y|ied|ies|ying)|confirm(?:ed|ing|s)?|coordinat(?:e|ed|es|ing))\b[\w\s,'-]{0,48}\b(?:on|via|over|through|by)\s+$/i.test(c.before)
+      || /\b(?:customers?|visitors?|users?|buyers?|guests?|patients?|parents?|students?|members?|shoppers?|people)\b/i.test(c.before)
+      || /\b(?:button|link|icon|widget)\s+to\s+$/i.test(c.before)
+      || !/\b(?:i|we|i'?ll|i’ll|we'?ll|we’ll|will|shall|can|could|to|please|pls|just|then|you)\s+$/i.test(c.before) && !(/\b(?:approv(?:e|ed|es|ing)|approval|sign(?:ed|ing|s)?[- ]?off|discuss(?:ed|es|ing)?|send(?:s|ing)?|sent|shar(?:e|ed|es|ing)|messag(?:e|ed|es|ing)|msg|ping(?:ed|ing|s)?|call(?:ed|ing|s)?|text(?:ed|ing|s)?|updat(?:e|ed|es|ing)|reach(?:ed|ing)?|contact(?:ed|ing)?|talk(?:ed|ing)?|chat(?:ted|ting)?\s+with|tell(?:ing)?|told|forward(?:ed|ing|s)?|deliver(?:ed|ing|s)?|repl(?:y|ied|ies|ying)|confirm(?:ed|ing|s)?|coordinat(?:e|ed|es|ing))\b[\w\s,'-]{0,48}\b(?:on|via|over|through|by)\s+$/i.test(c.before)
         && !/\b(?:customers?|visitors?|users?|buyers?|guests?|patients?|parents?|students?|members?|shoppers?|people)\b/i.test(c.before)) },
   { decision: 'features', value: 'Click-to-call button', re: /\b(?:click[- ]to[- ]call|call button)\b/gi },
-  { decision: 'features', value: 'Map and location', re: /\b(?:google maps?|(?:location |embedded )?map)\b/gi,
+  { decision: 'features', value: 'Map and location', re: /\b(?:(?:location |embedded )?map)\b/gi,
     accept: (c) => !/(?:seat|road|heat|site|mind|color|colour|bit|hash|tree)[-\s]$/i.test(c.before) },
   { decision: 'features', value: 'Testimonials and reviews', re: /\b(?:testimonials?|(?:customer |client )?reviews?(?: section)?)\b/gi,
     accept: (c) =>
@@ -173,6 +183,7 @@ export const ITEM_PATTERNS: ItemPattern[] = [
 
   /* integrations */
   { decision: 'integrations', value: 'Instagram feed embed', re: /\binstagram\s+feed(?:\s+embed)?\b/gi },
+  { decision: 'integrations', value: 'Google Maps', re: /\bgoogle\s+maps?\b/gi },
   { decision: 'integrations', value: 'Google Sheets', re: /\bgoogle\s+sheets?\b/gi,
     accept: (c) => /\b(?:data|sync|connect|integrat|export|import|pull|push|from|source|database|dashboard|read|write|comes?\s+from|feeds?|into|to)\b/i.test(c.sentence) },
   { decision: 'integrations', value: 'Klaviyo', re: /\bklaviyo\b/gi },
@@ -216,6 +227,7 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'platform', value: 'Framer', re: /\bframer\b/gi },
   { decision: 'platform', value: 'Ghost', re: /\bghost(?:\s+cms)?\b/gi,
     accept: (c) => /\bcms\b/i.test(c.match) || (c.match[0] === 'G' && /\b(?:on|in|with|using|drop|replace|switch|migrate|built|build|cms|platform)\b/i.test(c.sentence)) },
+  { decision: 'platform', value: 'Canva', re: /\bcanva\b/gi },
   { decision: 'platform', value: 'Figma', re: /\bfigma(?:\s+slides)?\b/gi,
     accept: (c) => /\bslides\b/i.test(c.match) || /\b(?:deliver|build|built|create|make|design|template|interactive|prototype)\b[^.;\n]{0,45}\b(?:as|in|on|with)\b[^.;\n]{0,25}$/i.test(c.before) },
   { decision: 'platform', value: 'Elementor', re: /\belementor\b/gi },
@@ -223,7 +235,8 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'platform', value: 'Joomla', re: /\bjoomla\b/gi },
   { decision: 'platform', value: 'React Native', re: /\breact native\b/gi },
   { decision: 'platform', value: 'React', re: /\breact(?:\.?js)?\b/gi,
-    accept: (c) => !/^\s*native/i.test(c.after) && !/^\s*(?:to|with|smoothly|quickly|fast|well|when|on|properly|instantly)\b/i.test(c.after) && (c.match[0] === 'R' || /react\.?js/i.test(c.match)) },
+    // "built in React with a Node backend": after "in/on/using" it is the framework even when "with" follows.
+    accept: (c) => !/^\s*native/i.test(c.after) && (/\b(?:in|on|using|via|built\s+(?:in|on|with))\s*$/i.test(c.before) || !/^\s*(?:to|with|smoothly|quickly|fast|well|when|on|properly|instantly)\b/i.test(c.after)) && (c.match[0] === 'R' || /react\.?js/i.test(c.match)) },
   { decision: 'platform', value: 'Next.js', re: /\bnext\.?js\b/gi },
   { decision: 'platform', value: 'Astro', re: /\bastro\b/gi,
     accept: (c) => c.match[0] === 'A' || /\b(?:to|on|in|with|using|built on|migrate\b[^.;\n]{0,40}\bto)\s*$/i.test(c.before) },
@@ -287,7 +300,7 @@ export const STATEMENT_PATTERNS: StatementPattern[] = [
   { decision: 'content', value: 'Client writes the text', label: 'unclear', reason: 'The client says the text is not written yet, so its owner and date are open.',
     re: /\b(?:(?:haven'?t|have not|not yet|still)\b[^.;\n]{0,20}?\b(?:written|write|writing|ready)\b[^.;\n]{0,20}?\b(?:copy|content|text|wording)\b(?:\s+yet)?|(?:don'?t|do not|doesn'?t) have (?:all |any |our |my |the )?(?:final )?(?:copy|content|text|wording)\b|(?:copy|content|text)\b[^.;\n]{0,15}?\b(?:not (?:ready|written)(?: yet)?|isn'?t ready(?: yet)?|yet to be written)|no (?:copy|content|text) yet)/gi },
   { decision: 'content', value: 'Client provides the text', label: 'confirmed', reason: 'The client says they will supply the written content.',
-    re: new RegExp(`\\b(?:${OWN}\\s+(?:supply|provide|send|share|give|have|write)\\b[^.;\\n]{0,50}?\\b(?:copy|content|text|wording|texts|bios?|case\\s+studies|care\\s+notes|recipe\\s+pdfs?)\\b|(?:copy|content|text|wording|recipe\\s+pdfs?|case\\s+studies)\\b[^.;\\n]{0,30}?\\b(?:is|are) (?:ready|written|done|provided|finali[sz]ed))`, 'gi') },
+    re: new RegExp(`\\b(?:${OWN}\\s+(?:supply|provide|send|share|give|have|write|record|narrate)\\b[^.;\\n]{0,50}?\\b(?:copy|content|text|wording|texts|bios?|case\\s+studies|care\\s+notes|recipe\\s+pdfs?|voice(?:-?over)?s?|narration|script)\\b|(?:copy|content|text|wording|recipe\\s+pdfs?|case\\s+studies)\\b[^.;\\n]{0,30}?\\b(?:is|are) (?:ready|written|done|provided|finali[sz]ed))`, 'gi') },
   { decision: 'content', value: 'Client team provides the text', label: 'confirmed', reason: 'The client says someone on their side will supply the written content.',
     re: /\b(?:our|my) [a-z][\w -]{0,25}? (?:will|can|shall) (?:provide|supply|send|write|share)\b[^.;\n]{0,40}?\b(?:copy|content|text|wording)\b/gi },
   { decision: 'content', value: 'Builder writes the text', label: 'confirmed', reason: 'The client asks the builder to write the content.',
@@ -307,7 +320,7 @@ export const STATEMENT_PATTERNS: StatementPattern[] = [
 
   /* acceptance and sign-off */
   { decision: 'acceptance', value: 'Acceptance conditions stated', label: 'confirmed', reason: 'The request says how the finished work will be checked or signed off.',
-    re: /\b(?:acceptance(?: criteria)?|(?:complete|done|finished)\s+(?:once|when|means)|definition of done|signed[- ]off|considered (?:complete|done)|signs?[- ]?off|signing[- ]off|approv(?:e|al|ed|es)(?!\s+or\s+reject\b)|\d+\s*(?:rounds? of )?(?:free )?revisions?|revisions? (?:based on|included)|before the final (?:milestone|payment)|(?:final )?(?:nod|go-ahead|go ahead|green light|thumbs up) from|test(?:ed|ing)? (?:it |everything )?(?:end[- ]to[- ]end|on (?:desktop|mobile)|before)|must (?:load|pass|work\s+(?:on|across)\s+(?:mobile|desktop|\d))|deliverable acceptance)\b/gi },
+    re: /\b(?:acceptance(?: criteria)?|(?:complete|done|finished)\s+(?:once|when|means)|definition of done|signed[- ]off|considered (?:complete|done)|signs?[- ]?off|signing[- ]off|(?<!\bbudget\s+(?:is\s+|was\s+|has\s+been\s+|been\s+)?)approv(?:e|al|ed|es)(?!\s+(?:or\s+reject|budget|amount|quote|price|cost|spend|figure)\b)|\d+\s*(?:rounds? of )?(?:free )?revisions?|revisions? (?:based on|included)|before the final (?:milestone|payment)|(?:final )?(?:nod|go-ahead|go ahead|green light|thumbs up) from|test(?:ed|ing)? (?:it |everything )?(?:end[- ]to[- ]end|on (?:desktop|mobile)|before)|must (?:load|pass|work\s+(?:on|across)\s+(?:mobile|desktop|\d))|deliverable acceptance)\b/gi },
 ];
 
 /** Hosting and domain: mentioned words, then an ownership cue decides the label. */
@@ -389,6 +402,8 @@ export const SPEED_CONTEXT_RE = /\b(?:build|built|make|made|create|deliver|done|
 /* ----------------------------------------------------------------------------
  * Hedges and negations.
  * ------------------------------------------------------------------------- */
+/** Family and friends whose ideas are theirs until the client adopts them. */
+const RELATIVE = '(?:cousin|brother|sister|friend|nephew|niece|uncle|aunt|aunty|auntie|father|mother|dad|mom|mum|husband|wife|son|daughter|neighbou?r|colleague|brother-in-law|sister-in-law|bhai|bhaiya|didi|chacha|mama|mausi)';
 /** Another person's suggestion the client has not adopted ("my cousin says we should", "Rohan suggested we should"). Case-sensitive so first-person "We think we need" never matches. */
 const ATTRIBUTED_SRC =
   '\\b(?:'
@@ -396,7 +411,17 @@ const ATTRIBUTED_SRC =
   + '|(?:[Mm]y|[Oo]ur)\\s+(?!(?:team|company|studio|agency|clinic|shop|store|org|organisation|organization|business|firm|group|client|clients|brand|department|office)\\b)[a-z]+(?:\\s+(?:(?:Mr|Mrs|Ms|Dr)\\.?\\s+)?[A-Z][a-z]+)?\\s+(?:said|says|suggested|suggests|thinks|recommended|recommends|feels|reckons)'
   + '|(?<!\\b[Tt]he\\s+)(?!(?:We|They|You|Our|My|The|This|That|These|Those|Here|There|Also|Then|And|But|So|Still|Really|Just|Actually|Currently|Today|Now|Yes|No|Not|Nobody|Nothing|None|Never|Neither|Either|Anyone|Anybody|Maybe|Perhaps|Client|Team|Everyone|Everybody|All|Both|Most|Many|Some)\\b)(?:(?:Mr|Mrs|Ms|Dr)\\.?\\s+)?[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?\\s+(?:said|says|suggested|suggests|thinks|recommended|recommends|feels|reckons)'
   + ')\\s+(?:that\\s+)?(?:we|We|i|I)\\s+(?:should|need|must|ought)\\b'
+  // A proposal that names its object and no agreement ("Someone suggested an Instagram feed", "Mr. Menon proposed
+  // a Razorpay integration", "Ravi's brother says Mailchimp is good", "Some investors have discussed a checkout").
+  + '|\\b(?:[Ss]omeone|[Ss]omebody|[Aa]\\s+[Ff]riend|[Aa]\\s+[Cc]olleague|[Ss]ome\\s+(?:of\\s+(?:our|the)\\s+)?(?:[a-z]+\\s+)?(?:sponsors|investors|members|partners|parents|friends|relatives|people|committee members|board members|trustees))\\s+(?:(?:has|have|had)\\s+)?(?:suggested|proposed|recommended|discussed|floated|pitched|mentioned)\\b'
+  + '|\\b(?:(?:[Mm]y|[Oo]ur|[A-Z][a-z]+(?:\'s|’s))\\s+)' + RELATIVE + '\\s+(?:(?:has|had)\\s+)?(?:says|said|suggested|suggests|thinks|recommended|recommends|proposed|reckons|feels)\\b'
+  + '|\\b(?:Mr|Mrs|Ms|Dr)\\.?\\s+[A-Z][a-z]+\\s+(?:(?:has|had)\\s+)?(?:suggested|proposed|recommended|floated|pitched)\\b'
   + '|\\b(?!(?:We|They|You|Our|My|Hum|Main|Mein|Maine|Humne|Nobody|None)\\b)(?:(?:[Mm]er[aei]\\s+[a-z]+|[Kk]oi)|[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)\\s+(?:bol\\s+rah[aei]\\s+(?:tha|thi|the|hai|hain)|bola\\s+tha|boli\\s+thi|keh\\s+rah[aei]\\s+(?:tha|thi|the|hai|hain)|kaha\\s+tha|suggest\\s+kiya)\\b';
+/**
+ * A clause that only doubts what came just before it in the same sentence: "..., I am not sure about it",
+ * "..., but nobody has agreed to it", "..., we will look at it later", "..., not decided", "..., let's see".
+ */
+export const TRAILING_DOUBT_RE = /^(?:(?:but|and|though|although|yet)\s+)?(?:(?:i|we)(?:'m|’m|\s+am|'re|’re|\s+are)?\s+(?:still\s+|really\s+)?(?:not\s+sure|unsure|undecided)(?:\s+(?:about|on|of)\s+(?:it|that|this|them|those))?|(?:i|we)\s+(?:can|could|will|might|may|should|'ll|’ll)\s+(?:look\s+(?:at|into)|think\s+about|decide(?:\s+on)?|see\s+about|discuss|revisit)\s+(?:it|that|this|them)\b|(?:the\s+[a-z]+(?:\s+[a-z]+)?|we|they|i)\s+(?:has|have|had)\s*(?:not|n't|n’t)\s+(?:yet\s+)?(?:decided|agreed|approved|confirmed)|(?:has|have)n'?t\s+(?:yet\s+)?decided|not\s+(?:yet\s+)?(?:decided|agreed(?:\s+to)?|finali[sz]ed)|undecided|(?:nobody|no\s+one)\s+(?:has\s+)?agreed|(?:we|they|i)\s+did(?:\s+not|n't|n’t)\s+agree|(?:i\s+said\s+)?(?:let'?s|let’s)\s+see|(?:we|i)(?:'ll|’ll|\s+will)\s+see|no\s+promises?)\b/i;
 export const ATTRIBUTED_RE = new RegExp(ATTRIBUTED_SRC);
 export const ATTRIBUTED_ALL_RE = new RegExp(ATTRIBUTED_SRC, 'g');
 export const HEDGE_RE = /\b(?:maybe|shayad|perhaps|probably|possibly|might|ideally|optional(?:ly)?|if possible|if (?:the )?(?:budget|time) allows|if (?:needed|required)|would be nice|nice to have|not sure|unsure|thinking (?:of|about)|considering|i think|(?:i|we) (?:still|really|kind of) (?:think|feel|believe)|i guess|i suppose|kind of|sort of|something like|roughly|approximately|approx\.?|around(?= ?(?:[₹$€£]|\d(?!(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b)))|about(?= ?[₹$€£\d])|later|eventually|in (?:the )?future|down the line|phase (?:2|two|ii)|second phase|next phase|later phase|(?<!(?:build|launch|release|redesign|create|develop|our|the)\s+)(?:v2|version 2)(?!\.\d)|post[- ]launch|after (?:the )?launch|tbd|tbc|may (?:be|need|want|add|have|include|also)|(?<!\b(?:nobody|no\s+one|none|nothing|never|not)\s+)could (?:also )?(?:add|have|include|use|be))\b/gi;

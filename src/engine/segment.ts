@@ -114,7 +114,7 @@ export function detectFieldLabel(cleanText: string): string | undefined {
 
 const SENTENCE_SEP = /\.{3}|…|(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?]+(?=\s|$)|\n+/gi;
 const CLAUSE_SEP =
-  /;|\bbut\b|\bhowever\b|\balthough\b|\bthough\b|\bwhereas\b|—|(?<=\s)–(?=\s)|(?=\brather than\b|\binstead of\b)|,\s+(?=(?:just|only|instead|rather|include|add|build|make|create|design|use)\b)|(?:,|\band\b)\s+(?=(?:we|i|you|they|he|she|the client)\b)(?!(?:we|i)\s+(?:think|guess|suppose|believe)\s*,)/gi;
+  /;|\bbut\b|\bhowever\b|\balthough\b|\bthough\b|\bwhereas\b|—|(?<=\s)–(?=\s)|(?=\brather than\b|\binstead of\b)|,\s+(?=(?:just|only|instead|rather|include|add|build|make|create|design|use)\b)|,\s+(?=no\s+(?!(?:later|more|less|matter|one|rush|hurry|worries|problem|doubt|wait|need)\b)[a-z][\w-]*(?:\s+[a-z][\w-]*)?\s*(?:[,.;!)]|$))|(?:,|\band\b)\s+(?=(?:we|i|you|they|he|she|the client)\b)(?!(?:we|i)\s+(?:think|guess|suppose|believe)\s*,)/gi;
 const PHASE_LEAD_RE =
   /^(?:for\s+(?:this|the|our)\s+(?:release|version|phase|stage|round|sprint|launch|mvp|v1|first\s+(?:version|release|phase))|in\s+(?:this\s+(?:release|version|phase|stage)|v1|version\s*1|phase\s*(?:1|one|i)|the\s+first\s+(?:version|release|phase))|at\s+launch|for\s+(?:now|v1|phase\s*1|launch)|on\s+launch|this\s+(?:release|version|time|phase))$/i;
 const PHRASE_SEP = /,|\band\b|&|\bplus\b|\bwith\b|\balso\b|\bas well as\b|\bor\b|\/|—|–|:|\(|\)/gi;

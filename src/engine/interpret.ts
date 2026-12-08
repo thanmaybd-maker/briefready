@@ -27,7 +27,7 @@ import type {
   ClauseContext, ClauseReading, ClauseRole, Constraint, DecisionKey, FindingFacet, FindingRelation, Label, ScopePhase, SourceSpan,
 } from './types';
 import {
-  ATTRIBUTED_RE, CURRENT_STATE_RE, DEFER_RE, HEDGE_RE, NEGATION_POST_RE, NEGATION_PRE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
+  ATTRIBUTED_RE, TRAILING_DOUBT_RE, CURRENT_STATE_RE, DEFER_RE, HEDGE_RE, NEGATION_POST_RE, NEGATION_PRE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
   REQUEST_VERB_RE,
 } from './lexicon';
 import { detectFieldLabel, trimRange, type Range, type Structure } from './segment';
@@ -66,7 +66,7 @@ const CONTEXT_CUE_RE = /\b(?:for reference(?: only)?|as (?:a )?reference|referen
 /** Explicit reference wording: every familiar noun in the clause is context. */
 const REFERENCE_CUE_RE = /\b(?:for reference|as (?:a )?reference|reference only|for inspiration|as (?:an? )?(?:inspiration|examples?)|for comparison|mentioned only|just (?:so you know|fyi)|fyi|check out|have a look at|take a look at|(?:our|my|the) (?:sister|parent|partner|sibling|other|separate) (?:company|firm|brand|branch|team|business|clinic|office|studio|outlet|store|shop|centre|center|school|division|unit) (?:runs?|has|uses?|operates?)|(?:our|my|the) [\w-]+(?: [\w-]+)? (?:export|file|data|database|sheet|spreadsheet|list|catalogue|account) (?:has|have|is|are|contains|holds|lists))\b/i;
 
-const GREETING_LEAD = '(?:(?:(?:hi|hello|hey|namaste|dear\\s+\\w+|good\\s+(?:morning|afternoon|evening)|bro|sir|team)(?:\\s+(?:team|there|all))?\\s*[,!:-]\\s*)|(?:(?:hi|hello|hey|hii+|heyy+|namaste|bro|bhai)\\s+))?';
+const GREETING_LEAD = '(?:(?:(?:hi|hello|hey|namaste|dear\\s+\\w+|good\\s+(?:morning|afternoon|evening)|bro|sir|team)(?:\\s+(?:team|there|all))?\\s*[,!:-]\\s*)|(?:(?:hi|hello|hey|hii+|heyy+|namaste|bro|bhai|sir|madam|maam|ma’am|team|bhaiya|didi|dear\\s+sir)\\s+))?';
 
 /** Verbs that commission a piece of work. */
 const COMMISSION_VERBS = 'build|create|make|design|develop|deliver|produce|shoot|film|edit|write|draft|prepare|set up|put together|record|animate|illustrate|code|program|compile|translate';
@@ -142,7 +142,7 @@ const PART_SPLIT_RE = /\s*(?:,\s*(?:and\s+)?|\s+and\s+|\s+plus\s+)(?=(?:a|an|the
 
 /** Owners: a capitalised name, a role on the client's side, the client, or "we/I". */
 const NAME = "(?!(?:Each|Every|All|Any|The|This|That|These|Those|It|Please|Also|Then|And|But|Maybe|Probably|Our|My|We|You|They|He|She|Visitors|Customers|Users|Members|Guests|Students|Clients|Staff|Teachers|Managers|Admins|Doctors|Patients|Drivers|Sellers|Buyers|Vendors|Authors|Editors|Coaches|Trainers|Employees|Owners|Parents|Couples|Regulars|Teams|Operators|Instructors|Agents|Brokers|Volunteers|Donors|Attendees|Participants|Readers|Listeners|Viewers|Subscribers|Shoppers|Diners|Runners|Organisers|Organizers|Someone|Somebody|Anyone|Nobody|Photos|Images|Logo|Copy|Content|Text)\\b)[A-Z][a-z][\\w'’-]*(?:\\s+[A-Z][a-z][\\w'’-]*)?";
-const ROLE = "(?:our|my|the|their)\\s+(?:[a-z][\\w-]*\\s+){0,2}?(?:team|manager|designer|developer|photographer|writer|copywriter|nephew|niece|son|daughter|partner|cousin|brother|sister|friend|agency|staff|owner|department|marketing|admin|founder|ceo|cto|accountant|it|person|guy|lead|coordinator|editor|client)|the client|client|we(?:'ll|’ll)?|i(?:'ll|’ll)?";
+const ROLE = "(?:our|my|the|their)\\s+(?:[a-z][\\w-]*\\s+){0,2}?(?:team|manager|designer|developer|photographer|writer|copywriter|nephew|niece|son|daughter|partner|cousin|brother|sister|friend|agency|staff|owner|department|marketing|admin|founder|ceo|cto|accountant|it|person|guy|lead|coordinator|editor|client|committee|trust|board|school|management|office|hr|society|association|club|temple|church|principal|teachers?|volunteers|secretary|organi[sz]ers|faculty|doctors?|chef|members)|the client|client|we(?:'ll|’ll)?|i(?:'ll|’ll)?";
 const OWNER_VERBS = 'supplies|supply|provides|provide|gives|give|emails|email|mails|mail|forwards|forward|sends|send|delivers|deliver|shares|share|hands over|hand over|uploads|upload|writes|write|prepares|prepare|takes|take|shoots|shoot|creates|create|designs|design|gives|give|handles|handle|owns|own|sets up|set up|buys|buy|registers|register|arranges|arrange|organises|organizes|organise|organize|collects|collect|translates|translate|records|record|films|film';
 const AUX = "(?:(?:will|shall|can|is going to|are going to|plans? to|promised to|agreed to|has agreed to)\\s+)?";
 const HONORIFIC = '(?:(?:Dr|Mr|Mrs|Ms|Prof)\\.?\\s+)?';
@@ -151,6 +151,8 @@ const NAME_SUFFIX = '(?:\\s+(?:ji|bhai|bhaiya|didi|sir|madam|garu|anna|akka))?';
 const NAMED_ACTOR = `(?:(?:(?:our|my|the)\\s+)?(?:[A-Z]{2,}|[a-z]+)(?:\\s+[a-z]+){0,2}\\s+)?${HONORIFIC}${NAME}${NAME_SUFFIX}(?:\\s*\\([^)]{1,30}\\))?(?:\\s+(?:from|of|at|in)\\s+(?:our|the|my)\\s+(?:[A-Za-z][\\w-]*\\s+){0,3}?[A-Za-z][\\w-]*)?(?:,\\s+(?:our|my|the)\\s+[^,]{1,30},)?`;
 const NAME_OWNER_RE = new RegExp(`^(?<actor>${NAMED_ACTOR})\\s+${AUX}(?<verb>${OWNER_VERBS})\\s+(?<obj>.+?)\\s*$`);
 /** Object first: "Logo Sunil bhaiya will share by Friday". */
+/** "Logo we have, will share it", "Photos I will arrange from my phone", "Photos of the couple I'll WhatsApp tomorrow". */
+const OBJ_FIRST_SELF_OWNER_RE = /^(?<obj>(?:(?:the|our|my)\s+)?(?:logos?|photos?|photographs?|images?|pictures?|copy|content|text|scripts?|files?|footage|clips?|videos?|artwork|brand\s+(?:colou?rs|guidelines|kit|files)|menu|price\s+list)(?:\s+(?:of|for)\s+(?:the\s+|our\s+|my\s+)?[a-z][\w-]*(?:\s+[a-z][\w-]*){0,2})?)\s*,?\s+(?<actor>i|we)(?:'ll|’ll|\s+will|\s+can|\s+shall|\s+already)?\s+(?<verb>have|own|share|send|give|provide|supply|arrange|organi[sz]e|email|mail|forward|upload|whats ?app|bring|shoot|click|take)\b/i;
 const OBJ_FIRST_OWNER_RE = new RegExp(`^(?<obj>(?:(?:[Tt]he|[Oo]ur|[Mm]y)\\s+)?(?:[Ll]ogos?|[Pp]hotos?|[Ii]mages?|[Cc]opy|[Cc]ontent|[Tt]ext|[Ss]cripts?|[Ff]iles?|[Dd]ata|[Ee]xports?|[Aa]ssets|[Aa]rtwork|[Vv]ideos?)(?:\\s+[a-z]+){0,2}?)\\s+(?<actor>${NAMED_ACTOR})\\s+${AUX}(?<verb>share|send|give|provide|supply|deliver|upload|email|forward)\\b`);
 const ROLE_OWNER_RE = new RegExp(`^(?<actor>${ROLE})\\s+${AUX}(?<verb>${OWNER_VERBS})\\s+(?<obj>.+?)\\s*$`, 'i');
 const BY_OWNER_RE = new RegExp(`\\bby\\s+(?:${NAME}|(?:our|my|the)\\s+[a-z][\\w -]{0,25}?(?:team|manager|designer|photographer|writer|client|agency)|us|me|the client)\\b`);
@@ -158,7 +160,7 @@ const PASSIVE_SUPPLY_RE = /\b(?:will be|are|is|shall be|to be|gets?|will get|bei
 const PRONOUN_HANDOFF_RE = /^(?:she|he|they)(?:'ll|’ll|\s+(?:will|shall|can|should|is\s+going\s+to|are\s+going\s+to|promised\s+to|agreed\s+to|plans?\s+to|expects?\s+to))\s+(?:have\s+(?:it|them|those|these)\s+ready|send|share|give|supply|provide|finish|deliver|upload|drop|put|place|email|mail|forward|hand\s+(?:(?:it|them|those|these)\s+)?over|pass\s+(?:(?:it|them|those|these)\s+)?over)\b/i;
 const INDEFINITE_APPROVER_RE = /^(?:someone|somebody|anyone|anybody|a person|whoever|people|they)\b/i;
 
-const CONTENT_NOUN_RE = /\b(?:copy ?writing|content writing|copy|content|text|texts|wording|scripts?|articles?|blog posts?|product descriptions?|descriptions?|bios?|translations?|tables?|data|exports?|spreadsheets?|records|price lists?|menu items|inventory|csv|care\s+notes|case\s+studies|recipe\s+pdfs?)\b/i;
+const CONTENT_NOUN_RE = /\b(?:copy ?writing|content writing|copy|content|text|texts|wording|scripts?|questions|exercises|worksheets|quizzes|voice-?overs?|narration|voice\s+recordings?|articles?|blog posts?|product descriptions?|descriptions?|bios?|translations?|tables?|data|exports?|spreadsheets?|records|price lists?|menu items|inventory|csv|care\s+notes|case\s+studies|recipe\s+pdfs?)\b/i;
 const ASSET_NOUN_RE = /\b(?:photos?|photographs?|photography|images?|pictures?|stills?|logos?|graphics|videos?|footage|clips?|raw\s+(?:clips?|footage|files?)|assets|brand(?:ing| files| guidelines| kit| colou?rs| style guide)|style\s+guide|dielines?|barcodes?|cad|icons|illustrations|product shots|imagery|fonts|jingles?|music|audio|soundtracks?|recordings?|art(?:work)?|sprites|textures|files?)\b/i;
 const HOSTING_NOUN_RE = /\b(?:hosting|domain(?: name)?|server|ssl|dns)\b/i;
 
@@ -218,7 +220,7 @@ const PERF_CONSTRAINT_RE = new RegExp(
 export function isHandoff(clause: string): boolean {
   const t = clause.trim().replace(/^[\s,;:—–\-•*(]+/, '');
   if (PRONOUN_HANDOFF_RE.test(t)) return true;
-  const m = NAME_OWNER_RE.exec(t) ?? ROLE_OWNER_RE.exec(t) ?? OBJ_FIRST_OWNER_RE.exec(t);
+  const m = NAME_OWNER_RE.exec(t) ?? ROLE_OWNER_RE.exec(t) ?? OBJ_FIRST_OWNER_RE.exec(t) ?? OBJ_FIRST_SELF_OWNER_RE.exec(t);
   if (m?.groups && !/^you\b/i.test(m.groups.actor ?? '')) return true;
   return PASSIVE_SUPPLY_RE.test(t) && (CONTENT_NOUN_RE.test(t) || ASSET_NOUN_RE.test(t));
 }
@@ -300,6 +302,9 @@ export interface Preliminary extends Range {
 }
 
 /** Roles that can be read from cue words alone, before any extraction. */
+/** Same aside as extract's ASIDE_RE: its hedge words belong to the aside, not to the clause. */
+const ASIDE_IN_CLAUSE_RE = /\((?:our|my|the|we|i|they|he|she)\b[^()\n]{2,60}\)?/gi;
+
 export function preliminaryRoles(st: Structure): Preliminary[] {
   const text = st.text;
   return st.clauses.map((raw) => {
@@ -313,17 +318,31 @@ export function preliminaryRoles(st: Structure): Preliminary[] {
     let role: ClauseRole | null = null;
     if (isQuestion) role = 'question';
     else if (isExclusion(t)) role = 'exclusion';
-    else if (HEDGE_ONE.test(t) || ATTRIBUTED_RE.test(t)) role = 'tentative';
+    else if (HEDGE_ONE.test(t.replace(ASIDE_IN_CLAUSE_RE, '')) || ATTRIBUTED_RE.test(t)) role = 'tentative';
     else if (isContext(t)) role = 'context';
     return { ...r, text: t, role, isQuestion };
+  }).map((p, i, all) => {
+    // "Someone suggested X, I am not sure about it": the doubt in the next clause of the sentence covers X.
+    const next = all[i + 1];
+    if (p.role !== null || !next) return p;
+    const sameSentence = st.sentences.some((s) => s.start <= p.start && next.end <= s.end);
+    return sameSentence && TRAILING_DOUBT_RE.test(next.text) ? { ...p, role: 'tentative' as ClauseRole } : p;
   });
 }
 
 const DOUBLE_NEG_BEFORE_RE = /\b(?:cannot|can'?t|won'?t|will not|must not|mustn'?t|don'?t|do not|never|shouldn'?t|should not)\b(?:\s+[\w'-]+){0,3}\s*$/i;
 const DOUBLE_NEG_TRIGGER_RE = /^(?:without|skip(?:ping)?|omit(?:ting)?|exclud(?:e|ing)|avoid(?:ing)?|leave out)$/i;
 
+/** "you shoot nothing", "you write nothing": the client rules out that part of the work. */
+const SELF_NOTHING_RE = /^(?:(?:but|and|so)\s+)?you\s+(?:will\s+|need\s+to\s+|have\s+to\s+)?(?<verb>shoot|film|write|design|record|photograph|create|make|edit|build|draw|translate)\s+nothing\b/i;
+const SELF_NOTHING_VALUE: Record<string, string> = {
+  shoot: 'Shooting new footage', film: 'Filming', write: 'Writing', design: 'Design work', record: 'Recording', photograph: 'Photography',
+  create: 'Creating new material', make: 'Making new material', edit: 'Editing', build: 'Building', draw: 'Drawing', translate: 'Translation',
+};
+
 function isExclusion(t: string): boolean {
   if (ANAPHORIC_EXCL_RE.test(t.trim())) return true;
+  if (SELF_NOTHING_RE.test(t.trim())) return true;
   if (/^(?:(?:please|pls|kindly)\s+)?keep\b.+\b(?:out of\s+|outside\s+(?:of\s+)?(?:the\s+)?)(?:scope|v1|version\s*1|phase\s*1|launch|this\s+(?:version|release|phase|contract|scope)|the\s+(?:scope|contract|project|mvp|first\s+version))\b/i.test(t)) {
     return true;
   }
@@ -849,6 +868,13 @@ export function interpret(st: Structure, pre: Preliminary[], cands: Candidate[],
       if (work) found.push(work);
     }
 
+    // 6b. A title line that only names the work ("Workbook for Class 8 maths", "Subject: Cold-storage dashboard"):
+    // the first thing the client wrote, no verb, headed by a piece of work.
+    if (!found.length && !limit && !owner && isOpeningClause(pre, pi)) {
+      const title = readTitle(text, p, here);
+      if (title) found.push(title);
+    }
+
     // 7. A tentative or questioned idea the lexicon did not recognise ("Maybe add a glaze gallery later").
     if (!found.length && (p.role === 'tentative' || p.role === 'question') && !here.some((c) => LEXICAL.has(c.kind) || c.kind === 'statement')) {
       const idea = readIdea(text, p);
@@ -1070,7 +1096,7 @@ function continueAbility(text: string, p: Preliminary, who: string, negated: boo
 
 function readResponsibility(p: Preliminary, ctx?: ClauseContext): Candidate[] {
   const t = p.text;
-  const m = NAME_OWNER_RE.exec(t) ?? ROLE_OWNER_RE.exec(t) ?? OBJ_FIRST_OWNER_RE.exec(t);
+  const m = NAME_OWNER_RE.exec(t) ?? ROLE_OWNER_RE.exec(t) ?? OBJ_FIRST_OWNER_RE.exec(t) ?? OBJ_FIRST_SELF_OWNER_RE.exec(t);
   if (m?.groups) {
     const when = /\b(?:by|before|on|until)\s+\S/.test(t);
     const actor = m.groups.actor?.trim();
@@ -1362,6 +1388,34 @@ function readParts(text: string, fullRange: Range, lex: Candidate[]): { add: Can
   return { add, replaced };
 }
 
+/** True for the first clause that is not only a greeting ("Hi!", "Dear Sir/Madam", "Hello team"). */
+function isOpeningClause(pre: Preliminary[], pi: number): boolean {
+  for (let i = 0; i < pi; i++) {
+    if (!/^\s*(?:hi+|hello|hey+|dear\s+[\w/ ]+|namaste|greetings|good\s+(?:morning|afternoon|evening)|sir|madam|team)\W*\s*$/i.test(pre[i]!.text)) return false;
+  }
+  return true;
+}
+
+const TITLE_RE = /^(?:subject\s*:\s*|re\s*:\s*)?(?<obj>(?:(?:a|an|the|our|my|new)\s+)?(?:[A-Za-z][\w'’-]*\s+){0,3}?(?<head>[a-z][\w-]*?)s?)(?:\s+(?:for|on|about|of)\s+[^,;:.]{1,60})?\s*(?:[,:;.!-]|$)/i;
+const FINITE_VERB_RE = /\b(?:is|are|was|were|will|would|shall|should|must|can|could|need|needs|want|wants|have|has|had|do|does|did|am|looking|build|make|create|design|send|share|give)\b/i;
+
+function readTitle(text: string, p: Preliminary, here: Candidate[]): Candidate | null {
+  const m = TITLE_RE.exec(p.text);
+  if (!m?.groups?.obj || !m.groups.head) return null;
+  const head = m.groups.head.toLowerCase();
+  if (!ARTIFACTS.has(head) && !ARTIFACTS.has(head.replace(/s$/, ''))) return null;
+  const lead = p.text.slice(0, m.index + m[0].length);
+  if (FINITE_VERB_RE.test(lead)) return null;
+  const label = /^(?:subject|re)\s*:\s*/i.exec(p.text);
+  const startInClause = label ? label[0].length : 0;
+  const objText = p.text.slice(startInClause, startInClause + (m[0].length - startInClause)).replace(/[\s,:;.!-]+$/, '');
+  const r = trimRange(text, { start: p.start + startInClause, end: p.start + startInClause + objText.length });
+  // A familiar item inside the title already says what it is ("Google Maps for the shop location").
+  if (r.start >= r.end || here.some((c) => (c.kind === 'item' || c.kind === 'statement') && c.start < r.end && c.end > r.start)) return null;
+  const value = text.slice(r.start, r.end);
+  return { decision: 'deliverable', kind: 'item', label: 'confirmed', value: value.charAt(0).toUpperCase() + value.slice(1), start: r.start, end: r.end, reason: 'The request opens by naming this piece of work.' };
+}
+
 function readCommission(text: string, p: Preliminary, lexHere: Candidate[]): Candidate | null {
   const isCommStart = COMMISSION_START_RE.test(p.text);
   const isNeedStart = !isCommStart && NEED_START_RE.test(p.text);
@@ -1565,6 +1619,12 @@ const EXCL_FILLER = new Set(['any', 'the', 'a', 'an', 'our', 'my', 'online', 'of
 function readExclusions(text: string, p: Preliminary, items: Candidate[]): { add: Candidate[]; replaced: Candidate[] } {
   const add: Candidate[] = [];
   const replaced: Candidate[] = [];
+  const nothing = SELF_NOTHING_RE.exec(p.text.trim());
+  if (nothing?.groups?.verb) {
+    const r = trimRange(text, p);
+    add.push({ decision: 'exclusions', kind: 'statement', label: 'confirmed', value: SELF_NOTHING_VALUE[nothing.groups.verb.toLowerCase()] ?? 'This part of the work', start: r.start, end: r.end, reason: 'The client explicitly does not want this.' });
+    return { add, replaced };
+  }
   const objects: Range[] = [];
   for (const m of p.text.matchAll(NEG_PRE_ALL)) {
     // "Photography and translation are excluded from the scope": the subject before "are excluded" is what is ruled out.
