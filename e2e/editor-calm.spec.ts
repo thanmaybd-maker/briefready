@@ -139,3 +139,21 @@ test('no sideways scroll on the Brief and Checklist steps at phone, tablet and d
     expect(tabsFit, `tabs fit at ${width}`).toBe(true);
   }
 });
+
+test('edited checklist rows wrap without collapsing at 375px and Brief heads have zero horizontal overflow', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Sets mobile and desktop sizes itself');
+  await openEditor(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const headOverflow = await page.evaluate(() =>
+    Math.max(0, ...[...document.querySelectorAll('.brief-field__head')].map((el) => el.scrollWidth - el.clientWidth)),
+  );
+  expect(headOverflow).toBe(0);
+
+  await page.getByRole('button', { name: /Next: Checklist/ }).click();
+  const rowInput = page.locator('#panel-checklist .checklist-row__input').first();
+  await rowInput.fill('WhatsApp or chat button with instant mobile menu link and fast performance check');
+  const box = await rowInput.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.width).toBeGreaterThanOrEqual(200);
+  expect(box!.height).toBeLessThan(220);
+});

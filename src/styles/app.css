@@ -3675,7 +3675,7 @@
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  margin: -10px -8px -10px 0;
+  margin: -10px 0;
 }
 
 .brief-calm .field-textarea--calm {
@@ -3895,13 +3895,15 @@
   min-height: 40px;
 }
 
-@media (max-width: 22.5rem) {
+@media (max-width: 40rem) {
   .checklist-calm .checklist-row {
     grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
   }
   .checklist-calm .checklist-row__actions {
     grid-column: 2;
     justify-self: start;
+    flex-wrap: wrap;
   }
 }
 

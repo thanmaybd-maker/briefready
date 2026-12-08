@@ -36,7 +36,14 @@ describe('one source of truth: a decision made anywhere shows up everywhere', ()
     const open = openQuestions(draft).map((q) => q.id);
     expect(open).not.toContain(deadline.id);
     expect(open).not.toContain(pages.id);
+    expect(open.some((id) => draft.questions.find((q) => q.id === id)?.decision === 'budget')).toBe(false);
     expect(clientMessage(draft)).not.toContain(deadline.text);
+
+    const budgetReset = appReducer(s, { type: 'RESET_FIELD', key: 'budget' });
+    expect(openQuestions(budgetReset.draft!).some((q) => q.decision === 'budget')).toBe(true);
+
+    const budgetCleared = appReducer(s, { type: 'EDIT_FIELD', key: 'budget', value: '' });
+    expect(openQuestions(budgetCleared.draft!).some((q) => q.decision === 'budget')).toBe(true);
 
     expect(briefPlainText(draft, review)).toContain('Home, Work, Contact.');
   });

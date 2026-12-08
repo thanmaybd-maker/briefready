@@ -49,8 +49,11 @@ export function topUpQuestions(d: Draft): Draft {
 export function editField(d: Draft, key: DraftField['key'], value: string): Draft {
   const before = d.fields.find((f) => f.key === key);
   const v = value.trim() ? value : null;
+  const wasEmpty = !before?.value?.trim();
+  const settleOpen = Boolean(before && before.original === null && wasEmpty && v !== null);
   const reopen = !v && before?.answeredInReview ? before.answeredQuestionId : undefined;
-  return {
+  const reopenManual = Boolean(!v && !reopen && before && before.original === null && !wasEmpty);
+  const updated: Draft = {
     ...d,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
@@ -67,12 +70,38 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
       }
       return next;
     }),
+    ...(settleOpen
+      ? {
+          questions: d.questions.map((q) =>
+            !q.added && q.decision === key && q.included ? { ...q, included: false } : q,
+          ),
+        }
+      : {}),
     ...(reopen ? { questions: d.questions.map((q) => (q.id === reopen ? { ...q, included: true } : q)) } : {}),
+    ...(reopenManual
+      ? {
+          questions: d.questions.map((q) =>
+            !q.added && q.decision === key && !q.included ? { ...q, included: true } : q,
+          ),
+        }
+      : {}),
   };
+  return settleOpen ? topUpQuestions(updated) : updated;
 }
 
 export function resetField(d: Draft, key: DraftField['key']): Draft {
-  return { ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, customWording: undefined } : f)) };
+  const before = d.fields.find((f) => f.key === key);
+  const reopenQid = before?.answeredQuestionId;
+  const reopenManual = Boolean(!reopenQid && before && before.original === null && before.value?.trim());
+  return {
+    ...d,
+    fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, customWording: undefined } : f)),
+    ...(reopenQid
+      ? { questions: d.questions.map((q) => (q.id === reopenQid ? { ...q, included: true } : q)) }
+      : reopenManual
+        ? { questions: d.questions.map((q) => (!q.added && q.decision === key && !q.included ? { ...q, included: true } : q)) }
+        : {}),
+  };
 }
 
 /**
