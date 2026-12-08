@@ -8,7 +8,7 @@
  *   - Discards stale worker responses if a newer request is analysed first.
  */
 import type { Review } from '../engine/types';
-import type { LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
+import type { LocalDecideInput, LocalDecideResult, LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './worker';
 
 export interface NeuralEnhanceResponse {
@@ -37,6 +37,8 @@ export class NeuralAiClient {
     number,
     { resolve: (res: NeuralEnhanceResponse) => void; reject: (err: Error) => void }
   >();
+  /** "Let AI decide" requests waiting for the worker (ids share the enhance counter, so they never clash). */
+  private decisions = new Map<number, { resolve: (res: LocalDecideResult) => void; reject: (err: Error) => void }>();
   /** A plain preload (no proof) and a self-test (load and prove every model). */
   private warmupPromise: Promise<LocalReadiness | null> | null = null;
   private selfTestPromise: Promise<LocalReadiness | null> | null = null;
@@ -87,12 +89,21 @@ export class NeuralAiClient {
         }
         return;
       }
+      if (msg.type === 'decided') {
+        const entry = this.decisions.get(msg.requestId);
+        if (entry) {
+          this.decisions.delete(msg.requestId);
+          entry.resolve(msg.result);
+        }
+        return;
+      }
       if (msg.type === 'error') {
         const err = new Error(msg.message);
         if (typeof msg.requestId === 'number') {
-          const entry = this.pending.get(msg.requestId);
+          const entry = this.pending.get(msg.requestId) ?? this.decisions.get(msg.requestId);
           if (entry) {
             this.pending.delete(msg.requestId);
+            this.decisions.delete(msg.requestId);
             entry.reject(err);
           }
         } else {
@@ -111,6 +122,8 @@ export class NeuralAiClient {
       this.rejectWarmups(err);
       for (const [, p] of this.pending) p.reject(err);
       this.pending.clear();
+      for (const [, d] of this.decisions) d.reject(err);
+      this.decisions.clear();
       this.emitProgress({ stage: 'error', status: err.message });
     });
     this.worker = w;
@@ -176,6 +189,18 @@ export class NeuralAiClient {
     });
   }
 
+  /**
+   * "Let AI decide" with the on-device topic and wording models: each open point gets the option the
+   * client's words support best, or is left to the rules. Runs after any review the worker is busy with.
+   */
+  decide(input: LocalDecideInput): Promise<LocalDecideResult> {
+    const requestId = this.nextRequestId++;
+    return new Promise<LocalDecideResult>((resolve, reject) => {
+      this.decisions.set(requestId, { resolve, reject });
+      this.post({ type: 'decide', requestId, input, memoryProfile: this.memoryProfile });
+    });
+  }
+
   isLatest(requestId: number): boolean {
     return requestId === this.latestRequestId;
   }
@@ -190,5 +215,7 @@ export class NeuralAiClient {
     this.rejectWarmups(stopped);
     for (const [, p] of this.pending) p.reject(stopped);
     this.pending.clear();
+    for (const [, d] of this.decisions) d.reject(stopped);
+    this.decisions.clear();
   }
 }

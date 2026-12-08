@@ -35,7 +35,7 @@ declare global {
   }
 }
 
-function localAiAllowed(): boolean {
+export function localAiAllowed(): boolean {
   if (typeof window === 'undefined' || typeof Worker === 'undefined') return false;
   return window.__BRIEFREADY_TEST_NO_LOCAL_AI__ !== true;
 }

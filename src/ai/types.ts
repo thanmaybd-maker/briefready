@@ -241,3 +241,43 @@ export interface LocalReadiness {
   checks: LocalModelCheck[];
   totalMs: number;
 }
+
+/**
+ * "Let AI decide" on the device: for each open point the topic model finds what the client said about it
+ * and the wording model picks the option the client's words support best. The options are answers
+ * BriefReady already checked against the client's words, so nothing here can invent a fact.
+ */
+export interface LocalDecideQuestion {
+  id: string;
+  decision: DecisionKey;
+  question: string;
+  /** At least two checked answers; a point with one option is left to the rules (nothing to choose). */
+  options: string[];
+}
+
+export interface LocalDecideInput {
+  request: string;
+  /** The request's clauses as the rules read them, so the models compare options with the client's own words. */
+  clauses: string[];
+  questions: LocalDecideQuestion[];
+}
+
+export interface LocalDecideAnswer {
+  id: string;
+  answer: string;
+  /** Entailment minus contradiction for the chosen option, -1..1. */
+  score: number;
+  /** Lead of the chosen option over the runner-up. */
+  margin: number;
+  /** The client's words the options were compared with. */
+  evidence: string;
+}
+
+export interface LocalDecideResult {
+  answers: LocalDecideAnswer[];
+  /** Points left to the rules: every option contradicted the client's words, or there was nothing to choose. */
+  abstained: string[];
+  ms: number;
+  /** The models that ran, for the label and the proof. */
+  models: string[];
+}

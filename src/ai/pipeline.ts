@@ -10,7 +10,7 @@
  */
 import type { ClauseContext, Review } from '../engine/types';
 import { mergeNeuralIntoReviewWithTrace } from './merge';
-import { Stage1Router } from './stage1-router';
+import { cosineSim, Stage1Router } from './stage1-router';
 import { Stage2Nli, type ClauseNliScores } from './stage2-nli';
 import { Stage3Qa, type Stage3Output } from './stage3-qa';
 import {
@@ -18,6 +18,9 @@ import {
   type MergeTraceEntry,
   type NeuralBundle,
   type NeuralClauseDiagnostic,
+  type LocalDecideAnswer,
+  type LocalDecideInput,
+  type LocalDecideResult,
   type LocalModelCheck,
   type LocalReadiness,
   type NeuralConfig,
@@ -225,12 +228,82 @@ export class NeuralEnsemblePipeline {
     };
   }
 
+  /**
+   * "Let AI decide" on the device. For each open point the topic model (MiniLM) ranks the request's clauses
+   * by how close they are to the question, and the wording model (DeBERTa NLI) scores every option against
+   * the closest three: entailment minus contradiction. The best-supported option wins. When the client's
+   * words argue against every option, the point is left to the rules instead of guessing.
+   */
+  async decide(input: LocalDecideInput): Promise<LocalDecideResult> {
+    const t0 = performance.now();
+    const models = [this.config.models.router, this.config.models.nli];
+    const asked = input.questions.filter((q) => q.options.length >= 2);
+    const abstained = input.questions.filter((q) => q.options.length < 2).map((q) => q.id);
+    if (!asked.length) return { answers: [], abstained, ms: 0, models };
+    let clauses = input.clauses.map((c) => c.trim()).filter(Boolean);
+    if (!clauses.length) clauses = input.request.split(/(?<=[.!?\n])\s+/).map((c) => c.trim()).filter(Boolean);
+    clauses = clauses.slice(0, DECIDE_MAX_CLAUSES);
+    if (!clauses.length) return { answers: [], abstained: input.questions.map((q) => q.id), ms: 0, models };
+
+    const vectors = await this.router.embed([...asked.map((q) => q.question), ...clauses]);
+    const premises: string[] = [];
+    const hypotheses: string[] = [];
+    const evidence = asked.map((q, i) => {
+      const near = clauses
+        .map((_, j) => ({ j, sim: cosineSim(vectors[i]!, vectors[asked.length + j]!) }))
+        .sort((a, b) => b.sim - a.sim)
+        .slice(0, DECIDE_TOP_CLAUSES)
+        .sort((a, b) => a.j - b.j); // in the client's own order
+      const premise = near.map(({ j }) => clauses[j]).join(' ').slice(0, DECIDE_PREMISE_CHARS);
+      for (const option of q.options) {
+        premises.push(premise);
+        hypotheses.push(option);
+      }
+      return premise;
+    });
+
+    const probs = await this.nli.scorePairs(premises, hypotheses);
+    const answers: LocalDecideAnswer[] = [];
+    let at = 0;
+    asked.forEach((q, i) => {
+      const scores = q.options.map((_, k) => {
+        const p = probs[at + k];
+        return p ? p.entailment - p.contradiction : Number.NEGATIVE_INFINITY;
+      });
+      at += q.options.length;
+      // An option that states a fact about the client is only chosen when the client's words support it.
+      const order = scores
+        .map((s, k) => ({ s, k }))
+        .filter(({ s, k }) => !CLIENT_CLAIM_RE.test(q.options[k]!) || s >= DECIDE_CLAIM_MIN)
+        .sort((a, b) => b.s - a.s);
+      const best = order[0];
+      if (!best || !Number.isFinite(best.s) || best.s < DECIDE_ABSTAIN_BELOW) {
+        abstained.push(q.id);
+        return;
+      }
+      answers.push({ id: q.id, answer: q.options[best.k]!, score: best.s, margin: best.s - (order[1]?.s ?? -1), evidence: evidence[i]! });
+    });
+    return { answers, abstained, ms: Math.round(performance.now() - t0), models };
+  }
+
   async dispose(): Promise<void> {
     await this.router.dispose();
     await this.nli.dispose();
     await this.qa.dispose();
   }
 }
+
+/** Clauses closest to the question that the options are compared with. */
+export const DECIDE_TOP_CLAUSES = 3;
+/** Keeps the premise and an option inside the wording model's 192-token window. */
+export const DECIDE_PREMISE_CHARS = 420;
+export const DECIDE_MAX_CLAUSES = 60;
+/** Entailment minus contradiction below this for every option: the client's words argue against them all. */
+export const DECIDE_ABSTAIN_BELOW = -0.5;
+/** "The client already has hosting", "The client supplies the photos": a claim about the client, not a plan. */
+export const CLIENT_CLAIM_RE = /^the client (?:already |will )?(?:has|have|supplies|supply|writes|sends|prefers|owns|provides)\b/i;
+/** A claim about the client needs clear support (entailment minus contradiction) before the models pick it. */
+export const DECIDE_CLAIM_MIN = 0.3;
 
 function buildDiagnostics(
   clauses: NonNullable<Review['clauses']>,

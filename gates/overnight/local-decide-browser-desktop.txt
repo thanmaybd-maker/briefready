@@ -1,0 +1,44 @@
+{
+ "which": "desktop",
+ "modelFiles": "40 requests to huggingface.co, us.aws.cdn.hf.co",
+ "modelsReadyMs": 21298,
+ "decideMs": 1326,
+ "note": "11 points decided by On-device AI, BriefReady’s rules. Check them, then proceed.",
+ "tags": [
+  "Chosen by On-device AI · check it",
+  "Chosen by BriefReady’s rules · check it",
+  "Chosen by On-device AI · check it",
+  "Chosen by BriefReady’s rules · check it",
+  "Chosen by BriefReady’s rules · check it",
+  "Chosen by On-device AI · check it",
+  "Chosen by On-device AI · check it",
+  "Chosen by BriefReady’s rules · check it",
+  "Chosen by On-device AI · check it",
+  "Chosen by On-device AI · check it",
+  "Chosen by On-device AI · check it"
+ ],
+ "gatewayCalls": [
+  "GET ?check=1",
+  "GET ",
+  "POST ",
+  "CUT POST ",
+  "CUT POST "
+ ],
+ "consoleLines": [
+  "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}
+ROW Core featuresOnly the essentials at launch, such as a contact form; extras in a second phase.Chosen by On-device AI · check itEdit Core featuresUndo Core features
+ROW Pages or screensA single page with sections for what the client offers, about, and contact.Chosen by BriefReady’s rules · check itEdit Pages or screensUndo Pages or screens
+ROW Written contentWe write first drafts and the client approves themChosen by On-device AI · check itEdit Written contentUndo Written content
+ROW Visual assets and brandA clean, modern look: plenty of white space, one strong typeface and simple navigation; the client shares two or three sites they like to confirm it.Chosen by BriefReady’s rules · check itEdit Visual assets and brandUndo Visual assets and brand
+ROW IntegrationsNo integrations needed at launchChosen by BriefReady’s rules · check itEdit IntegrationsUndo Integrations
+ROW Platform or technologyRecommend the platform that fits the budgetChosen by On-device AI · check itEdit Platform or technologyUndo Platform or technology
+ROW Hosting and domainPlease set up hosting and the domainChosen by On-device AI · check itEdit Hosting and domainUndo Hosting and domain
+ROW DeadlineNo fixed date yet: agree one once the design is approvedChosen by BriefReady’s rules · check itEdit DeadlineUndo Deadline
+ROW BudgetBudget to be agreed after a quoteChosen by On-device AI · check itEdit BudgetUndo Budget
+ROW Acceptance and sign-offTwo rounds of changes, then sign-offChosen by On-device AI · check itEdit Acceptance and sign-offUndo Acceptance and sign-off
+ROW Out of scopeAnything not listed in this brief is not includedChosen by On-device AI · check itEdit Out of scopeUndo Out of scope

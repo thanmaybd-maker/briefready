@@ -551,6 +551,13 @@ export class Stage2Nli {
     return rows;
   }
 
+  /** Full 3-way probabilities for each (premise, hypothesis) pair, in order. */
+  async scorePairs(premises: string[], hypotheses: string[]): Promise<NliThreeWay[]> {
+    await this.load();
+    const rows = await this.inferBatch(premises, hypotheses);
+    return rows.map((row) => threeWaySoftmax(row, this.labels));
+  }
+
   async scoreClauses(
     cleanSpans: Map<number, SourceSpan>,
     indices: number[],

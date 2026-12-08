@@ -415,6 +415,16 @@ export class Stage1Router {
     };
   }
 
+  /** Mean-pooled, L2-normalised sentence vectors (cosine similarity is then a dot product). */
+  async embed(texts: string[]): Promise<Float32Array[]> {
+    await this.load();
+    if (!this.extractor || texts.length === 0) return [];
+    const tensor = await this.extractor(texts, { pooling: 'mean', normalize: true });
+    const dim = tensor.dims[1] ?? 384;
+    const data = tensor.data as Float32Array;
+    return texts.map((_, i) => new Float32Array(data.subarray(i * dim, (i + 1) * dim)));
+  }
+
   async dispose(): Promise<void> {
     if (this.extractor) {
       await this.extractor.dispose();

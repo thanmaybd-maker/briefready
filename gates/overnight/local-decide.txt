@@ -1,0 +1,48 @@
+models loaded in 1340 ms (router + NLI, compact profile)
+
+Hi, I run a small bakery in Mysore. Need a simple website asap before Di… (7 points, 146 ms)
+  On-device AI features     Only the essentials at launch, such as a contact form; extras in a second phase.
+  Rules        deadline     No fixed date yet: agree one once the design is approved
+  Rules        pages        A single page with sections for what the client offers, about, and contact.
+  On-device AI budget       Budget to be agreed after a quote
+  On-device AI content      We write first drafts and the client approves them
+  Rules        integrations No integrations needed at launch
+  On-device AI platform     Recommend the platform that fits the budget
+
+We are a law firm with 3 partners. We want a professional website with o… (7 points, 117 ms)
+  Rules        deadline     No fixed date yet: agree one once the design is approved
+  Rules        pages        Home, About, Services, Contact
+  On-device AI budget       Please quote separately for design and development
+  Rules        assets       A professional, trustworthy look: calm colours, clear type and a tidy layout; to be confirmed with two or three reference sites.
+  Rules        integrations No integrations needed at launch
+  On-device AI platform     A website that works well on phones and desktops
+  Rules        hosting      Set up hosting and a domain, unless the client already has them
+
+Need an app for my gym members to book classes. Members should log in. P… (7 points, 123 ms)
+  Rules        deadline     No fixed date yet: agree one once the design is approved
+  Rules        pages        Home, About, Services, Contact
+  On-device AI budget       Please quote separately for design and development
+  Rules        assets       Use good stock images to start, replaced later
+  Rules        content      The client writes and sends all text
+  Rules        integrations Only what the booking needs, such as a calendar or booking tool
+  On-device AI platform     Recommend the platform that fits the budget
+
+Planning a big website for our school: admissions, events, gallery, staf… (7 points, 146 ms)
+  Rules        deadline     No fixed date yet: agree one once the design is approved
+  Rules        pages        Home, About, Services, Contact
+  Rules        budget       Please quote separately for design and development
+  Rules        content      The client writes and sends all text
+  Rules        integrations No integrations needed at launch
+  On-device AI platform     A website that works well on phones and desktops
+  Rules        assets       The client supplies the logo, photos and brand colours
+
+Sir hume apne coaching centre ke liye website chahiye. Teen course pages… (7 points, 245 ms)
+  Rules        deadline     No fixed date yet: agree one once the design is approved
+  On-device AI budget       Budget to be agreed after a quote
+  Rules        assets       A premium, understated look: generous spacing, refined type, a restrained palette and high-quality imagery; to be confirmed with two or three reference sites.
+  On-device AI content      We write first drafts and the client approves them
+  Rules        integrations Only what the booking needs, such as a calendar or booking tool
+  On-device AI platform     A website that works well on phones and desktops
+  On-device AI hosting      Please set up hosting and the domain
+
+TOTAL on-device AI=13 rules=22 model runs=5

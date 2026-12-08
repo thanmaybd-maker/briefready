@@ -8,6 +8,7 @@ import { prefersReducedMotion } from '../utils/motion';
 import { betterHomeFor, fitsClient, localSuggestions, PLACEHOLDER_RE } from './guide';
 import { decidable, decidedTag, decideOpenPoints, excludedText, respectsExclusions, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
 import { clientMessage } from './changes';
+import { localDecider } from './localDecide';
 import { AskPage, ChangesPage, Stepper } from './ReviewSteps';
 import type { AppAction, GuideState } from './state';
 import type { LocalAiState } from './useLocalAi';
@@ -214,7 +215,7 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
 
   const decideOne = async (q: DraftQuestion) => {
     setDeciding((m) => ({ ...m, [q.id]: true }));
-    const [item] = await decideOpenPoints(review, [q], { cloud: await cloudNow(cloud) });
+    const [item] = await decideOpenPoints(review, [q], { cloud: await cloudNow(cloud), local: localDecider() });
     if (item) dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
     setDeciding((m) => ({ ...m, [q.id]: false }));
   };
@@ -233,7 +234,7 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
       const next = decidable(sim.questions).filter((q) => !tried.has(q.id));
       if (!next.length) break;
       next.forEach((q) => tried.add(q.id));
-      const items = await decideOpenPoints(reviewNow.current, next, { cloud: useCloud, onStage: setStage });
+      const items = await decideOpenPoints(reviewNow.current, next, { cloud: useCloud, local: localDecider(), onStage: setStage });
       all.push(...items);
       sim = items.reduce((d, i) => saveReviewAnswer(d, i.key, i.answer, i.id, 'ai', i.source), sim);
     }
@@ -588,7 +589,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
             disabled={deciding}
             onClick={async () => {
               setDeciding(true);
-              const [pick] = await decideOpenPoints(review, [question], { cloud: await cloudNow(cloud) });
+              const [pick] = await decideOpenPoints(review, [question], { cloud: await cloudNow(cloud), local: localDecider() });
               setDeciding(false);
               if (!pick) return;
               dispatch({ type: 'GUIDE_ANSWER', id, text: pick.answer });

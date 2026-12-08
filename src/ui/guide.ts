@@ -131,13 +131,25 @@ const SAFE_FALLBACK: Record<DecisionKey, string> = {
  * one, otherwise the first usable built-in suggestion, otherwise the field's safe default.
  */
 export function ruleAnswer(key: DecisionKey, request: string, question = ''): string {
+  const reading = ruleReading(key, request, question);
+  if (reading) return reading;
+  const usable = localSuggestions(key, key === 'features' ? question || request : request, question)
+    .find((s) => s.trim() && !PLACEHOLDER_RE.test(s) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(s.trim()));
+  return usable ?? DEFAULT_ANSWER[key];
+}
+
+/**
+ * The rules' reading of the client's own words for this point, when there is one: a vague word the question
+ * quotes (or the request uses) read as a default, or a figure the client named kept as the budget. Such a
+ * reading answers the client directly, so it is never traded for a generic option.
+ */
+export function ruleReading(key: DecisionKey, request: string, question = ''): string | null {
   const quoted = quotedPhrase(question) ?? '';
   for (const v of VAGUE) {
     if (v.keys.includes(key) && (v.re.test(quoted) || (!quoted && v.re.test(request)))) return v.answer;
   }
-  const usable = localSuggestions(key, key === 'features' ? question || request : request, question)
-    .find((s) => s.trim() && !PLACEHOLDER_RE.test(s) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(s.trim()));
-  return usable ?? DEFAULT_ANSWER[key];
+  if (key === 'budget' && quoted && MONEY_RE.test(quoted)) return localSuggestions(key, request, question)[0] ?? null;
+  return null;
 }
 
 /**
@@ -146,18 +158,35 @@ export function ruleAnswer(key: DecisionKey, request: string, question = ''): st
  * built-in options and finally a neutral exclusion-free default.
  */
 export function safeRuleAnswer(key: DecisionKey, request: string, excluded: string, question = ''): string {
-  const candidates = [
+  return candidateAnswers(key, request, excluded, question)[0] ?? SAFE_FALLBACK[key];
+}
+
+/**
+ * Every built-in answer for one open point that passes the client check, the rules' own pick first:
+ * the rules take the first, and the on-device models choose among them all. A reading of a vague word
+ * is offered only when the client used that word, so no option guesses at something never hinted at.
+ */
+export function candidateAnswers(key: DecisionKey, request: string, excluded: string, question = ''): string[] {
+  const quoted = quotedPhrase(question) ?? '';
+  const readings = VAGUE.filter((v) => v.keys.includes(key) && (v.re.test(quoted) || (!quoted && v.re.test(request)))).map((v) => v.answer);
+  const raw = [
     ruleAnswer(key, request, question),
     ...localSuggestions(key, key === 'features' ? question || request : request, question),
     DEFAULT_ANSWER[key],
+    ...readings,
   ];
-  for (const raw of candidates) {
-    const trimmed = raw.trim();
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const r of raw) {
+    const trimmed = r.trim();
     if (!trimmed || PLACEHOLDER_RE.test(trimmed) || /^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(trimmed) || trimmed.endsWith('?')) continue;
     const checked = fitsClient(trimmed, request, excluded, key);
-    if (checked) return checked;
+    const norm = checked?.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!checked || !norm || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(checked);
   }
-  return SAFE_FALLBACK[key];
+  return out;
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
