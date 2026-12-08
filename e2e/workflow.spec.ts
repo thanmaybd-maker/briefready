@@ -154,9 +154,10 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       fullPage: false,
     });
 
-    // Ordinary browser refresh clears the active brief and returns to the blank paste-request page
-    // without replaying the intro, while the downloaded .md file on disk remains intact.
+    // Ordinary browser refresh asks confirmation when active work exists, then resets to blank
+    // without replaying the intro while the downloaded .md file on disk remains intact.
     trackInteraction = false;
+    page.once('dialog', (dialog) => dialog.accept());
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Turn a client request into a brief' })).toBeVisible();
     await expect(page.getByLabel('Client request')).toHaveValue('');

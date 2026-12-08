@@ -52,7 +52,10 @@ export function ExportBar({
 }: ExportBarProps) {
   const manualRef = useRef<HTMLTextAreaElement>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
-  const [flashKey, setFlashKey] = useState<ExportKey | null>(null);
+  const [flash, setFlash] = useState<{ key: ExportKey; seq: number } | null>(null);
+  const staleRef = useRef(isStale);
+  staleRef.current = isStale;
+  const flashKey = flash?.key ?? null;
 
   useEffect(() => {
     if (forceOpenSeq > 0 && detailsRef.current) {
@@ -61,13 +64,13 @@ export function ExportBar({
   }, [forceOpenSeq]);
 
   useEffect(() => {
-    if (!flashKey) return;
-    const timer = window.setTimeout(() => setFlashKey(null), FLASH_MS);
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(null), FLASH_MS);
     return () => window.clearTimeout(timer);
-  }, [flashKey]);
+  }, [flash]);
 
   useEffect(() => {
-    if (isStale) setFlashKey(null);
+    if (isStale) setFlash(null);
   }, [isStale]);
 
   useEffect(() => {
@@ -79,11 +82,12 @@ export function ExportBar({
 
   const handleCopy = async (key: ExportKey, label: string, text: string) => {
     const res = await copyText(text);
+    if (staleRef.current) return;
     if (res === 'copied') {
-      setFlashKey(key);
+      setFlash((prev) => ({ key, seq: (prev?.seq ?? 0) + 1 }));
       onCopyFeedback({ kind: 'copied', targetLabel: label, manualText: '' });
     } else {
-      setFlashKey(null);
+      setFlash(null);
       onCopyFeedback({ kind: 'manual', targetLabel: label, manualText: text });
     }
   };
@@ -92,7 +96,7 @@ export function ExportBar({
     const md = reviewPackMarkdown(draft, review);
     const ok = downloadTextFile(fileName(draft), md);
     if (ok) {
-      setFlashKey('download');
+      setFlash((prev) => ({ key: 'download', seq: (prev?.seq ?? 0) + 1 }));
       onCopyFeedback({ kind: 'copied', targetLabel: 'Markdown downloaded', manualText: '' });
     } else {
       onCopyFeedback({ kind: 'manual', targetLabel: 'Markdown export', manualText: md });

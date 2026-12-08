@@ -185,20 +185,42 @@ export function ChangesPage({ draft, review, dispatch }: { draft: Draft; review:
 
 /* ---------- Step 3: client questions, one card at a time ---------- */
 
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
 type CardAction = 'keep' | 'drop' | 'answer';
 
 export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Review; dispatch: Dispatch<AppAction> }) {
-  // The deck is fixed when the step opens, so answering or dropping a card never reshuffles the rest.
-  const [deck] = useState<DraftQuestion[]>(() => openQuestions(draft));
+  // The deck starts with the open questions when the step opens, and also appends custom
+  // questions added manually on this page so the person can answer/review or send them immediately.
+  const [deck, setDeck] = useState<DraftQuestion[]>(() => openQuestions(draft));
   const [settledAtStart] = useState(() => settledCount(draft));
   const [index, setIndex] = useState(0);
   const [log, setLog] = useState<{ id: string; action: CardAction; key: DraftQuestion['decision'] }[]>([]);
   const [answering, setAnswering] = useState(false);
   const [answer, setAnswer] = useState('');
+  const [customOption, setCustomOption] = useState('');
+  const [newQuestionText, setNewQuestionText] = useState('');
   const [leaving, setLeaving] = useState<CardAction | null>(null);
   const [copied, copy] = useCopy();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const leaveTimerRef = useRef<number | null>(null);
   const reduced = useMemo(() => prefersReducedMotion(), []);
+
+  useEffect(() => () => {
+    if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+  }, []);
+
+  // Keep existing deck cards synced with draft mutations (e.g. added custom reply options D/E) and
+  // append newly added custom questions from this screen.
+  useEffect(() => {
+    const byId = new Map(draft.questions.map((q) => [q.id, q]));
+    setDeck((prev) => {
+      const seen = new Set(prev.map((q) => q.id));
+      const updated = prev.map((q) => byId.get(q.id) ?? q);
+      const extras = draft.questions.filter((q) => q.added && q.included && q.text.trim() && !seen.has(q.id));
+      return extras.length || updated.some((q, i) => q !== prev[i]) ? [...updated, ...extras] : prev;
+    });
+  }, [draft.questions]);
 
   const card = deck[index];
   // Readiness: decisions in play (settled when the step opened, plus every card) that are now handled.
@@ -209,6 +231,7 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
+    setCustomOption('');
   }, [index]);
 
   const act = (action: CardAction, text?: string) => {
@@ -222,8 +245,10 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
     setLog((l) => [...l, { id: card.id, action, key: card.decision }]);
     setAnswering(false);
     setAnswer('');
+    setCustomOption('');
     setLeaving(action);
-    window.setTimeout(() => {
+    leaveTimerRef.current = window.setTimeout(() => {
+      leaveTimerRef.current = null;
       setLeaving(null);
       setIndex((i) => i + 1);
     }, reduced ? 0 : 230);
@@ -238,9 +263,24 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
     setIndex((i) => Math.max(0, i - 1));
   };
 
+  const handleAddCustomOption = () => {
+    const text = customOption.trim();
+    if (!card || !text || leaving) return;
+    dispatch({ type: 'ADD_QUESTION_OPTION', id: card.id, option: text });
+    setCustomOption('');
+  };
+
+  const handleAddCustomQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = newQuestionText.trim();
+    if (!text) return;
+    dispatch({ type: 'ADD_QUESTION', text });
+    setNewQuestionText('');
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (answering || !card) return;
+      if (answering || leaving || !card) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
       const k = e.key.toLowerCase();
@@ -284,24 +324,75 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
           <article className={`qcard${leaving ? ` qcard--leave-${leaving}` : ' qcard--enter'}`} key={card.id} aria-labelledby="qcard-text">
             <p className="qcard__meta">Question {index + 1} of {deck.length}</p>
             <h3 id="qcard-text" className="qcard__text">{card.text}</h3>
-            {options.length ? (
-              <div className="qcard__opts">
-                <p className="qcard__optlabel">The client can reply with</p>
+            <div className="qcard__opts">
+              <p className="qcard__optlabel">The client can reply with</p>
+              {options.length ? (
                 <ol className="qcard__optlist">
                   {options.map((o, i) => (
                     <li key={o}>
                       <button type="button" className="qopt" onClick={() => act('answer', o)} title="Use this as your answer">
-                        <span className="qopt__letter" aria-hidden="true">{['A', 'B', 'C'][i]}</span>{o}
+                        <span className="qopt__letter" aria-hidden="true">{LETTERS[i] ?? String(i + 1)}</span>{o}
                       </button>
                     </li>
                   ))}
                 </ol>
+              ) : null}
+              <div className="qcard__custom">
+                <span className="qopt__letter qopt__letter--custom" aria-hidden="true">
+                  {LETTERS[options.length] ?? String(options.length + 1)}
+                </span>
+                <label htmlFor="qcard-custom-input" className="visually-hidden">
+                  Custom reply option or answer for {card.text}
+                </label>
+                <input
+                  id="qcard-custom-input"
+                  type="text"
+                  className="field-input qcard__custom-input"
+                  placeholder="Custom option or answer…"
+                  value={customOption}
+                  onChange={(e) => setCustomOption(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && customOption.trim()) {
+                      e.preventDefault();
+                      handleAddCustomOption();
+                    }
+                  }}
+                />
+                <div className="qcard__custom-actions">
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--small"
+                    disabled={!customOption.trim()}
+                    onClick={handleAddCustomOption}
+                  >
+                    Add option {LETTERS[options.length] ?? String(options.length + 1)}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--quiet btn--small"
+                    disabled={!customOption.trim()}
+                    onClick={() => act('answer', customOption)}
+                  >
+                    Use as answer
+                  </button>
+                </div>
               </div>
-            ) : null}
+            </div>
             {answering ? (
               <form className="qcard__answer" onSubmit={(e) => { e.preventDefault(); act('answer'); }}>
                 <label htmlFor="qcard-answer" className="qcard__optlabel">Your answer</label>
-                <textarea id="qcard-answer" className="field-textarea field-textarea--compact" rows={2} value={answer} autoFocus onChange={(e) => setAnswer(e.target.value)} />
+                <textarea
+                  id="qcard-answer"
+                  className="field-textarea field-textarea--compact"
+                  rows={2}
+                  value={answer}
+                  autoFocus
+                  onChange={(e) => setAnswer(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') { e.preventDefault(); setAnswering(false); }
+                    else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && answer.trim()) { e.preventDefault(); act('answer'); }
+                  }}
+                />
                 <span className="qcard__answer-actions">
                   <button type="submit" className="btn btn--primary" disabled={!answer.trim()}>Save answer</button>
                   <button type="button" className="btn btn--quiet" onClick={() => setAnswering(false)}>Cancel</button>
@@ -315,6 +406,20 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
               </div>
             )}
           </article>
+          <form className="ask__add-question" onSubmit={handleAddCustomQuestion}>
+            <label htmlFor="ask-add-question" className="visually-hidden">Add a custom question for the client</label>
+            <input
+              id="ask-add-question"
+              type="text"
+              className="field-input"
+              placeholder="Add another custom question for the client…"
+              value={newQuestionText}
+              onChange={(e) => setNewQuestionText(e.target.value)}
+            />
+            <button type="submit" className="btn btn--secondary" disabled={!newQuestionText.trim()}>
+              Add question
+            </button>
+          </form>
           <p className="ask__foot">
             {log.length ? <button type="button" className="btn btn--link" onClick={undo}>Undo last</button> : null}
             <span className="guided__muted">Tapping a reply saves it as your answer. Questions you keep go to the client.</span>
@@ -333,6 +438,20 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
               {copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}
             </button>
           </div>
+          <form className="ask__add-question" onSubmit={handleAddCustomQuestion}>
+            <label htmlFor="ask-add-question" className="visually-hidden">Add a custom question for the client</label>
+            <input
+              id="ask-add-question"
+              type="text"
+              className="field-input"
+              placeholder="Add another custom question for the client…"
+              value={newQuestionText}
+              onChange={(e) => setNewQuestionText(e.target.value)}
+            />
+            <button type="submit" className="btn btn--secondary" disabled={!newQuestionText.trim()}>
+              Add question
+            </button>
+          </form>
           <p className="send__label">The message, ready for WhatsApp or email</p>
           <pre className="send__preview">{message}</pre>
           <p className="ask__foot">

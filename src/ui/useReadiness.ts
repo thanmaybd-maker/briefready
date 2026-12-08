@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserAiReady } from '../ai/browserAi';
 import { checkCloudReadiness, type CloudReadiness } from '../ai/cloud';
 import { localClient } from '../ai/localClient';
@@ -7,37 +7,62 @@ import { analyze } from '../engine';
 import { CANARY_REQUEST } from '../engine/policy';
 
 /**
- * Readiness on entry (Thanmay's rule, 8 Dec): as soon as the app opens, in the background, load the three
- * on-device models and prove each one on BriefReady's synthetic sample, ask the gateway to prove Gemini and
- * every backup provider, and see whether Chrome's built-in model is present. Nothing here blocks typing or
- * a review, and no client text is ever sent to check readiness.
+ * Readiness on entry (Thanmay's rule, 8 Dec): as soon as the app opens — starting right away while
+ * any intro animation plays — load the three on-device models and prove each one on BriefReady's
+ * synthetic sample, ask the gateway to prove Gemini and every backup provider, and see whether
+ * Chrome's built-in model is present. Missing/failed models or cloud routes retry every 10 seconds.
  */
 export interface Readiness {
   local: { state: 'checking' | 'done' | 'off' | 'failed'; report: LocalReadiness | null; detail?: string; retrying?: boolean };
   cloud: { state: 'checking' | 'done'; result: CloudReadiness | null; retrying?: boolean };
   chrome: boolean | null;
+  refresh?: () => void;
 }
 
 const START: Readiness = { local: { state: 'checking', report: null }, cloud: { state: 'checking', result: null }, chrome: null };
 
-/** How long after first paint the checks start, so the opening frames stay smooth. */
-export const READINESS_DELAY_MS = 1_200;
-/** A failed model check is tried again after these pauses (a dropped download or a busy CPU passes). */
-export const LOCAL_RETRY_MS = [4_000, 15_000, 45_000];
-/** An unreachable gateway or a provider that timed out is asked again after these pauses (past the gateway's one-minute hold on a shaky result). */
-export const CLOUD_RETRY_MS = [65_000, 125_000];
+/** Start checks immediately (100 ms) so opening animation time is utilized to finish loading all models. */
+export const READINESS_DELAY_MS = 100;
+/** Any failed local model check retries every 10 seconds. */
+export const LOCAL_RETRY_MS = [10_000, 10_000, 10_000, 10_000, 10_000, 10_000];
+/** Any timed-out, unrouted, or failing cloud provider retries every 10 seconds (matching gateway 10 s shaky cache). */
+export const CLOUD_RETRY_MS = [10_000, 10_000, 10_000, 10_000, 10_000, 10_000];
 
 const localOk = (report: LocalReadiness | null): report is LocalReadiness => !!report && report.checks.length > 0 && report.checks.every((c) => c.state !== 'failed');
-const cloudShaky = (result: CloudReadiness): boolean => result.providers.some((p) => p.state === 'error' || p.state === 'timeout');
+const cloudShaky = (result: CloudReadiness): boolean =>
+  Boolean(result.rateLimited) || result.providers.some((p) => p.state === 'error' || p.state === 'timeout' || p.state === 'model' || p.state === 'bad-output' || p.state === 'quota');
+
+function mergeCloudResult(prev: CloudReadiness | null, next: CloudReadiness): CloudReadiness {
+  if (!next.rateLimited) {
+    // If a transient network error hit after earlier providers succeeded, keep already-proven ready rows visible during retry.
+    const allErrors = next.gateway && next.providers.length > 0 && next.providers.every((p) => p.state === 'error');
+    if (!allErrors || !prev?.providers.length) return next;
+    return {
+      ...prev,
+      checkedAt: next.checkedAt ?? prev.checkedAt,
+    };
+  }
+  return prev?.providers.length
+    ? { ...prev, rateLimited: true }
+    : { gateway: true, unverified: false, rateLimited: true, providers: [{ name: 'gemini', state: 'quota' }, { name: 'groq', state: 'quota' }, { name: 'openrouter', state: 'quota' }] };
+}
 
 export function useReadiness(): Readiness {
   const [state, setState] = useState<Readiness>(START);
+  const triggerRefreshRef = useRef<() => void>(() => {});
+  const refresh = useCallback(() => {
+    triggerRefreshRef.current();
+  }, []);
+
   useEffect(() => {
     let live = true;
     const controller = new AbortController();
     const timers: number[] = [];
+    const clearTimers = () => {
+      while (timers.length) window.clearTimeout(timers.pop());
+    };
     const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(fn, ms));
-    // The latest state, for the reconnect handler (read outside React's updater).
+    // The latest state, for the reconnect/retry handler (read outside React's updater).
     let latest = START;
     const set = (fn: (r: Readiness) => Readiness) => {
       if (!live) return;
@@ -45,8 +70,10 @@ export function useReadiness(): Readiness {
       setState(latest);
     };
 
+    const localAllowed = typeof Worker !== 'undefined' && window.__BRIEFREADY_TEST_NO_LOCAL_AI__ !== true;
+
     const runLocal = (attempt: number) => {
-      if (!live) return;
+      if (!live || !localAllowed) return;
       const retry = attempt < LOCAL_RETRY_MS.length;
       const failed = (report: LocalReadiness | null, detail: string | undefined) => {
         set((r) => ({ ...r, local: { state: 'failed', report, retrying: retry, ...(detail ? { detail } : {}) } }));
@@ -54,7 +81,7 @@ export function useReadiness(): Readiness {
       };
       localClient().warmup(analyze(CANARY_REQUEST))
         .then((report) => {
-          if (localOk(report)) set((r) => ({ ...r, local: { state: 'done', report } }));
+          if (localOk(report)) set((r) => ({ ...r, local: { state: 'done', report, retrying: false } }));
           else failed(report, report ? undefined : 'the self-test returned no report');
         })
         .catch((error: unknown) => failed(null, error instanceof Error && error.message ? error.message : 'the model worker did not start'));
@@ -62,14 +89,27 @@ export function useReadiness(): Readiness {
 
     const runCloud = (attempt: number) => {
       if (!live) return;
-      void checkCloudReadiness(undefined, controller.signal).then((result) => {
-        const retry = cloudShaky(result) && attempt < CLOUD_RETRY_MS.length;
-        set((r) => ({ ...r, cloud: { state: 'done', result, retrying: retry } }));
-        if (retry) later(() => runCloud(attempt + 1), CLOUD_RETRY_MS[attempt]!);
+      void checkCloudReadiness(undefined, controller.signal).then((raw) => {
+        if (!live) return;
+        const merged = mergeCloudResult(latest.cloud.result, raw);
+        const retry = cloudShaky(merged) && attempt < CLOUD_RETRY_MS.length;
+        const waitMs = merged.rateLimited ? 15_000 : CLOUD_RETRY_MS[attempt]!;
+        set((r) => ({ ...r, cloud: { state: 'done', result: merged, retrying: retry } }));
+        if (retry) later(() => runCloud(attempt + 1), waitMs);
       });
     };
 
-    const localAllowed = typeof Worker !== 'undefined' && window.__BRIEFREADY_TEST_NO_LOCAL_AI__ !== true;
+    triggerRefreshRef.current = () => {
+      if (!live) return;
+      clearTimers();
+      if (localAllowed && latest.local.state !== 'done') {
+        set((r) => ({ ...r, local: { ...r.local, state: 'checking', retrying: false } }));
+        runLocal(0);
+      }
+      set((r) => ({ ...r, cloud: { ...r.cloud, state: 'checking', retrying: false } }));
+      runCloud(0);
+    };
+
     later(() => {
       if (!localAllowed) set((r) => ({ ...r, local: { state: 'off', report: null } }));
       else runLocal(0);
@@ -79,16 +119,17 @@ export function useReadiness(): Readiness {
 
     // Back online after a drop: check whatever failed again straight away.
     const online = () => {
-      if (localAllowed && latest.local.state === 'failed' && !latest.local.retrying) runLocal(LOCAL_RETRY_MS.length);
-      if (latest.cloud.result && cloudShaky(latest.cloud.result) && !latest.cloud.retrying) runCloud(CLOUD_RETRY_MS.length);
+      if (localAllowed && latest.local.state === 'failed' && !latest.local.retrying) runLocal(0);
+      if (latest.cloud.result && cloudShaky(latest.cloud.result) && !latest.cloud.retrying) runCloud(0);
     };
     window.addEventListener('online', online);
     return () => {
       live = false;
+      triggerRefreshRef.current = () => {};
       controller.abort();
-      timers.forEach((t) => window.clearTimeout(t));
+      clearTimers();
       window.removeEventListener('online', online);
     };
   }, []);
-  return state;
+  return { ...state, refresh };
 }

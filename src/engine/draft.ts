@@ -185,9 +185,18 @@ export function toggleChecklistItem(d: Draft, id: string): Draft {
 }
 
 let added = 0;
+function uniqueAddedId(prefix: string, existing: { id: string }[]): string {
+  const used = new Set(existing.map((x) => x.id));
+  const uuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID().slice(0, 8) : '';
+  let candidate = uuid ? `${prefix}-${uuid}` : `${prefix}-${Date.now()}-${++added}`;
+  while (used.has(candidate)) {
+    candidate = `${prefix}-${Date.now()}-${++added}`;
+  }
+  return candidate;
+}
+
 export function addChecklistItem(d: Draft, text: string): Draft {
-  added++;
-  const item: DraftChecklistItem = { id: `check-user-${Date.now()}-${added}`, kind: 'feature', text, original: text, open: false, done: false, edited: false, added: true };
+  const item: DraftChecklistItem = { id: uniqueAddedId('check-user', d.checklist), kind: 'feature', text, original: text, open: false, done: false, edited: false, added: true };
   return { ...d, checklist: [...d.checklist, item] };
 }
 
@@ -204,9 +213,22 @@ export function toggleQuestion(d: Draft, id: string): Draft {
 }
 
 export function addQuestion(d: Draft, text: string): Draft {
-  added++;
-  const q: DraftQuestion = { id: `q-user-${Date.now()}-${added}`, decision: null, tier: null, text, original: text, included: true, edited: false, added: true };
+  const q: DraftQuestion = { id: uniqueAddedId('q-user', d.questions), decision: null, tier: null, text, original: text, included: true, edited: false, added: true };
   return { ...d, questions: [...d.questions, q] };
+}
+
+export function addQuestionOption(d: Draft, id: string, option: string): Draft {
+  const trimmed = option.replace(/\s+/g, ' ').trim();
+  if (!trimmed) return d;
+  return {
+    ...d,
+    questions: d.questions.map((q) => {
+      if (q.id !== id) return q;
+      const existing = q.customOptions ?? [];
+      if (existing.some((o) => o.toLowerCase() === trimmed.toLowerCase())) return q;
+      return { ...q, customOptions: [...existing, trimmed] };
+    }),
+  };
 }
 
 export function removeQuestion(d: Draft, id: string): Draft {
@@ -257,7 +279,7 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     // A point moved up from the reserve keeps its place while the engine still has it waiting.
     const fresh = next.questions.find((q) => q.id === old.id) ?? next.reserve?.find((q) => q.id === old.id);
     if (!fresh) continue; // the decision is now settled, so its question goes
-    kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original });
+    kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original, ...(old.customOptions?.length ? { customOptions: old.customOptions } : {}) });
   }
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
   return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept });

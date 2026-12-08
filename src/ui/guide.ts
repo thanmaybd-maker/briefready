@@ -211,14 +211,18 @@ const SAFE_FALLBACK: Record<DecisionKey, string> = {
   exclusions: 'Anything not listed in this brief is not included.',
 };
 
+/** Phrases where "small", "fresh", "fast", "quick", "full" are literal domain nouns/modifiers, not vague scope words. */
+const NON_VAGUE_MODIFIERS_RE = /\b(?:fast[- ]load(?:ing)?|loads? fast|quick(?:est)?\s+(?:question|chat|call|note|check|look)|small\s+(?:bakery|cafe|business|company|shop|store|firm|team|studio|clinic|restaurant|salon|batch|scale)|fresh\s+(?:flowers?|food|produce|bread|coffee|milk|fruit|vegetables?|fish|meat|ingredients?|bakes?|air|water)|full[- ]time)\b/gi;
+
 /**
  * The rules' own pick for one open point: a reading of the client's vague word when the question quotes
  * one, otherwise the first usable built-in suggestion, otherwise the field's safe default.
  */
 export function ruleAnswer(key: DecisionKey, request: string, question = ''): string {
   const quoted = quotedPhrase(question) ?? '';
+  const cleanedReq = quoted ? '' : request.replace(NON_VAGUE_MODIFIERS_RE, ' ');
   for (const v of VAGUE) {
-    if (v.keys.includes(key) && (v.re.test(quoted) || (!quoted && v.re.test(request)))) return v.answer;
+    if (v.keys.includes(key) && (v.re.test(quoted) || (!quoted && v.re.test(cleanedReq)))) return v.answer;
   }
   const usable = localSuggestions(key, key === 'features' ? question || request : request, question)
     .find((s) => s.trim() && !PLACEHOLDER_RE.test(s) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(s.trim()));
@@ -246,8 +250,10 @@ export function safeRuleAnswer(key: DecisionKey, request: string, excluded: stri
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const DATE_RE = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi;
-const AMOUNT_RE = /(?:[₹$£€]|\b(?:rs\.?|inr|usd|eur|gbp)\s*)?(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|cr|crores?|thousand|million|m)?\b/gi;
+const DATE_RE = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b|\b(20\d{2})-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])\b|\b(0?[1-9]|[12]\d|3[01])[/-](0?[1-9]|1[0-2])[/-](20\d{2})\b/gi;
+const AMOUNT_RE = /(?:([₹$£€])|\b(rs\.?|inr|usd|eur|gbp|rupees?|dollars?|pounds?|euros?)\s*)?(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|cr|crores?|thousand|million|m)?(?:\s*(inr|usd|eur|gbp|rupees?|dollars?|pounds?|euros?))?\b/gi;
+const RESOLUTION_AFTER_RE = /^\s*(?:video|videos|footage|display|displays|screen|screens|monitor|monitors|tv|resolution|camera|cameras|uhd|hdr|streaming?)\b/i;
+const MONEY_BEFORE_RE = /\b(?:budget|cost|price|quote|fee|pay(?:ment)?|spend|worth|around|about|approx\w*|up to|under|max)\b/i;
 const HEDGE_RE = /\b(?:around|about|approx\w*|roughly|nearly|circa|or so|ballpark)\b|~/i;
 const SERVICES = ['whatsapp', 'google maps', 'instagram', 'facebook', 'mailchimp', 'stripe', 'razorpay', 'paypal', 'calendly', 'zapier', 'hubspot', 'salesforce', 'shopify', 'woocommerce', 'google analytics', 'tawk', 'intercom'];
 
@@ -321,21 +327,29 @@ function contradictsExclusion(text: string, excluded: string): boolean {
 }
 
 const dates = (text: string): string[] => [...text.matchAll(DATE_RE)].map((m) => {
+  if (m[5] && m[6] && m[7]) return `${Number(m[7])}-${Number(m[6]) - 1}`;
+  if (m[8] && m[9] && m[10]) return `${Number(m[8])}-${Number(m[9]) - 1}`;
   const day = Number(m[1] ?? m[4]);
   const month = MONTHS.indexOf((m[2] ?? m[3])!.slice(0, 3).toLowerCase());
   return `${day}-${month}`;
 });
 
-/** Money amounts with a currency mark or a k/lakh/crore suffix, as plain numbers, each with whether it was hedged. */
+/** Money amounts with a currency mark/word or a genuine financial multiplier, each with whether it was hedged. */
 function amounts(text: string): { value: number; hedged: boolean }[] {
   const out: { value: number; hedged: boolean }[] = [];
   for (const m of text.matchAll(AMOUNT_RE)) {
-    const hasMark = /^(?:[₹$£€]|rs|inr|usd|eur|gbp)/i.test(m[0]);
-    const suffix = (m[2] ?? '').toLowerCase();
+    const hasMark = Boolean(m[1] || m[2] || m[5]);
+    const rawNum = m[3]!;
+    const suffix = (m[4] ?? '').toLowerCase();
     if (!hasMark && !suffix) continue; // a bare number is a count or a year, not money
+    const idx = m.index ?? 0;
+    const after = text.slice(idx + m[0].length, idx + m[0].length + 24);
+    const before = text.slice(Math.max(0, idx - 24), idx);
+    // Reject 4K/8K media resolution tokens and bare metric dimensions ("5m wide") unless money-marked.
+    if (!hasMark && suffix === 'k' && (RESOLUTION_AFTER_RE.test(after) || (/^[48]$/i.test(rawNum) && !MONEY_BEFORE_RE.test(before)))) continue;
+    if (!hasMark && suffix === 'm' && !MONEY_BEFORE_RE.test(before)) continue;
     const scale = suffix.startsWith('k') || suffix === 'thousand' ? 1e3 : suffix.startsWith('la') ? 1e5 : suffix.startsWith('cr') ? 1e7 : suffix === 'm' || suffix === 'million' ? 1e6 : 1;
-    const before = text.slice(Math.max(0, (m.index ?? 0) - 14), m.index ?? 0);
-    out.push({ value: Number(m[1]!.replace(/,/g, '')) * scale, hedged: HEDGE_RE.test(before) });
+    out.push({ value: Number(rawNum.replace(/,/g, '')) * scale, hedged: HEDGE_RE.test(before.slice(-14)) });
   }
   return out;
 }
@@ -343,8 +357,8 @@ function amounts(text: string): { value: number; hedged: boolean }[] {
 /**
  * Checks an AI-suggested answer against what the client actually wrote, before it can be chosen. Returns
  * the answer in the brief's voice ("the client's photos", not "your photos"), or null when it invents a
- * date or amount, turns "around 40k" into a fixed figure, adds a service the client never named to the
- * integrations, or contradicts something the client ruled out.
+ * date or amount, turns "around 40k" into a fixed figure, adds a service the client never named, or
+ * contradicts something the client ruled out.
  */
 export function fitsClient(suggestion: string, request: string, excluded: string, decision: DecisionKey): string | null {
   const text = suggestion.trim()
@@ -360,9 +374,8 @@ export function fitsClient(suggestion: string, request: string, excluded: string
     if (!match) return null;
     if (match.hedged && !HEDGE_RE.test(text)) return null;
   }
-  // A named service the client never mentioned is invented, whatever field it was typed for. A platform
-  // answer may name the tool to build on: that is the freelancer's proposal, checked with the client.
-  if (decision !== 'platform' && SERVICES.some((name) => text.toLowerCase().includes(name) && !req.includes(name))) return null;
+  // A third-party SaaS/integration service the client never mentioned is invented on any field.
+  if (SERVICES.some((name) => text.toLowerCase().includes(name) && !req.includes(name))) return null;
   if (decision !== 'exclusions' && contradictsExclusion(text, excluded)) return null;
   return text;
 }

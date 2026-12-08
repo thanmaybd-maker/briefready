@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   addCloudItem,
   addCustomWording,
+  addQuestionOption,
   analyze,
   briefMarkdown,
   briefPlainText,
@@ -16,7 +17,7 @@ import {
   reviewPackMarkdown,
 } from '../engine';
 import { App } from './App';
-import { clientMessage, updatedRequestText } from './changes';
+import { clientMessage, clientOptions, updatedRequestText } from './changes';
 import { fieldPresets } from './guide';
 
 afterEach(() => {
@@ -96,8 +97,8 @@ describe('separate custom wording and presets across all 12 brief fields', () =>
   });
 });
 
-describe('Full Editor forward actions, Finish review, and separate custom wording UI', () => {
-  it('walks Brief -> Client questions -> Findings -> Finish review (opening exports and details) and saves separate custom wording', async () => {
+describe('Full Editor forward actions, Finish review to Simple View, Step 3 custom options, and zero-defect UI fixes', () => {
+  it('walks Brief -> Client questions -> Findings -> Finish review (Simple View) -> Proceed to What changed and saves custom wording + Step 3 custom option D', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -123,19 +124,58 @@ describe('Full Editor forward actions, Finish review, and separate custom wordin
     await user.click(screen.getByRole('button', { name: /Next: Findings/ }));
     expect(screen.getByRole('tab', { name: /Findings/ }).getAttribute('aria-selected')).toBe('true');
 
-    // Finish review from Findings -> opens final details & additional exports on Brief tab.
+    // Finish review from Findings -> lands on Simple View (Your brief) with Finish banner & Proceed CTA.
     await user.click(screen.getByRole('button', { name: /Finish review/ }));
-    expect(screen.getByRole('tab', { name: /Brief and checklist/ }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('heading', { name: /Review complete/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Your brief$/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Review finished/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Download \.md$/ })).toBeTruthy();
+    expect(screen.getByText(/Fixed ₹75,000 split 50\/50/)).toBeTruthy();
 
-    const moreExports = document.getElementById('more-exports-disclosure') as HTMLDetailsElement;
-    const reviewDetails = document.getElementById('review-details') as HTMLDetailsElement;
-    expect(moreExports.open).toBe(true);
-    expect(reviewDetails.open).toBe(true);
-    expect(within(moreExports).getByRole('button', { name: /Download \.md/ })).toBeTruthy();
-    expect(within(moreExports).getByRole('button', { name: /Copy as AI prompt/ })).toBeTruthy();
+    // Proceed from Simple View -> What changed -> Client questions (Image 3 -> Image 4).
+    const finishBanner = document.getElementById('editor-finish-banner')!;
+    await user.click(within(finishBanner).getByRole('button', { name: /Proceed: see what changed/ }));
+    expect(screen.getByRole('heading', { name: /^What changed$/ })).toBeTruthy();
 
-    // Custom wording persisted across the entire editor workflow.
-    expect((screen.getByLabelText('Budget') as HTMLTextAreaElement).value).toBe('Fixed ₹75,000 split 50/50');
+    await user.click(screen.getByRole('button', { name: /^Proceed:/ }));
+    expect(screen.getByRole('heading', { name: /^Client questions$/ })).toBeTruthy();
+
+    // Step 3 (Image 4): add custom reply option D AND add a custom client question.
+    const optInput = document.getElementById('qcard-custom-input') as HTMLInputElement;
+    fireEvent.change(optInput, { target: { value: 'Share brand folder next Friday' } });
+    await user.click(screen.getByRole('button', { name: /Add option D/ }));
+    expect(screen.getByRole('button', { name: /Share brand folder next Friday/ })).toBeTruthy();
+
+    const addQInput = document.getElementById('ask-add-question') as HTMLInputElement;
+    fireEvent.change(addQInput, { target: { value: 'Do you need staff training before launch?' } });
+    await user.click(screen.getByRole('button', { name: 'Add question' }));
+
+    // Keep current cards and check the final WhatsApp message preview contains custom option D and the custom question.
+    for (let i = 0; i < 12; i++) {
+      const keepBtn = screen.queryByRole('button', { name: /Ask the client/ });
+      if (!keepBtn) break;
+      await user.click(keepBtn);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    const preview = document.querySelector('.send__preview')?.textContent ?? '';
+    expect(preview).toContain('D) Share brand folder next Friday');
+    expect(preview).toContain('Do you need staff training before launch?');
+  }, 15_000);
+
+  it('keeps explicit year without lying "(year inferred from today)", traces Unclear findings on Next question, and exports custom Question options', () => {
+    const r = analyze('Build a website with wheel booking. Maybe add a glaze gallery later. Launch by 15 January 2027.');
+    const d0 = createDraft(r);
+    const q = d0.questions[0]!;
+    const d1 = addQuestionOption(d0, q.id, 'Client choice D');
+    expect(clientOptions(d1.questions[0]!)).toContain('Client choice D');
+    expect(clientMessage(d1)).toContain('D) Client choice D');
+
+    render(<App />);
+    const textarea = screen.getByLabelText('Client request') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'Build a website. Maybe add a glaze gallery later. Launch by 15 January 2027.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Review request' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open full editor' }));
+    const deadlineNote = document.querySelector('.inferred-date-note')?.textContent ?? '';
+    expect(deadlineNote).toContain('2027-01-15');
+    expect(deadlineNote).not.toContain('year inferred from today');
   });
 });

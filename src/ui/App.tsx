@@ -4,6 +4,7 @@ import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
 import { clearSession } from '../utils/storage';
 import { BriefPanel } from './BriefPanel';
+import { copyText } from '../utils/clipboard';
 import { Composer } from './Composer';
 import { ExportBar } from './ExportBar';
 import { GuidedReview } from './GuidedReview';
@@ -90,6 +91,18 @@ export function App() {
     clearSession();
   }, []);
 
+  // Ask the browser to confirm before reloading or leaving whenever the user has active work.
+  const hasWorkToLose = Boolean(state.reviewed) || state.composerText.trim().length > 0;
+  useEffect(() => {
+    if (!hasWorkToLose || typeof window === 'undefined') return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasWorkToLose]);
+
   useEffect(() => {
     if (state.reviewSeq > 0) {
       markIntroSeen();
@@ -101,8 +114,24 @@ export function App() {
       setShowAllReviewItems(false);
       setFinishedReview(false);
       draftHeadingRef.current?.focus();
+    } else if (!state.reviewed) {
+      setComposerOpen(false);
+      setMobileOriginalOpen(false);
+      setReturnBriefFocusId(null);
+      setPointingDecision(null);
+      setReviewClarifications({});
+      setShowAllReviewItems(false);
+      setFinishedReview(false);
     }
-  }, [state.reviewSeq]);
+  }, [state.reviewSeq, state.reviewed]);
+
+  useEffect(() => {
+    if (state.view !== 'editor') {
+      setPointingDecision(null);
+      setReturnBriefFocusId(null);
+      setMobileOriginalOpen(false);
+    }
+  }, [state.view]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -251,9 +280,9 @@ export function App() {
   const handleFinishReview = () => {
     setFinishedReview(true);
     setFinishOpenSeq((seq) => seq + 1);
-    dispatch({ type: 'SET_TAB', tab: 'brief' });
+    dispatch({ type: 'SHOW_SUMMARY' });
     window.requestAnimationFrame(() => {
-      const target = document.getElementById('editor-finish-heading') ?? document.getElementById('more-exports-disclosure');
+      const target = document.getElementById('editor-finish-heading') ?? document.getElementById('guided-heading');
       if (target) {
         if (typeof target.scrollIntoView === 'function') {
           target.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'start' });
@@ -263,8 +292,20 @@ export function App() {
     });
   };
 
+  const handleGoHome = (triggerEl: HTMLElement) => {
+    if (review || state.composerText.trim().length > 0) {
+      dispatch({ type: 'CONFIRM_CLEAR' });
+      window.requestAnimationFrame(() => {
+        const input = document.getElementById('client-request-input');
+        input?.focus({ preventScroll: false });
+      });
+      return;
+    }
+    window.dispatchEvent(new CustomEvent(REPLAY_INTRO_EVENT, { detail: triggerEl }));
+  };
+
   const handleApplyPointedText = (key: DecisionKey, text: string) => {
-    const trimmed = text.trim();
+    const trimmed = text.replace(/\s+/g, ' ').trim().slice(0, 400);
     if (!trimmed) return;
     dispatch({ type: 'EDIT_FIELD', key, value: trimmed });
     setPointingDecision(null);
@@ -273,22 +314,6 @@ export function App() {
   };
 
   const handlePointToIt = (key: DecisionKey) => {
-    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-      const ledgerText = document.querySelector('#proof-ledger .proof-text');
-      const sel = window.getSelection();
-      const selected = sel && !sel.isCollapsed ? sel.toString().trim() : '';
-      if (
-        selected &&
-        ledgerText &&
-        sel?.anchorNode &&
-        sel?.focusNode &&
-        ledgerText.contains(sel.anchorNode) &&
-        ledgerText.contains(sel.focusNode)
-      ) {
-        handleApplyPointedText(key, selected);
-        return;
-      }
-    }
     setPointingDecision(key);
     setMobileOriginalOpen(true);
     window.requestAnimationFrame(() => {
@@ -328,6 +353,12 @@ export function App() {
           feedback: { kind: 'manual', targetLabel: 'Typed request', manualText: text },
         })
       }
+      onCopiedSourceText={() =>
+        dispatch({
+          type: 'SET_COPY_FEEDBACK',
+          feedback: { kind: 'copied', targetLabel: 'Typed request copied', manualText: '' },
+        })
+      }
     />
   );
 
@@ -341,8 +372,8 @@ export function App() {
               <button
                 type="button"
                 className="masthead__home"
-                title="Play the intro again"
-                onClick={(e) => window.dispatchEvent(new CustomEvent(REPLAY_INTRO_EVENT, { detail: e.currentTarget }))}
+                title={review || state.composerText.trim() ? 'Back to paste a new request' : 'Play the intro again'}
+                onClick={(e) => handleGoHome(e.currentTarget)}
               >
                 BriefReady
               </button>
@@ -360,14 +391,37 @@ export function App() {
           storageOk={state.storageOk}
           engineError={state.engineError}
           onRetryReview={() => dispatch({ type: 'REVIEW_REQUEST' })}
-          onCopyRawText={() =>
+          onCopyRawText={async () => {
+            const res = await copyText(state.composerText);
             dispatch({
               type: 'SET_COPY_FEEDBACK',
-              feedback: { kind: 'manual', targetLabel: 'Your pasted request', manualText: state.composerText },
-            })
-          }
+              feedback: res === 'copied'
+                ? { kind: 'copied', targetLabel: 'Typed request copied', manualText: '' }
+                : { kind: 'manual', targetLabel: 'Your pasted request', manualText: state.composerText },
+            });
+          }}
           onDismissError={() => dispatch({ type: 'DISMISS_ENGINE_ERROR' })}
         />
+        {state.copyFeedback.kind !== 'idle' && (!review || !state.draft || state.view !== 'editor') ? (
+          <div className="global-copy-feedback">
+            <p className="export-status" aria-live="polite" role="status">
+              {state.copyFeedback.kind === 'copied' ? state.copyFeedback.targetLabel : ''}
+            </p>
+            {state.copyFeedback.kind === 'manual' ? (
+              <div className="manual-copy-box" role="region" aria-label="Manual copy fallback">
+                <div className="manual-copy-box__head">
+                  <label htmlFor="manual-copy-textarea" className="composer__label">
+                    Clipboard access was blocked. Press Ctrl+C (or long-press and choose Copy):
+                  </label>
+                  <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}>
+                    Close
+                  </button>
+                </div>
+                <textarea id="manual-copy-textarea" readOnly className="field-textarea" value={state.copyFeedback.manualText} />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {!review || !state.draft ? (
           <div className="workspace-grid workspace-grid--empty">
@@ -411,10 +465,13 @@ export function App() {
               draft={state.draft}
               guide={state.guide}
               reviewSeq={state.reviewSeq}
+              finishedReview={finishedReview}
+              onDismissFinished={() => setFinishedReview(false)}
               dispatch={dispatch}
               localAi={localAi}
               settled={localSettled}
               onEditRequest={() => {
+                setFinishedReview(false);
                 dispatch({ type: 'OPEN_EDITOR' });
                 handleOpenEditRequest();
               }}
@@ -613,6 +670,7 @@ export function App() {
                   reviewDetailsSlot={(
                     <ReadinessStrip
                       review={review}
+                      draft={state.draft}
                       reviewSeq={state.reviewSeq}
                       forceOpenSeq={finishOpenSeq}
                       onJumpToDecision={(key) => dispatch({ type: 'JUMP_TO_DECISION', key })}
@@ -711,6 +769,13 @@ export function App() {
       <footer className="colophon">
         <div className="container colophon__inner">
           <span>Confirmed details carry verbatim quotes; open items remain To be confirmed.</span>
+          <button
+            type="button"
+            className="btn btn--link colophon__replay"
+            onClick={(e) => window.dispatchEvent(new CustomEvent(REPLAY_INTRO_EVENT, { detail: e.currentTarget }))}
+          >
+            Replay intro
+          </button>
         </div>
       </footer>
     </div>

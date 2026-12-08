@@ -277,6 +277,8 @@ export interface DraftQuestion {
   included: boolean;
   edited: boolean;
   added: boolean;
+  /** Custom reply choices added manually on Step 3 Client questions (option D, E, ...). */
+  customOptions?: string[];
 }
 
 export interface Draft {

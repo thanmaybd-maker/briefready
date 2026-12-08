@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DECISIONS } from '../engine';
-import { betterHomeFor, localSuggestions, PLACEHOLDER_RE } from './guide';
+import { betterHomeFor, fitsClient, localSuggestions, PLACEHOLDER_RE, ruleAnswer } from './guide';
 
 describe('betterHomeFor', () => {
   it('moves an animation answer out of Visual assets into Core features', () => {
@@ -79,5 +79,24 @@ describe('PLACEHOLDER_RE', () => {
     expect(PLACEHOLDER_RE.test('Launch by [date]')).toBe(true);
     expect(PLACEHOLDER_RE.test('Launch by 1 May 2027')).toBe(false);
     expect(PLACEHOLDER_RE.test('Use the [ ] checkbox list\nlater ]')).toBe(true);
+  });
+});
+
+describe('fitsClient and ruleAnswer zero-defect checks (ZD-MATCH-02 & ZD-MATCH-03)', () => {
+  it('never confuses 4K resolution or 5m width with money, checks ISO/slash dates and SERVICES on platform, and accepts suffixed currencies', () => {
+    expect(fitsClient('Budget of $4,000 for the project.', 'We need a 4K video landing page.', '', 'budget')).toBeNull();
+    expect(fitsClient('Project budget is $5,000,000.', 'The exhibition booth is 5m wide.', '', 'budget')).toBeNull();
+    expect(fitsClient('Launch by 2027-04-01.', 'Build a modern website quickly.', '', 'deadline')).toBeNull();
+    expect(fitsClient('Launch by 15/04/2027.', 'Build a modern website quickly.', '', 'deadline')).toBeNull();
+    expect(fitsClient('The approved budget is $5,000.', 'Our budget is 5000 dollars.', '', 'budget')).toBe('The approved budget is $5,000.');
+    expect(fitsClient('Build on Shopify with Stripe and HubSpot.', 'Build a modern website quickly.', '', 'platform')).toBeNull();
+  });
+
+  it('does not false-trigger VAGUE on literal domain modifiers like small bakery, fresh flowers, fast loading, or full-time', () => {
+    expect(ruleAnswer('pages', 'Hi, we run a small bakery in Mysuru and want a website.')).not.toMatch(/single page/i);
+    expect(ruleAnswer('assets', 'We sell fresh flowers and organic honey.')).not.toMatch(/clean, modern look/i);
+    expect(ruleAnswer('deadline', 'We need a fast loading website.')).not.toMatch(/two to three weeks/i);
+    expect(ruleAnswer('deadline', 'Quick question: can you build this?')).not.toMatch(/two to three weeks/i);
+    expect(ruleAnswer('pages', 'We have 5 full-time dentists.')).not.toMatch(/Portfolio or Products/i);
   });
 });

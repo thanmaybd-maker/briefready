@@ -109,8 +109,20 @@ export function BriefPanel({
   );
 
   const firstQuestion = nextQuestion ?? draft.questions.find((q) => q.included) ?? null;
+  const firstQuote = firstQuestion
+    ? review.questions.find((rq) => rq.id === firstQuestion.id)?.quotes[0]
+      ?? review.laterQuestions?.find((rq) => rq.id === firstQuestion.id)?.quotes[0]
+    : undefined;
   const nextQuestionFindingId = firstQuestion?.decision
-    ? review.findings.find((f) => f.decision === firstQuestion.decision && !f.dismissed && f.spans.length > 0)?.id
+    ? (firstQuote
+      ? review.findings.find(
+          (f) => f.decision === firstQuestion.decision && !f.dismissed && f.spans.some((sp) => sp.text === firstQuote),
+        )?.id
+      : undefined)
+      ?? review.findings.find(
+        (f) => f.decision === firstQuestion.decision && !f.dismissed && !f.userConfirmed && f.label === 'unclear' && f.spans.length > 0,
+      )?.id
+      ?? review.findings.find((f) => f.decision === firstQuestion.decision && !f.dismissed && f.spans.length > 0)?.id
     : undefined;
 
   const handleExpandField = (key: DecisionKey) => {
@@ -258,7 +270,8 @@ export function BriefPanel({
 
                 {dateMeta?.inferredIso ? (
                   <p className="inferred-date-note">
-                    Calendar reference: <span className="agate">{dateMeta.inferredIso}</span> (year inferred from today)
+                    Calendar reference: <span className="agate">{dateMeta.inferredIso}</span>
+                    {/\b(?:19|20)\d{2}\b/.test(dateMeta.primary) ? '' : ' (year inferred from today)'}
                   </p>
                 ) : null}
 
@@ -328,7 +341,7 @@ export function BriefPanel({
                 ) : null}
                 {onOpenQuestionsTab ? (
                   <button type="button" className="btn btn--quiet" onClick={onOpenQuestionsTab}>
-                    All questions ({includedQuestionsCount || draft.questions.length})
+                    All questions ({includedQuestionsCount})
                   </button>
                 ) : null}
               </div>

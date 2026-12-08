@@ -63,12 +63,19 @@ function readSelectionInside(container: HTMLElement | null): string {
   if (typeof window === 'undefined' || !container) return '';
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed) return '';
-  const text = sel.toString().trim();
+  const text = sel.toString().replace(/\s+/g, ' ').trim();
   if (!text) return '';
   const anchor = sel.anchorNode;
   const focus = sel.focusNode;
   if (anchor && container.contains(anchor) && focus && container.contains(focus)) {
-    return text;
+    return text.slice(0, 400);
+  }
+  // If user dragged slightly past the paragraph edge, allow range intersection inside container.
+  if (sel.rangeCount > 0) {
+    const range = sel.getRangeAt(0);
+    if (typeof range.intersectsNode === 'function' && range.intersectsNode(container) && (container.contains(anchor) || container.contains(focus))) {
+      return text.slice(0, 400);
+    }
   }
   return '';
 }
@@ -88,21 +95,35 @@ export function ProofLedger({
   onVisitSpan,
 }: ProofLedgerProps) {
   const textRef = useRef<HTMLParagraphElement>(null);
+  const applyingRef = useRef(false);
   const [capturedSelection, setCapturedSelection] = useState('');
 
   useEffect(() => {
     setCapturedSelection('');
+    applyingRef.current = false;
   }, [pointingDecision, review.request]);
 
   useEffect(() => {
     if (!pointingDecision || typeof document === 'undefined') return;
     const syncSelection = () => {
+      if (applyingRef.current) return;
+      if (document.activeElement instanceof Element && document.activeElement.closest('.pointing-banner')) return;
       const text = readSelectionInside(textRef.current);
-      if (text) setCapturedSelection(text);
+      setCapturedSelection(text);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancelPointing?.();
+      }
     };
     document.addEventListener('selectionchange', syncSelection);
-    return () => document.removeEventListener('selectionchange', syncSelection);
-  }, [pointingDecision]);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('selectionchange', syncSelection);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [pointingDecision, onCancelPointing]);
 
   const runs = useMemo(
     () => buildLedgerRuns(review.request, review.findings, review.speakers, review.clauses),
@@ -121,14 +142,14 @@ export function ProofLedger({
 
   const handleCapture = () => {
     if (!pointingDecision) return;
-    const text = readSelectionInside(textRef.current);
-    if (text) setCapturedSelection(text);
+    setCapturedSelection(readSelectionInside(textRef.current));
   };
 
   const handleApplyPointed = () => {
     if (!pointingDecision || !onApplyPointedText) return;
     const live = readSelectionInside(textRef.current);
     const chosen = live || capturedSelection;
+    applyingRef.current = false;
     if (!chosen) return;
     onApplyPointedText(pointingDecision, chosen);
     setCapturedSelection('');
@@ -204,7 +225,8 @@ export function ProofLedger({
                 type="button"
                 className="btn btn--secondary"
                 disabled={!capturedSelection}
-                onMouseDown={(e) => e.preventDefault()}
+                onPointerDown={() => { applyingRef.current = true; }}
+                onMouseDown={(e) => { applyingRef.current = true; e.preventDefault(); }}
                 onClick={handleApplyPointed}
               >
                 Use selected text

@@ -25,13 +25,13 @@ describe('poster wall (port of the reference loop)', () => {
   const step = POSTER.h + POSTER.padding;
   const start = () => Array.from({ length: POSTER.rows }, (_, i) => (i + 1) * step);
 
-  it('climbs until the group reaches 0, then shifts every row up and wraps the top row to the bottom', () => {
+  it('climbs until the group reaches 0, then shifts every row up and wraps the top row to the bottom while carrying excess motion', () => {
     const rows = start();
     const climbing = loopRows(-step, rows, 5);
     expect(climbing.groupY).toBe(-step + 5);
     expect(climbing.rowYs).toBe(rows);
     const wrapped = loopRows(0, rows, 5);
-    expect(wrapped.groupY).toBe(-step);
+    expect(wrapped.groupY).toBe(-step + 5);
     expect(wrapped.rowYs[POSTER.rows - 1]).toBe(step); // the top row is now the bottom row
     expect(wrapped.rowYs[0]).toBe(2 * step);
   });
@@ -129,6 +129,26 @@ describe('dot field physics', () => {
     const v = new Float32Array([1e6, 0, 0]);
     stepDot(p, v, new Float32Array(3), 0, 1 / 120, false, still);
     expect(Math.hypot(v[0]!, v[1]!, v[2]!)).toBeLessThanOrEqual(PHYS.maxSpeed + 1e-3);
+  });
+
+  it('pulls surrounding dots inward during hover aura and pulls strongly from far away in pressed gravity well (ZD-ANIM)', () => {
+    const pHover = new Float32Array([150, 0, 0]);
+    const vHover = new Float32Array(3);
+    stepDot(pHover, vHover, new Float32Array([150, 0, 0]), 0, 1 / 120, false, { x: 0, y: 0, active: true, pressed: false });
+    expect(vHover[0]!).toBeLessThan(0);
+    expect(vHover[1]!).toBeGreaterThan(0);
+
+    const pWell = new Float32Array([350, 0, 0]);
+    const vWell = new Float32Array(3);
+    stepDot(pWell, vWell, new Float32Array([350, 0, 0]), 0, 1 / 120, false, { x: 0, y: 0, active: true, pressed: true });
+    expect(vWell[0]!).toBeLessThan(-1);
+    expect(vWell[2]!).toBeGreaterThan(0);
+  });
+
+  it('marks Conflict posters without duplicating Confirmed initial C', () => {
+    const conflicts = POSTERS.filter((p) => p.verdict === 'Conflict');
+    expect(conflicts.length).toBeGreaterThan(0);
+    expect(POSTERS.some((p) => p.line === 'our marketing person will provide all the text' && p.verdict === 'Missing')).toBe(false);
   });
 });
 

@@ -95,7 +95,7 @@ const SPEAKER_RE =
 const INLINE_SPEAKER_RE =
   /^((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?[A-Z][\w'’.-]*(?: [A-Z][\w'’.-]*){0,2}))[ \t]*:[ \t]+(?=\S)/;
 
-const INLINE_SENTENCE_BOUNDARY_RE = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?]+[ \t]+/gi;
+const INLINE_SENTENCE_BOUNDARY_RE = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?।。！？]+[ \t]+/gi;
 
 const FIELD_LABEL_PREFIX_RE = /^(?:[*_]{0,2})([A-Za-z][A-Za-z0-9 /\-'.]{0,28}?)(?:[*_]{0,2})\s*:(?:\s+|$)/;
 
@@ -112,7 +112,7 @@ export function detectFieldLabel(cleanText: string): string | undefined {
   return undefined;
 }
 
-const SENTENCE_SEP = /\.{3}|…|(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?]+(?=\s|$)|\n+/gi;
+const SENTENCE_SEP = /\.{3}|…|(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?।。！？]+(?=\s|$)|\n+/gi;
 const CLAUSE_SEP =
   /;|\bbut\b|\bhowever\b|\balthough\b|\bthough\b|\bwhereas\b|—|(?<=\s)–(?=\s)|(?=\brather than\b|\binstead of\b)|,\s+(?=(?:just|only|instead|rather|include|add|build|make|create|design|use)\b)|,\s+(?=no\s+(?!(?:later|more|less|matter|one|rush|hurry|worries|problem|doubt|wait|need)\b)[a-z][\w-]*(?:\s+[a-z][\w-]*)?\s*(?:[,.;!)]|$))|(?:,|\band\b)\s+(?=(?:we|i|you|they|he|she|the client)\b)(?!(?:we|i)\s+(?:think|guess|suppose|believe)\s*,)/gi;
 const PHASE_LEAD_RE =
@@ -265,8 +265,15 @@ export function unwrapSoftBreaks(text: string): string {
  * back to exact verbatim UTF-16 offsets in `text`.
  */
 export function unwrapForReading(text: string): { text: string; map: number[] | null } {
-  if (!text.includes('\n') && !text.includes('\r')) return { text, map: null };
-  if (!text.includes('\r')) return { text: unwrapSoftBreaks(text), map: null };
+  const hasInvisible = /[\u00A0\u200B\uFEFF]/.test(text);
+  const norm = (c: string) => (c === '\u00A0' || c === '\u200B' || c === '\uFEFF' ? ' ' : c);
+  if (!text.includes('\n') && !text.includes('\r')) {
+    return hasInvisible ? { text: text.replace(/[\u00A0\u200B\uFEFF]/g, ' '), map: null } : { text, map: null };
+  }
+  if (!text.includes('\r')) {
+    const unwrapped = unwrapSoftBreaks(text);
+    return hasInvisible ? { text: unwrapped.replace(/[\u00A0\u200B\uFEFF]/g, ' '), map: null } : { text: unwrapped, map: null };
+  }
   const speakerStarts = new Set(findSpeakers(text).map((s) => s.start));
   const chars: string[] = [];
   const map: number[] = [];
@@ -291,7 +298,7 @@ export function unwrapForReading(text: string): { text: string; map: number[] | 
       map.push(i);
       continue;
     }
-    chars.push(ch);
+    chars.push(norm(ch));
     map.push(i);
   }
   map.push(text.length);

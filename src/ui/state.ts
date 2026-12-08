@@ -3,6 +3,7 @@ import {
   addCloudItem,
   addCustomWording,
   addQuestion,
+  addQuestionOption,
   analyze,
   applyFindingChanges,
   createDraft,
@@ -120,6 +121,7 @@ export type AppAction =
   | { type: 'EDIT_QUESTION'; id: string; text: string }
   | { type: 'TOGGLE_QUESTION'; id: string }
   | { type: 'ADD_QUESTION'; text: string }
+  | { type: 'ADD_QUESTION_OPTION'; id: string; option: string }
   | { type: 'REMOVE_QUESTION'; id: string }
   | { type: 'MOVE_QUESTION'; id: string; delta: -1 | 1 }
   | { type: 'SET_COPY_FEEDBACK'; feedback: CopyFeedback }
@@ -601,6 +603,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'ADD_QUESTION':
       return action.text.trim()
         ? updateDraft(state, (d) => addQuestion(d, action.text.trim()))
+        : state;
+
+    case 'ADD_QUESTION_OPTION':
+      return action.option.trim()
+        ? updateDraft(state, (d) => addQuestionOption(d, action.id, action.option))
         : state;
 
     case 'REMOVE_QUESTION':

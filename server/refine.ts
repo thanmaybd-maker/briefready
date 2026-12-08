@@ -3,8 +3,9 @@ import type { Connect, Plugin } from 'vite';
 
 import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, ReadinessCache, callAi, checkProviders, extraProviders, parseInput, type CloudInput, type ExtraProvider } from './gemini-core';
 
-function send(res: ServerResponse, status: number, body: object) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+function send(res: ServerResponse, status: number, body: object, extraHeaders?: Record<string, string>) {
+  if (res.destroyed || res.writableEnded || res.headersSent) return;
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(extraHeaders ?? {}) });
   res.end(JSON.stringify(body));
 }
 
@@ -36,11 +37,16 @@ async function readInput(req: IncomingMessage): Promise<CloudInput> {
       clearTimeout(timer);
       req.off('data', onData).off('end', onEnd).off('error', onError).off('aborted', onError);
     };
-    const fail = (error: GatewayError) => { cleanup(); req.resume(); reject(error); };
+    const fail = (error: GatewayError) => {
+      cleanup();
+      if (error.status === 413 && typeof req.destroy === 'function') req.destroy();
+      else req.resume();
+      reject(error);
+    };
     const onError = () => fail(new GatewayError(400, 'Request was interrupted.'));
     const onEnd = () => { cleanup(); resolve(Buffer.concat(chunks).toString('utf8')); };
     const onData = (chunk: Buffer) => {
-      length += chunk.length;
+      length += Buffer.byteLength(chunk);
       if (length > MAX_BODY_BYTES) fail(new GatewayError(413, 'Request is too large.'));
       else chunks.push(chunk);
     };
@@ -73,10 +79,12 @@ export function createRefineMiddleware(options: GatewayOptions): Connect.NextHan
 
   return async (req, res, next) => {
     if (req.url?.split('?')[0] !== '/api/refine') return next();
-    if (!trustedLocalRequest(req)) return send(res, 403, { error: 'Open BriefReady on the same loopback origin.' });
+    if (!trustedLocalRequest(req)) return send(res, 403, { error: 'Open BriefReady on the same loopback origin.' }, { Vary: 'Origin' });
     if (req.method === 'GET') {
       if (!/[?&]check=1\b/.test(req.url ?? '')) return send(res, 200, { available, providers });
-      const r = await readiness.get(Date.now(), () => checkProviders({ gemini, extras, fetcher }));
+      const cachedHit = readiness.peek(Date.now());
+      if (cachedHit) return send(res, 200, { available, providers, checks: cachedHit.checks, checkedAt: new Date(cachedHit.checkedAt).toISOString(), cached: true });
+      const r = await readiness.get(Date.now(), (prior, only) => checkProviders({ gemini, extras, fetcher, ...(prior ? { prior } : {}), ...(only ? { only } : {}) }));
       return send(res, 200, { available, providers, checks: r.checks, checkedAt: new Date(r.checkedAt).toISOString(), cached: r.cached });
     }
     if (req.method !== 'POST') {
@@ -85,9 +93,9 @@ export function createRefineMiddleware(options: GatewayOptions): Connect.NextHan
     }
     if (!available) return send(res, 503, { error: 'No AI provider is configured.' });
 
+    if (!limiter.take('local', Date.now())) return send(res, 429, { error: 'Too many requests. Try again shortly.' });
     try {
       const input = await readInput(req);
-      if (!limiter.take('local', Date.now())) throw new GatewayError(429, 'Too many requests. Try again shortly.');
       const timeout = AbortSignal.timeout(options.timeoutMs ?? 25_000);
       const disconnected = new AbortController();
       const stop = () => disconnected.abort();
@@ -98,13 +106,14 @@ export function createRefineMiddleware(options: GatewayOptions): Connect.NextHan
         if (timeout.aborted) throw new GatewayError(504, 'The AI timed out. Try again.');
         throw error;
       } finally {
-        limiter.release();
         res.off('close', stop);
       }
     } catch (error) {
-      if (res.destroyed) return;
+      if (res.destroyed || res.writableEnded || res.headersSent) return;
       if (error instanceof GatewayError) return send(res, error.status, { error: error.message });
       send(res, 502, { error: 'Gemini refinement is temporarily unavailable.' });
+    } finally {
+      limiter.release();
     }
   };
 }

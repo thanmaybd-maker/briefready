@@ -25,7 +25,7 @@ function modelLine(c: LocalModelCheck): string {
 
 /** One line for the masthead, a list behind it. Every row says plainly what works and what does not. */
 export function AiStatus({ readiness }: { readiness: Readiness }) {
-  const { local, cloud, chrome } = readiness;
+  const { local, cloud, chrome, refresh } = readiness;
   const checks = local.report?.checks ?? [];
   const localReady = checks.filter((c) => c.state !== 'failed').length;
   const providers = cloud.result?.providers ?? [];
@@ -37,6 +37,7 @@ export function AiStatus({ readiness }: { readiness: Readiness }) {
   const cloudSummary = cloud.state === 'checking' ? 'checking cloud AI' : !cloud.result?.gateway ? 'no cloud AI' : `${usable.length} cloud AI ${usable.length === 1 ? 'provider' : 'providers'}`;
   const rulesOnly = !checking && localReady === 0 && usable.length === 0;
   const tone = checking ? 'checking' : problems ? 'warn' : rulesOnly ? 'idle' : 'ok';
+  const retryingAny = Boolean(local.retrying || cloud.retrying);
 
   return (
     <details className={`ai-status ai-status--${tone}`}>
@@ -46,7 +47,10 @@ export function AiStatus({ readiness }: { readiness: Readiness }) {
         <span className="visually-hidden">. Rules ready, {localSummary}, {cloudSummary}.</span>
       </summary>
       <div className="ai-status__panel" role="group" aria-label="AI readiness">
-        <p className="ai-status__note">BriefReady checks these when it opens, with its own sample text, never yours. The rules always work, with or without them.</p>
+        <p className="ai-status__note">
+          BriefReady checks these when it opens, with its own sample text, never yours. The rules always work, with or without them.
+          {retryingAny ? ' Missing models retry every 10s.' : ''}
+        </p>
         <ul className="ai-status__list">
           <li className="ai-status__row ai-status__row--ok"><span>BriefReady rules</span><span>Ready</span></li>
           {local.state === 'off' ? (
@@ -55,23 +59,33 @@ export function AiStatus({ readiness }: { readiness: Readiness }) {
             <li className="ai-status__row"><span>On-device models</span><span>Loading and checking…</span></li>
           ) : checks.length ? checks.map((c) => (
             <li key={c.stage} className={`ai-status__row ai-status__row--${c.state === 'failed' ? 'bad' : 'ok'}`}>
-              <span>{MODEL_NAME[c.stage]}</span><span>{modelLine(c)}{c.state === 'failed' && local.retrying ? '. Trying again…' : ''}</span>
+              <span>{MODEL_NAME[c.stage]}</span><span>{modelLine(c)}{c.state === 'failed' && local.retrying ? ' · Trying again in 10s…' : ''}</span>
             </li>
           )) : (
-            <li className="ai-status__row ai-status__row--bad"><span>On-device models</span><span>Could not start{local.detail ? `: ${local.detail}` : ''}{local.retrying ? '. Trying again…' : ''}</span></li>
+            <li className="ai-status__row ai-status__row--bad"><span>On-device models</span><span>Could not start{local.detail ? `: ${local.detail}` : ''}{local.retrying ? ' · Trying again in 10s…' : ''}</span></li>
           )}
           {cloud.state === 'checking' ? (
             <li className="ai-status__row"><span>Cloud AI</span><span>Checking…</span></li>
           ) : !cloud.result?.gateway ? (
             <li className="ai-status__row"><span>Cloud AI</span><span>Not set up for this site</span></li>
-          ) : providers.map((p) => (
-            <li key={p.name} className={`ai-status__row ai-status__row--${p.state === 'ready' ? 'ok' : p.state === 'not-configured' || p.state === 'unverified' ? 'idle' : 'bad'}`}>
-              <span>{PROVIDER_NAME[p.name] ?? p.name}{p.model ? <span className="ai-status__model"> {p.model}</span> : null}</span>
-              <span>{PROVIDER_STATE[p.state]}</span>
-            </li>
-          ))}
+          ) : providers.map((p) => {
+            const bad = p.state !== 'ready' && p.state !== 'not-configured' && p.state !== 'unverified';
+            return (
+              <li key={p.name} className={`ai-status__row ai-status__row--${p.state === 'ready' ? 'ok' : p.state === 'not-configured' || p.state === 'unverified' ? 'idle' : 'bad'}`}>
+                <span>{PROVIDER_NAME[p.name] ?? p.name}{p.model ? <span className="ai-status__model"> {p.model}</span> : null}</span>
+                <span>{PROVIDER_STATE[p.state]}{bad && cloud.retrying ? ' · Retrying in 10s…' : ''}</span>
+              </li>
+            );
+          })}
           <li className="ai-status__row ai-status__row--idle"><span>Chrome built-in model</span><span>{chrome === null ? 'Checking…' : chrome ? 'Available' : 'Not downloaded (optional)'}</span></li>
         </ul>
+        {refresh ? (
+          <div className="ai-status__foot">
+            <button type="button" className="btn btn--quiet" onClick={refresh} disabled={checking}>
+              {checking ? 'Checking…' : 'Refresh AI status'}
+            </button>
+          </div>
+        ) : null}
       </div>
     </details>
   );

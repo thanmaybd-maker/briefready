@@ -18,7 +18,7 @@ test('a pasted request becomes one plain brief; answers, skips and copies behave
   await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Draft brief', exact: true })).toHaveCount(0);
   await expect(page.getByRole('tab')).toHaveCount(0);
-  await expect(page.getByText(/Gemini/)).toHaveCount(0);
+  await expect(page.locator('#main-workspace').getByText(/Gemini/)).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Answer one by one', exact: true }).click();
   const answer = page.getByLabel('Your answer', { exact: true });

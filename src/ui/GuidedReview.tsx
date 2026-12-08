@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { briefPlainText, briefPrompt, DECISIONS, isClarification, saveReviewAnswer, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
+import { downloadTextFile } from '../utils/download';
 import { prefersReducedMotion } from '../utils/motion';
 import { betterHomeFor, fieldPresets, fitsClient, isContradictingExclusion, localSuggestions, PLACEHOLDER_RE } from './guide';
 import { decidable, decidedTag, decideOpenPoints, excludedText, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
@@ -23,6 +24,8 @@ interface Props {
   draft: Draft;
   guide: GuideState | null;
   reviewSeq: number;
+  finishedReview?: boolean;
+  onDismissFinished?: () => void;
   dispatch: Dispatch<AppAction>;
   localAi: LocalAiState;
   /** True once the local models finished (or had their fair wait), so the cloud refinement can start. */
@@ -126,8 +129,9 @@ interface Row {
   custom?: boolean;
 }
 
-function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEditRequest }: Props) {
+function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismissFinished, dispatch, localAi, settled, onEditRequest }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const finishHeadingRef = useRef<HTMLHeadingElement>(null);
   const cloud = useCloudEnabled();
   const [additions, setAdditions] = useState<{ seq: number; items: CloudAddition[] } | null>(null);
   const [additionsBusy, setAdditionsBusy] = useState(false);
@@ -138,10 +142,12 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
   const [decidingAll, setDecidingAll] = useState(false);
   const [stage, setStage] = useState<DecideStage | null>(null);
   const [decidedNote, setDecidedNote] = useState<string | null>(null);
+  const [mdDownloaded, setMdDownloaded] = useState(false);
 
   useEffect(() => {
-    headingRef.current?.focus({ preventScroll: false });
-  }, [reviewSeq]);
+    if (finishedReview) finishHeadingRef.current?.focus({ preventScroll: false });
+    else headingRef.current?.focus({ preventScroll: false });
+  }, [reviewSeq, finishedReview]);
 
   // Refinement on top of the rules and the local models: runs once per review, after the local check.
   const reviewRef = useRef(review);
@@ -231,9 +237,16 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
 
   const decideOne = async (q: DraftQuestion) => {
     setDeciding((m) => ({ ...m, [q.id]: true }));
-    const [item] = await decideOpenPoints(review, [q], { cloud: await cloudNow(cloud) });
-    if (item) dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
-    setDeciding((m) => ({ ...m, [q.id]: false }));
+    try {
+      const [item] = await decideOpenPoints(reviewNow.current, [q], { cloud: await cloudNow(cloud), draft });
+      if (item) {
+        dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
+        const by = item.source === 'Rules' ? 'BriefReady’s rules' : item.source;
+        setDecidedNote(`${pointTitle(q)} decided by ${by}. Check it, then proceed.`);
+      }
+    } finally {
+      setDeciding((m) => ({ ...m, [q.id]: false }));
+    }
   };
   // Answering a point can move a waiting point into the list. Every round runs on a local copy of the
   // draft and all answers are saved in one update at the end, so the brief changes once, with no flicker.
@@ -242,21 +255,24 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
   const decideAll = async () => {
     setDecidingAll(true);
     setDecidedNote(null);
-    const tried = new Set<string>();
     const all: DecidedItem[] = [];
-    let sim = draft;
-    const useCloud = await cloudNow(cloud);
-    for (let round = 0; round < 3; round++) {
-      const next = decidable(sim.questions).filter((q) => !tried.has(q.id));
-      if (!next.length) break;
-      next.forEach((q) => tried.add(q.id));
-      const items = await decideOpenPoints(reviewNow.current, next, { cloud: useCloud, onStage: setStage });
-      all.push(...items);
-      sim = items.reduce((d, i) => saveReviewAnswer(d, i.key, i.answer, i.id, 'ai', i.source), sim);
+    try {
+      const tried = new Set<string>();
+      let sim = draft;
+      const useCloud = await cloudNow(cloud);
+      for (let round = 0; round < 3; round++) {
+        const next = decidable(sim.questions).filter((q) => !tried.has(q.id));
+        if (!next.length) break;
+        next.forEach((q) => tried.add(q.id));
+        const items = await decideOpenPoints(reviewNow.current, next, { cloud: useCloud, draft: sim, onStage: setStage });
+        all.push(...items);
+        sim = items.reduce((d, i) => saveReviewAnswer(d, i.key, i.answer, i.id, 'ai', i.source), sim);
+      }
+      if (all.length) dispatch({ type: 'DECIDE_MANY', items: all });
+    } finally {
+      setStage(null);
+      setDecidingAll(false);
     }
-    if (all.length) dispatch({ type: 'DECIDE_MANY', items: all });
-    setStage(null);
-    setDecidingAll(false);
     const sources = [...new Set(all.map((i) => i.source))];
     if (all.length) setDecidedNote(`${all.length} ${all.length === 1 ? 'point' : 'points'} decided by ${sources.join(', ').replace('Rules', 'BriefReady’s rules')}. Check them, then proceed.`);
   };
@@ -281,6 +297,38 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
           <CopyButton label="Copy as AI prompt" text={() => briefPrompt(draft, review)} />
         </div>
       </header>
+
+      {finishedReview ? (
+        <section id="editor-finish-banner" className="editor-finish-box" aria-labelledby="editor-finish-heading">
+          <h3 id="editor-finish-heading" ref={finishHeadingRef} tabIndex={-1} className="editor-finish-box__title">
+            Review finished — ready to proceed
+          </h3>
+          <p className="editor-finish-box__sub">
+            Your updated brief is below. Copy or download it, or proceed to see what changed and confirm client questions.
+          </p>
+          <div className="editor-finish-box__actions">
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => {
+                onDismissFinished?.();
+                dispatch({ type: 'GO_STEP', step: 'changes' });
+              }}
+            >
+              Proceed: see what changed <span aria-hidden="true">→</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              onClick={() => {
+                if (downloadTextFile(fileName(draft), reviewPackMarkdown(draft, review))) setMdDownloaded(true);
+              }}
+            >
+              {mdDownloaded ? '✓ Saved .md' : 'Download .md'}
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {checking ? (
         <p className="brief-page__status" role="status">
@@ -635,7 +683,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
             disabled={deciding}
             onClick={async () => {
               setDeciding(true);
-              const [pick] = await decideOpenPoints(review, [question], { cloud: await cloudNow(cloud) });
+              const [pick] = await decideOpenPoints(review, [question], { cloud: await cloudNow(cloud), draft });
               setDeciding(false);
               if (!pick) return;
               dispatch({ type: 'GUIDE_ANSWER', id, text: pick.answer });

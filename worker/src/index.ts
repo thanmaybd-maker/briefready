@@ -32,8 +32,10 @@ interface Env {
 // One limiter per Worker isolate. Cloudflare may run several isolates, so this is a best-effort guard;
 // the Gemini free-tier quota is the hard ceiling.
 let limiter: Limiter | null = null;
-/** The readiness check calls every provider, so it has its own small per-caller budget (a faked Origin cannot drain quotas). */
+/** The readiness check calls upstream providers, so live upstream runs have their own per-caller budget (6/min/IP). */
 let checkLimiter: Limiter | null = null;
+/** Cached readiness reads spend zero upstream quota and allow normal page refreshes without triggering 429. */
+let cachedCheckLimiter: Limiter | null = null;
 const readiness = new ReadinessCache();
 
 function corsHeaders(origin: string): Record<string, string> {
@@ -77,11 +79,22 @@ export default {
     if (request.method === 'GET') {
       const base = { available, providers: [...(gemini ? ['gemini'] : []), ...extras.map((p) => p.name)] };
       if (url.searchParams.get('check') !== '1') return json(200, base, origin);
-      checkLimiter ??= new Limiter(6, 4);
       const checker = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-      if (!checkLimiter.take(checker, Date.now())) return json(429, { error: 'Too many readiness checks. Try again in a minute.' }, origin);
+      const now = Date.now();
+      const cachedHit = readiness.peek(now);
+      if (cachedHit) {
+        cachedCheckLimiter ??= new Limiter(30, 8);
+        if (!cachedCheckLimiter.take(checker, now)) return json(429, { error: 'Too many readiness checks. Try again in a minute.' }, origin);
+        try {
+          return json(200, { ...base, checks: cachedHit.checks, checkedAt: new Date(cachedHit.checkedAt).toISOString(), cached: true }, origin);
+        } finally {
+          cachedCheckLimiter.release();
+        }
+      }
+      checkLimiter ??= new Limiter(6, 4);
+      if (!checkLimiter.take(checker, now)) return json(429, { error: 'Too many readiness checks. Try again in a minute.' }, origin);
       try {
-        const r = await readiness.get(Date.now(), () => checkProviders({ gemini, extras, fetcher: (u, init) => fetch(u, init) }));
+        const r = await readiness.get(now, (prior, only) => checkProviders({ gemini, extras, fetcher: (u, init) => fetch(u, init), ...(prior ? { prior } : {}), ...(only ? { only } : {}) }));
         return json(200, { ...base, checks: r.checks, checkedAt: new Date(r.checkedAt).toISOString(), cached: r.cached }, origin);
       } finally {
         checkLimiter.release();

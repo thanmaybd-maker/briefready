@@ -7,7 +7,8 @@ export function downloadTextFile(filename: string, content: string): boolean {
     return false;
   }
   try {
-    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const mime = /\.txt$/i.test(filename) ? 'text/plain;charset=utf-8' : 'text/markdown;charset=utf-8';
+    const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -15,7 +16,7 @@ export function downloadTextFile(filename: string, content: string): boolean {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
     return true;
   } catch {
     return false;

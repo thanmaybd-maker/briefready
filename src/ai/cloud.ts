@@ -24,12 +24,23 @@ export function refineEndpoint(configured = import.meta.env.VITE_REFINE_URL as s
 
 let availability: Promise<boolean> | null = null;
 
-/** Asks the gateway once per page load whether a key is configured. */
+/** Asks the gateway whether a key is configured; transient failures never stick for the rest of the session. */
 export function cloudAvailable(endpoint = refineEndpoint()): Promise<boolean> {
   if (!endpoint) return Promise.resolve(false);
   availability ??= fetch(endpoint, { method: 'GET', headers: { Accept: 'application/json' } })
-    .then(async (r) => r.ok && (await r.json() as { available?: boolean }).available === true)
-    .catch(() => false);
+    .then(async (r) => {
+      if (!r.ok) {
+        availability = null;
+        return false;
+      }
+      const ok = (await r.json() as { available?: boolean }).available === true;
+      if (!ok) availability = null;
+      return ok;
+    })
+    .catch(() => {
+      availability = null;
+      return false;
+    });
   return availability;
 }
 
@@ -48,6 +59,8 @@ export interface CloudReadiness {
   providers: ProviderStatus[];
   /** True when the gateway answered but predates real checks, so providers are configured, not proven. */
   unverified: boolean;
+  /** True when the gateway asked us to back off briefly (HTTP 429). */
+  rateLimited?: boolean;
   checkedAt?: string;
 }
 
@@ -55,19 +68,26 @@ const ALL_PROVIDERS = ['gemini', 'groq', 'openrouter'];
 
 /**
  * Asks the gateway to prove each provider with BriefReady's synthetic sample (never client text). The
- * gateway caches the answer for a few minutes, so opening the page does not spend the providers' quota.
+ * gateway caches healthy checks for 5 minutes and failed ones for 10 seconds, so opening the page or
+ * retrying missing providers does not spend healthy providers' quota.
  */
 export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: AbortSignal): Promise<CloudReadiness> {
   if (!endpoint) return { gateway: false, providers: [], unverified: false };
   try {
     const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}check=1`;
     const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
+    if (r.status === 429) {
+      return { gateway: true, unverified: false, rateLimited: true, providers: [] };
+    }
     if (!r.ok) throw new Error(String(r.status));
     const data = await r.json() as { available?: boolean; providers?: unknown; checks?: unknown; checkedAt?: unknown };
     if (Array.isArray(data.checks)) {
       const providers = data.checks
         .filter((c): c is ProviderStatus => typeof c === 'object' && c !== null && typeof (c as ProviderStatus).name === 'string' && typeof (c as ProviderStatus).state === 'string')
         .map((c) => ({ name: c.name, state: c.state, ...(typeof c.model === 'string' ? { model: c.model } : {}), ...(typeof c.ms === 'number' ? { ms: c.ms } : {}) }));
+      if (providers.some((p) => p.state === 'ready' || p.state === 'unverified')) {
+        availability = Promise.resolve(true);
+      }
       return { gateway: true, providers, unverified: false, ...(typeof data.checkedAt === 'string' ? { checkedAt: data.checkedAt } : {}) };
     }
     // An older gateway only says which keys are set: report them as configured but not proven.

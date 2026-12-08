@@ -115,7 +115,8 @@ export function FindingItem({
       </p>
       {dateMeta?.inferredIso ? (
         <p className="inferred-date-note">
-          Inferred calendar date: <span className="agate">{dateMeta.inferredIso}</span>
+          {/\b(?:19|20)\d{2}\b/.test(dateMeta.primary) ? 'Calendar date: ' : 'Inferred calendar date: '}
+          <span className="agate">{dateMeta.inferredIso}</span>
         </p>
       ) : null}
 

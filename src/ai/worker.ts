@@ -14,6 +14,20 @@ import type { Review } from '../engine/types';
 import { NeuralEnsemblePipeline } from './pipeline';
 import type { LocalDecideQuestion, LocalDecideResult, LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
 
+// Never probe local filesystem /models paths first, and guard browser Cache API in Private/sandboxed contexts.
+env.allowLocalModels = false;
+try {
+  if (typeof caches === 'undefined') {
+    env.useBrowserCache = false;
+  } else {
+    void caches.open('transformers-cache').catch(() => {
+      env.useBrowserCache = false;
+    });
+  }
+} catch {
+  env.useBrowserCache = false;
+}
+
 // Configure ONNX Runtime Web safely for static hosts without COOP/COEP headers (e.g. GitHub Pages).
 if (env.backends?.onnx?.wasm) {
   env.backends.onnx.wasm.proxy = false;
@@ -65,7 +79,7 @@ async function ensurePipeline(profile: NeuralMemoryProfile): Promise<NeuralEnsem
 
 self.addEventListener('message', (ev: MessageEvent<WorkerInboundMessage>) => {
   const msg = ev.data;
-  messageChain = messageChain.then(() => handleMessage(msg));
+  messageChain = messageChain.then(() => handleMessage(msg)).catch(() => undefined);
 });
 
 async function handleMessage(msg: WorkerInboundMessage): Promise<void> {

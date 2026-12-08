@@ -10,7 +10,7 @@
  * Every AI answer is checked against the client's own words (fitsClient) before it can be used, so an
  * invented date, amount or service falls through to the next tier instead of reaching the brief.
  */
-import { isClarification, type DecisionKey, type DraftQuestion, type Review } from '../engine';
+import { isClarification, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { DecideUnsupported, fetchDecisions, fetchSuggestions } from '../ai/cloud';
 import { decideWithBrowserAi } from '../ai/browserAi';
 import { localClient } from '../ai/localClient';
@@ -54,12 +54,19 @@ export function decidable(questions: DraftQuestion[]): DraftQuestion[] {
   return questions.filter((q) => q.included && q.text.trim() && !isClarification(q));
 }
 
-function settledContext(review: Review): string {
-  return review.findings
-    .filter((f) => !f.dismissed && f.kind !== 'missing' && (f.label === 'confirmed' || f.userConfirmed))
-    .map((f) => `${f.decision}: ${f.value}`)
-    .join('\n')
-    .slice(0, 4_000);
+function settledContext(review: Review, draft?: Draft): string {
+  const lines = new Map<string, string>();
+  for (const f of review.findings) {
+    if (!f.dismissed && f.kind !== 'missing' && (f.label === 'confirmed' || f.userConfirmed)) {
+      lines.set(f.decision, `${f.decision}: ${f.value}`);
+    }
+  }
+  if (draft) {
+    for (const f of draft.fields) {
+      if (f.value && f.value.trim()) lines.set(f.key, `${f.key}: ${f.value.trim()}`);
+    }
+  }
+  return [...lines.values()].join('\n').slice(0, 4_000);
 }
 
 function withTimeout(signal: AbortSignal, ms: number): AbortSignal {
@@ -117,6 +124,7 @@ async function defaultLocalDecide(
 
 export interface DecideOptions {
   cloud: boolean;
+  draft?: Draft;
   signal?: AbortSignal;
   onStage?: (stage: DecideStage) => void;
   /** Test seams. */
@@ -143,7 +151,7 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
     opts.onStage?.('cloud');
     let unsupported = false;
     try {
-      const { answers, provider } = await (opts.batch ?? fetchDecisions)({ request: review.request, context: settledContext(review), questions: asked(questions) }, withTimeout(signal, 22_000));
+      const { answers, provider } = await (opts.batch ?? fetchDecisions)({ request: review.request, context: settledContext(review, opts.draft), questions: asked(questions) }, withTimeout(signal, 22_000));
       for (const q of questions) take(q, answers.find((a) => a.id === q.id)?.answer, provider);
     } catch (error) {
       unsupported = error instanceof DecideUnsupported;

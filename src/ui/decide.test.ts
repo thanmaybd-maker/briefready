@@ -163,4 +163,23 @@ describe('client exclusions are honoured across every AI tier and the rules fall
       }
     });
   }
+
+  it('passes settled draft edits as context to batch decide', async () => {
+    let seenContext = '';
+    const d0 = createDraft(review);
+    const updatedDraft = {
+      ...d0,
+      fields: d0.fields.map((f) => (f.key === 'budget' ? { ...f, value: '₹80,000 fixed', edited: true } : f)),
+    };
+    await decideOpenPoints(review, open(), {
+      cloud: true,
+      draft: updatedDraft,
+      browser: noBrowser,
+      batch: async (input) => {
+        seenContext = input.context ?? '';
+        return { provider: 'Gemini', answers: input.questions.map((q) => ({ id: q.id, answer: `Agreed for ${q.decision}.` })) };
+      },
+    });
+    expect(seenContext).toContain('budget: ₹80,000 fixed');
+  });
 });

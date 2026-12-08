@@ -376,7 +376,13 @@ export async function callGemini(input: CloudInput, options: CallOptions): Promi
     if (response.status === 429) throw new GatewayError(429, 'Gemini quota is busy. Try again later.', 429);
     throw new GatewayError(502, 'Gemini could not complete this request. Check the server key and model.', response.status);
   }
-  return spec.read(candidateText(await response.json()));
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new GatewayError(502, 'Gemini returned an unreadable response.', response.status);
+  }
+  return spec.read(candidateText(body));
 }
 
 /** An OpenAI-compatible chat completions endpoint used as a fallback (Groq, OpenRouter). */
@@ -439,23 +445,36 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
       await response.body?.cancel();
       throw new GatewayError(response.status === 429 ? 429 : 502, `${provider.name} could not complete this request.`, response.status);
     }
-    const body: unknown = await response.json();
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new GatewayError(502, `${provider.name} returned an unreadable response.`, response.status);
+    }
     const choice: unknown = isRecord(body) && Array.isArray(body.choices) ? body.choices[0] : undefined;
     const text = isRecord(choice) && isRecord(choice.message) && typeof choice.message.content === 'string' ? choice.message.content : '';
     if (!text) throw new GatewayError(502, `${provider.name} returned no answer.`);
     return spec.read(text);
   };
-  // openrouter/free routes to a random free model on each call; if the first pick stalls or hits
-  // a busy/overloaded node, try openrouter/free once more within the caller's overall deadline.
+  // openrouter/free routes to a random free upstream model on each call; if the first pick stalls,
+  // hits a temporarily unrouted node (404), is busy (429/503), or returns malformed output (502),
+  // retry up to 2 more times within the caller's overall deadline so a fresh upstream route succeeds.
   if (provider.name === 'openrouter' && provider.model === OPENROUTER_DEFAULT_MODEL) {
-    try {
-      return await sendOnce(AbortSignal.any([signal, AbortSignal.timeout(7_000)]));
-    } catch (err) {
+    const isRetryable = (err: unknown) => {
       const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-      const busy = err instanceof GatewayError && (err.upstream === 429 || err.upstream === 503);
-      if ((!timedOut && !busy) || signal.aborted) throw err;
-      return sendOnce(signal);
+      const retryableGateway = err instanceof GatewayError
+        && (err.upstream === 404 || err.upstream === 429 || err.upstream === 502 || err.upstream === 503 || err.upstream === 200 || err.upstream === undefined);
+      return timedOut || retryableGateway;
+    };
+    const budgets = [6_000, 6_000];
+    for (const ms of budgets) {
+      try {
+        return await sendOnce(AbortSignal.any([signal, AbortSignal.timeout(ms)]));
+      } catch (err) {
+        if (!isRetryable(err) || signal.aborted) throw err;
+      }
     }
+    return sendOnce(signal);
   }
   return sendOnce(signal);
 }
@@ -568,10 +587,24 @@ function stateOf(error: unknown): ProviderState {
  * same call and the same parser real requests use, in parallel, each with its own time limit. Unset
  * providers are reported as not configured. The result names models and states only, never a key.
  */
-export async function checkProviders(options: { gemini?: { apiKey: string; model: string }; extras: ExtraProvider[]; fetcher: typeof fetch; perProviderMs?: number }): Promise<ProviderCheck[]> {
+export async function checkProviders(options: {
+  gemini?: { apiKey: string; model: string };
+  extras: ExtraProvider[];
+  fetcher: typeof fetch;
+  perProviderMs?: number;
+  /** When set, only re-probe these provider names and carry over healthy results from `prior`. */
+  only?: ReadonlySet<string>;
+  prior?: readonly ProviderCheck[];
+}): Promise<ProviderCheck[]> {
   const limit = options.perProviderMs ?? 15_000;
+  const shouldProbe = (name: string) => !options.only || options.only.has(name);
+  const priorByName = new Map((options.prior ?? []).map((p) => [p.name, p]));
   type Job = { name: string; model: string; run: (signal: AbortSignal) => Promise<unknown> };
   const runJob = async (j: Job): Promise<ProviderCheck> => {
+    if (!shouldProbe(j.name)) {
+      const kept = priorByName.get(j.name);
+      if (kept) return kept;
+    }
     const t0 = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -612,16 +645,32 @@ export async function checkProviders(options: { gemini?: { apiKey: string; model
   return done;
 }
 
+const isShakyState = (state: ProviderState) => state !== 'ready' && state !== 'not-configured';
+
 /** Caches readiness so page loads cannot spend the providers' free quota; one check per window per gateway. */
 export class ReadinessCache {
   private value: { at: number; checks: ProviderCheck[] } | null = null;
   private running: Promise<ProviderCheck[]> | null = null;
-  /** A clean result is kept for `ttlMs`; one with a timeout or an unreachable provider for `shakyTtlMs` (a minute, so repeated checks cannot hammer a struggling provider), then asked again. */
-  constructor(private readonly ttlMs = 5 * 60_000, private readonly shakyTtlMs = 60_000) {}
-  async get(now: number, run: () => Promise<ProviderCheck[]>): Promise<{ checks: ProviderCheck[]; checkedAt: number; cached: boolean }> {
-    const shaky = this.value?.checks.some((c) => c.state === 'timeout' || c.state === 'error') ?? false;
-    if (this.value && now - this.value.at < (shaky ? this.shakyTtlMs : this.ttlMs)) return { checks: this.value.checks, checkedAt: this.value.at, cached: true };
-    this.running ??= run().finally(() => { this.running = null; });
+  /** A clean result is kept for `ttlMs`; one with a failed/timed-out/unrouted provider for `shakyTtlMs` (10 s), then only the failing providers are asked again. */
+  constructor(private readonly ttlMs = 5 * 60_000, private readonly shakyTtlMs = 10_000) {}
+  peek(now: number): { checks: ProviderCheck[]; checkedAt: number; cached: true } | null {
+    if (!this.value) return null;
+    const shaky = this.value.checks.some((c) => isShakyState(c.state));
+    if (now - this.value.at < (shaky ? this.shakyTtlMs : this.ttlMs)) {
+      return { checks: this.value.checks, checkedAt: this.value.at, cached: true };
+    }
+    return null;
+  }
+  async get(
+    now: number,
+    run: (prior?: readonly ProviderCheck[], only?: ReadonlySet<string>) => Promise<ProviderCheck[]>,
+  ): Promise<{ checks: ProviderCheck[]; checkedAt: number; cached: boolean }> {
+    const hit = this.peek(now);
+    if (hit) return hit;
+    const prior = this.value?.checks;
+    const failing = prior?.filter((c) => isShakyState(c.state)).map((c) => c.name) ?? [];
+    const only = prior && failing.length > 0 && failing.length < prior.length ? new Set(failing) : undefined;
+    this.running ??= run(prior, only).finally(() => { this.running = null; });
     const checks = await this.running;
     this.value = { at: now, checks };
     return { checks, checkedAt: now, cached: false };

@@ -32,7 +32,7 @@ export function Questions({
   onNextToFindings,
 }: QuestionsProps) {
   const [newQuestion, setNewQuestion] = useState('');
-  const quotesById = new Map(review.questions.map((q) => [q.id, q.quotes]));
+  const quotesById = new Map([...review.questions, ...(review.laterQuestions ?? [])].map((q) => [q.id, q.quotes]));
 
   const handleCopyMessage = async () => {
     const msg = questionsMessage(draft);

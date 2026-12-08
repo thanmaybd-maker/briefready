@@ -42,4 +42,22 @@ describe('motion helpers', () => {
     shake(el);
     expect(animate).not.toHaveBeenCalled();
   });
+
+  it('catches rejecting startViewTransition promises and falls back cleanly (ZD-ANIM-01)', async () => {
+    const start = vi.fn((cb: () => void) => {
+      cb();
+      return {
+        ready: Promise.reject(new DOMException('Aborted', 'AbortError')),
+        finished: Promise.reject(new DOMException('Aborted', 'AbortError')),
+      };
+    });
+    const doc = document as unknown as Record<string, unknown>;
+    doc.startViewTransition = start;
+    vi.stubGlobal('CSS', { supports: () => true });
+    const update = vi.fn();
+    expect(() => withViewTransition(update)).not.toThrow();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(update).toHaveBeenCalledTimes(1);
+    delete doc.startViewTransition;
+  });
 });

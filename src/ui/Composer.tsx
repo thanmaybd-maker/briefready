@@ -25,6 +25,7 @@ interface ComposerProps {
   onCancelClear: () => void;
   onConfirmClear: () => void;
   onManualCopyText: (text: string) => void;
+  onCopiedSourceText?: () => void;
 }
 
 export function Composer({
@@ -47,6 +48,7 @@ export function Composer({
   onCancelClear,
   onConfirmClear,
   onManualCopyText,
+  onCopiedSourceText,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -78,7 +80,9 @@ export function Composer({
 
   const handleCopySourceOnly = async () => {
     const res = await copyText(composerText);
-    if (res === 'manual') {
+    if (res === 'copied') {
+      onCopiedSourceText?.();
+    } else {
       onManualCopyText(composerText);
     }
   };

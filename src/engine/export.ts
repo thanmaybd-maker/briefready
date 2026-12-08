@@ -138,6 +138,11 @@ export function briefPrompt(draft: Draft, review: Review): string {
     if (f.key === 'deliverable' || f.key === 'exclusions' || !has(f.value)) continue;
     lines.push(`- ${f.title}: ${singleLine(f.value!)}${f.decidedByAi ? ' (my best guess; keep it easy to change)' : ''}`);
   }
+  for (const c of draft.checklist) {
+    if (!c.open && c.kind !== 'exclusion' && (c.added || c.edited) && c.text.trim()) {
+      lines.push(`- Checklist addition: ${singleLine(c.text)}`);
+    }
+  }
   const out = field('exclusions');
   // "Nothing is ruled out yet" is a decision, but not an instruction to leave anything out.
   if (has(out?.value) && !NOTHING_EXCLUDED_RE.test(out!.value!.trim())) lines.push('', `Do not build: ${singleLine(out!.value!)}.`);
@@ -153,7 +158,7 @@ export function briefPrompt(draft: Draft, review: Review): string {
     for (const q of qs) lines.push(`- ${singleLine(q.text)}`);
     for (const w of waiting) lines.push(`- ${singleLine(w)}`);
   }
-  lines.push('', 'Keep it simple, mobile-friendly and easy for me to edit later.', '', "The client's original message, for context:", '"""', review.request.trim(), '"""');
+  lines.push('', 'Keep it simple, mobile-friendly and easy for me to edit later.', '', "The client's original message, for context:", fence(review.request.trim()));
   return lines.join('\n') + '\n';
 }
 
@@ -184,8 +189,8 @@ export function reviewPackMarkdown(draft: Draft, review: Review): string {
   for (const d of review.decisions) {
     const fs = review.findings.filter((f) => f.decision === d.key && !f.dismissed);
     for (const f of fs) {
-      const quotes = f.spans.map((s) => `"${escapeMd(s.text.replace(/\s+/g, ' '))}"`).join(' / ') || '-';
-      lines.push(`| ${escapeMd(d.title)} | ${LABEL[f.userConfirmed ? 'confirmed' : f.label]} | ${escapeMd(f.value.replace(/\s+/g, ' '))} | ${quotes} | ${escapeMd(f.reason)} |`);
+      const quotes = f.spans.map((s) => `"${escapeMdInline(s.text)}"`).join(' / ') || '-';
+      lines.push(`| ${escapeMdInline(d.title)} | ${LABEL[f.userConfirmed ? 'confirmed' : f.label]} | ${escapeMdInline(f.value)} | ${quotes} | ${escapeMdInline(f.reason)} |`);
     }
   }
   lines.push('', `Grounding: ${review.grounding.matched} of ${review.grounding.checked} quotes match the request exactly; ${review.grounding.invented} brief fields without support.`);

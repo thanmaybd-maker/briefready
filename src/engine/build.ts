@@ -406,7 +406,11 @@ export function verifyGrounding(request: string, findings: Finding[], brief: Bri
   let checked = 0;
   let matched = 0;
   let invalidRelations = 0;
+  const byId = new Map<string, Finding>();
+  let duplicateId = false;
   for (const f of findings) {
+    if (byId.has(f.id)) duplicateId = true;
+    byId.set(f.id, f);
     if (f.kind === 'missing') continue;
     if (hasInvalidConfirmedRelation(f)) invalidRelations++;
     for (const s of f.spans) {
@@ -414,16 +418,23 @@ export function verifyGrounding(request: string, findings: Finding[], brief: Bri
       if (s.doc === 'request' && s.start >= 0 && s.end <= request.length && s.start < s.end && request.slice(s.start, s.end) === s.text) matched++;
     }
   }
-  const ids = new Set(findings.map((f) => f.id));
-  const invented = brief.filter((b) => b.value !== null && (b.findingIds.length === 0 || b.findingIds.some((id) => !ids.has(id)))).length;
+  const invented = brief.filter((b) =>
+    b.value !== null && (
+      b.findingIds.length === 0 ||
+      b.findingIds.some((id) => {
+        const f = byId.get(id);
+        return !f || f.kind === 'missing' || Boolean(f.dismissed);
+      })
+    ),
+  ).length;
   const missingWithSpans = findings.some((f) => f.kind === 'missing' && f.spans.length > 0);
-  const confirmedWithoutSpans = findings.some((f) => f.label === 'confirmed' && f.kind !== 'missing' && f.spans.length === 0 && !f.userConfirmed);
+  const nonMissingWithoutSpans = findings.some((f) => f.kind !== 'missing' && f.spans.length === 0 && !f.userConfirmed);
   return {
     checked,
     matched,
     invented,
     invalidRelations,
-    ok: matched === checked && invented === 0 && invalidRelations === 0 && !missingWithSpans && !confirmedWithoutSpans,
+    ok: matched === checked && invented === 0 && invalidRelations === 0 && !missingWithSpans && !nonMissingWithoutSpans && !duplicateId,
   };
 }
 

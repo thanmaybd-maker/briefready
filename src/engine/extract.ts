@@ -1104,6 +1104,8 @@ function pageNames(st: Structure): Candidate[] {
   const explicit: Candidate[] = [];
   const pushListedPageItem = (rawStart: number, rawEnd: number, unitSuffix: 'page' | 'screen' | 'tab' | 'section' = 'page') => {
     const r = trimRange(text, { start: rawStart, end: rawEnd });
+    while (r.start < r.end && /["'“”‘’]/.test(text[r.start]!)) r.start++;
+    while (r.end > r.start && /["'“”‘’]/.test(text[r.end - 1]!)) r.end--;
     if (r.start >= r.end) return;
     const chunk = text.slice(r.start, r.end).trim();
     if (!chunk || chunk.length > 35 || chunk.split(/\s+/).length > 4) return;

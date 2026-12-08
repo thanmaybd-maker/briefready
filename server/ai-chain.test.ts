@@ -130,4 +130,22 @@ describe('callAi: the provider chain', () => {
     expect(extraProviders({ GROQ_API_KEY: 'g', GROQ_MODEL: 'openai/gpt-oss-120b' })[0]).toMatchObject({ name: 'groq', model: 'openai/gpt-oss-120b' });
     expect(extraProviders({ OPENROUTER_API_KEY: 'o' })[0]).toMatchObject({ name: 'openrouter', model: 'openrouter/free' });
   });
+
+  it('retries openrouter/free on unrouted 404 or captive-portal HTML 200 before giving up', async () => {
+    let calls = 0;
+    const fetcher = (async () => {
+      calls++;
+      if (calls === 1) return new Response('{}', { status: 404 });
+      if (calls === 2) return new Response('<html>502 Bad Gateway</html>', { status: 200 });
+      return openAiReply(answers);
+    }) as unknown as typeof fetch;
+    const out = await callOpenAiCompatible(decide, extraProviders({ OPENROUTER_API_KEY: 'o' })[0]!, fetcher, new AbortController().signal);
+    expect(calls).toBe(3);
+    expect('answers' in out && out.answers).toHaveLength(2);
+  });
+
+  it('turns HTML 200 captive-portal responses from Gemini into typed 502 GatewayError (ZD-CONN-02)', async () => {
+    const fetcher = (async () => new Response('<html>proxy login</html>', { status: 200 })) as unknown as typeof fetch;
+    await expect(callAi(decide, { gemini: { apiKey: 'k', model: 'gemini-x' }, extras: [], fetcher, signal: new AbortController().signal })).rejects.toMatchObject({ status: 502 });
+  });
 });

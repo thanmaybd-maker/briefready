@@ -20,11 +20,17 @@ const STARTING_Y = -ROW_STEP;
  * the top row wraps to the bottom, then the group drops back to the starting offset. Pure for testing.
  */
 export function loopRows(groupY: number, rowYs: number[], moveY: number): { groupY: number; rowYs: number[] } {
-  if (groupY < 0) return { groupY: Math.min(0, groupY + moveY), rowYs };
+  const nextY = groupY + moveY;
+  if (nextY < 0) return { groupY: nextY, rowYs };
   const lastY = ROW_STEP * rowYs.length - POSTER.padding;
+  const wraps = Math.floor(nextY / ROW_STEP) + 1;
+  let rows = rowYs;
+  for (let w = 0; w < wraps; w++) {
+    rows = rows.map((y) => (y >= lastY ? ROW_STEP : y + ROW_STEP));
+  }
   return {
-    groupY: STARTING_Y,
-    rowYs: rowYs.map((y) => (y >= lastY ? ROW_STEP : y + ROW_STEP)),
+    groupY: STARTING_Y + (nextY % ROW_STEP),
+    rowYs: rows,
   };
 }
 
@@ -134,9 +140,8 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean }): 
 
   const spot = new THREE.PointLight(0xffffff, 2500, 500);
   spot.position.set(0, POSTER.h * 1.5, 50);
-  scene.add(spot);
-  // A whisper of fill so the far rows fade into black instead of vanishing.
-  scene.add(new THREE.AmbientLight(0xffffff, 0.05));
+  const ambient = new THREE.AmbientLight(0xffffff, 0.05);
+  scene.add(spot, ambient);
 
   const canvas = renderer.domElement;
   canvas.className = 'intro-wall__canvas';
@@ -163,12 +168,12 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean }): 
 
   const frame = (now: number) => {
     if (stopped) return;
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     const base = opts.reduced ? 0 : DRIFT_PER_SECOND * dt;
-    const move = base + boost;
-    boost *= 0.85;
-    if (boost < 0.01) boost = 0;
+    const move = base + boost * dt * 60;
+    boost *= Math.pow(0.85, dt * 60);
+    if (boost < 0.005) boost = 0;
     if (move > 0) {
       // A large wheel burst can cover several rows; step through them so no row is skipped.
       let left = move;
@@ -198,6 +203,8 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean }): 
     stop() {
       stopped = true;
       cancelAnimationFrame(raf);
+      spot.dispose();
+      ambient.dispose();
       geometries.forEach((g) => g.dispose());
       material.dispose();
       texture.dispose();

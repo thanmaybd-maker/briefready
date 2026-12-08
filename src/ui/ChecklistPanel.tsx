@@ -166,7 +166,7 @@ export function ChecklistPanel({
                       aria-label={`Edit exclusion: ${displayExclusion}`}
                       value={displayExclusion}
                       onChange={(e) => {
-                        const raw = e.target.value;
+                        const raw = e.target.value.replace(/^Not included:\s*/i, '');
                         onEditChecklist(item.id, raw.trim() ? `Not included: ${raw}` : '');
                       }}
                     />

@@ -19,13 +19,18 @@ import { drawGlyphAtlas, FILL_TEXT, GLYPH_COLS, GLYPH_ROWS, onEdge, printText, s
 
 export const PHYS = {
   gravity: 2600,
-  spring: 46,
-  damping: 7.5,
-  repelRadius: 110,
-  repelForce: 52000,
-  wellForce: 3.4e6,
-  wellSwirl: 0.55,
-  maxSpeed: 2400,
+  spring: 42,
+  damping: 7.2,
+  repelRadius: 85,
+  repelForce: 62000,
+  hoverPullRadius: 320,
+  hoverPullForce: 120000,
+  hoverSwirl: 0.42,
+  wellForce: 9.2e6,
+  wellRange: 640,
+  wellFarForce: 1100,
+  wellSwirl: 0.82,
+  maxSpeed: 3400,
 } as const;
 
 /** One physics substep for glyph `i`. Exported for tests. */
@@ -58,18 +63,30 @@ export function stepDot(
     const d2 = dx * dx + dy * dy + 1;
     const d = Math.sqrt(d2);
     if (pointer.pressed) {
-      // Gravity well: pull in, swirl around, rise toward the camera.
-      const f = PHYS.wellForce / (d2 + 2400);
+      // Strong magnetic gravity well: pulls nearby AND far dots in, swirls tangentially, and lifts toward camera.
+      const nearF = PHYS.wellForce / (d2 + 1400);
+      const farF = d < PHYS.wellRange ? (1 - d / PHYS.wellRange) * PHYS.wellFarForce : 0;
+      const f = nearF + farF;
       ax -= (dx / d) * f;
       ay -= (dy / d) * f;
       ax += (-dy / d) * f * PHYS.wellSwirl;
       ay += (dx / d) * f * PHYS.wellSwirl;
-      az += f * 0.35;
+      az += f * 0.45;
     } else if (d < PHYS.repelRadius) {
+      // Gentle close-cursor deflection so text stays readable right under the pointer tip.
       const f = (1 - d / PHYS.repelRadius) * PHYS.repelForce * 0.02;
       ax += (dx / d) * f;
       ay += (dy / d) * f;
       az += f * 0.15;
+    } else if (d < PHYS.hoverPullRadius) {
+      // Outer magnetic aura: hovering pulls surrounding letters and sheet dots inward toward the pointer.
+      const t = 1 - (d - PHYS.repelRadius) / (PHYS.hoverPullRadius - PHYS.repelRadius);
+      const f = (t * PHYS.hoverPullForce) / (d + 80);
+      ax -= (dx / d) * f;
+      ay -= (dy / d) * f;
+      ax += (-dy / d) * f * PHYS.hoverSwirl;
+      ay += (dx / d) * f * PHYS.hoverSwirl;
+      az += f * 0.18;
     }
   }
   v[o] = v[o]! + ax * dt;
@@ -252,8 +269,8 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
   let titleBox = { x: 0, y: 0, w: 1, h: 1 };
 
   const size = () => {
-    W = host.clientWidth || window.innerWidth;
-    H = host.clientHeight || window.innerHeight;
+    W = Math.max(1, host.clientWidth || window.innerWidth || 1);
+    H = Math.max(1, host.clientHeight || window.innerHeight || 1);
     renderer.setSize(W, H, false);
     canvas.style.width = `${W}px`;
     canvas.style.height = `${H}px`;
@@ -475,14 +492,14 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
   };
   const onUp = () => {
     if (pointer.pressed) {
-      // Let go: a ripple outward from the well before the springs take them home.
+      // Let go: a wider ripple outward from the well before the springs pull them home.
       for (let i = 0; i < count; i++) {
         const o = i * 3;
         const dx = pos[o]! - pointer.x;
         const dy = pos[o + 1]! - pointer.y;
         const d = Math.hypot(dx, dy) + 1;
-        if (d < 260) {
-          const f = (1 - d / 260) * 900;
+        if (d < 380) {
+          const f = (1 - d / 380) * 1350;
           vel[o] = vel[o]! + (dx / d) * f;
           vel[o + 1] = vel[o + 1]! + (dy / d) * f;
         }
@@ -512,7 +529,7 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
 
   const frame = (now: number) => {
     if (stopped) return;
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     const t = (now - started) / 1000;
     let k = 0;
@@ -572,11 +589,12 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
       settledFired = true;
       opts.onSettled?.();
     }
-    // The camera leans with the pointer (and comes back to centre while resolving).
+    // The camera leans with the pointer (frame-rate independent, returns to centre while resolving).
     const lx = mode === 'live' ? lean.x : 0;
     const ly = mode === 'live' ? lean.y : 0;
-    camera.position.x += (lx * 60 - camera.position.x) * 0.06;
-    camera.position.y += (ly * 40 - camera.position.y) * 0.06;
+    const leanK = 1 - Math.exp(-dt * 5.5);
+    camera.position.x += (lx * 85 - camera.position.x) * leanK;
+    camera.position.y += (ly * 55 - camera.position.y) * leanK;
     camera.lookAt(0, 0, 0);
     renderer.render(scene, camera);
     if (anim && k >= 1) {
@@ -606,7 +624,9 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
     });
 
   const onResize = () => {
-    if (mode === 'live') build();
+    const nextW = Math.max(1, host.clientWidth || window.innerWidth || 1);
+    const nextH = Math.max(1, host.clientHeight || window.innerHeight || 1);
+    if (mode === 'live' && (Math.abs(nextW - W) > 2 || Math.abs(nextH - H) >= 90)) build();
     else size();
   };
   window.addEventListener('resize', onResize);
@@ -620,6 +640,11 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
     stop() {
       stopped = true;
       cancelAnimationFrame(raf);
+      if (anim) {
+        const done = anim.done;
+        anim = null;
+        done();
+      }
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);

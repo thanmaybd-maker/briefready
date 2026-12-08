@@ -67,7 +67,7 @@ const REQUESTS: [string, string, string][] = [
   ['PREMIUM', 'need a logo that feels premium', 'U'],
   ['THE SALON', 'a booking app for our salon', 'M'],
   ['THE BAKERY', 'we run a small bakery and want a website', 'C'],
-  ['WHO WRITES IT?', 'our marketing person will provide all the text', 'M'],
+  ['WHO WRITES IT?', 'we have not figured out who writes the copy yet', 'M'],
   ['WORDPRESS OR WEBFLOW', 'whichever you recommend', 'U'],
   ['4–5 PAGES', 'probably 4-5 pages, maybe a blog later', 'U'],
   ['THE VASE', 'I want the vase to turn as visitors scroll', 'C'],
@@ -303,7 +303,7 @@ function drawPoster(ctx: CanvasRenderingContext2D, d: PosterDesign, x: number, y
     ctx.stroke();
     ctx.fillStyle = d.mark;
     ctx.font = '700 28px "Zilla Slab", Georgia, serif';
-    const letter = d.verdict[0]!;
+    const letter = d.verdict === 'Conflict' ? '!' : d.verdict[0]!;
     ctx.fillText(letter, vw - pad - 30 - ctx.measureText(letter).width / 2, 48);
     ctx.fillStyle = d.ink;
     ctx.font = 'italic 400 24px "Spectral", Georgia, serif';

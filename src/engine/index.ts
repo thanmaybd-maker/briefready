@@ -26,9 +26,9 @@ export function analyze(request: string, options: AnalyzeOptions = {}): Review {
   const { text: reading, map } = unwrapForReading(text);
   const result = extract(reading, options.now ?? new Date());
   if (reading !== text) restoreQuotes(result, text, map);
-  if (reading !== text || text.includes('\r')) {
+  if (reading !== text || text.includes('\r') || /[\u00A0\u200B\uFEFF]/.test(text)) {
     for (const f of result.findings) {
-      f.value = f.value.replace(/\r\n?/g, ' ').replace(/ {2,}/g, ' ').trim();
+      f.value = f.value.replace(/[\r\n\u00A0\u200B\uFEFF]+/g, ' ').replace(/ {2,}/g, ' ').trim();
     }
   }
   const { findings, speakers, clauses, clauseContexts } = result;
@@ -92,7 +92,7 @@ export function applyFindingChanges(review: Review, changes: { id: string; userC
 }
 
 export { buildReview, hasInvalidConfirmedRelation, isClarification, MAX_QUESTIONS, verifyGrounding } from './build';
-export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, addCloudItem, addCustomWording, undoDecision, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, removeQuestion, moveQuestion } from './draft';
+export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, addCloudItem, addCustomWording, undoDecision, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, addQuestionOption, removeQuestion, moveQuestion } from './draft';
 export { briefMarkdown, briefPlainText, briefPrompt, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
 export { highlightSegments, type HighlightSegment } from './partition';
 export { SAMPLES, type Sample } from './samples';

@@ -93,7 +93,14 @@ function RoomDemo({ id }: { id: string }) {
 
 export function Intro({ onReveal, onDone }: IntroProps) {
   const reduced = useMemo(() => prefersReducedMotion(), []);
-  const mobile = useMemo(() => window.innerWidth < 720, []);
+  const [mobile, setMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 720 : false));
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 719px)');
+    const onChange = () => setMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const [phase, setPhase] = useState<Phase>(OPENING_VIDEO ? 'video' : 'wall');
   const [room, setRoom] = useState(0);
   const [moving, setMoving] = useState(false);
@@ -175,14 +182,18 @@ export function Intro({ onReveal, onDone }: IntroProps) {
       dots.current.build();
     };
     // The title is drawn in Zilla Slab: wait for it so the glyphs land on the real letterforms.
+    let startRaf = 0;
     const fonts = document.fonts
       ? Promise.all([document.fonts.load('700 100px "Zilla Slab"'), document.fonts.ready]).catch(() => undefined)
       : Promise.resolve();
-    void fonts.then(() => requestAnimationFrame(start));
+    void fonts.then(() => {
+      if (alive) startRaf = requestAnimationFrame(start);
+    });
     // A safety net: the buttons appear even if the glyphs never report that they settled.
     const net = window.setTimeout(() => alive && setPhase((p) => (p === 'dots' ? 'ready' : p)), 5000);
     return () => {
       alive = false;
+      cancelAnimationFrame(startRaf);
       clearTimeout(net);
     };
   }, [fieldOn, reduced]);
@@ -306,7 +317,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
   const announce = phase === 'tour'
     ? `Scene ${room + 1} of ${ROOMS.length}: ${r.title}`
     : phase === 'ready'
-      ? 'A review of “Build a modern website quickly”: 1 of 12 decisions settled. Start a brief, or take the tour.'
+      ? 'BriefReady. Move or press to pull the letters in. Start a brief, or take the tour.'
       : 'BriefReady. Client words in, a grounded brief out.';
 
   return (
@@ -340,7 +351,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
       {showStage ? (
         <div className={`intro-stage${phase === 'enter' ? ' is-entering' : ''}`} ref={stageRef}>
           <h2 className="visually-hidden">BriefReady</h2>
-          {phase === 'ready' ? <p className="intro-stage__hint" aria-hidden="true">{mobile ? 'Touch and drag the letters. Hold to pull them in.' : 'Move over the letters. Press and hold to pull them in.'}</p> : null}
+          {phase === 'ready' ? <p className="intro-stage__hint" aria-hidden="true">{mobile ? 'Touch and drag to pull the letters. Hold for a gravity well.' : 'Move over the letters to pull them. Press and hold for a stronger gravity well.'}</p> : null}
         </div>
       ) : null}
 

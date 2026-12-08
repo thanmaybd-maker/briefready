@@ -510,7 +510,7 @@ function buildRules(root: THREE.Group, disposables: { dispose(): void }[]): Rule
 interface LensScene {
   lens: THREE.Group;
   drag: { held: boolean; moved: boolean; target: THREE.Vector3 };
-  tick: (t: number) => void;
+  tick: (t: number, dt: number) => void;
   /** Tells the glass where the eye is, once per frame before rendering. */
   view: (camera: THREE.Camera) => void;
 }
@@ -670,10 +670,13 @@ function buildLens(root: THREE.Group, disposables: { dispose(): void }[]): LensS
   return {
     lens,
     drag,
-    tick: (t) => {
+    tick: (t, dt) => {
+      const k1 = 1 - Math.exp(-dt * 25);
+      const k2 = 1 - Math.exp(-dt * 7.5);
+      const kr = 1 - Math.exp(-dt * 13);
       if (drag.moved) {
-        lens.position.lerp(drag.target, drag.held ? 0.35 : 0.12);
-        lens.rotation.z += ((drag.target.x - lens.position.x) * -0.04 - lens.rotation.z) * 0.2;
+        lens.position.lerp(drag.target, drag.held ? k1 : k2);
+        lens.rotation.z += ((drag.target.x - lens.position.x) * -0.04 - lens.rotation.z) * kr;
       } else {
         lens.position.x = 3 + Math.sin(t * 0.55) * 6;
         lens.position.y = -0.5 + Math.cos(t * 0.8) * 0.6;
@@ -943,6 +946,7 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   const fwd = new THREE.Vector3();
   const right = new THREE.Vector3();
   const upv = new THREE.Vector3();
+  const scratchFront = new THREE.Vector3();
   const flyBridge = (k: number) => {
     // The sentence travels with the viewer: off the paper, held as one line in front of the camera midway,
     // then down onto the blocks.
@@ -954,16 +958,16 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
     let off = -line / 2;
     bridge.forEach((b, i) => {
       const a = Math.min(1, Math.max(0, (k - i * 0.04) / (0.8 - i * 0.02)));
-      const front = camera.position.clone().addScaledVector(fwd, 15).addScaledVector(right, off + widths[i]! / 2).addScaledVector(upv, 1.2);
+      scratchFront.copy(camera.position).addScaledVector(fwd, 15).addScaledVector(right, off + widths[i]! / 2).addScaledVector(upv, 1.2);
       off += widths[i]! + 0.5;
       const ease = (x: number) => x * x * (3 - 2 * x);
       if (a < 0.5) {
         const e = ease(a * 2);
-        b.mesh.position.copy(b.from).lerp(front, e);
+        b.mesh.position.copy(b.from).lerp(scratchFront, e);
         b.mesh.scale.setScalar(1 + (0.55 - 1) * e);
       } else {
         const e = ease((a - 0.5) * 2);
-        b.mesh.position.copy(front).lerp(b.to, e);
+        b.mesh.position.copy(scratchFront).lerp(b.to, e);
         b.mesh.scale.setScalar(0.55 + (b.endScale - 0.55) * e);
       }
       b.mesh.quaternion.copy(camera.quaternion);
@@ -1040,35 +1044,42 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   canvas.addEventListener('pointerup', onLensUp);
   canvas.addEventListener('pointercancel', onLensUp);
 
+  let current = 0;
+  const enterAt = [performance.now(), -1, -1, -1];
+  let move: { from: THREE.Vector3; to: THREE.Vector3; mid: THREE.Vector3; lookFrom: THREE.Vector3; lookTo: THREE.Vector3; skin: [Skin, Skin]; target: number; late: boolean; t0: number; ms: number; bridge: boolean; done: () => void } | null = null;
+  let exitState: { t0: number; ms: number; from: THREE.Vector3; to: THREE.Vector3; cb: (p: number) => void; done: () => void } | null = null;
   const resize = () => {
-    const w = host.clientWidth || window.innerWidth;
-    const h = host.clientHeight || window.innerHeight;
+    const w = Math.max(1, host.clientWidth || window.innerWidth || 1);
+    const h = Math.max(1, host.clientHeight || window.innerHeight || 1);
     renderer.setSize(w, h, false);
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     u.aspect.value = w / h;
+    if (!move && !exitState) {
+      const cam = cameraFor(current, opts.mobile, camera.aspect, w);
+      camera.position.copy(cam.pos);
+      look.copy(cam.look);
+    }
   };
+  const startCam = cameraFor(0, opts.mobile, (host.clientWidth || window.innerWidth || 1) / (host.clientHeight || window.innerHeight || 1), host.clientWidth || window.innerWidth || 1);
+  const look = startCam.look.clone();
   resize();
   window.addEventListener('resize', resize);
-
-  let current = 0;
-  const startCam = cameraFor(0, opts.mobile, camera.aspect, host.clientWidth || window.innerWidth);
   // The tour opens with a short push in toward the paper.
   camera.position.copy(startCam.pos).add(new THREE.Vector3(0, 2, 14));
-  const look = startCam.look.clone();
   camera.lookAt(look);
-  const enterAt = [performance.now(), -1, -1, -1];
-  let move: { from: THREE.Vector3; to: THREE.Vector3; mid: THREE.Vector3; lookFrom: THREE.Vector3; lookTo: THREE.Vector3; skin: [Skin, Skin]; target: number; late: boolean; t0: number; ms: number; bridge: boolean; done: () => void } | null = null;
   const intro = { from: camera.position.clone(), to: startCam.pos.clone(), t0: performance.now(), ms: opts.reduced ? 0 : 1400 };
 
   let raf = 0;
+  let lastNow = performance.now();
   let stopped = false;
-  let exitState: { t0: number; ms: number; from: THREE.Vector3; to: THREE.Vector3; cb: (p: number) => void; done: () => void } | null = null;
 
   const frame = (now: number) => {
     if (stopped) return;
+    const dt = Math.max(0, Math.min(0.05, (now - lastNow) / 1000));
+    lastNow = now;
     const t = now / 1000;
     if (intro.ms > 0) {
       const k = easeInOutCubic(Math.min(1, (now - intro.t0) / intro.ms));
@@ -1095,11 +1106,12 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
     if (exitState) {
       const k = Math.min(1, (now - exitState.t0) / exitState.ms);
       camera.position.lerpVectors(exitState.from, exitState.to, easeInOutCubic(k));
-      bg.lerp(APP_BG, 0.08);
-      u.top.lerp(APP_BG, 0.08);
-      u.bottom.lerp(APP_BG, 0.08);
-      u.glow.lerp(APP_BG, 0.08);
-      u.vig.value *= 0.92;
+      const exitLerp = 1 - Math.exp(-dt * 4.8);
+      bg.lerp(APP_BG, exitLerp);
+      u.top.lerp(APP_BG, exitLerp);
+      u.bottom.lerp(APP_BG, exitLerp);
+      u.glow.lerp(APP_BG, exitLerp);
+      u.vig.value *= Math.pow(0.92, dt * 60);
       fog.color.copy(bg);
       exitState.cb(k);
       if (k >= 1) {
@@ -1116,7 +1128,7 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
     request.tick(t);
     rules.tick(t, opts.reduced ? 5 : since(1));
     if (bridging && !move && current === 1) settleBridge(since(1));
-    glass.tick(t);
+    glass.tick(t, dt);
     if (current === 2 || move) glass.view(camera);
     tick4(t, opts.reduced ? 5 : since(3));
     renderer.render(scene, camera);
@@ -1127,7 +1139,10 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   return {
     goTo(i: number) {
       return new Promise<void>((resolve) => {
-        const vw = host.clientWidth || window.innerWidth;
+        intro.ms = 0;
+        glass.drag.held = false;
+        canvas.style.cursor = '';
+        const vw = Math.max(1, host.clientWidth || window.innerWidth || 1);
         const from = cameraFor(current, opts.mobile, camera.aspect, vw);
         const to = cameraFor(i, opts.mobile, camera.aspect, vw);
         const target = TOUR_PALETTES[i]!;
@@ -1153,6 +1168,9 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
     },
     exit(ms: number, onProgress: (p: number) => void) {
       return new Promise<void>((resolve) => {
+        intro.ms = 0;
+        glass.drag.held = false;
+        canvas.style.cursor = '';
         if (opts.reduced || ms <= 0) {
           onProgress(1);
           resolve();
@@ -1165,6 +1183,16 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
     stop() {
       stopped = true;
       cancelAnimationFrame(raf);
+      if (move) {
+        const d = move.done;
+        move = null;
+        d();
+      }
+      if (exitState) {
+        const d = exitState.done;
+        exitState = null;
+        d();
+      }
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('pointerdown', onLensDown);
       canvas.removeEventListener('pointermove', onLensMove);
@@ -1173,6 +1201,11 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
       disposables.forEach((d) => d.dispose());
       envTex.dispose();
       scene.traverse((o) => {
+        if ((o as THREE.Light).isLight && typeof (o as THREE.Light).dispose === 'function') {
+          (o as THREE.Light).dispose();
+          const shadow = (o as THREE.DirectionalLight).shadow;
+          shadow?.map?.dispose();
+        }
         const m = (o as THREE.Mesh).material;
         if (Array.isArray(m)) m.forEach((x) => x.dispose());
         else if (m && 'dispose' in m) (m as THREE.Material).dispose();

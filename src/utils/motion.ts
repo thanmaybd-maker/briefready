@@ -14,10 +14,12 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
-type TransitionStarter = (update: () => void) => unknown;
+type TransitionResult = { ready?: Promise<unknown>; finished?: Promise<unknown> } | undefined;
+type TransitionStarter = (update: () => void) => TransitionResult;
 
 function viewTransitionStarter(): TransitionStarter | null {
   if (typeof document === 'undefined') return null;
+  if (document.visibilityState === 'hidden') return null;
   const start = (document as Document & { startViewTransition?: TransitionStarter }).startViewTransition;
   if (typeof start !== 'function') return null;
   if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return null;
@@ -33,7 +35,13 @@ export function withViewTransition(update: () => void): void {
     update();
     return;
   }
-  start(() => flushSync(update));
+  try {
+    const vt = start(() => flushSync(update));
+    vt?.ready?.catch(() => {});
+    vt?.finished?.catch(() => {});
+  } catch {
+    update();
+  }
 }
 
 const SHAKE_FRAMES: Keyframe[] = [

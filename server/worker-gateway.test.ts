@@ -94,13 +94,54 @@ describe('the Worker gateway as the browser meets it', () => {
     expect(sent).toEqual([]);
   });
 
-  it('repeated readiness checks from one caller are throttled (6 a minute) before any provider is called', async () => {
+  it('cached readiness reads never hit upstream rate limit on page refreshes, while fresh probe runs are throttled at 6/min', async () => {
     network({ gemini: geminiOk, 'gemini-fallback': geminiOk, groq: openAiOk, openrouter: openAiOk });
     const w = await worker();
     const req = () => new Request('https://gw.test/api/refine?check=1', { headers: { Origin: ORIGIN, 'CF-Connecting-IP': '198.51.100.9' } });
+    // Seven rapid readiness reads within cache window -> all 200 cached after the single upstream probe round.
     const codes: number[] = [];
     for (let i = 0; i < 7; i++) codes.push((await w.fetch(req(), env)).status);
-    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 429]);
-    expect(sent).toHaveLength(4); // one real round of checks; the rest came from the cache or were refused
+    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 200]);
+    expect(sent).toHaveLength(4);
+  });
+
+  it('throttles uncached upstream probe rounds at 6 a minute per IP and selectively re-probes only failed providers after 10s', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T10:00:00Z'));
+    try {
+      let openrouterCalls = 0;
+      network({
+        gemini: geminiOk,
+        'gemini-fallback': geminiOk,
+        groq: openAiOk,
+        openrouter: () => {
+          openrouterCalls++;
+          return openrouterCalls <= 3 ? new Response('{}', { status: 404 }) : openAiOk();
+        },
+      });
+      const w = await worker();
+      const req = () => new Request('https://gw.test/api/refine?check=1', { headers: { Origin: ORIGIN, 'CF-Connecting-IP': '198.51.100.11' } });
+
+      // Round 1: openrouter fails all 3 retries (404), healthy providers succeed (1+1+1+3 = 6 calls).
+      const r1 = await w.fetch(req(), env);
+      expect(r1.status).toBe(200);
+      expect(sent.length).toBe(6);
+
+      // Advance 11s past shaky TTL (10s) -> selectively re-probes openrouter ONLY, leaving gemini/groq cached Ready.
+      vi.advanceTimersByTime(11_000);
+      sent.length = 0;
+      const r2 = await w.fetch(req(), env);
+      expect(r2.status).toBe(200);
+      expect(sent.map((s) => s.provider)).toEqual(['openrouter']);
+      const body2 = await r2.json() as { checks: { name: string; state: string }[] };
+      expect(Object.fromEntries(body2.checks.map((c) => [c.name, c.state]))).toEqual({
+        gemini: 'ready',
+        'gemini-fallback': 'ready',
+        groq: 'ready',
+        openrouter: 'ready',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

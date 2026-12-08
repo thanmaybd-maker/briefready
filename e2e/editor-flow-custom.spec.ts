@@ -29,7 +29,7 @@ test('Full editor supports presets + separate custom wording on any field and wa
   await hostingField.getByRole('button', { name: 'Add custom wording', exact: true }).click();
   await expect(page.getByLabel('Hosting and domain', { exact: true })).toHaveValue(/Client renews domain yearly/);
 
-  // Full editor forward navigation: Brief -> Client questions -> Findings -> Finish review.
+  // Full editor forward navigation: Brief -> Client questions -> Findings -> Finish review (Simple View) -> What changed -> Step 3 Client questions.
   await page.getByRole('button', { name: /Next: Client questions/ }).click();
   await expect(page.getByRole('tab', { name: /Client questions/ })).toHaveAttribute('aria-selected', 'true');
 
@@ -37,12 +37,10 @@ test('Full editor supports presets + separate custom wording on any field and wa
   await expect(page.getByRole('tab', { name: /Findings/ })).toHaveAttribute('aria-selected', 'true');
 
   await page.getByRole('button', { name: /Finish review/ }).click();
-  await expect(page.getByRole('tab', { name: /Brief and checklist/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
   await expect(page.locator('#editor-finish-banner')).toBeVisible();
-  await expect(page.locator('#more-exports-disclosure')).toHaveAttribute('open', '');
-  await expect(page.locator('#review-details')).toHaveAttribute('open', '');
 
-  // Exported brief and downloaded Markdown both contain the separate custom wording.
+  // Exported brief and downloaded Markdown from Simple View both contain the separate custom wording.
   await page.getByRole('button', { name: 'Copy brief', exact: true }).click();
   const copied = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n');
   expect(copied).toContain('Bilingual English and Kannada edition');
@@ -55,6 +53,27 @@ test('Full editor supports presets + separate custom wording on any field and wa
   expect(md).toContain('Bilingual English and Kannada edition');
   expect(md).toContain('Client renews domain yearly');
   expect(md).toContain('_(custom wording)_');
+
+  // Proceed from Simple View -> What changed -> Client questions (Step 3) and add custom option D + custom question.
+  await page.locator('#editor-finish-banner').getByRole('button', { name: /Proceed: see what changed/ }).click();
+  await expect(page.getByRole('heading', { name: 'What changed', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Proceed:/ }).click();
+  await expect(page.getByRole('heading', { name: 'Client questions', exact: true })).toBeVisible();
+
+  await page.locator('#qcard-custom-input').fill('Custom option from client step');
+  await page.getByRole('button', { name: /Add option D/ }).click();
+  await expect(page.locator('.qopt', { hasText: 'Custom option from client step' })).toBeVisible();
+
+  await page.locator('#ask-add-question').fill('Will you provide seasonal photos later?');
+  await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  for (let i = 0; i < 12; i++) {
+    const keepBtn = page.getByRole('button', { name: /Ask the client/ });
+    if ((await keepBtn.count()) === 0) break;
+    await keepBtn.click();
+    await page.waitForTimeout(260);
+  }
+  await expect(page.locator('.send__preview')).toContainText('D) Custom option from client step');
+  await expect(page.locator('.send__preview')).toContainText('Will you provide seasonal photos later?');
 });
 
 test.describe('cloud-disabled Let AI decide uses on-device models honestly', () => {

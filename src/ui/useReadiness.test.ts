@@ -46,16 +46,29 @@ describe('readiness on entry keeps trying until everything is ready', () => {
     expect(result.current.local).toMatchObject({ state: 'failed', detail: 'the self-test returned no report' });
   });
 
-  it('asks the gateway again when a provider timed out', async () => {
+  it('asks the gateway again when a provider timed out, or unrouted model (404), keeping prior ready rows across transient 429', async () => {
     mocks.warmup.mockResolvedValue(good);
     mocks.cloud
-      .mockResolvedValueOnce({ gateway: true, unverified: false, providers: [{ name: 'groq', state: 'timeout' }] })
-      .mockResolvedValue({ gateway: true, unverified: false, providers: [{ name: 'groq', state: 'ready' }] });
+      .mockResolvedValueOnce({
+        gateway: true,
+        unverified: false,
+        providers: [{ name: 'gemini', state: 'ready' }, { name: 'openrouter', state: 'model' }],
+      })
+      .mockResolvedValueOnce({ gateway: true, unverified: false, rateLimited: true, providers: [] })
+      .mockResolvedValue({
+        gateway: true,
+        unverified: false,
+        providers: [{ name: 'gemini', state: 'ready' }, { name: 'openrouter', state: 'ready' }],
+      });
     const { result } = renderHook(() => useReadiness());
     await flush(READINESS_DELAY_MS + 10);
     expect(result.current.cloud.retrying).toBe(true);
     await flush(CLOUD_RETRY_MS[0]! + 10);
+    // Rate-limited attempt preserves prior proven Gemini row without wiping to Unreachable.
     expect(result.current.cloud.result?.providers[0]!.state).toBe('ready');
+    expect(result.current.cloud.retrying).toBe(true);
+    await flush(15_010);
+    expect(result.current.cloud.result?.providers.find((p) => p.name === 'openrouter')?.state).toBe('ready');
     expect(result.current.cloud.retrying).toBe(false);
   });
 });
