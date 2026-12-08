@@ -735,31 +735,6 @@
   color: var(--color-ink);
 }
 
-/* Next client question callout (START-HERE.md / results-reference) */
-.next-question-box {
-  margin-top: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
-  background: var(--color-unclear-bg);
-  border: var(--rule-hair) solid color-mix(in oklab, var(--color-unclear-rule) 40%, transparent);
-  border-radius: var(--radius-card);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-}
-
-.next-question-box__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
-}
-
-.next-question-box__text {
-  font-size: var(--text-md);
-  color: var(--color-ink);
-}
-
 /* Needs your review (definite clauses the rules could not map) */
 .needs-review-box {
   margin-top: var(--space-md);
@@ -999,6 +974,12 @@
   font-size: var(--text-sm);
   color: var(--color-accent);
   font-weight: 500;
+}
+
+/* An empty status line takes no room; the live region stays in place, so "Brief copied" is still announced. */
+.export-status:empty {
+  min-height: 0;
+  margin-top: 0;
 }
 
 .manual-copy-box {
@@ -1804,25 +1785,6 @@
 
   .pane-sheet {
     padding: var(--space-sm);
-  }
-
-  .results-tab {
-    padding: var(--space-xs) var(--space-sm);
-  }
-
-  /* Phones: the three tabs must fit without a hidden scroll that clips the Findings count. The full label
-     stays the accessible name ("Brief and checklist"); only the visible text shortens. */
-  .tab-label-full {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .tab-label-short {
-    display: inline;
   }
 
   .add-form {
@@ -3292,32 +3254,16 @@
   margin-bottom: var(--space-sm);
 }
 
-.editor-step-nav {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--space-xs);
-  margin-top: var(--space-xs);
-  padding-top: var(--space-2xs);
-  border-top: var(--rule-hair) solid var(--color-rule);
-}
-
 @media (min-width: 53.75rem) {
   #brief-section .open-fields-block {
     margin-top: var(--space-xs);
   }
-  #brief-section .open-field-row,
-  #brief-section .checklist-row {
+  #brief-section .open-field-row {
     padding-block: 1px;
   }
   #brief-section .disclosure {
     margin-top: var(--space-2xs);
     padding-top: 0;
-  }
-  #brief-section .next-question-box {
-    margin-top: var(--space-xs);
-    padding-block: var(--space-xs);
   }
   #brief-section .checklist-group-title {
     margin-top: var(--space-xs);
@@ -3457,4 +3403,680 @@
   font-size: var(--text-xs);
   font-weight: 700;
   line-height: 1;
+}
+
+/* ==========================================================================
+   Full Editor, calm steps (Brief · Checklist · Client questions · Findings)
+   One column, quiet secondary controls, one highlighted forward action.
+   ========================================================================== */
+
+/* Small text buttons inside rows: a comfortable 36px target on a mouse, 44px on touch. */
+/* Small in look, never in reach: every control keeps the 44px hit box. */
+.btn--small {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 8px;
+  font-size: var(--text-sm);
+}
+
+.btn--link.btn--small {
+  color: var(--color-ink-2);
+  font-weight: 500;
+  text-decoration-color: var(--color-rule-2);
+}
+
+@media (hover: hover) {
+  .btn--link.btn--small:hover {
+    color: var(--color-ink);
+    text-decoration-color: currentColor;
+  }
+}
+
+.btn--icon {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: var(--rule-hair) solid transparent;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+@media (hover: hover) {
+  .btn--icon:hover {
+    background: var(--color-error-tint);
+    color: var(--color-error);
+  }
+}
+
+
+/* Step tabs: a step number, the label and a quiet count. */
+.results-tab__step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: var(--rule-hair) solid var(--color-rule-2);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-muted);
+  flex-shrink: 0;
+}
+
+.results-tab[aria-selected="true"] .results-tab__step {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-sheet);
+}
+
+.results-tab__count {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+
+/* Step header: title, one line of numbers, and (Brief) the 12-decision meter. */
+.step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px var(--space-md);
+  padding-block: 6px var(--space-xs);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.step-head__titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-sm);
+  min-width: 0;
+}
+
+.step-head__title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--color-ink);
+}
+
+.step-head__title:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+.step-head__meta {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.step-head__meta strong {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.decision-meter {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 3px;
+  width: min(100%, 15rem);
+}
+
+.decision-meter__seg {
+  height: 6px;
+  border-radius: 2px;
+  background: var(--color-paper-3);
+}
+
+.decision-meter__seg--confirmed { background: var(--color-ink); }
+.decision-meter__seg--partial { background: var(--color-unclear-rule); }
+.decision-meter__seg--ai { background: var(--color-accent); }
+.decision-meter__seg--you { background: var(--color-ink-2); }
+
+/* Next client question: a slim strip, not a second yellow box. */
+.next-question-strip {
+  margin-top: var(--space-lg);
+  padding: var(--space-xs) var(--space-md) var(--space-sm);
+  background: var(--color-paper);
+  border-left: 3px solid var(--color-unclear-rule);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+}
+
+/* Label and links share the top line on a wide sheet; on a phone the links follow the question. */
+.next-question-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label controls"
+    "text text";
+  align-items: center;
+  column-gap: var(--space-xs);
+}
+
+.next-question-strip__label { grid-area: label; }
+.next-question-strip__text { grid-area: text; }
+.next-question-strip__controls { grid-area: controls; }
+
+@media (max-width: 40rem) {
+  .next-question-strip {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "label"
+      "text"
+      "controls";
+  }
+  .next-question-strip__controls {
+    margin: 2px 0 -6px -8px;
+  }
+}
+
+.next-question-strip__label {
+  font-family: var(--font-body);
+  font-size: var(--text-label);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-unclear-ink);
+}
+
+.next-question-strip__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-right: -8px;
+}
+
+.next-question-strip__text {
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--color-ink);
+  max-width: 68ch;
+}
+
+/* The 12 decisions: one column, read like a document, edit in place. */
+.brief-calm .brief-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: var(--space-xs);
+}
+
+.brief-calm .brief-field {
+  padding: var(--space-sm) 0 var(--space-md);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.brief-calm .brief-field:last-child {
+  border-bottom: 0;
+  padding-bottom: var(--space-xs);
+}
+
+/* The head reads as one 24px line: the 44px action buttons reach 10px into the padding above and the
+   gap below, so every hit box stays full size without pushing the field down. */
+.brief-calm .brief-field__head {
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: 24px;
+  margin-bottom: 10px;
+}
+
+.brief-calm .brief-field__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.brief-calm .brief-field__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* The status dot repeats the meter's colours; the tag beside it says the same in words. */
+.brief-calm .brief-field__label::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  flex-shrink: 0;
+}
+
+.brief-calm .brief-field--partial .brief-field__label::before { background: var(--color-unclear-rule); }
+.brief-calm .brief-field--ai .brief-field__label::before { background: var(--color-accent); }
+.brief-calm .brief-field--you .brief-field__label::before { background: var(--color-ink-2); }
+.brief-calm .brief-field--open .brief-field__label::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--color-rule-2);
+}
+
+.brief-calm .brief-field__tags .tag-inline {
+  padding: 1px 6px;
+  font-size: var(--text-xs);
+  border-radius: 3px;
+}
+
+.brief-calm .brief-field__actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin: -10px -8px -10px 0;
+}
+
+.brief-calm .field-textarea--calm {
+  min-height: 2.6rem;
+  max-height: 18rem;
+  field-sizing: content;
+  padding: 8px 12px;
+  border-color: var(--color-rule);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+@media (hover: hover) {
+  .brief-calm .field-textarea--calm:hover {
+    border-color: var(--color-rule-2);
+  }
+}
+
+.brief-calm .field-textarea--calm.field-textarea--tbc {
+  border-color: var(--color-rule-2);
+}
+
+/* Where the box grows with its text, the drag handle is only noise. */
+@supports (field-sizing: content) {
+  .brief-calm .field-textarea--calm {
+    resize: none;
+  }
+}
+
+/* Still open: one quiet panel at the end, not a second grid of boxes. */
+.brief-calm .open-fields-block {
+  margin-top: var(--space-lg);
+  padding: var(--space-sm) var(--space-md) var(--space-sm);
+  background: var(--color-paper);
+  border-radius: var(--radius-card);
+}
+
+.brief-calm .open-fields-block__title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--text-sm);
+}
+
+.open-fields-block__hint {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.brief-calm .open-fields-list {
+  margin-top: var(--space-xs);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  column-gap: var(--space-lg);
+}
+
+.brief-calm .open-field-row {
+  padding-block: 4px;
+}
+
+.brief-calm .open-field-row__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brief-calm .open-field-row__title::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--color-rule-2);
+  flex-shrink: 0;
+}
+
+.brief-calm .open-field-row__tbc {
+  padding-left: 16px;
+}
+
+.brief-calm__extras {
+  margin-top: var(--space-lg);
+}
+
+/* Needs your review: one quiet line above the steps until it is opened. */
+.needs-review-box {
+  margin-top: var(--space-sm);
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+  background: var(--color-sheet);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-left: 3px solid var(--color-unclear-rule);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+}
+
+.needs-review-box--open {
+  padding-bottom: var(--space-sm);
+  background: var(--color-paper);
+}
+
+.needs-review-box__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.needs-review-box__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.needs-review-box__titles h3 {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.needs-review-box__titles .pane-head__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.needs-review-box__hint {
+  margin-top: var(--space-xs);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+/* Checklist step: rows read as a list; the text edits in place; actions stay small. */
+.checklist-calm .checklist-group {
+  margin-top: var(--space-lg);
+}
+
+.checklist-calm .checklist-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--space-2xs);
+  padding-bottom: 6px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.checklist-group-title__count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--color-paper-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.checklist-calm .checklist-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--space-2xs);
+  padding-block: 2px;
+}
+
+.checklist-calm .checklist-row__input {
+  display: block;
+  min-height: 40px;
+  padding: 7px 8px;
+  border-color: transparent;
+  background: transparent;
+  line-height: 1.45;
+  resize: none;
+  overflow-y: auto;
+}
+
+/* The item's box grows with its words, so a long item wraps instead of being cut off. */
+@supports (field-sizing: content) {
+  .checklist-calm .checklist-row__input {
+    field-sizing: content;
+    overflow-y: hidden;
+  }
+}
+
+@media (hover: hover) {
+  .checklist-calm .checklist-row__input:hover {
+    border-color: var(--color-rule-2);
+    background: var(--color-sheet);
+  }
+}
+
+.checklist-calm .checklist-row__input:focus-visible {
+  background: var(--color-sheet);
+}
+
+.checklist-calm .checklist-row--done .checklist-row__input {
+  color: var(--color-muted);
+}
+
+.checklist-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  justify-self: end;
+}
+
+.checklist-calm .exclusion-marker {
+  min-height: 26px;
+  margin-inline: 9px 2px;
+  padding-inline: 6px;
+  border-radius: 3px;
+  font-size: var(--text-xs);
+}
+
+.checklist-calm .add-form {
+  margin-top: var(--space-sm);
+}
+
+.checklist-calm .add-form .field-input {
+  min-height: 40px;
+}
+
+@media (max-width: 22.5rem) {
+  .checklist-calm .checklist-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .checklist-calm .checklist-row__actions {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* Step bar: back is quiet on the left; the forward action is the one highlighted, centred button. */
+.editor-step-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-xl);
+  padding-top: var(--space-lg);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.editor-step-nav__back {
+  justify-self: start;
+  min-width: 0;
+}
+
+.editor-step-nav__back-btn {
+  color: var(--color-ink-2);
+  font-weight: 500;
+  text-align: left;
+}
+
+.editor-step-nav__next {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  justify-self: center;
+}
+
+.editor-step-nav__next-btn {
+  min-height: 52px;
+  min-width: 15rem;
+  padding: 12px 28px;
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 20px -10px color-mix(in oklab, var(--color-accent) 75%, transparent);
+}
+
+.editor-step-nav__next-btn > span[aria-hidden="true"] {
+  transition: transform var(--dur-micro) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .editor-step-nav__next-btn:hover > span[aria-hidden="true"] {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-step-nav__next-btn > span[aria-hidden="true"] {
+    transition: none;
+  }
+  .editor-step-nav__next-btn:hover > span[aria-hidden="true"] {
+    transform: none;
+  }
+}
+
+.editor-step-nav__hint {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.editor-step-nav__count {
+  font-weight: 600;
+  color: var(--color-ink-2);
+}
+
+@media (max-width: 40rem) {
+  .editor-step-nav {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xs);
+  }
+  .editor-step-nav__next {
+    order: -1;
+    width: 100%;
+  }
+  .editor-step-nav__next-btn {
+    width: 100%;
+    min-width: 0;
+  }
+  .editor-step-nav__back {
+    justify-self: center;
+  }
+  .editor-step-nav__spacer {
+    display: none;
+  }
+}
+
+/* Exports and review details at the foot of the Brief step: ink, not the signal colour. */
+.brief-calm__extras .disclosure__summary {
+  justify-content: flex-start;
+  color: var(--color-ink);
+}
+
+.brief-calm__extras .disclosure__summary::before {
+  color: var(--color-muted);
+}
+
+.brief-calm__extras .disclosure__meta {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+/* The four steps always fit on one line. The tab row measures its own width (a phone, or the narrow
+   results column beside the original request), and sheds detail in order: the long "Client questions"
+   label first, then the step numbers, then the Brief count, which the decision meter repeats. Each tab's
+   accessible name stays whole ("Client questions, 7 to send"). */
+.results-tabs-wrap {
+  container: steptabs / inline-size;
+  margin-top: var(--space-xs);
+}
+
+.results-tabs-wrap > .results-tablist {
+  margin-top: 0;
+}
+
+@container steptabs (max-width: 38rem) {
+  .tab-label-full {
+    display: none;
+  }
+  .tab-label-short {
+    display: inline;
+  }
+}
+
+@container steptabs (max-width: 34rem) {
+  .results-tab__step {
+    display: none;
+  }
+  .results-tablist {
+    gap: 0;
+  }
+}
+
+@container steptabs (max-width: 27rem) {
+  .results-tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: 0.8125rem;
+  }
+  #tab-brief .results-tab__count {
+    display: none;
+  }
+}
+
+.needs-review-box__bar > .btn {
+  flex-shrink: 0;
+}
+
+/* Still to confirm: soft markers, not dashed boxes. */
+.checklist-calm .open-checklist-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-paper);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+
+.checklist-calm .open-checklist-tag::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--color-rule-2);
 }

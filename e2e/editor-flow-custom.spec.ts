@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 
 const REQUEST = 'Build a website for our pottery studio. No blog. Launch by 12 March.';
 
-test('Full editor supports presets + separate custom wording on any field and walks Brief -> Questions -> Findings -> Finish review', async ({ page, context }) => {
+test('Full editor supports presets + separate custom wording on any field and walks Brief -> Checklist -> Questions -> Findings -> Finish review', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
   await page.getByLabel('Client request').fill(REQUEST);
@@ -29,7 +29,11 @@ test('Full editor supports presets + separate custom wording on any field and wa
   await hostingField.getByRole('button', { name: 'Add custom wording', exact: true }).click();
   await expect(page.getByLabel('Hosting and domain', { exact: true })).toHaveValue(/Client renews domain yearly/);
 
-  // Full editor forward navigation: Brief -> Client questions -> Findings -> Finish review (Simple View) -> What changed -> Step 3 Client questions.
+  // Full editor forward navigation: Brief -> Checklist -> Client questions -> Findings -> Finish review (Simple View) -> What changed -> Step 3 Client questions.
+  await page.getByRole('button', { name: /Next: Checklist/ }).click();
+  await expect(page.getByRole('tab', { name: /^Checklist\b/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#checklist-heading')).toBeFocused();
+
   await page.getByRole('button', { name: /Next: Client questions/ }).click();
   await expect(page.getByRole('tab', { name: /Client questions/ })).toHaveAttribute('aria-selected', 'true');
 

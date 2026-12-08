@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { DISPLAY_ORDER, type DecisionKey, type Finding, type Label, type Review } from '../engine';
+import { EditorStepNav } from './EditorStepNav';
 import { FindingItem } from './FindingItem';
 import { prefersReducedMotion } from '../utils/motion';
 import { StatusIcon } from './Icons';
@@ -255,19 +256,13 @@ export function Findings({
         );
       })}
 
-      {onBackToQuestions || onFinishReview ? (
-        <nav className="editor-step-nav" aria-label="Full editor steps">
-          {onBackToQuestions ? (
-            <button type="button" className="btn btn--quiet" onClick={onBackToQuestions}>
-              <span aria-hidden="true">←</span> Back to client questions
-            </button>
-          ) : null}
-          {onFinishReview ? (
-            <button type="button" className="btn btn--primary" onClick={onFinishReview}>
-              Finish review <span aria-hidden="true">→</span>
-            </button>
-          ) : null}
-        </nav>
+      {onFinishReview ? (
+        <EditorStepNav
+          step={4}
+          back={onBackToQuestions ? { label: 'Back to client questions', onClick: onBackToQuestions } : undefined}
+          next={{ label: 'Finish review', onClick: onFinishReview }}
+          hint="then copy or export the brief"
+        />
       ) : null}
     </section>
   );

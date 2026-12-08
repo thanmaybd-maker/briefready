@@ -2,8 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { META, questionsMessage, type Draft, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { withViewTransition } from '../utils/motion';
+import { EditorStepNav } from './EditorStepNav';
 import { ExportIconCluster } from './ExportIcons';
 import type { CopyFeedback } from './state';
+
+const findingsHint = (n: number) => `${n} ${n === 1 ? 'finding' : 'findings'} to check`;
 
 interface QuestionsProps {
   draft: Draft;
@@ -189,19 +192,13 @@ export function Questions({
         </button>
       </form>
 
-      {onBackToBrief || onNextToFindings ? (
-        <nav className="editor-step-nav" aria-label="Full editor steps">
-          {onBackToBrief ? (
-            <button type="button" className="btn btn--quiet" onClick={onBackToBrief}>
-              <span aria-hidden="true">←</span> Back to brief
-            </button>
-          ) : null}
-          {onNextToFindings ? (
-            <button type="button" className="btn btn--secondary" onClick={onNextToFindings}>
-              Next: Findings <span aria-hidden="true">→</span>
-            </button>
-          ) : null}
-        </nav>
+      {onNextToFindings ? (
+        <EditorStepNav
+          step={3}
+          back={onBackToBrief ? { label: 'Back to checklist', onClick: onBackToBrief } : undefined}
+          next={{ label: 'Next: Findings', onClick: onNextToFindings }}
+          hint={findingsHint(review.findings.filter((f) => !f.dismissed).length)}
+        />
       ) : null}
     </section>
   );

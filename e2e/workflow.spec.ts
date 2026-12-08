@@ -82,25 +82,30 @@ test.describe('BriefReady end-to-end judge workflow', () => {
 
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 
-    // Tab 1 (Brief and checklist): Website & Workshop calendar confirmed, Payments excluded, Deadline in Still open
-    const briefTab = page.getByRole('tab', { name: 'Brief and checklist' });
+    // Step 1 (Brief): Website confirmed, Deadline in Still open. Step 2 (Checklist): Workshop calendar, Payments excluded.
+    const briefTab = page.getByRole('tab', { name: /^Brief\b/ });
+    const checklistTab = page.getByRole('tab', { name: /^Checklist\b/ });
     const findingsTab = page.getByRole('tab', { name: /Findings/i });
     await expect(briefTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#brief-section').getByText(/Still open/i)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit Deadline' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Next client question' })).toBeVisible();
 
-    const checklistSection = page.locator('#checklist-section');
-    await expect(checklistSection.getByRole('heading', { name: 'Not included' })).toBeVisible();
-    await expect(checklistSection.locator('input[value*="Online payments"]')).toBeVisible();
-    await expect(checklistSection.locator('input[value*="Online store"]')).toHaveCount(0);
-    // Semantic <ul><li><button> decision rows inside Review details, 1-Tab from #brief-heading to Copy brief, zero checkboxes on exclusions
+    // Semantic <ul><li><button> decision rows inside Review details, 1-Tab from #brief-heading to Copy brief
     await page.locator('#review-details > summary').click();
     await expect(page.locator('button[role="listitem"]')).toHaveCount(0);
     await expect(page.locator('ul.decision-list > li > button.decision-row')).toHaveCount(12);
     await page.locator('#brief-heading').focus();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Copy brief' })).toBeFocused();
+
+    // Step 2: the checklist, with zero checkboxes on exclusions
+    await checklistTab.click();
+    await expect(checklistTab).toHaveAttribute('aria-selected', 'true');
+    const checklistSection = page.locator('#checklist-section');
+    await expect(checklistSection.getByRole('heading', { name: 'Not included' })).toBeVisible();
+    await expect(checklistSection.getByRole('textbox', { name: /Online payments/ })).toBeVisible();
+    await expect(checklistSection.getByRole('textbox', { name: /Online store/ })).toHaveCount(0);
     await expect(checklistSection.locator('input[type="checkbox"]')).toHaveCount(2);
 
     // Clicking a highlighted quote in ProofLedger switches to Findings tab and focuses the matching finding
@@ -117,11 +122,11 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await expect(page.locator('#findings-section .finding-row--selected')).toBeFocused();
     await expect(page.locator('#decision-budget')).toContainText('Missing');
 
-    // Switch back to Brief and checklist tab, edit calendar item, and verify clipboard
-    await briefTab.click();
-    await expect(briefTab).toHaveAttribute('aria-selected', 'true');
+    // Switch back to the Checklist step, edit calendar item, and verify clipboard
+    await checklistTab.click();
+    await expect(checklistTab).toHaveAttribute('aria-selected', 'true');
 
-    const calendarInput = checklistSection.locator('input[value*="Workshop calendar"]');
+    const calendarInput = checklistSection.getByRole('textbox', { name: /Workshop calendar/ });
     await calendarInput.fill('Workshop calendar with Saturday classes');
     await page.getByRole('button', { name: 'Copy brief' }).click();
     await expect(page.getByText('Brief copied')).toBeVisible();
@@ -131,6 +136,8 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(await page.locator('#proof-ledger .proof-text').textContent()).toBe(POTTERY_REQUEST);
 
     // Edit brief field -> Edited by you -> Reset restores generated value
+    await briefTab.click();
+    await expect(briefTab).toHaveAttribute('aria-selected', 'true');
     const deliverableField = page.getByLabel('Deliverable', { exact: true });
     await deliverableField.fill('Custom studio website');
     await expect(page.locator('.brief-list').getByText('Edited by you')).toBeVisible();
@@ -207,8 +214,10 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await composer.fill(POTTERY_REQUEST);
     await page.getByRole('button', { name: 'Review request' }).click();
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+    await page.getByRole('tab', { name: /^Checklist\b/ }).click();
     await page
-      .locator('#checklist-section input[value*="Workshop calendar"]')
+      .locator('#checklist-section')
+      .getByRole('textbox', { name: /Workshop calendar/ })
       .fill('Workshop calendar with Saturday classes');
 
     await page.getByRole('button', { name: 'Edit request' }).click();
@@ -281,6 +290,9 @@ test.describe('BriefReady end-to-end judge workflow', () => {
 
     await checkViewportBounds();
 
+    await page.getByRole('tab', { name: /^Checklist\b/ }).click();
+    await checkViewportBounds();
+
     await page.getByRole('tab', { name: /Client questions/i }).click();
     const questionRows = page.locator('#questions-section .question-row');
     expect(await questionRows.count()).toBeLessThanOrEqual(7);
@@ -319,10 +331,12 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(deadlineVal).toContain('25 Jan');
     expect(deadlineVal).not.toContain('10 Jan');
 
+    await page.getByRole('tab', { name: /^Checklist\b/ }).click();
     const checklistSection = page.locator('#checklist-section');
     await expect(checklistSection.getByRole('heading', { name: 'Not included' })).toBeVisible();
-    await expect(checklistSection.locator('input[value*="Online payments"]')).toBeVisible();
+    await expect(checklistSection.getByRole('textbox', { name: /Online payments/ })).toBeVisible();
 
+    await page.getByRole('tab', { name: /^Brief\b/ }).click();
     await page.getByLabel('Budget', { exact: true }).fill('₹35,000 fixed (50% advance)');
     await page.getByRole('button', { name: 'Copy brief' }).click();
     await expect(page.getByText('Brief copied')).toBeVisible();
@@ -410,7 +424,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await expect(quotePill).toBeFocused();
 
     // Edit a field -> sample dropdown prompts before discarding -> Clear strips ?tab=
-    await page.getByRole('tab', { name: 'Brief and checklist' }).click();
+    await page.getByRole('tab', { name: /^Brief\b/ }).click();
     await page.getByLabel('Deliverable', { exact: true }).fill('Edited site');
     await page.getByRole('button', { name: 'Edit request' }).click();
     await page.getByLabel('Sample request').selectOption('canonical');
@@ -447,29 +461,32 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
 
     // Deliverables contains wheel reservation; Responsibilities and Limits and checks are grouped separately
+    await page.getByRole('tab', { name: /^Checklist\b/ }).click();
     const deliverablesList = page.getByRole('list', { name: 'Deliverables' });
-    await expect(deliverablesList.locator('input[value*="reserve a wheel for two hours"]')).toBeVisible();
+    await expect(deliverablesList.getByRole('textbox', { name: /reserve a wheel for two hours/ })).toBeVisible();
 
     const respGroup = page.locator('#responsibilities-group');
     await expect(respGroup.getByRole('heading', { name: 'Responsibilities' })).toBeVisible();
-    await expect(respGroup.locator('input[value*="Mira supplies the product photos by 12 March"]')).toBeVisible();
+    await expect(respGroup.getByRole('textbox', { name: /Mira supplies the product photos by 12 March/ })).toBeVisible();
 
     const limitsGroup = page.locator('#constraints-group');
     await expect(limitsGroup.getByRole('heading', { name: 'Limits and checks' })).toBeVisible();
-    await expect(limitsGroup.locator('input[value*="under 2 MB"]')).toBeVisible();
+    await expect(limitsGroup.getByRole('textbox', { name: /under 2 MB/ })).toBeVisible();
     await expect(limitsGroup.getByText('must be less than 2 MB')).toBeVisible();
 
     const exclGroup = page.locator('#exclusions-group');
     await expect(exclGroup.getByRole('heading', { name: 'Not included' })).toBeVisible();
-    await expect(exclGroup.locator('input[value*="Online payments"]')).toBeVisible();
+    await expect(exclGroup.getByRole('textbox', { name: /Online payments/ })).toBeVisible();
     await expect(exclGroup.locator('input[type="checkbox"]')).toHaveCount(0);
 
-    // Needs your review sits above tabs, lets user type in "What does this mean?" to add a checklist row
+    // Needs your review sits above tabs as one slim bar; Review opens it and "What does this mean?" adds a checklist row
     const needsReview = page.locator('#needs-review-section');
     await expect(needsReview.getByRole('heading', { name: /Needs your review \(1\)/i })).toBeVisible();
+    await expect(needsReview.getByLabel('What does this mean?')).toHaveCount(0);
+    await needsReview.getByRole('button', { name: 'Review', exact: true }).click();
     const clarifyInput = needsReview.getByLabel('What does this mean?');
     await clarifyInput.fill('Follow client handover checklist');
-    await expect(deliverablesList.locator('input[value="Follow client handover checklist"]')).toBeVisible();
+    await expect(deliverablesList.getByRole('textbox', { name: 'Edit deliverable: Follow client handover checklist', exact: true })).toBeVisible();
 
     // Still visible after switching to Findings tab; Findings shows field-specific Missing wording
     await page.getByRole('tab', { name: /Findings/i }).click();

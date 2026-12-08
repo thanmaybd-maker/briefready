@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TO_BE_CONFIRMED, type Draft, type DraftChecklistItem, type Review } from '../engine';
 import { formatConstraintWords } from '../utils/formatters';
+import { EditorStepNav } from './EditorStepNav';
 
 interface ChecklistPanelProps {
   draft: Draft;
@@ -10,9 +11,35 @@ interface ChecklistPanelProps {
   onEditChecklist: (id: string, text: string) => void;
   onAddChecklist: (text: string) => void;
   onRemoveChecklist: (id: string) => void;
+  /** Step navigation when the checklist is its own Full Editor step. */
+  onBackToBrief?: () => void;
+  onNextToQuestions?: () => void;
+  includedQuestionsCount?: number;
+  /** Phones: View original and Edit request, under the checklist. */
+  mobileUtilitySlot?: ReactNode;
 }
 
 const GROUPED_KINDS = new Set(['exclusion', 'responsibility', 'constraint']);
+
+/** A quiet remove control: one small cross per row instead of a bordered "Remove" button on every line. */
+function RemoveIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+      <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+    </svg>
+  );
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Each item is one line of text that wraps to show every word (a phone no longer cuts "People can order
+ * cakes on WhatsApp" short). Enter adds no line break, and pasted line breaks become spaces.
+ */
+const oneLine = (value: string) => value.replace(/[ \t]*[\r\n]+[ \t]*/g, ' ');
+const keepOneLine = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+  if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault();
+};
 
 export function ChecklistPanel({
   draft,
@@ -22,9 +49,12 @@ export function ChecklistPanel({
   onEditChecklist,
   onAddChecklist,
   onRemoveChecklist,
+  onBackToBrief,
+  onNextToQuestions,
+  includedQuestionsCount = 0,
+  mobileUtilitySlot,
 }: ChecklistPanelProps) {
   const [newItemText, setNewItemText] = useState('');
-
   const deliverableItems = draft.checklist.filter((c) => !c.open && !GROUPED_KINDS.has(c.kind));
   const responsibilityItems = draft.checklist.filter((c) => !c.open && c.kind === 'responsibility');
   const constraintItems = draft.checklist.filter((c) => !c.open && c.kind === 'constraint');
@@ -32,12 +62,60 @@ export function ChecklistPanel({
   const openItems = draft.checklist.filter((c) => c.open);
   const reviewById = new Map((review?.checklist ?? []).map((item) => [item.id, item]));
   const findingsById = new Map((review?.findings ?? []).map((f) => [f.id, f]));
+  const summary = [
+    deliverableItems.length ? plural(deliverableItems.length, 'deliverable', 'deliverables') : '',
+    responsibilityItems.length ? plural(responsibilityItems.length, 'responsibility', 'responsibilities') : '',
+    constraintItems.length ? plural(constraintItems.length, 'limit', 'limits') : '',
+    exclusionItems.length ? `${exclusionItems.length} not included` : '',
+  ].filter(Boolean);
+  const checkable = [...deliverableItems, ...responsibilityItems, ...constraintItems];
+  const doneCount = checkable.filter((c) => c.done).length;
 
   const handleAddSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!newItemText.trim()) return;
     onAddChecklist(newItemText);
     setNewItemText('');
+  };
+
+  /** Edited tag, Reset, Source and the remove cross: the same quiet strip on every row. */
+  const rowActions = (item: DraftChecklistItem, removeName: string, resetName: string, srcBtnId: string, srcLabel: string) => {
+    const backingId = reviewById.get(item.id)?.findingIds[0];
+    return (
+      <div className="checklist-row__actions">
+        {item.edited ? <span className="tag-inline tag-inline--edited">Edited by you</span> : null}
+        {item.edited ? (
+          <button
+            type="button"
+            className="btn btn--link btn--small"
+            aria-label={`Reset "${resetName}"`}
+            onClick={() => onEditChecklist(item.id, item.original)}
+          >
+            Reset
+          </button>
+        ) : null}
+        {backingId && onTraceFinding ? (
+          <button
+            id={srcBtnId}
+            type="button"
+            className="btn btn--link btn--small"
+            aria-label={srcLabel}
+            onClick={() => onTraceFinding(backingId, srcBtnId)}
+          >
+            Source
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn--icon"
+          aria-label={`Remove "${removeName}"`}
+          title="Remove"
+          onClick={() => onRemoveChecklist(item.id)}
+        >
+          <RemoveIcon />
+        </button>
+      </div>
+    );
   };
 
   const renderCheckableRow = (item: DraftChecklistItem, kindLabel: string) => {
@@ -47,9 +125,9 @@ export function ChecklistPanel({
       item.kind === 'constraint' && backingFinding?.constraint
         ? formatConstraintWords(backingFinding.constraint)
         : null;
-    const srcBtnId = `source-chk-${item.id}`;
+
     return (
-      <li key={item.id} className="checklist-row">
+      <li key={item.id} className={`checklist-row${item.done ? ' checklist-row--done' : ''}`}>
         <label className="check-target">
           <input
             id={`chk-${item.id}`}
@@ -61,146 +139,113 @@ export function ChecklistPanel({
           />
         </label>
         <div className="checklist-row__main">
-          <input
+          <textarea
             id={`chk-text-${item.id}`}
             name={`chk-text-${item.id}`}
-            type="text"
-            className={`field-input checklist-row__input${
-              item.done ? ' checklist-row__input--done' : ''
-            }`}
+            rows={1}
+            className={`field-input checklist-row__input${item.done ? ' checklist-row__input--done' : ''}`}
             aria-label={`Edit ${kindLabel}: ${item.text}`}
             value={item.text}
-            onChange={(e) => onEditChecklist(item.id, e.target.value)}
+            onKeyDown={keepOneLine}
+            onChange={(e) => onEditChecklist(item.id, oneLine(e.target.value))}
           />
-          {constraintNote ? (
-            <span className="checklist-row__note">{constraintNote}</span>
-          ) : null}
+          {constraintNote ? <span className="checklist-row__note">{constraintNote}</span> : null}
         </div>
-        {backingId && onTraceFinding ? (
-          <button
-            id={srcBtnId}
-            type="button"
-            className="btn btn--link"
-            aria-label={`Source for ${item.text}`}
-            onClick={() => onTraceFinding(backingId, srcBtnId)}
-          >
-            Source
-          </button>
-        ) : null}
-        {item.edited ? <span className="tag-inline tag-inline--edited">Edited by you</span> : null}
-        {item.edited ? (
-          <button
-            type="button"
-            className="btn btn--quiet"
-            aria-label={`Reset "${item.original}"`}
-            onClick={() => onEditChecklist(item.id, item.original)}
-          >
-            Reset
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="btn btn--quiet"
-          aria-label={`Remove "${item.text}"`}
-          onClick={() => onRemoveChecklist(item.id)}
-        >
-          Remove
-        </button>
+        {rowActions(item, item.text, item.original, `source-chk-${item.id}`, `Source for ${item.text}`)}
       </li>
     );
   };
 
+  const group = (id: string, title: string, items: DraftChecklistItem[], kindLabel: string) =>
+    items.length > 0 ? (
+      <div id={id} className="checklist-group">
+        <h4 className="checklist-group-title">
+          {title} <span className="agate checklist-group-title__count">{items.length}</span>
+        </h4>
+        <ul className="checklist-list" aria-label={title}>
+          {items.map((item) => renderCheckableRow(item, kindLabel))}
+        </ul>
+      </div>
+    ) : null;
+
   return (
-    <section id="checklist-section" className="result-section" aria-labelledby="checklist-heading">
-      <div className="pane-head">
-        <h3 id="checklist-heading">Deliverables</h3>
-        <span className="pane-head__meta">{deliverableItems.length} confirmed</span>
+    <section id="checklist-section" className="result-section checklist-calm" aria-labelledby="checklist-heading">
+      <header className="step-head">
+        <div className="step-head__titles">
+          <h3 id="checklist-heading" tabIndex={-1} className="step-head__title">Checklist</h3>
+          <p className="step-head__meta">
+            {summary.length ? summary.join(' · ') : 'Nothing to check yet'}
+            {checkable.length > 0 ? (
+              <>
+                {' '}· <strong className="agate">{doneCount}</strong> of {checkable.length} done
+              </>
+            ) : null}
+          </p>
+        </div>
+      </header>
+
+      <div id="deliverables-group" className="checklist-group">
+        <h4 className="checklist-group-title">
+          Deliverables <span className="agate checklist-group-title__count">{deliverableItems.length}</span>
+        </h4>
+        {deliverableItems.length === 0 ? (
+          <p className="section-intro">{TO_BE_CONFIRMED}: no concrete deliverables confirmed yet.</p>
+        ) : (
+          <ul className="checklist-list" aria-label="Deliverables">
+            {deliverableItems.map((item) => renderCheckableRow(item, 'deliverable'))}
+          </ul>
+        )}
+        <form className="add-form" onSubmit={handleAddSubmit}>
+          <label htmlFor="add-checklist-input" className="visually-hidden">
+            Add deliverable item
+          </label>
+          <input
+            id="add-checklist-input"
+            type="text"
+            className="field-input"
+            placeholder="Add a deliverable or task…"
+            value={newItemText}
+            onChange={(e) => setNewItemText(e.target.value)}
+          />
+          <button type="submit" className="btn btn--secondary">
+            Add item
+          </button>
+        </form>
       </div>
 
-      {deliverableItems.length === 0 ? (
-        <p className="section-intro">{TO_BE_CONFIRMED}: no concrete deliverables confirmed yet.</p>
-      ) : (
-        <ul className="checklist-list" aria-label="Deliverables">
-          {deliverableItems.map((item) => renderCheckableRow(item, 'deliverable'))}
-        </ul>
-      )}
-
-      {responsibilityItems.length > 0 ? (
-        <div id="responsibilities-group">
-          <h3 className="checklist-group-title">Responsibilities</h3>
-          <ul className="checklist-list" aria-label="Responsibilities">
-            {responsibilityItems.map((item) => renderCheckableRow(item, 'responsibility'))}
-          </ul>
-        </div>
-      ) : null}
-
-      {constraintItems.length > 0 ? (
-        <div id="constraints-group">
-          <h3 className="checklist-group-title">Limits and checks</h3>
-          <ul className="checklist-list" aria-label="Limits and checks">
-            {constraintItems.map((item) => renderCheckableRow(item, 'limit or check'))}
-          </ul>
-        </div>
-      ) : null}
+      {group('responsibilities-group', 'Responsibilities', responsibilityItems, 'responsibility')}
+      {group('constraints-group', 'Limits and checks', constraintItems, 'limit or check')}
 
       {exclusionItems.length > 0 ? (
-        <div id="exclusions-group">
-          <h3 className="checklist-group-title">Not included</h3>
+        <div id="exclusions-group" className="checklist-group">
+          <h4 className="checklist-group-title">
+            Not included <span className="agate checklist-group-title__count">{exclusionItems.length}</span>
+          </h4>
           <ul className="checklist-list" aria-label="Not included">
             {exclusionItems.map((item) => {
               const displayExclusion = item.text.replace(/^Not included:\s*/i, '');
               const originalExclusion = item.original.replace(/^Not included:\s*/i, '');
-              const backingId = reviewById.get(item.id)?.findingIds[0];
-              const srcBtnId = `source-excl-${item.id}`;
               return (
-                <li key={item.id} className="checklist-row">
+                <li key={item.id} className="checklist-row checklist-row--excluded">
                   <span className="exclusion-marker" aria-hidden="true">
                     Excluded
                   </span>
                   <div className="checklist-row__main">
-                    <input
+                    <textarea
                       id={`excl-text-${item.id}`}
                       name={`excl-text-${item.id}`}
-                      type="text"
+                      rows={1}
                       className="field-input checklist-row__input"
                       aria-label={`Edit exclusion: ${displayExclusion}`}
                       value={displayExclusion}
+                      onKeyDown={keepOneLine}
                       onChange={(e) => {
-                        const raw = e.target.value.replace(/^Not included:\s*/i, '');
+                        const raw = oneLine(e.target.value).replace(/^Not included:\s*/i, '');
                         onEditChecklist(item.id, raw.trim() ? `Not included: ${raw}` : '');
                       }}
                     />
                   </div>
-                  {backingId && onTraceFinding ? (
-                    <button
-                      id={srcBtnId}
-                      type="button"
-                      className="btn btn--link"
-                      aria-label={`Source for exclusion ${displayExclusion}`}
-                      onClick={() => onTraceFinding(backingId, srcBtnId)}
-                    >
-                      Source
-                    </button>
-                  ) : null}
-                  {item.edited ? <span className="tag-inline tag-inline--edited">Edited by you</span> : null}
-                  {item.edited ? (
-                    <button
-                      type="button"
-                      className="btn btn--quiet"
-                      aria-label={`Reset "${originalExclusion}"`}
-                      onClick={() => onEditChecklist(item.id, item.original)}
-                    >
-                      Reset
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="btn btn--quiet"
-                    aria-label={`Remove "${displayExclusion}"`}
-                    onClick={() => onRemoveChecklist(item.id)}
-                  >
-                    Remove
-                  </button>
+                  {rowActions(item, displayExclusion, originalExclusion, `source-excl-${item.id}`, `Source for exclusion ${displayExclusion}`)}
                 </li>
               );
             })}
@@ -209,8 +254,8 @@ export function ChecklistPanel({
       ) : null}
 
       {openItems.length > 0 ? (
-        <>
-          <h3 className="checklist-group-title">Still to confirm ({openItems.length})</h3>
+        <div id="open-checklist-group" className="checklist-group">
+          <h4 className="checklist-group-title">Still to confirm ({openItems.length})</h4>
           <ul className="open-checklist-list">
             {openItems.map((item) => (
               <li key={item.id} className="open-checklist-tag">
@@ -218,25 +263,19 @@ export function ChecklistPanel({
               </li>
             ))}
           </ul>
-        </>
+        </div>
       ) : null}
 
-      <form className="add-form" onSubmit={handleAddSubmit}>
-        <label htmlFor="add-checklist-input" className="visually-hidden">
-          Add deliverable item
-        </label>
-        <input
-          id="add-checklist-input"
-          type="text"
-          className="field-input"
-          placeholder="Add a deliverable or task…"
-          value={newItemText}
-          onChange={(e) => setNewItemText(e.target.value)}
+      {mobileUtilitySlot}
+
+      {onNextToQuestions ? (
+        <EditorStepNav
+          step={2}
+          back={onBackToBrief ? { label: 'Back to brief', onClick: onBackToBrief } : undefined}
+          next={{ label: 'Next: Client questions', onClick: onNextToQuestions }}
+          hint={includedQuestionsCount === 1 ? '1 question to send' : `${includedQuestionsCount} questions to send`}
         />
-        <button type="submit" className="btn btn--secondary">
-          Add item
-        </button>
-      </form>
+      ) : null}
     </section>
   );
 }

@@ -118,6 +118,7 @@ describe('Full Editor forward actions, Finish review to Simple View, Step 3 cust
     expect(within(budgetField).getByText('Custom wording')).toBeTruthy();
 
     // Forward from Brief -> Client questions.
+    await user.click(screen.getByRole('button', { name: /Next: Checklist/ }));
     await user.click(screen.getByRole('button', { name: /Next: Client questions/ }));
     expect(screen.getByRole('tab', { name: /Client questions/ }).getAttribute('aria-selected')).toBe('true');
 

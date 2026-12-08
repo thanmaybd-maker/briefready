@@ -61,7 +61,7 @@ test.describe('Motion layer', () => {
 
     await page.getByRole('tab', { name: /Findings/ }).click();
     await expect(page.locator('#panel-findings')).toHaveAttribute('data-enter', 'next');
-    await page.getByRole('tab', { name: /Brief and checklist/ }).click();
+    await page.getByRole('tab', { name: /^Brief\b/ }).click();
     await expect(page.locator('#panel-brief')).toHaveAttribute('data-enter', 'prev');
   });
 

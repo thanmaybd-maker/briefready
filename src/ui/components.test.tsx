@@ -98,10 +98,6 @@ describe('BriefPanel component', () => {
         review={review}
         onEditField={onEdit}
         onResetField={onReset}
-        onToggleChecklist={() => {}}
-        onEditChecklist={() => {}}
-        onAddChecklist={() => {}}
-        onRemoveChecklist={() => {}}
       />,
     );
 
@@ -129,15 +125,11 @@ describe('BriefPanel component', () => {
         review={review}
         onEditField={onEdit}
         onResetField={onReset}
-        onToggleChecklist={() => {}}
-        onEditChecklist={() => {}}
-        onAddChecklist={() => {}}
-        onRemoveChecklist={() => {}}
       />,
     );
 
     expect(screen.getByText('Edited by you')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(screen.getByRole('button', { name: 'Reset Deadline' }));
     expect(onReset).toHaveBeenCalledWith('deadline');
 
     // When field resets back to Still open, focus returns to the Edit Deadline button
@@ -147,10 +139,6 @@ describe('BriefPanel component', () => {
         review={review}
         onEditField={onEdit}
         onResetField={onReset}
-        onToggleChecklist={() => {}}
-        onEditChecklist={() => {}}
-        onAddChecklist={() => {}}
-        onRemoveChecklist={() => {}}
       />,
     );
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Deadline' }));
@@ -269,13 +257,18 @@ describe('App integration', () => {
     expect(document.getElementById('review-details')?.textContent).toMatch(/1\s+of 12 decisions settled/i);
     expect(screen.getByRole('heading', { name: 'Next client question' })).toBeTruthy();
 
-    // Keyboard tab navigation: Brief -> Questions -> Findings
-    const briefTab = screen.getByRole('tab', { name: 'Brief and checklist' });
+    // Keyboard tab navigation: Brief -> Checklist -> Questions -> Findings
+    const briefTab = screen.getByRole('tab', { name: /^Brief\b/ });
+    const checklistTab = screen.getByRole('tab', { name: /^Checklist\b/ });
     const questionsTab = screen.getByRole('tab', { name: /Client questions/i });
     const findingsTab = screen.getByRole('tab', { name: /Findings/i });
     expect(briefTab.getAttribute('aria-selected')).toBe('true');
 
     briefTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(checklistTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(checklistTab);
+
     await user.keyboard('{ArrowRight}');
     expect(questionsTab.getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(questionsTab);
@@ -359,6 +352,12 @@ describe('App integration', () => {
     const reviewSection = document.getElementById('needs-review-section')!;
     expect(reviewSection).toBeTruthy();
     expect(within(reviewSection).getByRole('heading', { name: /Needs your review \(1\)/i })).toBeTruthy();
+    // One quiet line until opened: the detail and its form appear after "Review".
+    const reviewToggle = within(reviewSection).getByRole('button', { name: 'Review' });
+    expect(reviewToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(within(reviewSection).queryByLabelText('What does this mean?')).toBeNull();
+    await user.click(reviewToggle);
+    expect(reviewToggle.getAttribute('aria-expanded')).toBe('true');
     expect(within(reviewSection).getByRole('button', { name: /Our usual handover process must be followed/i })).toBeTruthy();
 
     // Still visible even after switching to Findings tab (never hidden behind a tab)
@@ -377,7 +376,7 @@ describe('App integration', () => {
     const clarifyInput = within(document.getElementById('needs-review-section')!).getByLabelText('What does this mean?');
     await user.type(clarifyInput, 'Complete standard handover checklist');
 
-    await user.click(screen.getByRole('tab', { name: 'Brief and checklist' }));
+    await user.click(screen.getByRole('tab', { name: /^Checklist\b/ }));
     const deliverables = screen.getByRole('list', { name: 'Deliverables' });
     expect(within(deliverables).getByDisplayValue('Complete standard handover checklist')).toBeTruthy();
   });
@@ -437,6 +436,7 @@ describe('App integration', () => {
     expect(ctxSpan?.textContent).toContain('The existing website is for reference only');
     expect(ctxSpan?.getAttribute('title')).toBe('Mentioned as reference or current state, not scope');
 
+    await user.click(screen.getByRole('tab', { name: /^Checklist\b/ }));
     const deliverables = screen.getByRole('list', { name: 'Deliverables' });
     expect(within(deliverables).queryByDisplayValue(/^Website$/i)).toBeNull();
     expect(within(deliverables).getByDisplayValue(/75-second film/i)).toBeTruthy();

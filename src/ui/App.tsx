@@ -13,7 +13,8 @@ import { Findings } from './Findings';
 import { ProofLedger } from './ProofLedger';
 import { Questions } from './Questions';
 import { ReadinessStrip } from './ReadinessStrip';
-import { ResultsTabs } from './ResultsTabs';
+import { ChecklistPanel } from './ChecklistPanel';
+import { ResultsTabs, TAB_ORDER } from './ResultsTabs';
 import { appReducer, deriveReview, INITIAL_STATE, isResultStale, type ResultsTab } from './state';
 import { StatusBanners } from './StatusBanners';
 import { useLocalAi, useLocalAiSettled } from './useLocalAi';
@@ -49,7 +50,15 @@ function revealLedgerSpan(offset?: number): void {
   }
 }
 
-const TAB_ORDER: ResultsTab[] = ['brief', 'questions', 'findings'];
+
+
+
+/** Where the ledger's return button leads: the finding, a checklist row or the brief it was traced from. */
+function ledgerReturnLabel(returnId: string | null): string {
+  if (!returnId || returnId.startsWith('finding-source-')) return 'Back to finding';
+  if (/^source-(chk|excl)-/.test(returnId)) return 'Back to checklist';
+  return returnId.startsWith('source-review-') ? 'Back to review' : 'Back to brief';
+}
 
 export function App() {
   const [state, dispatch] = useReducer(appReducer, INITIAL_STATE);
@@ -69,6 +78,8 @@ export function App() {
   const [composerOpen, setComposerOpen] = useState(false);
   const [mobileOriginalOpen, setMobileOriginalOpen] = useState(false);
   const [returnBriefFocusId, setReturnBriefFocusId] = useState<string | null>(null);
+  // "Needs your review" stays one line until opened, so it does not crowd every step of the editor.
+  const [reviewBoxOpen, setReviewBoxOpen] = useState(false);
   const [pointingDecision, setPointingDecision] = useState<DecisionKey | null>(null);
   const [reviewClarifications, setReviewClarifications] = useState<Record<string, string>>({});
   const [showAllReviewItems, setShowAllReviewItems] = useState(false);
@@ -113,6 +124,7 @@ export function App() {
     setPointingDecision(null);
     setReviewClarifications({});
     setShowAllReviewItems(false);
+    setReviewBoxOpen(false);
     setFinishedReview(false);
     draftHeadingRef.current?.focus();
   }, [state.reviewSeq]);
@@ -125,6 +137,7 @@ export function App() {
     setPointingDecision(null);
     setReviewClarifications({});
     setShowAllReviewItems(false);
+    setReviewBoxOpen(false);
     setFinishedReview(false);
   }, [hasReviewed]);
 
@@ -172,6 +185,15 @@ export function App() {
   );
   const nextQuestion = useMemo(
     () => (state.draft ? state.draft.questions.find((q) => q.included) ?? null : null),
+    [state.draft],
+  );
+  // The Brief step counts decisions with a value in the brief; the Checklist step counts what can be ticked.
+  const settledDecisionsCount = useMemo(
+    () => (state.draft ? state.draft.fields.filter((f) => f.value !== null && f.value.trim() !== '').length : 0),
+    [state.draft],
+  );
+  const checklistCount = useMemo(
+    () => (state.draft ? state.draft.checklist.filter((c) => !c.open).length : 0),
     [state.draft],
   );
   const reviewItems = useMemo(
@@ -269,7 +291,7 @@ export function App() {
   const handleEditorStep = (tab: ResultsTab) => {
     dispatch({ type: 'SET_TAB', tab });
     window.requestAnimationFrame(() => {
-      const targetId = tab === 'brief' ? 'brief-heading' : tab === 'questions' ? 'questions-heading' : 'findings-heading';
+      const targetId = { brief: 'brief-heading', checklist: 'checklist-heading', questions: 'questions-heading', findings: 'findings-heading' }[tab];
       const el = document.getElementById(targetId);
       if (el) {
         if (typeof el.scrollIntoView === 'function') {
@@ -368,6 +390,28 @@ export function App() {
         })
       }
     />
+  );
+
+  // Phones: View original and Edit request, under the main list of whichever step is open (one copy in the
+  // page at a time, so the button id stays unique). Wider screens keep the original beside the sheet.
+  const mobileUtilityBar = (
+    <div className="mobile-only-bar">
+      <button
+        id="mobile-view-original-btn"
+        type="button"
+        className="btn btn--quiet"
+        aria-expanded={mobileOriginalOpen}
+        onClick={() => {
+          if (mobileOriginalOpen) setMobileOriginalOpen(false);
+          else handleOpenOriginalMobile();
+        }}
+      >
+        {mobileOriginalOpen ? 'Hide original' : 'View original'}
+      </button>
+      <button type="button" className="btn btn--quiet" onClick={handleOpenEditRequest}>
+        Edit request
+      </button>
+    </div>
   );
 
   return (
@@ -542,12 +586,33 @@ export function App() {
               ) : null}
 
               {reviewItems.length > 0 ? (
-                <section id="needs-review-section" className="needs-review-box" aria-labelledby="needs-review-heading">
-                  <div className="pane-head">
-                    <h3 id="needs-review-heading">Needs your review ({reviewItems.length})</h3>
-                    <span className="pane-head__meta">Unclassified scope details: check whether each adds a deliverable or feature</span>
+                <section
+                  id="needs-review-section"
+                  className={`needs-review-box${reviewBoxOpen ? ' needs-review-box--open' : ''}`}
+                  aria-labelledby="needs-review-heading"
+                >
+                  <div className="needs-review-box__bar">
+                    <div className="needs-review-box__titles">
+                      <h3 id="needs-review-heading">Needs your review ({reviewItems.length})</h3>
+                      <span className="pane-head__meta">
+                        {reviewItems.length === 1 ? 'A detail the rules could not place' : 'Details the rules could not place'}
+                        {reviewItems[0]?.spans[0]?.text ? <>: &ldquo;{reviewItems[0].spans[0].text}&rdquo;</> : null}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn--quiet btn--small"
+                      aria-expanded={reviewBoxOpen}
+                      aria-controls="needs-review-list"
+                      onClick={() => setReviewBoxOpen((open) => !open)}
+                    >
+                      {reviewBoxOpen ? 'Hide' : 'Review'}
+                    </button>
                   </div>
-                  <ul className="needs-review-list">
+                  {reviewBoxOpen ? (
+                  <>
+                  <p className="needs-review-box__hint">Check whether each adds a deliverable or feature.</p>
+                  <ul id="needs-review-list" className="needs-review-list">
                     {(showAllReviewItems ? reviewItems : reviewItems.slice(0, 1)).map((item) => {
                       const clarified = reviewClarifications[item.id] ?? '';
                       const isAdded = Boolean(state.reviewChecklistIds[item.id]);
@@ -621,11 +686,15 @@ export function App() {
                       </button>
                     </div>
                   ) : null}
+                  </>
+                  ) : null}
                 </section>
               ) : null}
 
               <ResultsTabs
                 activeTab={state.activeTab}
+                settledDecisionsCount={settledDecisionsCount}
+                checklistCount={checklistCount}
                 includedQuestionsCount={includedQuestionsCount}
                 activeFindingsCount={activeFindingsCount}
                 onSelectTab={(tab) => dispatch({ type: 'SET_TAB', tab })}
@@ -640,30 +709,10 @@ export function App() {
                   includedQuestionsCount={includedQuestionsCount}
                   finishedReview={finishedReview}
                   onOpenQuestionsTab={() => handleEditorStep('questions')}
+                  onOpenChecklistTab={() => handleEditorStep('checklist')}
+                  checklistCount={checklistCount}
                   onTraceFinding={handleTraceFromBrief}
-                  mobileUtilitySlot={(
-                    <div className="mobile-only-bar">
-                      <button
-                        id="mobile-view-original-btn"
-                        type="button"
-                        className="btn btn--quiet"
-                        aria-expanded={mobileOriginalOpen}
-                        onClick={() => {
-                          if (mobileOriginalOpen) setMobileOriginalOpen(false);
-                          else handleOpenOriginalMobile();
-                        }}
-                      >
-                        {mobileOriginalOpen ? 'Hide original' : 'View original'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--quiet"
-                        onClick={handleOpenEditRequest}
-                      >
-                        Edit request
-                      </button>
-                    </div>
-                  )}
+                  mobileUtilitySlot={state.activeTab === 'brief' ? mobileUtilityBar : null}
                   moreExportsSlot={(
                     <ExportBar
                       mode="secondary"
@@ -688,10 +737,22 @@ export function App() {
                   onEditField={(key, value) => dispatch({ type: 'EDIT_FIELD', key, value })}
                   onAddCustomWording={(key, text) => dispatch({ type: 'ADD_CUSTOM_WORDING', key, text })}
                   onResetField={(key) => dispatch({ type: 'RESET_FIELD', key })}
+                />
+              </div>
+
+              <div id="panel-checklist" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-checklist" hidden={state.activeTab !== 'checklist'}>
+                <ChecklistPanel
+                  draft={state.draft}
+                  review={review}
+                  onTraceFinding={handleTraceFromBrief}
                   onToggleChecklist={(id) => dispatch({ type: 'TOGGLE_CHECKLIST', id })}
                   onEditChecklist={(id, text) => dispatch({ type: 'EDIT_CHECKLIST', id, text })}
                   onAddChecklist={(text) => dispatch({ type: 'ADD_CHECKLIST', text })}
                   onRemoveChecklist={(id) => dispatch({ type: 'REMOVE_CHECKLIST', id })}
+                  onBackToBrief={() => handleEditorStep('brief')}
+                  onNextToQuestions={() => handleEditorStep('questions')}
+                  includedQuestionsCount={includedQuestionsCount}
+                  mobileUtilitySlot={state.activeTab === 'checklist' ? mobileUtilityBar : null}
                 />
               </div>
 
@@ -706,7 +767,7 @@ export function App() {
                   onRemoveQuestion={(id) => dispatch({ type: 'REMOVE_QUESTION', id })}
                   onMoveQuestion={(id, delta) => dispatch({ type: 'MOVE_QUESTION', id, delta })}
                   onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
-                  onBackToBrief={() => handleEditorStep('brief')}
+                  onBackToBrief={() => handleEditorStep('checklist')}
                   onNextToFindings={() => handleEditorStep('findings')}
                 />
               </div>
@@ -744,7 +805,7 @@ export function App() {
                 review={review}
                 selectedFindingId={state.selectedFindingId}
                 returnToFindingId={state.returnToFindingId}
-                returnLabel={returnBriefFocusId && !returnBriefFocusId.startsWith('finding-source-') ? 'Back to brief' : 'Back to finding'}
+                returnLabel={ledgerReturnLabel(returnBriefFocusId)}
                 onVisitSpan={revealLedgerSpan}
                 mobileExpanded={mobileOriginalOpen}
                 pointingDecision={pointingDecision}

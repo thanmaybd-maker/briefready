@@ -3,24 +3,33 @@ import type { ResultsTab } from './state';
 
 interface ResultsTabsProps {
   activeTab: ResultsTab;
+  /** Decisions settled out of 12, shown on the Brief tab. */
+  settledDecisionsCount?: number;
+  checklistCount?: number;
   includedQuestionsCount: number;
   activeFindingsCount: number;
   onSelectTab: (tab: ResultsTab) => void;
 }
 
-const TAB_ORDER: ResultsTab[] = ['brief', 'questions', 'findings'];
+export const TAB_ORDER: ResultsTab[] = ['brief', 'checklist', 'questions', 'findings'];
+
+/** The full label is the accessible name; a narrow tab row shows the short one so all four steps fit. */
+const LABELS: Record<ResultsTab, { full: string; short: string }> = {
+  brief: { full: 'Brief', short: 'Brief' },
+  checklist: { full: 'Checklist', short: 'Checklist' },
+  questions: { full: 'Client questions', short: 'Questions' },
+  findings: { full: 'Findings', short: 'Findings' },
+};
 
 export function ResultsTabs({
   activeTab,
+  settledDecisionsCount,
+  checklistCount,
   includedQuestionsCount,
   activeFindingsCount,
   onSelectTab,
 }: ResultsTabsProps) {
-  const tabRefs = useRef<Record<ResultsTab, HTMLButtonElement | null>>({
-    brief: null,
-    questions: null,
-    findings: null,
-  });
+  const tabRefs = useRef<Partial<Record<ResultsTab, HTMLButtonElement | null>>>({});
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, current: ResultsTab) => {
     const idx = TAB_ORDER.indexOf(current);
@@ -37,62 +46,44 @@ export function ResultsTabs({
     }
   };
 
+  // What a sighted person sees as a small count, a screen reader hears in words after the label: each tab's
+  // name is set whole ("Brief, 5 of 12 settled") so no stray spaces come from the visual pieces.
+  const counts: Record<ResultsTab, { shown: string; said: string } | null> = {
+    brief: typeof settledDecisionsCount === 'number' ? { shown: `${settledDecisionsCount}/12`, said: `${settledDecisionsCount} of 12 settled` } : null,
+    checklist: typeof checklistCount === 'number' ? { shown: String(checklistCount), said: `${checklistCount} ${checklistCount === 1 ? 'item' : 'items'}` } : null,
+    questions: { shown: String(includedQuestionsCount), said: `${includedQuestionsCount} to send` },
+    findings: { shown: String(activeFindingsCount), said: `${activeFindingsCount} ${activeFindingsCount === 1 ? 'finding' : 'findings'}` },
+  };
+
   return (
+    <div className="results-tabs-wrap">
     <div className="results-tablist" role="tablist" aria-label="Review sections">
-      <button
-        ref={(el) => {
-          tabRefs.current.brief = el;
-        }}
-        id="tab-brief"
-        type="button"
-        role="tab"
-        className="results-tab"
-        aria-selected={activeTab === 'brief'}
-        aria-controls="panel-brief"
-        tabIndex={activeTab === 'brief' ? 0 : -1}
-        onClick={() => onSelectTab('brief')}
-        onKeyDown={(e) => handleTabKeyDown(e, 'brief')}
-      >
-        <span className="tab-label-full">Brief and checklist</span>
-        <span className="tab-label-short" aria-hidden="true">Brief</span>
-      </button>
-
-      <button
-        ref={(el) => {
-          tabRefs.current.questions = el;
-        }}
-        id="tab-questions"
-        type="button"
-        role="tab"
-        className="results-tab"
-        aria-selected={activeTab === 'questions'}
-        aria-controls="panel-questions"
-        tabIndex={activeTab === 'questions' ? 0 : -1}
-        onClick={() => onSelectTab('questions')}
-        onKeyDown={(e) => handleTabKeyDown(e, 'questions')}
-      >
-        <span className="tab-label-full">Client questions</span>
-        <span className="tab-label-short" aria-hidden="true">Questions</span>
-        <span className="agate">{includedQuestionsCount}</span>
-      </button>
-
-      <button
-        ref={(el) => {
-          tabRefs.current.findings = el;
-        }}
-        id="tab-findings"
-        type="button"
-        role="tab"
-        className="results-tab"
-        aria-selected={activeTab === 'findings'}
-        aria-controls="panel-findings"
-        tabIndex={activeTab === 'findings' ? 0 : -1}
-        onClick={() => onSelectTab('findings')}
-        onKeyDown={(e) => handleTabKeyDown(e, 'findings')}
-      >
-        <span>Findings</span>
-        <span className="agate">{activeFindingsCount}</span>
-      </button>
+      {TAB_ORDER.map((tab, i) => (
+        <button
+          key={tab}
+          ref={(el) => {
+            tabRefs.current[tab] = el;
+          }}
+          id={`tab-${tab}`}
+          type="button"
+          role="tab"
+          className="results-tab"
+          aria-selected={activeTab === tab}
+          aria-label={counts[tab] ? `${LABELS[tab].full}, ${counts[tab]!.said}` : LABELS[tab].full}
+          aria-controls={`panel-${tab}`}
+          tabIndex={activeTab === tab ? 0 : -1}
+          onClick={() => onSelectTab(tab)}
+          onKeyDown={(e) => handleTabKeyDown(e, tab)}
+        >
+          <span className="results-tab__step" aria-hidden="true">{i + 1}</span>
+          <span className="tab-label-full" aria-hidden="true">{LABELS[tab].full}</span>
+          <span className="tab-label-short" aria-hidden="true">{LABELS[tab].short}</span>
+          {counts[tab] ? (
+            <span className="agate results-tab__count" aria-hidden="true">{counts[tab]!.shown}</span>
+          ) : null}
+        </button>
+      ))}
+    </div>
     </div>
   );
 }

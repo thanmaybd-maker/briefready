@@ -88,7 +88,7 @@ test.describe('Finding filters', () => {
       await filters.getByRole('button', { name }).click();
     }
     await expect(filters.getByRole('button', { name: /^Unclear/ })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('tab', { name: /Brief and checklist/ }).click();
+    await page.getByRole('tab', { name: /^Brief\b/ }).click();
     await expect(page.getByLabel('Deliverable', { exact: true })).toHaveValue('Website (5 core pages)');
   });
 });

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { TO_BE_CONFIRMED, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
-import { ChecklistPanel } from './ChecklistPanel';
 import { decidedTag, excludedText } from './decide';
+import { EditorStepNav } from './EditorStepNav';
 import { fieldPresets } from './guide';
 
 interface BriefPanelProps {
@@ -13,6 +13,9 @@ interface BriefPanelProps {
   includedQuestionsCount?: number;
   finishedReview?: boolean;
   onOpenQuestionsTab?: () => void;
+  /** The forward step: the Checklist tab. */
+  onOpenChecklistTab?: () => void;
+  checklistCount?: number;
   onTraceFinding?: (findingId: string, returnElId: string) => void;
   mobileUtilitySlot?: ReactNode;
   moreExportsSlot?: ReactNode;
@@ -20,10 +23,6 @@ interface BriefPanelProps {
   onEditField: (key: DecisionKey, value: string) => void;
   onAddCustomWording?: (key: DecisionKey, text: string) => void;
   onResetField: (key: DecisionKey) => void;
-  onToggleChecklist: (id: string) => void;
-  onEditChecklist: (id: string, text: string) => void;
-  onAddChecklist: (text: string) => void;
-  onRemoveChecklist: (id: string) => void;
 }
 
 export function BriefPanel({
@@ -34,6 +33,8 @@ export function BriefPanel({
   includedQuestionsCount = 0,
   finishedReview = false,
   onOpenQuestionsTab,
+  onOpenChecklistTab,
+  checklistCount = 0,
   onTraceFinding,
   mobileUtilitySlot,
   moreExportsSlot,
@@ -41,10 +42,6 @@ export function BriefPanel({
   onEditField,
   onAddCustomWording,
   onResetField,
-  onToggleChecklist,
-  onEditChecklist,
-  onAddChecklist,
-  onRemoveChecklist,
 }: BriefPanelProps) {
   const [expandedKeys, setExpandedKeys] = useState<Set<DecisionKey>>(() => new Set());
   const [optionsOpenKeys, setOptionsOpenKeys] = useState<Set<DecisionKey>>(() => new Set());
@@ -181,46 +178,58 @@ export function BriefPanel({
     setCustomInputs((prev) => ({ ...prev, [key]: '' }));
   };
 
-  return (
-    <>
-      <section id="brief-section" className="result-section" aria-label="Editable draft fields">
-        <div className="brief-list">
-          {activeFields.map((field) => {
-            const isPartial = Boolean(partialByKey.get(field.key));
-            const isTbc = field.value === null || field.value.trim() === '';
-            const backingId = briefByKey.get(field.key)?.findingIds[0];
-            const srcBtnId = `source-btn-${field.key}`;
-            const presets = fieldPresets(field.key, review.request, excluded);
-            const customDraft = customInputs[field.key] ?? '';
-            const dateMeta =
-              field.key === 'deadline' && field.value && !field.edited
-                ? splitInferredDate(field.value)
-                : null;
+  const settledCount = draft.fields.filter((f) => f.value !== null && f.value.trim() !== '').length;
+  const statusOf = (key: DecisionKey): 'confirmed' | 'partial' | 'ai' | 'you' | 'open' => {
+    const f = draft.fields.find((x) => x.key === key);
+    if (!f || f.value === null || f.value.trim() === '') return 'open';
+    if (f.decidedByAi) return 'ai';
+    if (f.edited || f.customWording) return 'you';
+    return partialByKey.get(key) ? 'partial' : 'confirmed';
+  };
 
-            return (
-              <div
-                key={field.key}
-                className={`brief-field${expandedKeys.has(field.key) ? ' brief-field--opened' : ''}`}
-              >
-                <div className="brief-field__head">
+  return (
+    <section id="brief-section" className="result-section brief-calm" aria-label="Editable draft fields">
+      <header className="step-head">
+        <div className="step-head__titles">
+          <h3 id="decisions-heading" className="step-head__title">Scoping decisions</h3>
+          <p className="step-head__meta">
+            <strong className="agate">{settledCount}</strong> of 12 settled
+          </p>
+        </div>
+        <ol className="decision-meter" aria-hidden="true">
+          {draft.fields.map((f) => (
+            <li key={f.key} className={`decision-meter__seg decision-meter__seg--${statusOf(f.key)}`} title={f.title} />
+          ))}
+        </ol>
+      </header>
+
+      <div className="brief-list">
+        {activeFields.map((field) => {
+          const isPartial = Boolean(partialByKey.get(field.key));
+          const isTbc = field.value === null || field.value.trim() === '';
+          const backingId = briefByKey.get(field.key)?.findingIds[0];
+          const srcBtnId = `source-btn-${field.key}`;
+          const presets = fieldPresets(field.key, review.request, excluded);
+          const customDraft = customInputs[field.key] ?? '';
+          const dateMeta =
+            field.key === 'deadline' && field.value && !field.edited
+              ? splitInferredDate(field.value)
+              : null;
+          const changed = field.edited || field.decidedByAi || Boolean(field.customWording);
+
+          return (
+            <div
+              key={field.key}
+              className={`brief-field brief-field--${statusOf(field.key)}${expandedKeys.has(field.key) ? ' brief-field--opened' : ''}`}
+            >
+              <div className="brief-field__head">
+                <div className="brief-field__name">
                   <label htmlFor={`brief-${field.key}`} className="brief-field__label">
                     {field.title}
                   </label>
-
                   <div className="brief-field__tags">
                     {isTbc ? <span className="tag-inline tag-inline--tbc">{TO_BE_CONFIRMED}</span> : null}
                     {isPartial ? <span className="tag-inline">Partial</span> : null}
-                    {backingId && onTraceFinding ? (
-                      <button
-                        id={srcBtnId}
-                        type="button"
-                        className="btn btn--link"
-                        aria-label={`View source for ${field.title}`}
-                        onClick={() => onTraceFinding(backingId, srcBtnId)}
-                      >
-                        Source
-                      </button>
-                    ) : null}
                     {field.decidedByAi ? (
                       <span className="tag-inline tag-inline--ai">{decidedTag(field.decidedBy)}</span>
                     ) : null}
@@ -230,185 +239,185 @@ export function BriefPanel({
                     {field.edited && !field.decidedByAi && !field.customWording ? (
                       <span className="tag-inline tag-inline--edited">Edited by you</span>
                     ) : null}
-                    {field.edited || field.decidedByAi || field.customWording ? (
-                      <button
-                        type="button"
-                        className="btn btn--quiet"
-                        onClick={() => handleReset(field.key, field.original)}
-                      >
-                        Reset
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="btn btn--link"
-                      aria-expanded={optionsOpenKeys.has(field.key)}
-                      aria-controls={`field-options-${field.key}`}
-                      onClick={() => toggleOptions(field.key)}
-                    >
-                      Options<span className="visually-hidden"> and custom wording for {field.title}</span>
-                    </button>
                   </div>
                 </div>
+                <div className="brief-field__actions">
+                  {backingId && onTraceFinding ? (
+                    <button
+                      id={srcBtnId}
+                      type="button"
+                      className="btn btn--link btn--small"
+                      aria-label={`View source for ${field.title}`}
+                      onClick={() => onTraceFinding(backingId, srcBtnId)}
+                    >
+                      Source
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn btn--link btn--small"
+                    aria-expanded={optionsOpenKeys.has(field.key)}
+                    aria-controls={`field-options-${field.key}`}
+                    onClick={() => toggleOptions(field.key)}
+                  >
+                    Options{' '}<span className="visually-hidden">and custom wording for {field.title}</span>
+                  </button>
+                  {changed ? (
+                    <button
+                      type="button"
+                      className="btn btn--link btn--small"
+                      onClick={() => handleReset(field.key, field.original)}
+                    >
+                      Reset{' '}<span className="visually-hidden">{field.title}</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
 
-                <textarea
-                  id={`brief-${field.key}`}
-                  name={`brief-${field.key}`}
-                  className={`field-textarea field-textarea--compact${
-                    isTbc ? ' field-textarea--tbc' : ''
-                  }`}
-                  value={field.value ?? ''}
-                  placeholder={TO_BE_CONFIRMED}
-                  onChange={(e) => onEditField(field.key, e.target.value)}
-                />
+              <textarea
+                id={`brief-${field.key}`}
+                name={`brief-${field.key}`}
+                className={`field-textarea field-textarea--compact field-textarea--calm${
+                  isTbc ? ' field-textarea--tbc' : ''
+                }`}
+                value={field.value ?? ''}
+                placeholder={TO_BE_CONFIRMED}
+                rows={1}
+                onChange={(e) => onEditField(field.key, e.target.value)}
+              />
 
-                {field.customWording ? (
-                  <p className="field-custom-note">
-                    <span className="field-custom-note__label">Custom wording:</span> {field.customWording}
-                  </p>
-                ) : null}
+              {field.customWording ? (
+                <p className="field-custom-note">
+                  <span className="field-custom-note__label">Custom wording:</span> {field.customWording}
+                </p>
+              ) : null}
 
-                {dateMeta?.inferredIso ? (
-                  <p className="inferred-date-note">
-                    Calendar reference: <span className="agate">{dateMeta.inferredIso}</span>
-                    {/\b(?:19|20)\d{2}\b/.test(dateMeta.primary) ? '' : ' (year inferred from today)'}
-                  </p>
-                ) : null}
+              {dateMeta?.inferredIso ? (
+                <p className="inferred-date-note">
+                  Calendar reference: <span className="agate">{dateMeta.inferredIso}</span>
+                  {/\b(?:19|20)\d{2}\b/.test(dateMeta.primary) ? '' : ' (year inferred from today)'}
+                </p>
+              ) : null}
 
-                {optionsOpenKeys.has(field.key) ? (
-                  <div id={`field-options-${field.key}`} className="field-options__body">
-                    {presets.length > 0 ? (
-                      <div className="field-presets" role="group" aria-label={`Preset choices for ${field.title}`}>
-                        {presets.map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            className="chip-btn"
-                            onClick={() => handleApplyPreset(field.key, field.value, preset)}
-                          >
-                            {preset}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                    <form className="field-custom-form" onSubmit={(e) => handleCustomSubmit(e, field.key)}>
-                      <label htmlFor={`custom-${field.key}`} className="field-custom-form__label">
-                        Custom wording for {field.title}
-                      </label>
-                      <div className="field-custom-form__row">
-                        <input
-                          id={`custom-${field.key}`}
-                          name={`custom-${field.key}`}
-                          type="text"
-                          className="field-input"
-                          placeholder={`Write custom wording for ${field.title.toLowerCase()}…`}
-                          value={customDraft}
-                          onChange={(e) => setCustomInputs((prev) => ({ ...prev, [field.key]: e.target.value }))}
-                        />
-                        <button type="submit" className="btn btn--secondary" disabled={!customDraft.trim()}>
-                          Add custom wording
+              {optionsOpenKeys.has(field.key) ? (
+                <div id={`field-options-${field.key}`} className="field-options__body">
+                  {presets.length > 0 ? (
+                    <div className="field-presets" role="group" aria-label={`Preset choices for ${field.title}`}>
+                      {presets.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          className="chip-btn"
+                          onClick={() => handleApplyPreset(field.key, field.value, preset)}
+                        >
+                          {preset}
                         </button>
-                      </div>
-                    </form>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-
-        {mobileUtilitySlot}
-
-        {firstQuestion ? (
-          <section className="next-question-box" aria-labelledby="next-question-heading">
-            <div className="next-question-box__head">
-              <div className="question-row__meta">
-                <h3 id="next-question-heading">Next client question</h3>
-                {firstQuestion.tier ? (
-                  <span className={`tier-tag tier-tag--${firstQuestion.tier}`}>{firstQuestion.tier}</span>
-                ) : null}
-              </div>
-              <div className="question-row__controls">
-                {nextQuestionFindingId && onTraceFinding ? (
-                  <button
-                    id="source-btn-next-question"
-                    type="button"
-                    className="btn btn--link"
-                    onClick={() => onTraceFinding(nextQuestionFindingId, 'source-btn-next-question')}
-                  >
-                    Source
-                  </button>
-                ) : null}
-                {onOpenQuestionsTab ? (
-                  <button type="button" className="btn btn--quiet" onClick={onOpenQuestionsTab}>
-                    All questions ({includedQuestionsCount})
-                  </button>
-                ) : null}
-              </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  <form className="field-custom-form" onSubmit={(e) => handleCustomSubmit(e, field.key)}>
+                    <label htmlFor={`custom-${field.key}`} className="field-custom-form__label">
+                      Custom wording for {field.title}
+                    </label>
+                    <div className="field-custom-form__row">
+                      <input
+                        id={`custom-${field.key}`}
+                        name={`custom-${field.key}`}
+                        type="text"
+                        className="field-input"
+                        placeholder={`Write custom wording for ${field.title.toLowerCase()}…`}
+                        value={customDraft}
+                        onChange={(e) => setCustomInputs((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                      />
+                      <button type="submit" className="btn btn--secondary" disabled={!customDraft.trim()}>
+                        Add custom wording
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              ) : null}
             </div>
-            <p className="next-question-box__text">{firstQuestion.text}</p>
-          </section>
-        ) : null}
+          );
+        })}
+      </div>
 
-        <ChecklistPanel
-          draft={draft}
-          review={review}
-          onTraceFinding={onTraceFinding}
-          onToggleChecklist={onToggleChecklist}
-          onEditChecklist={onEditChecklist}
-          onAddChecklist={onAddChecklist}
-          onRemoveChecklist={onRemoveChecklist}
-        />
+      {mobileUtilitySlot}
 
-        {openFields.length > 0 ? (
-          <div className="open-fields-block">
-            <h3 className="checklist-group-title">
-              Still open (<span className="agate">{openFields.length}</span>)
-            </h3>
-            <ul className="open-fields-list">
-              {openFields.map((field) => (
-                <li key={field.key} className="open-field-row">
-                  <div className="open-field-row__text">
-                    <span className="open-field-row__title">{field.title}</span>
-                    <span className="open-field-row__tbc">{TO_BE_CONFIRMED}</span>
-                  </div>
-                  <button
-                    id={`open-edit-${field.key}`}
-                    type="button"
-                    className="btn btn--quiet"
-                    aria-label={`Edit ${field.title}`}
-                    onClick={() => handleExpandField(field.key)}
-                  >
-                    Edit
-                  </button>
-                </li>
-              ))}
-            </ul>
+      {firstQuestion ? (
+        <section className="next-question-strip" aria-labelledby="next-question-heading">
+          <h4 id="next-question-heading" className="next-question-strip__label">Next client question</h4>
+          <p className="next-question-strip__text">{firstQuestion.text}</p>
+          <div className="next-question-strip__controls">
+              {nextQuestionFindingId && onTraceFinding ? (
+                <button
+                  id="source-btn-next-question"
+                  type="button"
+                  className="btn btn--link btn--small"
+                  onClick={() => onTraceFinding(nextQuestionFindingId, 'source-btn-next-question')}
+                >
+                  Source
+                </button>
+              ) : null}
+              {onOpenQuestionsTab ? (
+                <button type="button" className="btn btn--link btn--small" onClick={onOpenQuestionsTab}>
+                  All questions ({includedQuestionsCount})
+                </button>
+              ) : null}
           </div>
-        ) : null}
+        </section>
+      ) : null}
 
-        {finishedReview ? (
-          <section id="editor-finish-banner" className="editor-finish-box" aria-labelledby="editor-finish-heading">
-            <h3 id="editor-finish-heading" tabIndex={-1} className="editor-finish-box__title">
-              Review complete — ready to export
-            </h3>
-            <p className="editor-finish-box__sub">
-              Additional export options and the 12-decision breakdown are open below.
-            </p>
-          </section>
-        ) : null}
+      {openFields.length > 0 ? (
+        <div className="open-fields-block">
+          <h3 className="checklist-group-title open-fields-block__title">
+            Still open (<span className="agate">{openFields.length}</span>)
+          </h3>
+          <p className="open-fields-block__hint">Ask the client, or open one to write it yourself.</p>
+          <ul className="open-fields-list">
+            {openFields.map((field) => (
+              <li key={field.key} className="open-field-row">
+                <div className="open-field-row__text">
+                  <span className="open-field-row__title">{field.title}</span>
+                  <span className="open-field-row__tbc">{TO_BE_CONFIRMED}</span>
+                </div>
+                <button
+                  id={`open-edit-${field.key}`}
+                  type="button"
+                  className="btn btn--link btn--small"
+                  aria-label={`Edit ${field.title}`}
+                  onClick={() => handleExpandField(field.key)}
+                >
+                  Edit
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
+      {finishedReview ? (
+        <section id="editor-finish-banner" className="editor-finish-box" aria-labelledby="editor-finish-heading">
+          <h3 id="editor-finish-heading" tabIndex={-1} className="editor-finish-box__title">
+            Review complete — ready to export
+          </h3>
+          <p className="editor-finish-box__sub">
+            Additional export options and the 12-decision breakdown are open below.
+          </p>
+        </section>
+      ) : null}
+
+      <div className="brief-calm__extras">
         {moreExportsSlot}
         {reviewDetailsSlot}
+      </div>
 
-        {onOpenQuestionsTab ? (
-          <nav className="editor-step-nav" aria-label="Full editor steps">
-            <button type="button" className="btn btn--secondary" onClick={onOpenQuestionsTab}>
-              Next: Client questions <span aria-hidden="true">→</span>
-            </button>
-          </nav>
-        ) : null}
-      </section>
-    </>
+      {onOpenChecklistTab ? (
+        <EditorStepNav
+          step={1}
+          next={{ label: 'Next: Checklist', onClick: onOpenChecklistTab }}
+          hint={checklistCount === 1 ? '1 checklist item' : `${checklistCount} checklist items`}
+        />
+      ) : null}
+    </section>
   );
 }

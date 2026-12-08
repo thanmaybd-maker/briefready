@@ -49,7 +49,7 @@ export interface CopyFeedback {
   manualText: string;
 }
 
-export type ResultsTab = 'brief' | 'questions' | 'findings';
+export type ResultsTab = 'brief' | 'checklist' | 'questions' | 'findings';
 
 /** Which screen a reviewed request shows: the brief, one question at a time, what changed, the client
  * questions, or the full editor. */
