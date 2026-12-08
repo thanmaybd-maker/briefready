@@ -326,15 +326,10 @@ export function foldPaste(text: string): { text: string; map: number[] | null } 
 }
 
 export function unwrapForReading(text: string): { text: string; map: number[] | null } {
-  const hasInvisible = /[\u00A0\u200B\uFEFF]/.test(text);
-  const norm = (c: string) => (c === '\u00A0' || c === '\u200B' || c === '\uFEFF' ? ' ' : c);
-  if (!text.includes('\n') && !text.includes('\r')) {
-    return hasInvisible ? { text: text.replace(/[\u00A0\u200B\uFEFF]/g, ' '), map: null } : { text, map: null };
-  }
-  if (!text.includes('\r')) {
-    const unwrapped = unwrapSoftBreaks(text);
-    return hasInvisible ? { text: unwrapped.replace(/[\u00A0\u200B\uFEFF]/g, ' '), map: null } : { text: unwrapped, map: null };
-  }
+  // Odd spaces and invisible marks (NBSP, zero-width space, BOM) are left to foldPaste, which drops a
+  // zero-width mark instead of turning it into a second space ("If\u200b there" must read "If there").
+  if (!text.includes('\n') && !text.includes('\r')) return { text, map: null };
+  if (!text.includes('\r')) return { text: unwrapSoftBreaks(text), map: null };
   const speakerStarts = new Set(findSpeakers(text).map((s) => s.start));
   const chars: string[] = [];
   const map: number[] = [];
@@ -359,7 +354,7 @@ export function unwrapForReading(text: string): { text: string; map: number[] | 
       map.push(i);
       continue;
     }
-    chars.push(norm(ch));
+    chars.push(ch);
     map.push(i);
   }
   map.push(text.length);
