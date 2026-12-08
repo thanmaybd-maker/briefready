@@ -63,6 +63,10 @@ Skills used: unlazy (this ledger), superpowers (root cause first, failing test f
   CHECK: npx vitest run src/ai/__tests__/pipeline-selftest.test.ts | grep "Tests "
   EXPECT: 6 passed
   EVIDENCE: the router-down test failed first (`expected [ 'router' ] to deeply equal [ 'router', 'nli', 'qa' ]`): a topic-model failure dropped the wording and answer models from the status panel. Fixed in `src/ai/pipeline.ts` (each loaded model keeps a line: "Loaded, but not checked: it needs the topic model, which did not load."); 6/6 pass. Real models (`gates/engine6/local-selftest-router-fail.mjs`): `[router failed "Unauthorized access to file…does-not-exist"], [nli failed "Loaded, but not checked…"], [qa failed "Loaded, but not checked…"]`.
+- [x] H4: The deployed gateway's own handler (`worker/src/index.ts`) under test (`server/worker-gateway.test.ts`).
+  CHECK: npx vitest run server/worker-gateway.test.ts | grep "Tests "
+  EXPECT: 6 passed
+  EVIDENCE: 6/6 on the first run (no regression, no code change): origin guard 403/404 with no provider called; GET lists `gemini, groq, openrouter` with no key; `?check=1` sends only the canary and reports `gemini ready, gemini-fallback ready, groq auth, openrouter ready`; POST with Gemini 429 on both models and Groq 503 is answered by OpenRouter after trying all four in order; all down gives a clean JSON error; nothing configured gives `available: false` and 503 without a call.
 - ABANDON (this handoff): B3, needs the Worker deploy the owner has not approved; the deploy workflow file stays untracked and unpushed.
 - ABANDON (this handoff): F1-F3, sending the code to ChatGPT or Antigravity is sending data to other services.
 - ABANDON (this handoff): G1 push and live check, no push to main. Local verify and commit only.
