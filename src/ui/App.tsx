@@ -103,27 +103,30 @@ export function App() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [hasWorkToLose]);
 
+  const hasReviewed = Boolean(state.reviewed);
   useEffect(() => {
-    if (state.reviewSeq > 0) {
-      markIntroSeen();
-      setComposerOpen(false);
-      setMobileOriginalOpen(false);
-      setReturnBriefFocusId(null);
-      setPointingDecision(null);
-      setReviewClarifications({});
-      setShowAllReviewItems(false);
-      setFinishedReview(false);
-      draftHeadingRef.current?.focus();
-    } else if (!state.reviewed) {
-      setComposerOpen(false);
-      setMobileOriginalOpen(false);
-      setReturnBriefFocusId(null);
-      setPointingDecision(null);
-      setReviewClarifications({});
-      setShowAllReviewItems(false);
-      setFinishedReview(false);
-    }
-  }, [state.reviewSeq, state.reviewed]);
+    if (state.reviewSeq <= 0) return;
+    markIntroSeen();
+    setComposerOpen(false);
+    setMobileOriginalOpen(false);
+    setReturnBriefFocusId(null);
+    setPointingDecision(null);
+    setReviewClarifications({});
+    setShowAllReviewItems(false);
+    setFinishedReview(false);
+    draftHeadingRef.current?.focus();
+  }, [state.reviewSeq]);
+
+  useEffect(() => {
+    if (hasReviewed) return;
+    setComposerOpen(false);
+    setMobileOriginalOpen(false);
+    setReturnBriefFocusId(null);
+    setPointingDecision(null);
+    setReviewClarifications({});
+    setShowAllReviewItems(false);
+    setFinishedReview(false);
+  }, [hasReviewed]);
 
   useEffect(() => {
     if (state.view !== 'editor') {
@@ -317,10 +320,15 @@ export function App() {
     setPointingDecision(key);
     setMobileOriginalOpen(true);
     window.requestAnimationFrame(() => {
+      const sel = window.getSelection();
+      const proofText = document.querySelector('#proof-ledger .proof-text');
+      if (sel && !sel.isCollapsed && proofText && sel.anchorNode && proofText.contains(sel.anchorNode)) {
+        return;
+      }
       const heading = document.getElementById('ledger-heading');
       if (heading) {
         if (typeof heading.scrollIntoView === 'function') {
-          heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          heading.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'start' });
         }
         heading.focus();
       }

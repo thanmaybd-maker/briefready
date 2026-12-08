@@ -96,10 +96,12 @@ export function ProofLedger({
 }: ProofLedgerProps) {
   const textRef = useRef<HTMLParagraphElement>(null);
   const applyingRef = useRef(false);
+  const onCancelRef = useRef(onCancelPointing);
+  onCancelRef.current = onCancelPointing;
   const [capturedSelection, setCapturedSelection] = useState('');
 
   useEffect(() => {
-    setCapturedSelection('');
+    setCapturedSelection(pointingDecision ? readSelectionInside(textRef.current) : '');
     applyingRef.current = false;
   }, [pointingDecision, review.request]);
 
@@ -114,7 +116,7 @@ export function ProofLedger({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onCancelPointing?.();
+        onCancelRef.current?.();
       }
     };
     document.addEventListener('selectionchange', syncSelection);
@@ -123,7 +125,7 @@ export function ProofLedger({
       document.removeEventListener('selectionchange', syncSelection);
       document.removeEventListener('keydown', onKey);
     };
-  }, [pointingDecision, onCancelPointing]);
+  }, [pointingDecision]);
 
   const runs = useMemo(
     () => buildLedgerRuns(review.request, review.findings, review.speakers, review.clauses),

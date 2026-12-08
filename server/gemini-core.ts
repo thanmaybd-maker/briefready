@@ -467,11 +467,18 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
       return timedOut || retryableGateway;
     };
     const budgets = [6_000, 6_000];
+    let quotaRetries = 0;
     for (const ms of budgets) {
       try {
         return await sendOnce(AbortSignal.any([signal, AbortSignal.timeout(ms)]));
       } catch (err) {
         if (!isRetryable(err) || signal.aborted) throw err;
+        if (err instanceof GatewayError && err.upstream === 429) {
+          if (quotaRetries >= 1) throw err;
+          quotaRetries++;
+          await new Promise((r) => setTimeout(r, 250));
+          if (signal.aborted) throw err;
+        }
       }
     }
     return sendOnce(signal);

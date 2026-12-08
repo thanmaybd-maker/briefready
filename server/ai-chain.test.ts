@@ -144,6 +144,18 @@ describe('callAi: the provider chain', () => {
     expect('answers' in out && out.answers).toHaveLength(2);
   });
 
+  it('caps openrouter/free retries on 429 quota to 2 total calls instead of bursting 3x', async () => {
+    let calls = 0;
+    const fetcher = (async () => {
+      calls++;
+      return new Response('{}', { status: 429 });
+    }) as unknown as typeof fetch;
+    await expect(
+      callOpenAiCompatible(decide, extraProviders({ OPENROUTER_API_KEY: 'o' })[0]!, fetcher, new AbortController().signal),
+    ).rejects.toMatchObject({ status: 429, upstream: 429 });
+    expect(calls).toBe(2);
+  });
+
   it('turns HTML 200 captive-portal responses from Gemini into typed 502 GatewayError (ZD-CONN-02)', async () => {
     const fetcher = (async () => new Response('<html>proxy login</html>', { status: 200 })) as unknown as typeof fetch;
     await expect(callAi(decide, { gemini: { apiKey: 'k', model: 'gemini-x' }, extras: [], fetcher, signal: new AbortController().signal })).rejects.toMatchObject({ status: 502 });

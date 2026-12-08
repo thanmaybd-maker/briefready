@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { analyze, createDraft, TO_BE_CONFIRMED } from '../engine';
@@ -407,9 +407,11 @@ describe('App integration', () => {
     const sel = window.getSelection()!;
     sel.removeAllRanges();
     sel.addRange(range);
-    document.dispatchEvent(new Event('selectionchange'));
+    fireEvent(document, new Event('selectionchange'));
 
-    await user.click(screen.getByRole('button', { name: 'Use selected text' }));
+    const useBtn = screen.getByRole('button', { name: 'Use selected text' }) as HTMLButtonElement;
+    expect(useBtn.disabled).toBe(false);
+    await user.click(useBtn);
 
     // Draft Budget field now holds "forty grand" and is marked Edited by you
     const budgetInput = screen.getByLabelText('Budget', { exact: true }) as HTMLTextAreaElement;

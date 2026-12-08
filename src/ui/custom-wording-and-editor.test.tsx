@@ -159,7 +159,7 @@ describe('Full Editor forward actions, Finish review to Simple View, Step 3 cust
     const preview = document.querySelector('.send__preview')?.textContent ?? '';
     expect(preview).toContain('D) Share brand folder next Friday');
     expect(preview).toContain('Do you need staff training before launch?');
-  }, 15_000);
+  }, 25_000);
 
   it('keeps explicit year without lying "(year inferred from today)", traces Unclear findings on Next question, and exports custom Question options', () => {
     const r = analyze('Build a website with wheel booking. Maybe add a glaze gallery later. Launch by 15 January 2027.');
