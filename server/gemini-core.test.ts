@@ -87,19 +87,34 @@ describe('callGemini', () => {
     const body = JSON.parse(String(calls[0]!.init.body)) as { generationConfig: Record<string, unknown> };
     expect(body.generationConfig.responseMimeType).toBe('application/json');
     expect(body.generationConfig.responseJsonSchema).toBeDefined();
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
   });
 
   it('falls back to the stable model when the configured one is retired (404)', async () => {
     const { fetcher, calls } = fakeFetch([json(404, {}), json(200, reply({ suggestions: ['ok'] }))]);
     await callGemini(suggestInput, opts(fetcher));
     expect(calls[1]!.url).toContain(`/models/${FALLBACK_MODEL}:`);
+    const body = JSON.parse(String(calls[1]!.init.body)) as { generationConfig: Record<string, unknown> };
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
   });
 
-  it('retries once without the schema when the API rejects it (400)', async () => {
-    const { fetcher, calls } = fakeFetch([json(400, {}), json(200, reply({ suggestions: ['ok'] }))]);
+  it('retries without schema, then thinkingBudget: 0, then plain JSON when the API rejects parameters (400)', async () => {
+    const { fetcher, calls } = fakeFetch([json(400, {}), json(400, {}), json(400, {}), json(200, reply({ suggestions: ['ok'] }))]);
     await callGemini(suggestInput, opts(fetcher));
     const second = JSON.parse(String(calls[1]!.init.body)) as { generationConfig: Record<string, unknown> };
     expect(second.generationConfig.responseJsonSchema).toBeUndefined();
+    expect(second.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
+    const third = JSON.parse(String(calls[2]!.init.body)) as { generationConfig: Record<string, unknown> };
+    expect(third.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
+    const fourth = JSON.parse(String(calls[3]!.init.body)) as { generationConfig: Record<string, unknown> };
+    expect(fourth.generationConfig.responseJsonSchema).toBeUndefined();
+    expect(fourth.generationConfig.thinkingConfig).toBeUndefined();
+  });
+
+  it('retries once on transient 503 overload', async () => {
+    const { fetcher, calls } = fakeFetch([json(503, {}), json(200, reply({ suggestions: ['ok'] }))]);
+    await expect(callGemini(suggestInput, opts(fetcher))).resolves.toEqual({ suggestions: ['ok'] });
+    expect(calls).toHaveLength(2);
   });
 
   it('reports a busy quota as 429 and other failures as 502', async () => {

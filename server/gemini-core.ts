@@ -275,7 +275,7 @@ export interface CallOptions {
   noModelFallback?: boolean;
 }
 
-export const FALLBACK_MODEL = 'gemini-flash-latest';
+export const FALLBACK_MODEL = 'gemini-flash-lite-latest';
 
 /**
  * Calls Gemini for one validated input. Raises GatewayError with a status the caller can return.
@@ -315,7 +315,16 @@ function modeSpec(input: CloudInput) {
 export async function callGemini(input: CloudInput, options: CallOptions): Promise<CloudResult> {
   const spec = modeSpec(input);
   const doFetch = options.fetcher;
-  const attempt = (model: string, withSchema: boolean) =>
+  // Cap reasoning effort on Gemini Flash models (matching Groq/OpenRouter low-effort config) so
+  // thinking tokens never burn the timeout budget on short structured JSON replies.
+  // Flash-Lite supports 'minimal'; full Gemini 3.x Flash supports 'low'; Gemini 2.x uses thinkingBudget: 0.
+  const thinkingFor = (m: string): Record<string, unknown> =>
+    /^gemini-2\./.test(m)
+      ? { thinkingBudget: 0 }
+      : /lite/i.test(m)
+        ? { thinkingLevel: 'minimal' }
+        : { thinkingLevel: 'low' };
+  const attempt = (model: string, withSchema: boolean, thinking?: Record<string, unknown>) =>
     doFetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST', redirect: 'manual', signal: options.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },
@@ -325,21 +334,42 @@ export async function callGemini(input: CloudInput, options: CallOptions): Promi
         generationConfig: {
           responseMimeType: 'application/json',
           ...(withSchema ? { responseJsonSchema: spec.schema } : {}),
+          ...(thinking ? { thinkingConfig: thinking } : {}),
           maxOutputTokens: spec.maxTokens,
           temperature: spec.temperature,
         },
       }),
     });
   let model = options.model;
-  let response = await attempt(model, true);
+  let withSchema = true;
+  let thinking: Record<string, unknown> | undefined = thinkingFor(model);
+  let response = await attempt(model, withSchema, thinking);
   if (response.status === 404 && model !== FALLBACK_MODEL && !options.noModelFallback) {
     await response.body?.cancel();
     model = FALLBACK_MODEL;
-    response = await attempt(model, true);
+    thinking = thinkingFor(model);
+    response = await attempt(model, withSchema, thinking);
   }
   if (response.status === 400) {
     await response.body?.cancel();
-    response = await attempt(model, false);
+    withSchema = false;
+    response = await attempt(model, withSchema, thinking);
+  }
+  if (response.status === 400 && thinking && 'thinkingLevel' in thinking) {
+    await response.body?.cancel();
+    thinking = { thinkingBudget: 0 };
+    response = await attempt(model, withSchema, thinking);
+  }
+  if (response.status === 400) {
+    await response.body?.cancel();
+    thinking = undefined;
+    response = await attempt(model, withSchema, thinking);
+  }
+  // Retry once on transient 503 overload (common on Google's free tier) using the exact accepted config.
+  if (response.status === 503 && !options.signal.aborted) {
+    await response.body?.cancel();
+    await new Promise((r) => setTimeout(r, 400));
+    if (!options.signal.aborted) response = await attempt(model, withSchema, thinking);
   }
   if (!response.ok) {
     await response.body?.cancel();
@@ -390,29 +420,44 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
     reasoning = { reasoning_effort: 'low', include_reasoning: false };
     headroom = 1_024;
   }
-  const response = await fetcher(provider.url, {
-    method: 'POST', redirect: 'manual', signal, headers,
-    body: JSON.stringify({
-      model: provider.model,
-      messages: [
-        { role: 'system', content: `${spec.instructions}\nReply with one JSON object only, matching this JSON Schema: ${JSON.stringify(spec.schema)}` },
-        { role: 'user', content: JSON.stringify(spec.payload) },
-      ],
-      response_format: { type: 'json_object' },
-      temperature: spec.temperature,
-      max_tokens: spec.maxTokens + headroom,
-      ...reasoning,
-    }),
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new GatewayError(response.status === 429 ? 429 : 502, `${provider.name} could not complete this request.`, response.status);
+  const sendOnce = async (callSignal: AbortSignal, model = provider.model): Promise<CloudResult> => {
+    const response = await fetcher(provider.url, {
+      method: 'POST', redirect: 'manual', signal: callSignal, headers,
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: `${spec.instructions}\nReply with one JSON object only, matching this JSON Schema: ${JSON.stringify(spec.schema)}` },
+          { role: 'user', content: JSON.stringify(spec.payload) },
+        ],
+        response_format: { type: 'json_object' },
+        temperature: spec.temperature,
+        max_tokens: spec.maxTokens + headroom,
+        ...reasoning,
+      }),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new GatewayError(response.status === 429 ? 429 : 502, `${provider.name} could not complete this request.`, response.status);
+    }
+    const body: unknown = await response.json();
+    const choice: unknown = isRecord(body) && Array.isArray(body.choices) ? body.choices[0] : undefined;
+    const text = isRecord(choice) && isRecord(choice.message) && typeof choice.message.content === 'string' ? choice.message.content : '';
+    if (!text) throw new GatewayError(502, `${provider.name} returned no answer.`);
+    return spec.read(text);
+  };
+  // openrouter/free routes to a random free model on each call; if the first pick stalls or hits
+  // a busy/overloaded node, try openrouter/free once more within the caller's overall deadline.
+  if (provider.name === 'openrouter' && provider.model === OPENROUTER_DEFAULT_MODEL) {
+    try {
+      return await sendOnce(AbortSignal.any([signal, AbortSignal.timeout(7_000)]));
+    } catch (err) {
+      const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      const busy = err instanceof GatewayError && (err.upstream === 429 || err.upstream === 503);
+      if ((!timedOut && !busy) || signal.aborted) throw err;
+      return sendOnce(signal);
+    }
   }
-  const body: unknown = await response.json();
-  const choice: unknown = isRecord(body) && Array.isArray(body.choices) ? body.choices[0] : undefined;
-  const text = isRecord(choice) && isRecord(choice.message) && typeof choice.message.content === 'string' ? choice.message.content : '';
-  if (!text) throw new GatewayError(502, `${provider.name} returned no answer.`);
-  return spec.read(text);
+  return sendOnce(signal);
 }
 
 export interface AiChainOptions {
@@ -501,6 +546,8 @@ export interface ProviderCheck {
   model?: string;
   state: ProviderState;
   ms?: number;
+  /** Upstream HTTP status when a provider returned a non-2xx error (never includes keys or bodies). */
+  status?: number;
 }
 
 function stateOf(error: unknown): ProviderState {
@@ -522,17 +569,9 @@ function stateOf(error: unknown): ProviderState {
  * providers are reported as not configured. The result names models and states only, never a key.
  */
 export async function checkProviders(options: { gemini?: { apiKey: string; model: string }; extras: ExtraProvider[]; fetcher: typeof fetch; perProviderMs?: number }): Promise<ProviderCheck[]> {
-  const limit = options.perProviderMs ?? 10_000;
-  const jobs: { name: string; model: string; run: (signal: AbortSignal) => Promise<unknown> }[] = [];
-  const g = options.gemini;
-  if (g) {
-    jobs.push({ name: 'gemini', model: g.model, run: (signal) => callGemini(CANARY_INPUT, { ...g, fetcher: options.fetcher, signal, noModelFallback: true }) });
-    if (g.model !== FALLBACK_MODEL) {
-      jobs.push({ name: 'gemini-fallback', model: FALLBACK_MODEL, run: (signal) => callGemini(CANARY_INPUT, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal, noModelFallback: true }) });
-    }
-  }
-  for (const p of options.extras) jobs.push({ name: p.name, model: p.model, run: (signal) => callOpenAiCompatible(CANARY_INPUT, p, options.fetcher, signal) });
-  const done = await Promise.all(jobs.map(async (j): Promise<ProviderCheck> => {
+  const limit = options.perProviderMs ?? 15_000;
+  type Job = { name: string; model: string; run: (signal: AbortSignal) => Promise<unknown> };
+  const runJob = async (j: Job): Promise<ProviderCheck> => {
     const t0 = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -543,11 +582,30 @@ export async function checkProviders(options: { gemini?: { apiKey: string; model
       await Promise.race([j.run(AbortSignal.timeout(limit)), hang]);
       return { name: j.name, model: j.model, state: 'ready', ms: Date.now() - t0 };
     } catch (error) {
-      return { name: j.name, model: j.model, state: stateOf(error), ms: Date.now() - t0 };
+      const upstream = error instanceof GatewayError ? error.upstream : undefined;
+      return { name: j.name, model: j.model, state: stateOf(error), ms: Date.now() - t0, ...(upstream ? { status: upstream } : {}) };
     } finally {
       clearTimeout(timer);
     }
-  }));
+  };
+  const g = options.gemini;
+  // Check the two Gemini models one after the other so a free-tier key is never burst-throttled by
+  // two simultaneous calls, while Groq and OpenRouter still run in parallel alongside them.
+  const lanes: Promise<ProviderCheck[]>[] = [];
+  if (g) {
+    lanes.push((async () => {
+      const out: ProviderCheck[] = [];
+      out.push(await runJob({ name: 'gemini', model: g.model, run: (signal) => callGemini(CANARY_INPUT, { ...g, fetcher: options.fetcher, signal, noModelFallback: true }) }));
+      if (g.model !== FALLBACK_MODEL) {
+        out.push(await runJob({ name: 'gemini-fallback', model: FALLBACK_MODEL, run: (signal) => callGemini(CANARY_INPUT, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal, noModelFallback: true }) }));
+      }
+      return out;
+    })());
+  }
+  for (const p of options.extras) {
+    lanes.push(runJob({ name: p.name, model: p.model, run: (signal) => callOpenAiCompatible(CANARY_INPUT, p, options.fetcher, signal) }).then((r) => [r]));
+  }
+  const done = (await Promise.all(lanes)).flat();
   const configured = new Set(done.map((d) => d.name));
   if (!g) done.unshift({ name: 'gemini', state: 'not-configured' });
   for (const name of ['groq', 'openrouter']) if (!configured.has(name)) done.push({ name, state: 'not-configured' });
