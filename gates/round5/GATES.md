@@ -41,8 +41,8 @@ Skills used for this round: impeccable (design direction, craft floor), unlazy (
   EXPECT: /\d+ passed/
   EVIDENCE: `22 passed (1.9m)` intro+smoke; full suite `107 passed (3.5m)`, 7 skipped (pre-existing skips).
 
-- [ ] G11: Pushed to round4 and main (standing order), and the live site serves the new build.
-  EVIDENCE: pending
+- [x] G11: Pushed to round4 and main (standing order), and the live site serves the new build.
+  EVIDENCE: Pushed `96e3ad2..fc5bdb5` to round4 and main; Pages deploy run 47995314723 `completed success` (50 s). Live check 8 Dec 11:07 IST at 1440x900 (`r5-live-sheet.png`, `r5-live.png`): dot sheet with glyph title, stone stop 1, graphite stop 2, sharp lens stop 3, sharp cards and upright seal stop 4; `{"errors":[]}`.
 
-- [ ] G12: Theme prompt written for the user, naming who to ask.
-  EVIDENCE: pending
+- [x] G12: Theme prompt written for the user, naming who to ask.
+  EVIDENCE: `gates/round5/THEME_PROMPT.md`: ask Google Stitch first (draws the screens), ChatGPT second for a token review; prompt lists current tokens, the hard no's (green, orange, pink, cobalt, burgundy, dark indigo) and asks for three directions with token tables and contrast ratios.
