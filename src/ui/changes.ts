@@ -3,6 +3,7 @@
  * each render, so an answer saved anywhere (the brief, the one-by-one step, Let AI decide, the editor)
  * shows up at once in the updated request, the updated findings, the client questions and every copy.
  */
+import { contradictsExclusion } from './guide';
 import { DECISIONS, DISPLAY_ORDER, type DecisionKey, type Draft, type DraftField, type DraftQuestion, type Review } from '../engine';
 
 const TITLE: Record<string, string> = Object.fromEntries(DECISIONS.map((d) => [d.key, d.title]));
@@ -66,8 +67,18 @@ export function updatedRequestText(draft: Draft, review: Review): string {
 
 const STYLE_WORD = /\b(?:modern|clean|minimal\w*|sleek|simple|premium|luxur\w*|elegant|fun|playful|bold|professional|corporate|fresh|contemporary)\b/i;
 
-/** Up to three short replies the client can pick, in the client's own voice. */
-export function clientOptions(q: DraftQuestion): string[] {
+/**
+ * Up to three short replies the client can pick, in the client's own voice. With the draft given, a reply
+ * that names something the client ruled out ("Online payments" after "No online payments") is left out.
+ */
+export function clientOptions(q: DraftQuestion, draft?: Draft): string[] {
+  const all = presetOptions(q);
+  const ruledOut = draft?.fields.find((f) => f.key === 'exclusions')?.value?.trim() ?? '';
+  if (!ruledOut || (q.decision ?? 'features') === 'exclusions') return all;
+  return all.filter((o) => !contradictsExclusion(o, ruledOut));
+}
+
+function presetOptions(q: DraftQuestion): string[] {
   const key = q.decision ?? 'features';
   switch (key) {
     case 'deliverable': return ['A website', 'A mobile app', 'Both, website first'];
@@ -115,7 +126,7 @@ export function clientMessage(draft: Draft): string {
     ];
   qs.forEach((q, i) => {
     lines.push(`${i + 1}. ${q.text.replace(/\s+/g, ' ').trim()}`);
-    clientOptions(q).forEach((o, j) => lines.push(`   ${LETTERS[j]}) ${o}`));
+    clientOptions(q, draft).forEach((o, j) => lines.push(`   ${LETTERS[j]}) ${o}`));
     lines.push('');
   });
   if (assumed.length) {

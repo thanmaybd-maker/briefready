@@ -8,8 +8,6 @@ import type { DecisionKey, DecisionMeta } from './types';
 /* ----------------------------------------------------------------------------
  * The 12 decisions, in the fixed question order of ruling 2.5.
  * ------------------------------------------------------------------------- */
-/** A phone platform stated by itself: "Android only", "iOS only", "Android and iPhone both". */
-const STORE_TARGET_RE = /\b(?:android|ios|iphone)\s+only\b|\b(?:android|ios|iphone)\s+(?:and|&|\/|\+)\s+(?:android|ios|iphone)\b/i;
 /** Whether an Android or iOS mention names the app's platform. */
 function phoneTarget(c: { match: string; before: string; after: string; sentence: string }): boolean {
   if (/^\s*apps?\b/i.test(c.after)) return false;

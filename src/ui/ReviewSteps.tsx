@@ -253,7 +253,7 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const options = card ? clientOptions(card) : [];
+  const options = card ? clientOptions(card, draft) : [];
   const message = clientMessage(draft);
   const toSend = openQuestions(draft).length;
 

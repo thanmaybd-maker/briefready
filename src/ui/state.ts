@@ -23,6 +23,7 @@ import {
   undoDecision,
 } from '../engine';
 import type { NeuralMemoryProfile } from '../ai/types';
+import { respectsExclusions } from './decide';
 import type { FindingChange, StoredSession } from '../utils/storage';
 
 export const MAX_REQUEST_CHARS = 50_000;
@@ -533,8 +534,13 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'EDIT_FIELD':
       return updateDraft(state, (d) => editField(d, action.key, action.value));
 
-    case 'ADD_CLOUD_ITEM':
+    case 'ADD_CLOUD_ITEM': {
+      // A cloud addition never brings back something the client ruled out: with "No blog", a blog is not added.
+      const current = deriveReview(state.reviewed, state.aiEnhanced);
+      const ruledOut = state.draft?.fields.find((f) => f.key === 'exclusions')?.value ?? '';
+      if (current && action.key !== 'exclusions' && !respectsExclusions(action.item, current, ruledOut)) return state;
       return updateDraft(state, (d) => addCloudItem(d, action.key, action.item, action.source));
+    }
 
     case 'RESET_FIELD':
       return updateDraft(state, (d) => resetField(d, action.key));
