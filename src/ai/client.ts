@@ -37,8 +37,14 @@ export class NeuralAiClient {
     number,
     { resolve: (res: NeuralEnhanceResponse) => void; reject: (err: Error) => void }
   >();
+  /** A plain preload (no proof) and a self-test (load and prove every model). */
   private warmupPromise: Promise<LocalReadiness | null> | null = null;
-  private warmupResolvers: { resolve: (report: LocalReadiness | null) => void; reject: (err: Error) => void } | null = null;
+  private selfTestPromise: Promise<LocalReadiness | null> | null = null;
+  /**
+   * Warm-ups waiting for the worker, in the order they were sent. The worker answers one command at a
+   * time, in order, so each `ready` or untagged `error` belongs to the oldest one waiting.
+   */
+  private warmQueue: { resolve: (report: LocalReadiness | null) => void; reject: (err: Error) => void }[] = [];
   /** The last self-test report, for the readiness panel. */
   public lastReadiness: LocalReadiness | null = null;
   private progressListeners = new Set<(ev: NeuralProgressEvent) => void>();
@@ -70,8 +76,7 @@ export class NeuralAiClient {
       }
       if (msg.type === 'ready') {
         this.lastReadiness = msg.report ?? this.lastReadiness;
-        this.warmupResolvers?.resolve(msg.report ?? null);
-        this.warmupResolvers = null;
+        this.warmQueue.shift()?.resolve(msg.report ?? null);
         return;
       }
       if (msg.type === 'result') {
@@ -91,9 +96,7 @@ export class NeuralAiClient {
             entry.reject(err);
           }
         } else {
-          this.warmupResolvers?.reject(err);
-          this.warmupResolvers = null;
-          this.warmupPromise = null;
+          this.warmQueue.shift()?.reject(err);
         }
         if (msg.requestId === undefined || this.isLatest(msg.requestId)) {
           this.emitProgress({ stage: 'error', status: msg.message });
@@ -102,9 +105,10 @@ export class NeuralAiClient {
     });
     w.addEventListener('error', (ev) => {
       const err = new Error(ev.message || 'On-device AI worker crashed.');
-      this.warmupResolvers?.reject(err);
-      this.warmupResolvers = null;
-      this.warmupPromise = null;
+      // A crashed worker cannot answer: start a fresh one next time.
+      this.worker?.terminate();
+      this.worker = null;
+      this.rejectWarmups(err);
       for (const [, p] of this.pending) p.reject(err);
       this.pending.clear();
       this.emitProgress({ stage: 'error', status: err.message });
@@ -119,19 +123,43 @@ export class NeuralAiClient {
 
   /**
    * Loads the models. With a canary (BriefReady's synthetic sample reviewed by the rules) every model is also
-   * proved on it and the report says which work. A failed warm-up can be tried again.
+   * proved on it and the report says which work. A self-test also loads the models, so once one has started
+   * every caller shares it; a self-test asked for while a plain preload is still running is queued behind it
+   * (the worker then proves the models it has just loaded), never answered with the preload's empty result.
+   * A failed warm-up, or a report with a failed model, can be tried again.
    */
   warmup(canary?: Review): Promise<LocalReadiness | null> {
-    if (this.warmupPromise) return this.warmupPromise;
-    this.warmupPromise = new Promise<LocalReadiness | null>((resolve, reject) => {
-      this.warmupResolvers = { resolve, reject };
+    if (this.selfTestPromise) return this.selfTestPromise;
+    if (!canary && this.warmupPromise) return this.warmupPromise;
+    const promise = new Promise<LocalReadiness | null>((resolve, reject) => {
+      this.warmQueue.push({ resolve, reject });
       this.post({ type: 'warmup', memoryProfile: this.memoryProfile, ...(canary ? { canary } : {}) });
     });
-    // A report with a failed model lets a later warm-up try again (a dropped download should not stick).
-    void this.warmupPromise.then((report) => {
-      if (report?.checks.some((c) => c.state === 'failed')) this.warmupPromise = null;
-    }, () => undefined);
-    return this.warmupPromise;
+    if (canary) {
+      this.selfTestPromise = promise;
+      void promise.then(
+        (report) => {
+          if (!report || report.checks.some((c) => c.state === 'failed')) this.selfTestPromise = null;
+        },
+        () => {
+          this.selfTestPromise = null;
+        },
+      );
+    } else {
+      this.warmupPromise = promise;
+      void promise.catch(() => {
+        this.warmupPromise = null;
+      });
+    }
+    return promise;
+  }
+
+  private rejectWarmups(err: Error): void {
+    const waiting = this.warmQueue;
+    this.warmQueue = [];
+    for (const w of waiting) w.reject(err);
+    this.warmupPromise = null;
+    this.selfTestPromise = null;
   }
 
   enhance(stage0Review: Review): Promise<NeuralEnhanceResponse> {
@@ -159,9 +187,7 @@ export class NeuralAiClient {
       this.worker = null;
     }
     const stopped = new Error('On-device AI was turned off.');
-    this.warmupResolvers?.reject(stopped);
-    this.warmupPromise = null;
-    this.warmupResolvers = null;
+    this.rejectWarmups(stopped);
     for (const [, p] of this.pending) p.reject(stopped);
     this.pending.clear();
   }

@@ -106,4 +106,30 @@ test.describe('AI readiness with the on-device models', () => {
     // The self-test input is BriefReady's own sample, not anything the person typed.
     expect(await page.evaluate(() => (window as Window & { __canary?: string }).__canary)).toBe('Build a modern website quickly for a small bakery. No online shop.');
   });
+
+  test('typing before the check starts (or a restored brief) still ends with every model proved, never "Could not start"', async ({ page }) => {
+    await page.addInitScript(() => {
+      // Answers one command at a time, in order, like the real worker: a plain preload gets no report.
+      class SerialWorker extends EventTarget {
+        private queue = Promise.resolve();
+        postMessage(msg: { type: string; canary?: unknown }) {
+          if (msg.type !== 'warmup') return;
+          this.queue = this.queue.then(() => new Promise<void>((done) => setTimeout(() => {
+            const report = { profile: 'warm', totalMs: 300, checks: ['router', 'nli', 'qa'].map((stage) => ({ stage, model: stage, state: 'ready', ms: 10 })) };
+            this.dispatchEvent(new MessageEvent('message', { data: msg.canary ? { type: 'ready', report } : { type: 'ready' } }));
+            done();
+          }, 400)));
+        }
+        terminate() {}
+      }
+      Object.defineProperty(window, 'Worker', { value: SerialWorker });
+    });
+    await page.goto('/');
+    await page.getByLabel('Client request').fill('Build a website for my bakery.');
+    const panel = await open(page);
+    for (const name of ['Topic model', 'Wording model', 'Answer model']) {
+      await expect(panel.locator('.ai-status__row', { hasText: name })).toContainText('Ready', { timeout: 10_000 });
+    }
+    await expect(panel).not.toContainText('Could not start');
+  });
 });

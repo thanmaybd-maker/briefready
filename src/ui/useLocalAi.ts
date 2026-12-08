@@ -3,6 +3,7 @@ import type { NeuralAiClient } from '../ai/client';
 import { disposeLocalClient, localClient } from '../ai/localClient';
 import type { NeuralProgressEvent } from '../ai/types';
 import { analyze } from '../engine';
+import { CANARY_REQUEST } from '../engine/policy';
 import type { AiEnhancedRecord, AppAction, ReviewedRecord } from './state';
 
 /**
@@ -80,8 +81,9 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
   useEffect(() => {
     if (!allowed || blocked() || clientRef.current || (!typing && !reviewed)) return;
     setPhase((p) => (p === 'idle' ? 'loading' : p));
+    // Always the proving warm-up: it loads the same models, and the readiness check shares it.
     void ensureClient()
-      .warmup()
+      .warmup(analyze(CANARY_REQUEST))
       .then(() => setPhase((p) => (p === 'loading' ? 'idle' : p)))
       .catch(() => {
         failedAtRef.current = Date.now();

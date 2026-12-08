@@ -77,6 +77,18 @@ describe('readiness checks really call every provider', () => {
     expect([a.cached, b.cached, c.cached]).toEqual([false, true, false]);
     expect(runs).toBe(2);
   });
+
+  it('keeps a timeout or an unreachable provider only briefly, so the page retry gets a fresh answer', async () => {
+    const cache = new ReadinessCache(60_000, 10_000);
+    let runs = 0;
+    const run = async () => { runs++; return [{ name: 'groq', state: runs === 1 ? 'timeout' as const : 'ready' as const }]; };
+    await cache.get(1_000, run);
+    const soon = await cache.get(5_000, run);
+    const later = await cache.get(12_000, run);
+    expect(soon.cached).toBe(true);
+    expect(later.cached).toBe(false);
+    expect(later.checks[0]!.state).toBe('ready');
+  });
 });
 
 describe('when a provider fails, the next one answers', () => {

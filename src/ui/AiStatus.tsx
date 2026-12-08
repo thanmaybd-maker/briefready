@@ -55,10 +55,10 @@ export function AiStatus({ readiness }: { readiness: Readiness }) {
             <li className="ai-status__row"><span>On-device models</span><span>Loading and checking…</span></li>
           ) : checks.length ? checks.map((c) => (
             <li key={c.stage} className={`ai-status__row ai-status__row--${c.state === 'failed' ? 'bad' : 'ok'}`}>
-              <span>{MODEL_NAME[c.stage]}</span><span>{modelLine(c)}</span>
+              <span>{MODEL_NAME[c.stage]}</span><span>{modelLine(c)}{c.state === 'failed' && local.retrying ? '. Trying again…' : ''}</span>
             </li>
           )) : (
-            <li className="ai-status__row ai-status__row--bad"><span>On-device models</span><span>Could not start{local.detail ? `: ${local.detail}` : ''}</span></li>
+            <li className="ai-status__row ai-status__row--bad"><span>On-device models</span><span>Could not start{local.detail ? `: ${local.detail}` : ''}{local.retrying ? '. Trying again…' : ''}</span></li>
           )}
           {cloud.state === 'checking' ? (
             <li className="ai-status__row"><span>Cloud AI</span><span>Checking…</span></li>
