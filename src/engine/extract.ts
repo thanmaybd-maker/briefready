@@ -61,7 +61,7 @@ function thirdPartyLead(st: Structure, clause: Range, c: Candidate): Range | nul
 }
 const QUARTER_DEADLINE_RE = /\b(?:(?:end of |early |mid[- ]?|late )?Q[1-4](?:\s+\d{4})?)\b/gi;
 /** The verb of another event right before its date: "school reopens", "the board meets on". */
-const EVENT_DATE_LEAD_RE = /\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?|runs?|falls)\s+(?:on\s+)?$|\b(?:wedding|conference|festival|event|retreat|ceremony|party|concert|exhibition|expo|fair|show|summit|workshop|seminar|webinar|tournament|marathon|celebration|function|reception|anniversary|birthday|inauguration|convocation|graduation|induction|orientation|rathotsava|puja|pooja|mela|utsav)\s+(?:itself\s+)?(?:is|will be|falls|happens|takes place|is held|runs|starts|begins)\s+(?:on\s+)?$/i;
+const EVENT_DATE_LEAD_RE = /\b(?:we|i|they)\s+(?:have|'ve\s+got|have\s+got|got)\s+(?:a|an|the|our|my|one)\s+(?:[\w-]+\s+){0,3}?(?:(?:on|at)\s+)?$|\b(?:tender|submission|audit|inspection|exams?|interviews?|visit|demo\s+day|pitch|presentation|meeting|hearing|camp|drive|auction|admissions?|intake|trial|competition|contest|match|tournament|seminar|webinar|workshop|expo|exhibition|fair|ceremony|reception|inauguration)\s+(?:(?:on|at)\s+)?$|\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?|runs?|falls)\s+(?:on\s+)?$|\b(?:wedding|conference|festival|event|retreat|ceremony|party|concert|exhibition|expo|fair|show|summit|workshop|seminar|webinar|tournament|marathon|celebration|function|reception|anniversary|birthday|inauguration|convocation|graduation|induction|orientation|rathotsava|puja|pooja|mela|utsav)\s+(?:itself\s+)?(?:is|will be|falls|happens|takes place|is held|runs|starts|begins)\s+(?:on\s+)?$/i;
 /** Direct deliverable-subject launch date ("Our website opens on 15 May") is NOT an external event. */
 const DELIVERABLE_OPEN_LEAD_RE =
   /\b(?:our|my|the|new)\s+(?:[\w-]+\s+){0,2}?(?:web ?site|site|web ?app|mobile\s+app|app|storefront|online\s+(?:store|shop)|e-?commerce\s+(?:store|site)|portal|platform)\s+(?:opens?|goes?\s+live|starts?)\s+(?:on\s+)?$/i;
@@ -107,7 +107,7 @@ const SERVICE_FEE_RE =
   /\b(?:consult(?:ation)?|registration|entry|entrance|joining|admission|membership|course|class(?:es)?|tuition|delivery|service|booking|cancellation|late|session|appointment|visit|ticket|cover|subscription|monthly|annual)\s+(?:fees?|charges?|rates?|prices?|costs?)\b/i;
 /** A figure about another job or another time ("The previous agency quoted ₹90,000", "Last year the event cost ₹5 lakh"). */
 const OTHER_PRICE_RE =
-  /\b(?:(?:previous|last|earlier|old|other|another|former)\s+(?:agency|vendor|developer|designer|freelancer|editor|studio|company|firm|contractor|team|guy|person|quote|quotation|trailer|site|website|app|video|project|event|festival|edition|campaign)|last\s+(?:time|year|season|month)|(?:quoted|charged|billed|asked\s+for)\b[^.;\n]{0,40}?\b(?:which|that)\s+(?:we|i)\s+(?:declined|rejected|refused|turned\s+down)|cost\s+(?:me|us)\b|cost\b[^.;\n]{0,20}?\bto\s+(?:run|conduct|organi[sz]e|host|hold|stage|produce|make|build))\b/i;
+  /\b(?:(?:my|our|his|her|their|a|one|the|some)\s+(?:[\w-]+\s+)?(?:friend|cousin|brother|sister|uncle|aunt|aunty|neighbou?r|relative|colleague|competitor|competition|rival|bhai)s?(?:\s+(?:also|just|recently))?\s+(?:paid|pays|spent|spends|invested|got\s+(?:one|it|theirs|his|hers|a\s+[\w-]+)\s+(?:made|done|built|designed)|was\s+charged|were\s+charged)|(?:they|he|she)\s+(?:paid|spent)|(?:neighbou?ring|nearby|other)\s+(?:[\w-]+\s+){0,2}?(?:panchayat|school|clinic|shop|hospital|hotel|college|branch|trust|society|company|business)\s+(?:paid|spent|invested)|competitor\s+ne|ne\s+[^.;\n]{0,20}?mein\s+banwaya|(?:previous|last|earlier|old|other|another|former)\s+(?:agency|vendor|developer|designer|freelancer|editor|studio|company|firm|contractor|team|guy|person|quote|quotation|trailer|site|website|app|video|project|event|festival|edition|campaign)|last\s+(?:time|year|season|month)|(?:quoted|charged|billed|asked\s+for)\b[^.;\n]{0,40}?\b(?:which|that)\s+(?:we|i)\s+(?:declined|rejected|refused|turned\s+down)|cost\s+(?:me|us)\b|cost\b[^.;\n]{0,20}?\bto\s+(?:run|conduct|organi[sz]e|host|hold|stage|produce|make|build))\b/i;
 
 const CONTRACT_PAYMENT_RE =
   /\b(?:half\s+on\s+signing|on\s+signing|upon\s+signing|in\s+advance|upfront|on\s+handover|on\s+delivery|on\s+completion|on\s+sign-?off|upon\s+submission|service\s+report|payment\s+(?:shall|will)\s+be\s+made|quarterly|net\s*\d+|milestone\s+payments?|advance\s+payments?|final\s+payments?|partial\s+payments?|payment\s+(?:terms|schedule|split)|retainer|invoice\s+payments?)\b/i;
@@ -424,7 +424,7 @@ export function classifyMonetaryRole(clauseText: string, rawMoney = '', afterMon
   const isRate = RATE_AFTER_MONEY_RE.test(afterMoney) || /\/(?:day|week|wk|month|mo|year|yr|hour|hr|page)\b/i.test(rawMoney);
   if (isRate) return 'operating_cost';
   const hasExplicitBudgetPhrase =
-    /\b(?:total\s+budget|project\s+budget|our\s+budget|budget\s*(?:is|of|:|cap|range)|hard\s+(?:fixed\s+)?(?:budget\s+)?cap|fixed\s+(?:budget|fee)\s+(?:cap\s+)?for\s+(?:this|the)\s+(?:build|project|site|website|app|work)|approved\s+a\s+[^,.;]{0,20}?\bfixed\s+fee\s+for\s+(?:this|the)\s+(?:build|project))\b/i.test(clauseText);
+    /\b(?:total\s+budget|project\s+budget|our\s+budget|budget\s*(?:is|of|:|cap|range)|(?:sanctioned|allocated|approved|allotted|earmarked)\s+(?:fund|funds|amount|budget|grant|money)|hard\s+(?:fixed\s+)?(?:budget\s+)?cap|fixed\s+(?:budget|fee)\s+(?:cap\s+)?for\s+(?:this|the)\s+(?:build|project|site|website|app|work)|approved\s+a\s+[^,.;]{0,20}?\bfixed\s+fee\s+for\s+(?:this|the)\s+(?:build|project))\b/i.test(clauseText);
   if (OTHER_PRICE_RE.test(clauseText) && !hasExplicitBudgetPhrase) return 'other_price';
   if (SERVICE_FEE_RE.test(clauseText) && !hasExplicitBudgetPhrase) return 'operating_cost';
   if ((INSTALLMENT_AFTER_RE.test(afterMoney) || INSTALLMENT_ROLE_RE.test(clauseText)) && !hasExplicitBudgetPhrase) {
@@ -441,6 +441,26 @@ export function classifyMonetaryRole(clauseText: string, rawMoney = '', afterMon
   }
   if (BUDGET_CUE_RE.test(clauseText)) return 'project_price';
   return 'unknown';
+}
+
+/**
+ * The role of the amount at `start`. "Budget is 40k, my friend paid 90k for his": someone else's spend right
+ * before the amount, in the same comma segment, makes it context even when the clause also names the budget.
+ */
+function roleAt(text: string, clause: Range, start: number, raw: string, after: string, fieldLabel?: string): MonetaryRole {
+  const lead = text.slice(clause.start, start);
+  const local = lead.slice(Math.max(lead.lastIndexOf(','), lead.lastIndexOf(';')) + 1);
+  if (OTHER_PRICE_RE.test(local) && !/\bbudget\b/i.test(local)) return 'other_price';
+  const clauseText = text.slice(clause.start, clause.end);
+  // "budget 25k, our competitor spent 2 lakh": the other spend sits in another comma segment, so this amount
+  // is read with its own segment only.
+  if (OTHER_PRICE_RE.test(clauseText)) {
+    const tail = text.slice(start + raw.length, clause.end);
+    const cut = tail.search(/[,;]/);
+    const segment = `${local}${raw}${cut < 0 ? tail : tail.slice(0, cut)}`;
+    if (!OTHER_PRICE_RE.test(segment)) return classifyMonetaryRole(segment, raw, after, fieldLabel);
+  }
+  return classifyMonetaryRole(clauseText, raw, after, fieldLabel);
 }
 
 function hasUserPaymentEvidence(clauseText: string, matchText: string, fieldLabel?: string): boolean {
@@ -880,7 +900,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     const clauseText = text.slice(clause.start, clause.end);
     const end = m.index + raw.length;
     const afterMoney = text.slice(end, end + 28);
-    const monetaryRole = classifyMonetaryRole(clauseText, raw, afterMoney, clauseCtx?.fieldLabel);
+    const monetaryRole = roleAt(text, clause, m.index, raw, afterMoney, clauseCtx?.fieldLabel);
     if (monetaryRole === 'turnover' || monetaryRole === 'operating_cost' || monetaryRole === 'installment' || monetaryRole === 'other_price') continue;
     moneyRanges.push({ start: m.index, end });
     const isRange = MONEY_RANGE_RE.test(raw);
@@ -917,8 +937,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     const clauseIdx = st.clauses.findIndex((cl) => start >= cl.start && start < cl.end);
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
-    const clauseText = text.slice(clause.start, clause.end);
-    const monetaryRole = classifyMonetaryRole(clauseText, raw, after, clauseCtx?.fieldLabel);
+    const monetaryRole = roleAt(text, clause, start, raw, after, clauseCtx?.fieldLabel);
     if (monetaryRole !== 'project_price') continue;
     const isRange = MONEY_RANGE_RE.test(raw);
     out.push({
@@ -950,7 +969,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
     const sentence = rangeAt(st.sentences, start) ?? clause;
     const after = text.slice(end, end + 28);
-    let role = classifyMonetaryRole(text.slice(clause.start, clause.end), raw, after, clauseCtx?.fieldLabel);
+    let role = roleAt(text, clause, start, raw, after, clauseCtx?.fieldLabel);
     if (role !== 'project_price' && role !== 'turnover' && role !== 'operating_cost' && role !== 'other_price' && BUDGET_CUE_RE.test(text.slice(sentence.start, sentence.end))) {
       role = classifyMonetaryRole(text.slice(sentence.start, sentence.end), raw, after, clauseCtx?.fieldLabel);
     }
@@ -1648,6 +1667,10 @@ const CORRECTION_GAP_RE = /\b(?:actually,?\s+no|no,?\s+wait|wait,?\s+no|i mean|m
 const SETTLED_AFTER_RE = /^\s*,?\s*(?:yeah|yes|yep|ok(?:ay)?|right)\b/i;
 const IGNORE_EARLIER_RE = /\b(?:ignore|forget|scrap|drop|cancel|disregard)\s+(?:the\s+|my\s+)?(?:earlier|old|previous|original|first)\s+(?:deadline|date|due date|launch date|budget|amount|figure|page count|number)(?:\s+(?:of|was|i gave))?\s*$/i;
 const NEW_VALUE_RE = /\b(?:the\s+)?(?:new|revised|updated|correct)\s+(?:deadline|date|due date|launch date|budget|amount|figure|page count|number)\s+(?:is|will be|now is|:)\s*$/i;
+/** "Initially I said January …": a value the speaker marks as what they used to say. */
+const EARLIER_SAID_RE = /\b(?:initially|earlier|previously|originally|at\s+first|first|before)\s*,?\s+(?:i|we)\s+(?:had\s+)?(?:said|told\s+you|thought|mentioned|wanted|planned)\b[^.;]{0,40}$/i;
+/** "… but now actually the deadline is …", "… now the budget is …": the value after it replaces the one before. */
+const NOW_VALUE_RE = /\b(?:but\s+)?now\s+(?:actually\s+)?(?:the\s+)?(?:new\s+|real\s+|final\s+)?(?:deadline|date|due date|launch date|budget|amount)\s+(?:is|will be)\s*$/i;
 
 /** The values a later correction replaces. Only within a short reach, so two real alternatives still conflict. */
 function superseded(request: string, parts: Finding[]): Set<Finding> {
@@ -1656,7 +1679,8 @@ function superseded(request: string, parts: Finding[]): Set<Finding> {
     const s = p.spans[0]!;
     const before = request.slice(Math.max(0, s.start - 60), s.start);
     if (IGNORE_EARLIER_RE.test(before)) gone.add(p);
-    if (NEW_VALUE_RE.test(before)) for (const q of parts.slice(0, i)) gone.add(q);
+    if (NEW_VALUE_RE.test(before) || NOW_VALUE_RE.test(before)) for (const q of parts.slice(0, i)) gone.add(q);
+    if (i < parts.length - 1 && EARLIER_SAID_RE.test(before)) gone.add(p);
     const next = parts[i + 1];
     if (!next) return;
     const gap = request.slice(s.end, next.spans[0]!.start);

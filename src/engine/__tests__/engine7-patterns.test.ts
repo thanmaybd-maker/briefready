@@ -135,3 +135,46 @@ describe('hosting is settled only when the client says who provides it (Set 9 fi
     expect(hosting('Need a portfolio site. Can you also set up the hosting?').filter((f) => f.label === 'confirmed')).toEqual([]);
   });
 });
+
+describe('the delivery date is the one the client ties to the work (Set 9 first run)', () => {
+  const deadlines = (t: string) => run(t).findings.filter((f) => on(f) && f.decision === 'deadline');
+
+  it('"we have an audit on DATE, so … ready by DATE" keeps only the delivery date', () => {
+    const d = deadlines('We need a stock dashboard. We have an audit on 9 May, so the dashboard must be ready by 30 April.');
+    expect(d.filter((f) => f.kind === 'conflict')).toEqual([]);
+    expect(d.some((f) => f.label === 'confirmed' && f.spans.some((s) => s.text.includes('30 April')))).toBe(true);
+  });
+
+  it('"Earlier I said …, but now the deadline is …" settles on the new date', () => {
+    const d = deadlines('We need a booking site. Earlier I said March, but now the deadline is 15 April.');
+    expect(d.filter((f) => f.kind === 'conflict')).toEqual([]);
+    expect(d.some((f) => f.label === 'confirmed' && f.spans.some((s) => s.text.includes('15 April')))).toBe(true);
+  });
+
+  it('a purpose feature stops before "connected with …, done by …", so both are still read', () => {
+    const r = run('Need a web app for our textile unit to record dye batches, connected with Tally, done by 20 January.');
+    expect(r.findings.some((f) => on(f) && f.decision === 'deadline' && f.label === 'confirmed')).toBe(true);
+    expect(r.findings.some((f) => on(f) && f.decision === 'features' && f.spans.some((s) => s.text.includes('20 January')))).toBe(false);
+  });
+});
+
+describe('the budget is the client\'s own money (Set 9 first run)', () => {
+  const budgets = (t: string) => run(t).findings.filter((f) => on(f) && f.decision === 'budget');
+
+  it('someone else\'s spend in the same sentence is context, not a second budget', () => {
+    for (const t of ['Need an app for our dairy. Budget is 30k, my neighbour paid 70k for his.', 'Website for our clinic, budget 25k, our competitor spent 2 lakh on theirs.']) {
+      const b = budgets(t);
+      expect(b.filter((f) => f.kind === 'conflict')).toEqual([]);
+      expect(b.filter((f) => f.label === 'confirmed')).toHaveLength(1);
+    }
+  });
+
+  it('"We have 80k, that\'s final" is the budget; "We have 2 lakh customers" is not money for the project', () => {
+    expect(budgets('Need an app for our school. We have 80k, that\'s final.').some((f) => f.label === 'confirmed')).toBe(true);
+    expect(budgets('We have 2 lakh customers in Pune and need an app.')).toEqual([]);
+  });
+
+  it('a sanctioned or allocated fund is the budget', () => {
+    expect(budgets('Need a portal for the block office. Our allocated fund is Rs 90,000 for this year.').some((f) => f.label === 'confirmed')).toBe(true);
+  });
+});

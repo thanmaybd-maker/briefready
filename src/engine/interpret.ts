@@ -135,7 +135,7 @@ const MODAL_USER_RE = new RegExp(
   `(?:^|\\b)(?<lead>)(?<actor>(?:(?:the|our|all|every|each|registered)\\s+)?${END_USER_ROLE})\\s+(?<modal>should|must|will|shall|need to|needs to|have to|has to)\\s+(?:(?:also|easily)\\s+)?(?<vp>(?:${SEE_VERBS})\\b.+?)\\s*$`,
   'i',
 );
-const NEW_TOPIC_AFTER_COMMA_RE = /,\s*(?=(?:android|ios|iphone|budget|deadline|hosting|domain|launch|need|maybe|later|no|not|by|before|until|please|also|plus|pricing|price|cost)\b)/i;
+const NEW_TOPIC_AFTER_COMMA_RE = /,\s*(?=(?:android|ios|iphone|budget|deadline|hosting|domain|launch|need|maybe|later|no|not|by|before|until|please|also|plus|pricing|price|cost|(?:linked|integrated|connected|synced|syncing|connecting)\s+(?:with|to)|(?:ready|live|done|delivered|completed?|finished|up)\s+(?:by|before|on|in|within|for)|(?:in|within)\s+\d+\s+(?:days?|weeks?|months?))\b)/i;
 const BAD_ACTOR_RE = /^(?:you|it|this|that|there|i|we|me|us|him|her|them)\b|\b(?:please|maybe|probably)\b/i;
 /** The work itself as subject: "The app should send a reminder", "It should have one tab per flat and a summary tab". */
 const WORK_SUBJECT = '(?:it|(?:the|our|this|each|every)\\s+(?:[a-z][\\w-]*\\s+){0,2}?(?:app|website|site|storefront|system|platform|portal|tool|bot|chatbot|dashboard|sheet|spreadsheet|workbook|timetable|file|deck|presentation|brochure|video|film|explainer|report|form|page|tracker|template|game|kiosk|guide|handbook|logo|packaging))';
