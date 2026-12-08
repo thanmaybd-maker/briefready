@@ -8,7 +8,7 @@
  *   checks the quote again and shows survivors as "Suggested by Gemini", never as Confirmed.
  */
 
-import { policyLines, VAGUE_READINGS } from '../src/engine/policy';
+import { CANARY_REQUEST, policyLines, VAGUE_READINGS } from '../src/engine/policy';
 
 export const LIMITS = { request: 50_000, question: 4_000, decision: 120, currentValue: 12_000, context: 12_000 } as const;
 export const MAX_BODY_BYTES = 512 * 1024;
@@ -69,7 +69,8 @@ export interface Addition {
 }
 
 export class GatewayError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  /** `upstream` is the provider's own HTTP status, kept for readiness reports (never shown with a key). */
+  constructor(readonly status: number, message: string, readonly upstream?: number) { super(message); }
 }
 
 export const SUGGEST_INSTRUCTIONS = [
@@ -270,6 +271,8 @@ export interface CallOptions {
   model: string;
   fetcher: typeof fetch;
   signal: AbortSignal;
+  /** Readiness checks test one model as named, without the retired-model retry. */
+  noModelFallback?: boolean;
 }
 
 export const FALLBACK_MODEL = 'gemini-flash-latest';
@@ -329,7 +332,7 @@ export async function callGemini(input: CloudInput, options: CallOptions): Promi
     });
   let model = options.model;
   let response = await attempt(model, true);
-  if (response.status === 404 && model !== FALLBACK_MODEL) {
+  if (response.status === 404 && model !== FALLBACK_MODEL && !options.noModelFallback) {
     await response.body?.cancel();
     model = FALLBACK_MODEL;
     response = await attempt(model, true);
@@ -340,8 +343,8 @@ export async function callGemini(input: CloudInput, options: CallOptions): Promi
   }
   if (!response.ok) {
     await response.body?.cancel();
-    if (response.status === 429) throw new GatewayError(429, 'Gemini quota is busy. Try again later.');
-    throw new GatewayError(502, 'Gemini could not complete this request. Check the server key and model.');
+    if (response.status === 429) throw new GatewayError(429, 'Gemini quota is busy. Try again later.', 429);
+    throw new GatewayError(502, 'Gemini could not complete this request. Check the server key and model.', response.status);
   }
   return spec.read(candidateText(await response.json()));
 }
@@ -403,7 +406,7 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new GatewayError(response.status === 429 ? 429 : 502, `${provider.name} could not complete this request.`);
+    throw new GatewayError(response.status === 429 ? 429 : 502, `${provider.name} could not complete this request.`, response.status);
   }
   const body: unknown = await response.json();
   const choice: unknown = isRecord(body) && Array.isArray(body.choices) ? body.choices[0] : undefined;
@@ -476,4 +479,91 @@ export class Limiter {
     return true;
   }
   release(): void { this.active = Math.max(0, this.active - 1); }
+}
+
+/* ------------------------------------------------------------------ readiness */
+
+/**
+ * The synthetic request every readiness check sends. It is BriefReady's own sample, never a person's text,
+ * so checking that a provider works sends no client data anywhere.
+ */
+export const CANARY_INPUT: DecideInput = {
+  mode: 'decide',
+  request: CANARY_REQUEST,
+  questions: [{ id: 'q-deadline', decision: 'deadline', question: 'You wrote "quickly". What exact date does this need to go live?' }],
+};
+
+export type ProviderState = 'ready' | 'not-configured' | 'auth' | 'quota' | 'model' | 'timeout' | 'bad-output' | 'error';
+
+export interface ProviderCheck {
+  /** gemini, gemini-fallback, groq or openrouter, in the order the gateway tries them. */
+  name: string;
+  model?: string;
+  state: ProviderState;
+  ms?: number;
+}
+
+function stateOf(error: unknown): ProviderState {
+  if (error instanceof GatewayError) {
+    const up = error.upstream ?? error.status;
+    if (up === 401 || up === 403) return 'auth';
+    if (up === 429) return 'quota';
+    if (up === 404) return 'model';
+    if (error.upstream === undefined) return 'bad-output';
+    return 'error';
+  }
+  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return 'timeout';
+  return 'error';
+}
+
+/**
+ * Proves each configured provider works, not just that a key is set: every one gets the canary through the
+ * same call and the same parser real requests use, in parallel, each with its own time limit. Unset
+ * providers are reported as not configured. The result names models and states only, never a key.
+ */
+export async function checkProviders(options: { gemini?: { apiKey: string; model: string }; extras: ExtraProvider[]; fetcher: typeof fetch; perProviderMs?: number }): Promise<ProviderCheck[]> {
+  const limit = options.perProviderMs ?? 10_000;
+  const jobs: { name: string; model: string; run: (signal: AbortSignal) => Promise<unknown> }[] = [];
+  const g = options.gemini;
+  if (g) {
+    jobs.push({ name: 'gemini', model: g.model, run: (signal) => callGemini(CANARY_INPUT, { ...g, fetcher: options.fetcher, signal, noModelFallback: true }) });
+    if (g.model !== FALLBACK_MODEL) {
+      jobs.push({ name: 'gemini-fallback', model: FALLBACK_MODEL, run: (signal) => callGemini(CANARY_INPUT, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal, noModelFallback: true }) });
+    }
+  }
+  for (const p of options.extras) jobs.push({ name: p.name, model: p.model, run: (signal) => callOpenAiCompatible(CANARY_INPUT, p, options.fetcher, signal) });
+  const done = await Promise.all(jobs.map(async (j): Promise<ProviderCheck> => {
+    const t0 = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // The race stops a hung connection even where a runtime's fetch ignores the abort signal.
+      const hang = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error('Provider check timed out.'), { name: 'TimeoutError' })), limit);
+      });
+      await Promise.race([j.run(AbortSignal.timeout(limit)), hang]);
+      return { name: j.name, model: j.model, state: 'ready', ms: Date.now() - t0 };
+    } catch (error) {
+      return { name: j.name, model: j.model, state: stateOf(error), ms: Date.now() - t0 };
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+  const configured = new Set(done.map((d) => d.name));
+  if (!g) done.unshift({ name: 'gemini', state: 'not-configured' });
+  for (const name of ['groq', 'openrouter']) if (!configured.has(name)) done.push({ name, state: 'not-configured' });
+  return done;
+}
+
+/** Caches readiness so page loads cannot spend the providers' free quota; one check per window per gateway. */
+export class ReadinessCache {
+  private value: { at: number; checks: ProviderCheck[] } | null = null;
+  private running: Promise<ProviderCheck[]> | null = null;
+  constructor(private readonly ttlMs = 5 * 60_000) {}
+  async get(now: number, run: () => Promise<ProviderCheck[]>): Promise<{ checks: ProviderCheck[]; checkedAt: number; cached: boolean }> {
+    if (this.value && now - this.value.at < this.ttlMs) return { checks: this.value.checks, checkedAt: this.value.at, cached: true };
+    this.running ??= run().finally(() => { this.running = null; });
+    const checks = await this.running;
+    this.value = { at: now, checks };
+    return { checks, checkedAt: now, cached: false };
+  }
 }

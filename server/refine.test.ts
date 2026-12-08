@@ -41,13 +41,13 @@ describe('local /api/refine gateway', () => {
     const port = await start({ apiKey: 'secret-key' });
     const res = await call(port, 'GET', { Host: `localhost:${port}` });
     expect(res.status).toBe(200);
-    expect(JSON.parse(res.body)).toEqual({ available: true });
+    expect(JSON.parse(res.body)).toEqual({ available: true, providers: ['gemini'] });
     expect(res.body).not.toContain('secret-key');
   });
 
   it('says unavailable without a key and refuses to call Gemini', async () => {
     const port = await start({});
-    expect(JSON.parse((await call(port, 'GET', { Host: `localhost:${port}` })).body)).toEqual({ available: false });
+    expect(JSON.parse((await call(port, 'GET', { Host: `localhost:${port}` })).body)).toEqual({ available: false, providers: [] });
     const post = await call(port, 'POST', { Host: `localhost:${port}`, Origin: `http://localhost:${port}`, 'Content-Type': 'application/json' }, '{}');
     expect(post.status).toBe(503);
   });

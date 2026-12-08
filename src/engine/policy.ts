@@ -44,6 +44,12 @@ export const ANSWER_RULES: readonly string[] = [
   'Your answer is a proposal the freelancer checks with the client, not something the client said.',
 ];
 
+/**
+ * BriefReady's own synthetic sample, used to check that the on-device models and every cloud provider really
+ * answer. It is never a person's text, so a readiness check sends no client data anywhere.
+ */
+export const CANARY_REQUEST = 'Build a modern website quickly for a small bakery. No online shop.';
+
 /** How vague words read when a model must decide, so Gemini, Groq, OpenRouter and Chrome AI read them alike. */
 export const VAGUE_READINGS = '"quickly" or "ASAP" means a short timeline such as launching within two to three weeks of design approval, to be confirmed; "modern" means a clean, uncluttered look with plenty of white space and simple navigation; "cheap" or "low budget" means keeping to essentials.';
 

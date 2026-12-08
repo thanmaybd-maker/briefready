@@ -18,6 +18,8 @@ import {
   type MergeTraceEntry,
   type NeuralBundle,
   type NeuralClauseDiagnostic,
+  type LocalModelCheck,
+  type LocalReadiness,
   type NeuralConfig,
   type NeuralProgressEvent,
   type NeuralRunDiagnostics,
@@ -52,6 +54,87 @@ export class NeuralEnsemblePipeline {
       await this.qa.load(onProgress);
     }
     onProgress?.({ stage: 'done', status: 'On-device AI models ready.' });
+  }
+
+  /**
+   * Loads each model on its own (so a failure names the model), runs BriefReady's synthetic sample through
+   * all three, and checks each model's own output: the router ranks decisions, the NLI model returns a
+   * probability distribution, the QA model scores an answer. On a phone ('compact') the QA model is loaded,
+   * checked and released again, because a review there does not keep it in memory.
+   */
+  async selfTest(canary: Review, onProgress?: (ev: NeuralProgressEvent) => void): Promise<LocalReadiness> {
+    const t0 = performance.now();
+    const { models } = this.config;
+    const checks: LocalModelCheck[] = [];
+    const loadOne = async (stage: LocalModelCheck['stage'], model: string, load: () => Promise<void>): Promise<boolean> => {
+      const s = performance.now();
+      try {
+        await load();
+        return true;
+      } catch (error) {
+        checks.push({ stage, model, state: 'failed', ms: Math.round(performance.now() - s), detail: error instanceof Error ? error.message.slice(0, 160) : 'Could not load.' });
+        return false;
+      }
+    };
+    const routerOk = await loadOne('router', models.router, () => this.router.load(onProgress));
+    const nliOk = await loadOne('nli', models.nli, () => this.nli.load(onProgress));
+    const warm = this.config.memoryProfile === 'warm';
+    const qaOk = warm ? await loadOne('qa', models.qa, () => this.qa.load(onProgress)) : true;
+
+    if (routerOk && nliOk) {
+      // With the QA model down, the router and NLI model are still proved on the sample (QA skipped).
+      const profile = this.config.memoryProfile;
+      if (!qaOk) this.config.memoryProfile = 'compact';
+      try {
+        const run = await this.enhance(canary, { scoreAllClauses: true, collectDiagnostics: true });
+        const t = run.bundle.timingsMs;
+        const ranked = run.diagnostics?.clauses.some((c) => c.top2Decisions.length > 0) ?? false;
+        checks.push(ranked
+          ? { stage: 'router', model: models.router, state: 'ready', ms: t.router }
+          : { stage: 'router', model: models.router, state: 'failed', ms: t.router, detail: 'Loaded but ranked no decisions on the sample.' });
+        const sane = (w: { entailment: number; neutral: number; contradiction: number }) =>
+          [w.entailment, w.neutral, w.contradiction].every(Number.isFinite) && Math.abs(w.entailment + w.neutral + w.contradiction - 1) < 0.02;
+        const scored = run.clauseScores.length > 0 && run.clauseScores.every((c) => Object.values(c.threeWay).every(sane));
+        checks.push(scored
+          ? { stage: 'nli', model: models.nli, state: 'ready', ms: t.nli }
+          : { stage: 'nli', model: models.nli, state: 'failed', ms: t.nli, detail: 'Loaded but returned no valid probabilities on the sample.' });
+        if (warm && qaOk) {
+          const answered = run.qaDiagnostics.length > 0 && run.qaDiagnostics.every((d) => Number.isFinite(d.bestLogit) && Number.isFinite(d.nullLogit));
+          checks.push(answered
+            ? { stage: 'qa', model: models.qa, state: 'ready', ms: t.qa }
+            : { stage: 'qa', model: models.qa, state: 'failed', ms: t.qa, detail: 'Loaded but scored no answer on the sample.' });
+        }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message.slice(0, 160) : 'The sample run failed.';
+        for (const [stage, model] of [['router', models.router], ['nli', models.nli], ...(warm && qaOk ? [['qa', models.qa]] : [])] as [LocalModelCheck['stage'], string][]) {
+          checks.push({ stage, model, state: 'failed', ms: 0, detail });
+        }
+      } finally {
+        this.config.memoryProfile = profile;
+      }
+    }
+
+    if (!warm) {
+      // Phone profile: prove the QA model works, then release it so the other two keep their memory.
+      const s = performance.now();
+      try {
+        await this.qa.load(onProgress);
+        const out = await this.qa.run(canary, this.config);
+        const answered = out.diagnostics.length > 0 && out.diagnostics.every((d) => Number.isFinite(d.bestLogit));
+        checks.push(answered
+          ? { stage: 'qa', model: models.qa, state: 'verified-unloaded', ms: Math.round(performance.now() - s) }
+          : { stage: 'qa', model: models.qa, state: 'failed', ms: Math.round(performance.now() - s), detail: 'Loaded but scored no answer on the sample.' });
+      } catch (error) {
+        checks.push({ stage: 'qa', model: models.qa, state: 'failed', ms: Math.round(performance.now() - s), detail: error instanceof Error ? error.message.slice(0, 160) : 'Could not load.' });
+      } finally {
+        await this.qa.dispose();
+      }
+    }
+
+    const order = { router: 0, nli: 1, qa: 2 } as const;
+    checks.sort((a, b) => order[a.stage] - order[b.stage]);
+    onProgress?.({ stage: 'done', status: 'On-device AI models checked.' });
+    return { profile: this.config.memoryProfile, checks, totalMs: Math.round(performance.now() - t0) };
   }
 
   async enhance(

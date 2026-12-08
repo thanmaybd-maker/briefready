@@ -8,7 +8,7 @@
  *   - Discards stale worker responses if a newer request is analysed first.
  */
 import type { Review } from '../engine/types';
-import type { NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
+import type { LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './worker';
 
 export interface NeuralEnhanceResponse {
@@ -37,8 +37,10 @@ export class NeuralAiClient {
     number,
     { resolve: (res: NeuralEnhanceResponse) => void; reject: (err: Error) => void }
   >();
-  private warmupPromise: Promise<void> | null = null;
-  private warmupResolvers: { resolve: () => void; reject: (err: Error) => void } | null = null;
+  private warmupPromise: Promise<LocalReadiness | null> | null = null;
+  private warmupResolvers: { resolve: (report: LocalReadiness | null) => void; reject: (err: Error) => void } | null = null;
+  /** The last self-test report, for the readiness panel. */
+  public lastReadiness: LocalReadiness | null = null;
   private progressListeners = new Set<(ev: NeuralProgressEvent) => void>();
   public readonly memoryProfile: NeuralMemoryProfile;
 
@@ -67,7 +69,8 @@ export class NeuralAiClient {
         return;
       }
       if (msg.type === 'ready') {
-        this.warmupResolvers?.resolve();
+        this.lastReadiness = msg.report ?? this.lastReadiness;
+        this.warmupResolvers?.resolve(msg.report ?? null);
         this.warmupResolvers = null;
         return;
       }
@@ -114,12 +117,20 @@ export class NeuralAiClient {
     this.ensureWorker().postMessage(msg);
   }
 
-  warmup(): Promise<void> {
+  /**
+   * Loads the models. With a canary (BriefReady's synthetic sample reviewed by the rules) every model is also
+   * proved on it and the report says which work. A failed warm-up can be tried again.
+   */
+  warmup(canary?: Review): Promise<LocalReadiness | null> {
     if (this.warmupPromise) return this.warmupPromise;
-    this.warmupPromise = new Promise<void>((resolve, reject) => {
+    this.warmupPromise = new Promise<LocalReadiness | null>((resolve, reject) => {
       this.warmupResolvers = { resolve, reject };
-      this.post({ type: 'warmup', memoryProfile: this.memoryProfile });
+      this.post({ type: 'warmup', memoryProfile: this.memoryProfile, ...(canary ? { canary } : {}) });
     });
+    // A report with a failed model lets a later warm-up try again (a dropped download should not stick).
+    void this.warmupPromise.then((report) => {
+      if (report?.checks.some((c) => c.state === 'failed')) this.warmupPromise = null;
+    }, () => undefined);
     return this.warmupPromise;
   }
 

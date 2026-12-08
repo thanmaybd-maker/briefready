@@ -97,7 +97,7 @@ describe('re-ranking with an AI finding keeps every open point', () => {
     const text = 'Need something for my bakery. Maybe a blog. We might want online orders. Make it modern and premium. Launch soon-ish. Possibly WhatsApp. Not sure about photos. Customers love our cake tasting evenings.';
     const base = analyze(text, { now: NOW });
     const at = text.indexOf('Customers love our cake tasting evenings');
-    const bundle = { ...empty(), routes: [], rescues: [{ clauseIndex: 7, decision: 'features', span: { doc: 'request', start: at, end: at + 40, text: text.slice(at, at + 40) }, requirementScore: 0.95, contextScore: 0.01 }] } as NeuralBundle;
+    const bundle = { ...empty(), routes: [], rescues: [{ clauseIndex: 7, decision: 'features', span: { doc: 'request', start: at, end: at + 40, text: text.slice(at, at + 40) }, requirementScore: 0.95, contextScore: 0.01 }] } as unknown as NeuralBundle;
     const merged = mergeNeuralIntoReview(base, bundle);
     const ids = [...merged.questions, ...(merged.laterQuestions ?? [])].map((q) => q.id);
     expect(new Set(ids).size).toBe(ids.length);

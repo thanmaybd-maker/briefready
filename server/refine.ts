@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
 
-import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, callAi, extraProviders, parseInput, type CloudInput, type ExtraProvider } from './gemini-core';
+import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, ReadinessCache, callAi, checkProviders, extraProviders, parseInput, type CloudInput, type ExtraProvider } from './gemini-core';
 
 function send(res: ServerResponse, status: number, body: object) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -68,11 +68,17 @@ export function createRefineMiddleware(options: GatewayOptions): Connect.NextHan
   const available = Boolean(gemini || extras.length);
   const fetcher = options.fetcher ?? fetch;
   const limiter = new Limiter(30, 4);
+  const readiness = new ReadinessCache();
+  const providers = [...(gemini ? ['gemini'] : []), ...extras.map((p) => p.name)];
 
   return async (req, res, next) => {
     if (req.url?.split('?')[0] !== '/api/refine') return next();
     if (!trustedLocalRequest(req)) return send(res, 403, { error: 'Open BriefReady on the same loopback origin.' });
-    if (req.method === 'GET') return send(res, 200, { available });
+    if (req.method === 'GET') {
+      if (!/[?&]check=1\b/.test(req.url ?? '')) return send(res, 200, { available, providers });
+      const r = await readiness.get(Date.now(), () => checkProviders({ gemini, extras, fetcher }));
+      return send(res, 200, { available, providers, checks: r.checks, checkedAt: new Date(r.checkedAt).toISOString(), cached: r.cached });
+    }
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'GET, POST');
       return send(res, 405, { error: 'Use GET or POST.' });

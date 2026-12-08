@@ -66,7 +66,10 @@ test.describe('compulsory local models', () => {
     await expect(page.getByRole('heading', { name: 'Your brief' })).toBeVisible();
     await expect(page.locator('.bp-row', { hasText: 'Deliverable' })).toContainText('Website');
     await expect(page.getByText('Checking for anything missed', { exact: false })).toHaveCount(0);
-    await expect(page.getByText(/download|unavailable|error/i)).toHaveCount(0);
+    // The review itself shows nothing broken; only the AI status panel in the masthead reports the failed models.
+    await expect(page.locator('#main-workspace').getByText(/download|unavailable|error/i)).toHaveCount(0);
+    await page.locator('.ai-status__summary').click();
+    await expect(page.locator('.ai-status__panel')).toContainText('Could not download model files');
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.locator('#brief-deliverable')).toHaveValue('Website');
     expect(pageErrors).toEqual([]);

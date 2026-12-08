@@ -5,14 +5,16 @@
  * POST /api/refine  { request, question, decision, currentValue, context? }  -> { suggestions: string[] }
  * POST /api/refine  { mode: "review", request, context? }                    -> { additions: Addition[] }
  * POST /api/refine  { mode: "decide", request, context?, questions[] }        -> { answers: { id, answer }[] }
- * GET  /api/refine                                                            -> { available: boolean }
+ * GET  /api/refine                                                            -> { available: boolean, providers: string[] }
+ * GET  /api/refine?check=1                                                    -> also { checks: ProviderCheck[], checkedAt }: each provider
+ *      really called with BriefReady's own synthetic sample (never client text), cached five minutes per isolate
  *
  * Providers are tried in order until one answers with valid output: Gemini (GEMINI_API_KEY), then Groq
  * (GROQ_API_KEY) and OpenRouter (OPENROUTER_API_KEY) when their secrets are set. Only origins listed in
  * ALLOWED_ORIGINS may call it. Each caller IP gets a per-minute budget, and the Worker never logs request
  * text or keys.
  */
-import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, callAi, extraProviders, parseInput } from '../../server/gemini-core';
+import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, ReadinessCache, callAi, checkProviders, extraProviders, parseInput } from '../../server/gemini-core';
 
 interface Env {
   GEMINI_API_KEY?: string;
@@ -30,6 +32,7 @@ interface Env {
 // One limiter per Worker isolate. Cloudflare may run several isolates, so this is a best-effort guard;
 // the Gemini free-tier quota is the hard ceiling.
 let limiter: Limiter | null = null;
+const readiness = new ReadinessCache();
 
 function corsHeaders(origin: string): Record<string, string> {
   return {
@@ -69,7 +72,12 @@ export default {
     const gemini = apiKey && MODEL_RE.test(model) ? { apiKey, model } : undefined;
     const extras = extraProviders(env as unknown as Record<string, string | undefined>);
     const available = Boolean(gemini || extras.length);
-    if (request.method === 'GET') return json(200, { available, providers: [...(gemini ? ['gemini'] : []), ...extras.map((p) => p.name)] }, origin);
+    if (request.method === 'GET') {
+      const base = { available, providers: [...(gemini ? ['gemini'] : []), ...extras.map((p) => p.name)] };
+      if (url.searchParams.get('check') !== '1') return json(200, base, origin);
+      const r = await readiness.get(Date.now(), () => checkProviders({ gemini, extras, fetcher: (u, init) => fetch(u, init) }));
+      return json(200, { ...base, checks: r.checks, checkedAt: new Date(r.checkedAt).toISOString(), cached: r.cached }, origin);
+    }
     if (request.method !== 'POST') return json(405, { error: 'Use GET or POST.' }, origin);
     if (!available) return json(503, { error: 'No AI provider is configured.' }, origin);
 

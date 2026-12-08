@@ -12,7 +12,7 @@ import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Review } from '../engine/types';
 import { NeuralEnsemblePipeline } from './pipeline';
-import type { NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
+import type { LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
 
 // Configure ONNX Runtime Web safely for static hosts without COOP/COEP headers (e.g. GitHub Pages).
 if (env.backends?.onnx?.wasm) {
@@ -30,13 +30,13 @@ if (env.backends?.onnx?.wasm) {
 }
 
 export type WorkerInboundMessage =
-  | { type: 'warmup'; memoryProfile: NeuralMemoryProfile }
+  | { type: 'warmup'; memoryProfile: NeuralMemoryProfile; /** BriefReady's synthetic sample, reviewed by the rules: the self-test input. */ canary?: Review }
   | { type: 'enhance'; requestId: number; review: Review; memoryProfile: NeuralMemoryProfile }
   | { type: 'dispose' };
 
 export type WorkerOutboundMessage =
   | { type: 'progress'; event: NeuralProgressEvent; requestId?: number }
-  | { type: 'ready' }
+  | { type: 'ready'; report?: LocalReadiness }
   | { type: 'result'; requestId: number; review: Review; bundle: NeuralBundle }
   | { type: 'error'; requestId?: number; message: string };
 
@@ -79,6 +79,12 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
 
     if (msg.type === 'warmup') {
       const pipe = await ensurePipeline(msg.memoryProfile);
+      if (msg.canary) {
+        // Load and prove every model on the synthetic sample; a failing model is reported, not thrown.
+        const report = await pipe.selfTest(msg.canary, (event) => post({ type: 'progress', event }));
+        post({ type: 'ready', report });
+        return;
+      }
       await pipe.warmup((event) => post({ type: 'progress', event }));
       post({ type: 'ready' });
       return;

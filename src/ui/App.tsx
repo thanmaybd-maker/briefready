@@ -16,6 +16,8 @@ import { ResultsTabs } from './ResultsTabs';
 import { appReducer, deriveReview, INITIAL_STATE, isResultStale, type ResultsTab } from './state';
 import { StatusBanners } from './StatusBanners';
 import { useLocalAi, useLocalAiSettled } from './useLocalAi';
+import { useReadiness } from './useReadiness';
+import { AiStatus } from './AiStatus';
 import { REPLAY_INTRO_EVENT } from '../intro/show';
 
 function readTabFromUrl(): ResultsTab | null {
@@ -77,6 +79,7 @@ export function App() {
   const [showAllReviewItems, setShowAllReviewItems] = useState(false);
   // Local models are part of every review: they preload while typing and refine each result.
   const localAi = useLocalAi({ composerText: state.composerText, reviewed: state.reviewed, aiEnhanced: state.aiEnhanced, dispatch });
+  const readiness = useReadiness();
   const localSettled = useLocalAiSettled(localAi, state.reviewed?.text ?? null);
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const didRestore = useRef(false);
@@ -345,7 +348,7 @@ export function App() {
             <span className="masthead__subtitle">Evidence-first project brief review</span>
           </div>
           <div className="masthead__actions">
-
+            <AiStatus readiness={readiness} />
           </div>
         </div>
       </header>

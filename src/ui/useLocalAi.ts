@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch } from 'react';
-import { NeuralAiClient } from '../ai/client';
+import type { NeuralAiClient } from '../ai/client';
+import { disposeLocalClient, localClient } from '../ai/localClient';
 import type { NeuralProgressEvent } from '../ai/types';
 import { analyze } from '../engine';
 import type { AiEnhancedRecord, AppAction, ReviewedRecord } from './state';
@@ -22,6 +23,9 @@ export interface LocalAiState {
 
 /** How long Gemini waits for the local models on a first, still-downloading visit before going ahead. */
 export const LOCAL_AI_PATIENCE_MS = 12_000;
+
+/** After a failed load or run, how long before the next review may try the models again. */
+export const RETRY_AFTER_MS = 30_000;
 
 declare global {
   interface Window {
@@ -47,14 +51,18 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
   const [progress, setProgress] = useState<number | null>(null);
   const [settledFor, setSettledFor] = useState<string | null>(null);
   const clientRef = useRef<NeuralAiClient | null>(null);
-  const failedRef = useRef(false);
+  // A failed load or run is tried again after a short pause (a dropped download should not stick for the session).
+  const failedAtRef = useRef(0);
+  const blocked = () => failedAtRef.current > 0 && Date.now() - failedAtRef.current < RETRY_AFTER_MS;
   const runSeqRef = useRef(0);
   const allowed = useRef(localAiAllowed()).current;
 
+  const unsubscribeRef = useRef<(() => void) | null>(null);
   const ensureClient = (): NeuralAiClient => {
     if (clientRef.current) return clientRef.current;
-    const client = new NeuralAiClient();
-    client.onProgress((ev: NeuralProgressEvent) => {
+    // The same client the readiness check warmed on entry: its models are already loaded and proven.
+    const client = localClient();
+    unsubscribeRef.current = client.onProgress((ev: NeuralProgressEvent) => {
       if (typeof ev.progress === 'number' && ev.stage !== 'done') setProgress(Math.round(ev.progress));
     });
     clientRef.current = client;
@@ -62,20 +70,22 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
   };
 
   useEffect(() => () => {
-    clientRef.current?.dispose();
+    unsubscribeRef.current?.();
+    disposeLocalClient();
     clientRef.current = null;
   }, []);
 
   // Preload while the person is still typing, so the models are ready when they press Review.
   const typing = composerText.trim().length > 0;
   useEffect(() => {
-    if (!allowed || failedRef.current || clientRef.current || (!typing && !reviewed)) return;
+    if (!allowed || blocked() || clientRef.current || (!typing && !reviewed)) return;
     setPhase((p) => (p === 'idle' ? 'loading' : p));
     void ensureClient()
       .warmup()
       .then(() => setPhase((p) => (p === 'loading' ? 'idle' : p)))
       .catch(() => {
-        failedRef.current = true;
+        failedAtRef.current = Date.now();
+        clientRef.current = null;
         setPhase('unavailable');
       });
   }, [allowed, typing, reviewed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -89,7 +99,7 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
       setSettledFor(text);
       return;
     }
-    if (!allowed || failedRef.current) {
+    if (!allowed || blocked()) {
       setSettledFor(text);
       if (allowed) setPhase('unavailable');
       return;
@@ -116,7 +126,7 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
       })
       .catch(() => {
         if (runSeqRef.current !== seq) return;
-        failedRef.current = true;
+        failedAtRef.current = Date.now();
         setPhase('unavailable');
         setProgress(null);
         setSettledFor(text);

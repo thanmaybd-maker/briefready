@@ -225,3 +225,19 @@ export interface NeuralRunDiagnostics {
   qaDiagnostics: QaDiagnosticEntry[];
   mergeTrace: MergeTraceEntry[];
 }
+
+/** One on-device model's readiness after its self-test on BriefReady's synthetic sample. */
+export interface LocalModelCheck {
+  stage: NeuralStageId;
+  model: string;
+  /** 'verified-unloaded': the model loaded and answered, then was released to fit a phone's memory. */
+  state: 'ready' | 'failed' | 'verified-unloaded';
+  ms: number;
+  detail?: string;
+}
+
+export interface LocalReadiness {
+  profile: NeuralMemoryProfile;
+  checks: LocalModelCheck[];
+  totalMs: number;
+}

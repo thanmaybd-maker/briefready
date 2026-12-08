@@ -32,6 +32,55 @@ export function cloudAvailable(endpoint = refineEndpoint()): Promise<boolean> {
   return availability;
 }
 
+export type ProviderState = 'ready' | 'not-configured' | 'auth' | 'quota' | 'model' | 'timeout' | 'bad-output' | 'error' | 'unverified';
+
+export interface ProviderStatus {
+  name: string;
+  model?: string;
+  state: ProviderState;
+  ms?: number;
+}
+
+export interface CloudReadiness {
+  /** False when this site has no gateway at all. */
+  gateway: boolean;
+  providers: ProviderStatus[];
+  /** True when the gateway answered but predates real checks, so providers are configured, not proven. */
+  unverified: boolean;
+  checkedAt?: string;
+}
+
+const ALL_PROVIDERS = ['gemini', 'groq', 'openrouter'];
+
+/**
+ * Asks the gateway to prove each provider with BriefReady's synthetic sample (never client text). The
+ * gateway caches the answer for a few minutes, so opening the page does not spend the providers' quota.
+ */
+export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: AbortSignal): Promise<CloudReadiness> {
+  if (!endpoint) return { gateway: false, providers: [], unverified: false };
+  try {
+    const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}check=1`;
+    const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
+    if (!r.ok) throw new Error(String(r.status));
+    const data = await r.json() as { available?: boolean; providers?: unknown; checks?: unknown; checkedAt?: unknown };
+    if (Array.isArray(data.checks)) {
+      const providers = data.checks
+        .filter((c): c is ProviderStatus => typeof c === 'object' && c !== null && typeof (c as ProviderStatus).name === 'string' && typeof (c as ProviderStatus).state === 'string')
+        .map((c) => ({ name: c.name, state: c.state, ...(typeof c.model === 'string' ? { model: c.model } : {}), ...(typeof c.ms === 'number' ? { ms: c.ms } : {}) }));
+      return { gateway: true, providers, unverified: false, ...(typeof data.checkedAt === 'string' ? { checkedAt: data.checkedAt } : {}) };
+    }
+    // An older gateway only says which keys are set: report them as configured but not proven.
+    const named = Array.isArray(data.providers) ? data.providers.filter((p): p is string => typeof p === 'string') : [];
+    return {
+      gateway: true,
+      unverified: true,
+      providers: ALL_PROVIDERS.map((name) => ({ name, state: named.includes(name) ? 'unverified' : 'not-configured' })),
+    };
+  } catch {
+    return { gateway: true, unverified: false, providers: ALL_PROVIDERS.map((name) => ({ name, state: 'error' as const })) };
+  }
+}
+
 /** Test hook: forget the cached availability answer. */
 export function resetCloudAvailability(): void {
   availability = null;
