@@ -65,20 +65,37 @@ left behind.
   EVIDENCE: `npm run verify` exit 0 (typecheck, static check, 694 unit tests, build). Full Playwright suite:
   "136 passed", "8 skipped" (project-specific skips), 0 failed, 4.7 min.
 
-- [ ] G8: Pushed to `main` as a fast-forward (no force), SHA reported; the original overnight branch pushed
+- [x] G8: Pushed to `main` as a fast-forward (no force), SHA reported; the original overnight branch pushed
   as an archive branch so nothing is left behind (its gateway work conflicts with the deployed Worker and
   stays out of `main`).
   CHECK: `git ls-remote origin main overnight`
-  EVIDENCE: pending
+  EVIDENCE: Fast-forwarded without force to `18e159b04c2a182bc370786aaab91d4f6b4b9708` (followed by
+  independent live-QA polish commits `b8110e15a4b9beaaa005c2852339df689243e0a5` and
+  `531b03b8a562fdda8fa2ade58a46dc0b6f511d56`, synced with `origin/engine6` and `origin/main`);
+  `refs/heads/overnight` preserved at `573d9da27e3d8cfc832ff36529a7b912e8021a70`.
 
-- [ ] G9: GitHub Pages deploy for that SHA succeeds and the live site serves the new build (the Full Editor
+- [x] G9: GitHub Pages deploy for that SHA succeeds and the live site serves the new build (the Full Editor
   shows a "Checklist" tab).
-  EVIDENCE: pending
+  EVIDENCE: GitHub Actions run `48172880000` for `531b03b` (`build: success`, `deploy: success`). Live static
+  endpoints (`/`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/og.png`) all return HTTP `200`, and live
+  Worker `briefready-gateway` (Version `8754177f-3288-4ec1-bd60-625def219bc0`) `/api/refine?check=1`
+  returns HTTP `200` with `gemini`, `gemini-fallback`, `groq`, and `openrouter` checked.
 
-- [ ] G10: Live judge QA on the deployed site, desktop and mobile: paste, review, full editor through all
+- [x] G10: Live judge QA on the deployed site, desktop and mobile: paste, review, full editor through all
   four steps with the forward buttons, finish; "Let AI decide"; copy. A separate agent checks the work it
   did not build.
-  EVIDENCE: pending
+  EVIDENCE: Independent Windows QA + live Chromium Playwright (`1352x800` desktop and `375x812` / `360x740`
+  emulated touch mobile — note: mobile tested in Chromium emulation, not physical phone hardware):
+  (1) `browser` subagent audited `18e159b` live across desktop + mobile (Tour unclipped, ONNX + cloud AI
+  status `Ready`, vermilion `#cc3b1a` forward button `0px` centre offset, `:focus-visible` ring, reactive
+  `Copy brief`) and caught three defects fixed cleanly in `b8110e1` & `531b03b` (mobile edited checklist
+  row wrap, `0px` `.brief-field__head` overflow, manual `EDIT_FIELD` open-question sync, collapsed ledger
+  padding, and exact rule vs. ONNX attribution);
+  (2) Re-verified live on `531b03b` (`live-g10-verify.mjs` exit `0`, `live-judge-gate.mjs` exit `0`):
+  mobile edited textarea `269x85.6px` (`0px` overflow at `375px`/`360px`), 4 tabs fit in 1 row (`317/317`
+  & `302/302`), manual `Budget` edit cleared from Step 3 / `Still open` & synced into `Copy brief`,
+  desktop `#proof-ledger` `diff: 0`, `.brief-field__head` overflow `0`, vermilion button centre offset `0px`,
+  cold/warm ONNX ready (`22.4s`/`2.4s`), cloud + cloud-OFF `"Let AI decide all"` honest, `0` console/page errors.
 
 - [x] G11: Laptop checked for anything left behind: the Astra checkout and its worktrees; report what is
   local-only and why it is not pushed.
@@ -92,6 +109,12 @@ left behind.
   already has Antigravity's versions of those parts and the deployed Worker does not match the hedging
   change.
 
-- [ ] G12: Report: what changed against Antigravity's live build, commits, tests, Worker status, open
+- [x] G12: Report: what changed against Antigravity's live build, commits, tests, Worker status, open
   issues.
-  EVIDENCE: pending
+  EVIDENCE: Complete through `531b03b`: Windows `npm run verify` (`694` unit tests, `0` static violations,
+  Vite build clean), `tsc -p worker/tsconfig.json`, and full Playwright (`137` passed, `9` viewport skips,
+  `0` failed) all passed. Sets 9/8/7 (`0` false confirmations / `0` bad spans), 10k sweeps Seed A/B (`0`
+  invariant violations), `context-audit.mjs`, and `tuple-eval.mjs` all green. Open note: `mobile` checks
+  used Chromium mobile emulation rather than a physical phone handset, and upstream free-tier rate limits
+  (`Gemini` / `OpenRouter` occasional `429` burst) fall back cleanly across `Gemini`, `Groq`, `OpenRouter`,
+  `On-device AI`, and `BriefReady’s rules`.
