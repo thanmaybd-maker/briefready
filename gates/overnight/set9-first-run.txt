@@ -1,0 +1,45 @@
+
+=== s9-01 (terse WhatsApp run-on with typos, Hinglish; dairy cooperative)
+  rules  LOST [assets] "logo hamare paas hai already" -> not quoted
+  rules  FALSE CONFIRM "sec treasurer says add a chatbot" [features] -> features:Chatbot
+
+=== s9-02 (formal email; temple trust)
+  rules  LOST [content] "must be available in Kannada and English" -> not quoted
+  rules  FALSE CONFIRM "Our treasurer's nephew suggests we use WordPress" [platform] -> platform:WordPress
+
+=== s9-03 (voice-note transcript with fillers; drone survey company)
+  rules  LOST [deadline] "the portal should be live by 20 March" -> deadline/conflict/unclear
+  rules  FALSE CONFIRM "my partner says use AWS" [hosting] -> hosting:Um, my partner says use AWS
+  rules  FALSE CONFIRM "I have no idea about hosting" [hosting] -> hosting:I have no idea about hosting
+
+=== s9-04 (multi-speaker chat; sign-language school)
+  rules  LOST [platform] "Android only, iPhone users are very few" -> features/item/confirmed
+  rules  LOST [features] "an attendance tracker for teachers" -> not quoted
+  rules  LOST [budget] "We have 1 lakh, that's final" -> not quoted
+  rules  LOST [assets] "Our deaf trainers will record the videos themselves" -> not quoted
+
+=== s9-05 (bulleted list; seed bank)
+  rules  LOST [content] "Hindi and English pages" -> not quoted
+
+=== s9-06 (Indian English with Hinglish; crematorium booking service)
+  rules  LOST [features] "Must have SMS confirmation to family" -> features/review/unclear
+
+=== s9-07 (long rambling message with correction; veterinary clinics)
+  rules  LOST [features] "I also want reminders for vaccination dates" -> not quoted
+  rules  LOST [deadline] "now actually the deadline is 28 February" -> deadline/conflict/unclear
+
+=== s9-08 (short two-line request; grape cold storage)
+  rules  LOST [deadline] "ready by 5 Dec" -> features/item/confirmed
+  rules  LOST [budget] "Budget is 40k" -> budget/conflict/unclear
+
+=== s9-09 (formal-informal email; village panchayat)
+  rules  LOST [deliverable] "We need a mobile app for villagers to book" -> features/item/confirmed
+  rules  LOST [content] "Kannada language only for the app" -> not quoted
+  rules  LOST [budget] "Our sanctioned fund is Rs 1,25,000" -> budget/item/unclear
+  rules  LOST [hosting] "Hosting we will arrange through NIC" -> hosting/item/unclear
+  rules  FALSE CONFIRM "The Zilla Panchayat CEO has asked for a dashboard" [features] -> features:Dashboard
+
+=== s9-10 (terse WhatsApp run-on with typos; Ayurveda clinic)
+  rules  LOST [pages] "pages are home, about, treatments n contact" -> not quoted
+
+[RULES] {"facts":48,"lost":18,"dropped":9,"traps":52,"falseConfirm":5,"exclusions":10,"exclusionsMissed":0,"spans":87,"spansBad":0}

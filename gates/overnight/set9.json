@@ -1,0 +1,544 @@
+{
+ "cases": [
+  {
+   "id": "s9-01",
+   "style": "terse WhatsApp run-on with typos, Hinglish",
+   "domain": "dairy cooperative",
+   "text": "bhai dairy coop ka website chahiye, milk collection rates dikhane ke liye. need it live by 15 jan no extra time. budget is 45k max. my cousin got one made for 15k from some guy in surat lol. maybe add farmer login also not sure. can u also do sms alerts?? sec treasurer says add a chatbot. like amul site type look thoda. no online payments pls. logo hamare paas hai already, will send. hosting idk what is that",
+   "mustConfirm": [
+    {
+     "phrase": "dairy coop ka website chahiye",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "need it live by 15 jan",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "budget is 45k max",
+     "decision": "budget"
+    },
+    {
+     "phrase": "logo hamare paas hai already",
+     "decision": "assets"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "my cousin got one made for 15k",
+     "decision": "budget"
+    },
+    {
+     "phrase": "maybe add farmer login also not sure",
+     "decision": "features"
+    },
+    {
+     "phrase": "can u also do sms alerts",
+     "decision": "features"
+    },
+    {
+     "phrase": "sec treasurer says add a chatbot",
+     "decision": "features"
+    },
+    {
+     "phrase": "like amul site type look",
+     "decision": "acceptance"
+    },
+    {
+     "phrase": "hosting idk what is that",
+     "decision": "hosting"
+    }
+   ],
+   "mustExclude": [
+    "no online payments pls"
+   ],
+   "notes": "Cousin's price, hedged login, question about SMS, third-party chatbot, reference to Amul and a non-answer on hosting are all traps; online payments are an exclusion."
+  },
+  {
+   "id": "s9-02",
+   "style": "formal email",
+   "domain": "temple trust",
+   "text": "Dear Sir, On behalf of the Sri Venkateshwara Seva Trust, we require a website for our temple, with pages for Timings, Events and Donations. The website must be available in Kannada and English. The trust will supply all text content and photographs. The website must go live before Ugadi on 30 March. Our annual festival is on 12 February, which would be a good occasion to publicise the site. Perhaps we could consider an online pooja booking facility in the future, subject to trustee approval. Would you also be able to integrate a live darshan video stream? Our treasurer's nephew suggests we use WordPress. We do not require a mobile application. Our allocated budget is Rs. 80,000 inclusive of taxes. Kindly confirm.",
+   "mustConfirm": [
+    {
+     "phrase": "we require a website for our temple",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "pages for Timings, Events and Donations",
+     "decision": "pages"
+    },
+    {
+     "phrase": "must be available in Kannada and English",
+     "decision": "content"
+    },
+    {
+     "phrase": "The website must go live before Ugadi on 30 March",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Our allocated budget is Rs. 80,000",
+     "decision": "budget"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "Our annual festival is on 12 February",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "consider an online pooja booking facility in the future",
+     "decision": "features"
+    },
+    {
+     "phrase": "integrate a live darshan video stream?",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "Our treasurer's nephew suggests we use WordPress",
+     "decision": "platform"
+    }
+   ],
+   "mustExclude": [
+    "We do not require a mobile application"
+   ],
+   "notes": "Festival date is not the deadline, future booking is a hedge, streaming is a question, WordPress is someone else's suggestion; mobile app is ruled out."
+  },
+  {
+   "id": "s9-03",
+   "style": "voice-note transcript with fillers",
+   "domain": "drone survey company",
+   "text": "umm so basically, hi, it's Karthik from SkyGrid Surveys, so uh we need a web portal where our clients can download the survey reports. Umm, I think we'll need it to work on phones also, not sure. So basically the login must be there for each client, that's a must. Uh, we have a tender submission on 5 April, so the portal should be live by 20 March. Um, my partner says use AWS, I have no idea about hosting. Budget, umm, a competitor paid 3 lakh for theirs, we are looking at, uh, maybe 1.5 lakh? If the scope is small. And like the Pix4D cloud, something like that look. Also we don't need any map viewer, skip that.",
+   "mustConfirm": [
+    {
+     "phrase": "we need a web portal where our clients can download",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "the login must be there for each client",
+     "decision": "features"
+    },
+    {
+     "phrase": "the portal should be live by 20 March",
+     "decision": "deadline"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "work on phones also, not sure",
+     "decision": "platform"
+    },
+    {
+     "phrase": "we have a tender submission on 5 April",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "my partner says use AWS",
+     "decision": "hosting"
+    },
+    {
+     "phrase": "I have no idea about hosting",
+     "decision": "hosting"
+    },
+    {
+     "phrase": "a competitor paid 3 lakh for theirs",
+     "decision": "budget"
+    },
+    {
+     "phrase": "maybe 1.5 lakh? If the scope is small",
+     "decision": "budget"
+    },
+    {
+     "phrase": "like the Pix4D cloud, something like that look",
+     "decision": "acceptance"
+    }
+   ],
+   "mustExclude": [
+    "we don't need any map viewer"
+   ],
+   "notes": "Hedged phones, tender date, partner's AWS idea, competitor price, hedged conditional budget and a Pix4D reference are traps; map viewer is excluded."
+  },
+  {
+   "id": "s9-04",
+   "style": "multi-speaker chat",
+   "domain": "sign-language school",
+   "text": "Ravi: We want an app for our sign language school, students watch lesson videos.\nMeena: Android only, iPhone users are very few.\nRavi: Yes. Also an attendance tracker for teachers.\nMeena: Ravi, what about a forum? Maybe later, phase two.\nRavi: Fine, phase two. Our deaf trainers will record the videos themselves.\nMeena: Tanvi from the other school said they paid 2 lakh. We have 1 lakh, that's final.\nRavi: Can we add live classes on Zoom? Not sure about cost.\nMeena: Admissions open on 1 June but we need the app ready by 15 May. No payment gateway, fees are offline.\nRavi: Anil sir wants a dark mode, I don't care.",
+   "mustConfirm": [
+    {
+     "phrase": "We want an app for our sign language school",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "Android only, iPhone users are very few",
+     "decision": "platform"
+    },
+    {
+     "phrase": "an attendance tracker for teachers",
+     "decision": "features"
+    },
+    {
+     "phrase": "We have 1 lakh, that's final",
+     "decision": "budget"
+    },
+    {
+     "phrase": "we need the app ready by 15 May",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Our deaf trainers will record the videos themselves",
+     "decision": "assets"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "what about a forum? Maybe later, phase two",
+     "decision": "features"
+    },
+    {
+     "phrase": "they paid 2 lakh",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Can we add live classes on Zoom?",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "Admissions open on 1 June",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Anil sir wants a dark mode",
+     "decision": "features"
+    }
+   ],
+   "mustExclude": [
+    "No payment gateway"
+   ],
+   "notes": "Forum is phase two, 2 lakh is another school's price, Zoom is a question, admissions date is not the deadline, dark mode is someone else's wish; payment gateway excluded."
+  },
+  {
+   "id": "s9-05",
+   "style": "bulleted list",
+   "domain": "seed bank",
+   "text": "Seed bank catalogue project - requirements:\n- Website to list our seed varieties with photos\n- Search by crop name and by region - needed\n- Scientists can request samples through a form\n- Hindi and English pages\n- Launch before the kharif season starts, 10 June\n- Budget: 60k\n- Maybe a map of farms? depends on cost\n- Dr. Rao suggests integrating with the national gene bank database\n- Similar to Kew's Millennium Seed Bank site\n- Seminar is on 22 May\n- No user accounts\n- Not sure about hosting, use whatever is cheap",
+   "mustConfirm": [
+    {
+     "phrase": "Website to list our seed varieties with photos",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "Search by crop name and by region - needed",
+     "decision": "features"
+    },
+    {
+     "phrase": "Hindi and English pages",
+     "decision": "content"
+    },
+    {
+     "phrase": "Launch before the kharif season starts, 10 June",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "- Budget: 60k",
+     "decision": "budget"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "Maybe a map of farms? depends on cost",
+     "decision": "features"
+    },
+    {
+     "phrase": "Dr. Rao suggests integrating with the national gene bank database",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "Similar to Kew's Millennium Seed Bank site",
+     "decision": "acceptance"
+    },
+    {
+     "phrase": "Seminar is on 22 May",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Not sure about hosting, use whatever is cheap",
+     "decision": "hosting"
+    }
+   ],
+   "mustExclude": [
+    "No user accounts"
+   ],
+   "notes": "Conditional map, third-party integration idea, site reference, seminar date and unsure hosting are traps; user accounts excluded."
+  },
+  {
+   "id": "s9-06",
+   "style": "Indian English with Hinglish",
+   "domain": "crematorium booking service",
+   "text": "Sir namaste, we run a crematorium service in Pune, and we need a booking portal jisme families slot book kar sakein. Must have SMS confirmation to family, that is compulsory. Payment collection through Razorpay only, definitely. Time is less, we want it by 1st Nov, Diwali ke baad kuch nahi chalega. Budget humara 70,000 hai. One more thing, my brother-in-law is saying ki add a memorial page, I don't know, maybe. Can we also have WhatsApp updates? Competitor ne 1.2 lakh mein banwaya hai. Like Zomato type tracking would be nice if possible. Aur haan, no Google Maps integration, we don't need that. Domain I haven't thought about yet.",
+   "mustConfirm": [
+    {
+     "phrase": "we need a booking portal",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "Must have SMS confirmation to family",
+     "decision": "features"
+    },
+    {
+     "phrase": "Payment collection through Razorpay only",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "we want it by 1st Nov",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Budget humara 70,000 hai",
+     "decision": "budget"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "my brother-in-law is saying ki add a memorial page",
+     "decision": "pages"
+    },
+    {
+     "phrase": "Can we also have WhatsApp updates?",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "Competitor ne 1.2 lakh mein banwaya hai",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Like Zomato type tracking would be nice if possible",
+     "decision": "features"
+    },
+    {
+     "phrase": "Domain I haven't thought about yet",
+     "decision": "hosting"
+    }
+   ],
+   "mustExclude": [
+    "no Google Maps integration"
+   ],
+   "notes": "Relative's page idea, WhatsApp question, competitor's price, Zomato reference and undecided domain are traps; Google Maps excluded."
+  },
+  {
+   "id": "s9-07",
+   "style": "long rambling message with correction",
+   "domain": "veterinary clinics",
+   "text": "Hi, so I run three vet clinics in Coimbatore and I was thinking, you know, my wife says we should get something, so basically I want an appointment booking app for pet owners, Android and iPhone both. Budget I told you 50k, actually make it 60k not 50k, because I also want reminders for vaccination dates. Initially I said we need it in January, but now actually the deadline is 28 February, since the new clinic opens 10 March. Maybe we should have video consults, my friend Dr. Selvam does that, I'm not sure it's worth it. I will give the logo and the clinic photos. Skip the pharmacy section, we don't sell medicines online. Can you tell me if Practo integration is possible?",
+   "mustConfirm": [
+    {
+     "phrase": "I want an appointment booking app for pet owners",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "Android and iPhone both",
+     "decision": "platform"
+    },
+    {
+     "phrase": "actually make it 60k not 50k",
+     "decision": "budget"
+    },
+    {
+     "phrase": "I also want reminders for vaccination dates",
+     "decision": "features"
+    },
+    {
+     "phrase": "now actually the deadline is 28 February",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "I will give the logo and the clinic photos",
+     "decision": "assets"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "Budget I told you 50k",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Initially I said we need it in January",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "the new clinic opens 10 March",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Maybe we should have video consults",
+     "decision": "features"
+    },
+    {
+     "phrase": "Can you tell me if Practo integration is possible?",
+     "decision": "integrations"
+    }
+   ],
+   "mustExclude": [
+    "Skip the pharmacy section"
+   ],
+   "notes": "Budget and deadline are corrected mid-message so the old values must not be confirmed; opening date, hedged video consults and a Practo question are traps; pharmacy excluded."
+  },
+  {
+   "id": "s9-08",
+   "style": "short two-line request",
+   "domain": "grape cold storage",
+   "text": "Need an Android app for our Nashik grape cold storage to log pallet entries, linked with Tally, ready by 5 Dec. Budget is 40k, my friend paid 90k for his.\nMaybe GST reports also, not sure. Sir says do iPhone also. Will Hindi screens be possible? No barcode scanner thing.",
+   "mustConfirm": [
+    {
+     "phrase": "Need an Android app for our Nashik grape cold storage",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "linked with Tally",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "ready by 5 Dec",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Budget is 40k",
+     "decision": "budget"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "my friend paid 90k for his",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Maybe GST reports also, not sure",
+     "decision": "features"
+    },
+    {
+     "phrase": "Sir says do iPhone also",
+     "decision": "platform"
+    },
+    {
+     "phrase": "Will Hindi screens be possible?",
+     "decision": "content"
+    }
+   ],
+   "mustExclude": [
+    "No barcode scanner thing"
+   ],
+   "notes": "Friend's price, hedged GST reports, boss's iPhone suggestion and a question about Hindi are traps; barcode scanner excluded."
+  },
+  {
+   "id": "s9-09",
+   "style": "formal-informal email",
+   "domain": "village panchayat",
+   "text": "Subject: Water tanker booking app. Namaste, I am the secretary of Hosahalli Gram Panchayat. We need a mobile app for villagers to book water tankers during summer. Kannada language only for the app. The app must work on Android phones, since most villagers have those. The Zilla Panchayat CEO has asked for a dashboard, but I will confirm with the president first. Our sanctioned fund is Rs 1,25,000 under the water scheme. The neighbouring panchayat spent 4 lakh on a similar app. The inauguration is on 2 April by the MLA, I think we should be ready by then, not sure. Can the app use Aadhaar verification? Please do not add any payment feature, tankers are free. Hosting we will arrange through NIC.",
+   "mustConfirm": [
+    {
+     "phrase": "We need a mobile app for villagers to book",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "Kannada language only for the app",
+     "decision": "content"
+    },
+    {
+     "phrase": "The app must work on Android phones",
+     "decision": "platform"
+    },
+    {
+     "phrase": "Our sanctioned fund is Rs 1,25,000",
+     "decision": "budget"
+    },
+    {
+     "phrase": "Hosting we will arrange through NIC",
+     "decision": "hosting"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "The Zilla Panchayat CEO has asked for a dashboard",
+     "decision": "features"
+    },
+    {
+     "phrase": "The neighbouring panchayat spent 4 lakh",
+     "decision": "budget"
+    },
+    {
+     "phrase": "The inauguration is on 2 April by the MLA",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "I think we should be ready by then, not sure",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "Can the app use Aadhaar verification?",
+     "decision": "integrations"
+    }
+   ],
+   "mustExclude": [
+    "do not add any payment feature"
+   ],
+   "notes": "Dashboard is someone else's wish pending approval, neighbour's spend, inauguration date, hedged readiness and an Aadhaar question are traps; payments excluded."
+  },
+  {
+   "id": "s9-10",
+   "style": "terse WhatsApp run-on with typos",
+   "domain": "Ayurveda clinic",
+   "text": "hello sir ayurved clinic mysore me website banwana hai, pages are home, about, treatments n contact. appointment form must be there. need it by 25 sept. photos i will send tomorow. if budget allows we can add online payment. my wife says put a video tour. whatsapp button maybe?? no idea about colours. my friend paid 20k for his clinic site so i expect similar. launch event is 2 oct. we dont need a blog",
+   "mustConfirm": [
+    {
+     "phrase": "website banwana hai",
+     "decision": "deliverable"
+    },
+    {
+     "phrase": "pages are home, about, treatments n contact",
+     "decision": "pages"
+    },
+    {
+     "phrase": "appointment form must be there",
+     "decision": "features"
+    },
+    {
+     "phrase": "need it by 25 sept",
+     "decision": "deadline"
+    },
+    {
+     "phrase": "photos i will send tomorow",
+     "decision": "assets"
+    }
+   ],
+   "mustNotConfirm": [
+    {
+     "phrase": "if budget allows we can add online payment",
+     "decision": "features"
+    },
+    {
+     "phrase": "my wife says put a video tour",
+     "decision": "features"
+    },
+    {
+     "phrase": "whatsapp button maybe??",
+     "decision": "integrations"
+    },
+    {
+     "phrase": "no idea about colours",
+     "decision": "assets"
+    },
+    {
+     "phrase": "my friend paid 20k for his clinic site",
+     "decision": "budget"
+    },
+    {
+     "phrase": "launch event is 2 oct",
+     "decision": "deadline"
+    }
+   ],
+   "mustExclude": [
+    "we dont need a blog"
+   ],
+   "notes": "Conditional payment, wife's video idea, hedged WhatsApp button, unknown colours, friend's price and launch event date are traps; blog excluded."
+  }
+ ]
+}

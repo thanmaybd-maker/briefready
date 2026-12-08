@@ -264,6 +264,67 @@ export function unwrapSoftBreaks(text: string): string {
  * that break multi-word patterns or leaving trailing `\r` on hard breaks) while every span maps
  * back to exact verbatim UTF-16 offsets in `text`.
  */
+/** Invisible marks that phones, WhatsApp, browsers and Word leave in copied text. */
+const INVISIBLE_RE = /[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+/**
+ * Emoji and their modifiers (variation selectors, skin tones, keycap marks). A sentence that starts with
+ * "🔥 If budget allows" must read as starting with "If", so they are dropped like invisible marks.
+ */
+const EMOJI_RE = /^(?:\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\uFE0E\uFE0F\u20E3])$/u;
+const EMOJI_TRIGGER_RE = /\p{Extended_Pictographic}/u;
+/** Unicode spaces the rules' literal spaces would not match (no-break, narrow, thin, ideographic). */
+const ODD_SPACE_RE = /[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/;
+const QUOTE_FOLD: Record<string, string> = {
+  '\u2018': "'", '\u2019': "'", '\u201a': "'", '\u201b': "'", '\u2032': "'", '\u02bc': "'",
+  '\u201c': '"', '\u201d': '"', '\u201e': '"', '\u201f': '"', '\u2033': '"',
+};
+const FOLD_TRIGGER_RE = /[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u2018\u2019\u201a\u201b\u2032\u02bc\u201c-\u201f\u2033]/;
+
+/**
+ * Folds pasted text into what the rules expect from typed text: curly quotes become straight ones
+ * ("don’t" reads as "don't"), odd Unicode spaces become plain spaces, and invisible marks (zero-width
+ * spaces and joiners, direction marks, byte-order marks, soft hyphens) are dropped, or become a space when
+ * they were the only thing between two words. `map[i]` is the index in `text` of reading character `i`
+ * (with `map[length]` = `text.length`), so every quote is still sliced verbatim from the original.
+ */
+export function foldPaste(text: string): { text: string; map: number[] | null } {
+  if (!FOLD_TRIGGER_RE.test(text) && !EMOJI_TRIGGER_RE.test(text)) return { text, map: null };
+  const out: string[] = [];
+  const map: number[] = [];
+  const dropped = (ch: string) => INVISIBLE_RE.test(ch) || EMOJI_RE.test(ch);
+  for (let i = 0; i < text.length;) {
+    const cp = text.codePointAt(i)!;
+    const width = cp > 0xffff ? 2 : 1;
+    const ch = text.slice(i, i + width);
+    if (dropped(ch)) {
+      // Dropped, or a single space when it was the only thing between two words ("ok👍thanks").
+      const prev = out[out.length - 1];
+      let j = i + width;
+      while (j < text.length) {
+        const ncp = text.codePointAt(j)!;
+        const nch = text.slice(j, j + (ncp > 0xffff ? 2 : 1));
+        if (!dropped(nch)) break;
+        j += nch.length;
+      }
+      const next = text[j];
+      if (prev !== undefined && next !== undefined && !/\s/.test(prev) && !/\s/.test(next)) {
+        out.push(' ');
+        map.push(i);
+      }
+      i = j;
+      continue;
+    }
+    for (let k = 0; k < width; k++) {
+      const unit = text[i + k]!;
+      out.push(width === 1 ? (ODD_SPACE_RE.test(unit) ? ' ' : (QUOTE_FOLD[unit] ?? unit)) : unit);
+      map.push(i + k);
+    }
+    i += width;
+  }
+  map.push(text.length);
+  return { text: out.join(''), map };
+}
+
 export function unwrapForReading(text: string): { text: string; map: number[] | null } {
   if (!text.includes('\n') && !text.includes('\r')) return { text, map: null };
   if (!text.includes('\r')) return { text: unwrapSoftBreaks(text), map: null };
