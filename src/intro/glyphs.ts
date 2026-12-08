@@ -123,7 +123,8 @@ export function wordmarkMask(w: number, h: number, scale = 1): WordmarkMask | nu
   if (!ctx) return null;
   ctx.scale(scale, scale);
   const lines = w < 720 ? ['Brief', 'Ready'] : ['BriefReady'];
-  const maxW = Math.min(w * (lines.length > 1 ? 0.84 : 0.9), 1280);
+  // The title leaves room round it for the sheet it is printed on.
+  const maxW = Math.min(w * (lines.length > 1 ? 0.76 : 0.74), 1180);
   let size = 400;
   ctx.font = `700 ${size}px "Zilla Slab", Georgia, serif`;
   const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));

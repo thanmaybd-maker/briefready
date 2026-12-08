@@ -19,7 +19,7 @@ type Phase = 'video' | 'wall' | 'wall-out' | 'dots' | 'ready' | 'enter' | 'tour'
 
 const WALL_MS = 4200;
 const LAST = ROOMS.length - 1;
-const STATION = ['coral', 'cobalt', 'indigo', 'day'] as const;
+const STATION = ['stone', 'graphite', 'indigo', 'day'] as const;
 
 export interface IntroProps {
   /** Make the app visible underneath (the overlay is still on top). */

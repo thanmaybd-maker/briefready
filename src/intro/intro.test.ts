@@ -142,6 +142,15 @@ describe('tour palettes', () => {
       expect(g > r + 24 && g > b + 24).toBe(false);
     }
   });
+
+  it('keeps stops 1 and 2 in neutral studio tones: no orange, pink or blue', () => {
+    for (const p of TOUR_PALETTES.slice(0, 2)) {
+      for (const c of [p.bg, p.top, p.bottom, p.glow]) {
+        const ch = [c >> 16, (c >> 8) & 255, c & 255];
+        expect(Math.max(...ch) - Math.min(...ch)).toBeLessThanOrEqual(36);
+      }
+    }
+  });
 });
 
 describe('software GL tier', () => {

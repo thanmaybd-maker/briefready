@@ -1,14 +1,16 @@
 /**
- * The glyph matrix (the Terminal reference: a picture printed in its own text). "BriefReady" is drawn in
- * thousands of characters of a real brief, already standing from the first frame, over a deep field of
- * round stars. Unclear words in that text keep the amber of an Unclear mark.
+ * The dot sheet (round 5, Thanmay's brief): the earlier field's sheet, a dotted product window that rains
+ * in under gravity and lands with a spring bounce, now with "BriefReady" printed inside it in thousands of
+ * characters of a real brief (the Terminal reference: a picture made of its own text) instead of nameless
+ * dots. Unclear words in that text keep the amber of an Unclear mark. A deep field of round stars sits
+ * around the sheet; the sheet sits behind the letters so the camera lean shows the depth between them.
  *
- * Interaction: the pointer pushes glyphs away as it moves; pressing opens a gravity well that pulls them
- * in, swirling and rising toward the camera; letting go springs them home in a ripple. The camera leans
- * with the pointer so the depth shows. Works with mouse, pen and touch.
+ * Interaction: the pointer pushes the letters and the sheet away as it moves; pressing opens a gravity well
+ * that pulls them in, swirling and rising toward the camera; letting go springs them home in a ripple.
+ * Works with mouse, pen and touch.
  *
- * resolve() pulls every glyph onto its exact letter cell and crossfades it into the solid title (the
- * same mask the glyphs were sampled from, so they line up); exit() then pushes the title through.
+ * resolve() pulls every glyph onto its exact letter cell and crossfades it into the solid title (the same
+ * mask the glyphs were sampled from, so they line up) while the sheet fades; exit() pushes the title through.
  *
  * Physics runs on the CPU in typed arrays (semi-implicit Euler, fixed 1/120 s substeps); WebGL only draws.
  */
@@ -90,6 +92,11 @@ const hex = (h: number): [number, number, number] => [((h >> 16) & 255) / 255, (
 const INK = hex(0xf6f4ee);
 const AMBER = hex(0xffb938);
 const STAR = hex(0xb9bcc6);
+/** The sheet: a bright dotted border and header marks, like the product window of the earlier field. */
+const SHEET_EDGE = hex(0xeceae4);
+const SHEET_MARK = hex(0xf6f4ee);
+/** The sheet sits behind the letters, so the camera lean shows the depth between them. */
+const SHEET_Z = -26;
 
 /** Sprite size relative to the line height (glyphs fill 54/64 of a sprite): letters read as solid. */
 const CELL = 1.32;
@@ -120,16 +127,18 @@ const FRAG = /* glsl */ `
   uniform vec2 uGrid;
   uniform float uFade;
   uniform float uStars;
+  uniform float uSheet;
   varying vec3 vColor;
   varying float vAlpha;
   varying float vGlyph;
   void main() {
     float a;
     if (vGlyph < -0.5) {
+      // Round dots: the deep star field (-1) and the sheet the title sits on (-2), each with its own fade.
       vec2 c = gl_PointCoord - 0.5;
       float r = length(c);
       if (r > 0.5) discard;
-      a = (smoothstep(0.5, 0.18, r) + exp(-r * r * 18.0) * 0.6) * uStars;
+      a = (smoothstep(0.5, 0.18, r) + exp(-r * r * 18.0) * 0.6) * (vGlyph < -1.5 ? uSheet : uStars);
     } else {
       // A character from the atlas (16 columns; the canvas is flipped on upload).
       float col = mod(vGlyph, uGrid.x);
@@ -230,6 +239,7 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
       uScale: { value: 1 },
       uFade: { value: 1 },
       uStars: { value: 1 },
+      uSheet: { value: 1 },
       uAtlas: { value: atlas },
       uGrid: { value: new THREE.Vector2(GLYPH_COLS, GLYPH_ROWS) },
     },
@@ -269,6 +279,9 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
   let alp = new Float32Array(0);
   let alpT = new Float32Array(0);
   let delay = new Float32Array(0);
+  /** 1 once a dot has fallen onto its spot (the spring takes over from gravity). */
+  let landed = new Uint8Array(0);
+  let nSheet = 0;
   let from = new Float32Array(0);
   let started = 0;
   let isSettled = false;
@@ -282,6 +295,7 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
     mode = 'live';
     material.uniforms.uFade!.value = 1;
     material.uniforms.uStars!.value = 1;
+    material.uniforms.uSheet!.value = 1;
     titleMat.opacity = opts.reduced ? UNDERLAY : 0;
     const mask = wordmarkMask(W, H, Math.max(1, dpr));
     titleTex?.dispose();
@@ -316,13 +330,42 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
     }
     nText = slots.length;
     const printed = printText(nText, FILL_TEXT);
-    // The deep field of stars around the title, for parallax.
+    // The sheet the title is printed on (the earlier field's product window): a dotted border with header
+    // marks, in screen px, padded round the title and kept on screen.
+    const tb = { x0: titleBox.x - titleBox.w / 2 + W / 2, x1: titleBox.x + titleBox.w / 2 + W / 2, y0: H / 2 - titleBox.y - titleBox.h / 2, y1: H / 2 - titleBox.y + titleBox.h / 2 };
+    const padX = Math.max(28, Math.min(80, titleBox.h * 0.5));
+    const sheet = {
+      x0: Math.max(12, tb.x0 - padX), x1: Math.min(W - 12, tb.x1 + padX),
+      y0: Math.max(12, tb.y0 - Math.max(44, titleBox.h * 0.62)), y1: Math.min(H - 12, tb.y1 + Math.max(40, titleBox.h * 0.55)),
+    };
+    const sheetDots: { x: number; y: number; mark: boolean }[] = [];
+    const edgeStep = W < 720 ? 7 : 9;
+    const run = (x0: number, x1: number, y: number, mark: boolean) => { for (let x = x0; x <= x1; x += edgeStep) sheetDots.push({ x, y, mark }); };
+    run(sheet.x0, sheet.x1, sheet.y0, false);
+    run(sheet.x0, sheet.x1, sheet.y1, false);
+    for (let y = sheet.y0 + edgeStep; y < sheet.y1; y += edgeStep) {
+      sheetDots.push({ x: sheet.x0, y, mark: false });
+      sheetDots.push({ x: sheet.x1, y, mark: false });
+    }
+    // Header marks inside the top edge (app name left, place right) and a small block bottom left.
+    const markStep = 4.5;
+    const mrun = (x0: number, len: number, y: number) => { for (let x = x0; x <= x0 + len; x += markStep) sheetDots.push({ x, y, mark: true }); };
+    const hy = sheet.y0 + Math.min(22, (tb.y0 - sheet.y0) * 0.45);
+    mrun(sheet.x0 + 22, Math.min(90, (sheet.x1 - sheet.x0) * 0.12), hy);
+    mrun(sheet.x1 - 22 - Math.min(64, (sheet.x1 - sheet.x0) * 0.08), Math.min(64, (sheet.x1 - sheet.x0) * 0.08), hy);
+    const by = sheet.y1 - Math.min(20, (sheet.y1 - tb.y1) * 0.45);
+    for (let r = 0; r < 3; r++) mrun(sheet.x0 + 22, Math.min(54, (sheet.x1 - sheet.x0) * 0.07), by - r * markStep);
+    nSheet = sheetDots.length;
+    // The deep field of stars around the sheet, for parallax; the sheet itself stays dark inside.
     const stars: { x: number; y: number; z: number }[] = [];
     const fs = W < 720 ? 20 : 26;
     for (let y = fs / 2; y < H; y += fs) {
-      for (let x = fs / 2; x < W; x += fs) stars.push({ x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 10, z: -80 - Math.random() * 700 });
+      for (let x = fs / 2; x < W; x += fs) {
+        if (x > sheet.x0 - 8 && x < sheet.x1 + 8 && y > sheet.y0 - 8 && y < sheet.y1 + 8) continue;
+        stars.push({ x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 10, z: -80 - Math.random() * 700 });
+      }
     }
-    count = nText + stars.length;
+    count = nText + nSheet + stars.length;
     pos = new Float32Array(count * 3);
     vel = new Float32Array(count * 3);
     home = new Float32Array(count * 3);
@@ -346,8 +389,20 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
       alpT[i] = printed.amber[i] || s.edge ? 1 : 0.84 + Math.random() * 0.16;
       delay[i] = (s.x / W) * 0.35;
     });
-    stars.forEach((st, j) => {
+    sheetDots.forEach((d, j) => {
       const i = nText + j;
+      const o = i * 3;
+      home[o] = wx(d.x);
+      home[o + 1] = wy(d.y);
+      home[o + 2] = SHEET_Z;
+      gly[i] = -2;
+      col.set(d.mark ? SHEET_MARK : SHEET_EDGE, o);
+      siz[i] = d.mark ? 3.4 : 3;
+      alpT[i] = d.mark ? 0.95 : 0.72;
+      delay[i] = (d.x / W) * 0.35;
+    });
+    stars.forEach((st, j) => {
+      const i = nText + nSheet + j;
       const o = i * 3;
       home[o] = wx(st.x);
       home[o + 1] = wy(st.y);
@@ -358,19 +413,30 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
       alpT[i] = 0.38;
       delay[i] = Math.random() * 0.4;
     });
+    landed = new Uint8Array(count);
     for (let i = 0; i < count; i++) {
       const o = i * 3;
       if (opts.reduced) {
         pos.set([home[o]!, home[o + 1]!, home[o + 2]!], o);
         alp[i] = alpT[i]!;
+        landed[i] = 1;
         continue;
       }
-      // The title is already standing on the first frame, just loose: each glyph a few px off its cell,
-      // drifting in from depth, fading up from 40 %.
-      pos[o] = home[o]! + (Math.random() - 0.5) * 26;
-      pos[o + 1] = home[o + 1]! + (Math.random() - 0.5) * 26;
+      if (i < nText + nSheet) {
+        // The letters and their sheet rain in from just above the top edge, left to right, and land with a
+        // small spring bounce, as the earlier field did. Short drop, so the title stands within a second.
+        pos[o] = home[o]! + (Math.random() - 0.5) * 40;
+        pos[o + 1] = H / 2 + 20 + Math.random() * H * 0.35;
+        pos[o + 2] = home[o + 2]! + (Math.random() - 0.5) * 120;
+        alp[i] = alpT[i]! * 0.75;
+        continue;
+      }
+      // Stars drift in from depth where they are.
+      pos[o] = home[o]!;
+      pos[o + 1] = home[o + 1]!;
       pos[o + 2] = home[o + 2]! - 60 - Math.random() * 160;
       alp[i] = alpT[i]! * 0.4;
+      landed[i] = 1;
     }
     geometry.dispose();
     geometry = new THREE.BufferGeometry();
@@ -458,12 +524,14 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
         material.uniforms.uFade!.value = 1 - fade;
         titleMat.opacity = UNDERLAY + (1 - UNDERLAY) * fade;
         material.uniforms.uStars!.value = 1 - fade * 0.5;
+        material.uniforms.uSheet!.value = 1 - fade;
       } else {
         const e = k * k * (3 - 2 * k);
         title.scale.set(titleBox.w * (1 + e * 0.35), titleBox.h * (1 + e * 0.35), 1);
         title.position.set(titleBox.x * (1 + e * 0.35), titleBox.y * (1 + e * 0.35), 0);
         titleMat.opacity = 1 - e;
         material.uniforms.uStars!.value = 0.5 * (1 - e);
+        material.uniforms.uSheet!.value = 0;
       }
     }
     if (count && !opts.reduced) {
@@ -473,7 +541,8 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
           acc -= SUB;
           for (let i = 0; i < count; i++) {
             if (t < delay[i]!) continue;
-            stepDot(pos, vel, home, i, SUB, false, pointer);
+            if (!landed[i] && pos[i * 3 + 1]! <= home[i * 3 + 1]! + 2) landed[i] = 1; // on its spot: the spring takes over
+            stepDot(pos, vel, home, i, SUB, !landed[i], pointer);
           }
         }
       } else if (mode === 'resolve') {
@@ -490,12 +559,12 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
       let moving = 0;
       for (let i = 0; i < count; i++) {
         if (t >= delay[i]!) alp[i] = alp[i]! + (alpT[i]! - alp[i]!) * fadeIn;
-        if (i < nText) {
+        if (i < nText + nSheet) {
           const o = i * 3;
-          if (Math.abs(vel[o]!) + Math.abs(vel[o + 1]!) + Math.abs(vel[o + 2]!) > 18) moving++;
+          if (!landed[i] || Math.abs(vel[o]!) + Math.abs(vel[o + 1]!) + Math.abs(vel[o + 2]!) > 18) moving++;
         }
       }
-      if (!isSettled && t > 0.7 && moving < Math.max(1, nText) * 0.03) isSettled = true;
+      if (!isSettled && t > 0.7 && moving < Math.max(1, nText + nSheet) * 0.03) isSettled = true;
       (geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
       (geometry.getAttribute('alpha') as THREE.BufferAttribute).needsUpdate = true;
     }
@@ -529,6 +598,7 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
         material.uniforms.uFade!.value = 0;
         titleMat.opacity = kind === 'resolve' ? 1 : 0;
         material.uniforms.uStars!.value = 0;
+        material.uniforms.uSheet!.value = 0;
         resolve();
         return;
       }

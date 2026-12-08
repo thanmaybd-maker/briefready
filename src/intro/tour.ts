@@ -1,13 +1,14 @@
 /**
  * The tour: four scenes along one camera path, each with its own object, palette and light (palettes and
- * reasons in gates/round4/PALETTES.md). No rooms or doors: the camera arcs from scene to scene through
- * open space while the background and fog change colour (through hue, never through grey).
+ * reasons in gates/round5/PALETTES.md). No rooms or doors: the camera arcs from scene to scene through
+ * open space while a studio backdrop (a lit gradient, a soft glow behind the object, a vignette) and the
+ * fog change with it.
  *
- * 1. The request: one sheet of paper taped to a bright coral wall, still, in soft daylight.
- * 2. The rules: on the way there the client's words lift off the paper and fly onto type blocks on cobalt.
- *    Every word gets a verdict chip, and the missing decisions are labelled empty sockets.
- * 3. The second look: a glass lens with real refraction over the line, which you can drag; a constellation
- *    of the on-device models turning behind it.
+ * 1. The request: one sheet of paper taped up in a pale stone studio, still, in soft daylight.
+ * 2. The rules: on the way there the client's words lift off the paper and fly onto type blocks in a
+ *    graphite studio. Every word gets a verdict chip, and the missing decisions are labelled empty sockets.
+ * 3. The second look: a magnifier over the line, which you can drag; a constellation of the on-device
+ *    models turning behind it.
  * 4. Your brief: cards fan out of a stack into the brief and a gold seal drops on it, in daylight.
  *
  * Text on objects is drawn on canvas textures; everything you read or press is HTML outside the canvas.
@@ -17,7 +18,14 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { easeInOutCubic } from './motion';
 
 interface Palette {
+  /** Fog colour, and the backdrop's average tone. */
   bg: number;
+  /** The studio backdrop: top and bottom of the sweep, the glow behind the object, and the vignette. */
+  top: number;
+  bottom: number;
+  glow: number;
+  glowR: number;
+  vignette: number;
   fogNear: number;
   fogFar: number;
   /** How much of the studio environment the metals and glass reflect. */
@@ -25,10 +33,13 @@ interface Palette {
 }
 
 export const TOUR_PALETTES: Palette[] = [
-  { bg: 0xff5f3d, fogNear: 45, fogFar: 150, env: 0.3 },
-  { bg: 0x2f4bd6, fogNear: 45, fogFar: 150, env: 0.35 },
-  { bg: 0x0b0d26, fogNear: 30, fogFar: 130, env: 0.4 },
-  { bg: 0xefe9df, fogNear: 45, fogFar: 160, env: 0.85 },
+  // Fog starts past the phone camera's distance (up to 64 units), so the paper is never washed out.
+  // Stone studio: warm pale stone, white paper, a soft daylight pool behind the sheet.
+  { bg: 0xdcd4c7, top: 0xe5dfd5, bottom: 0xc8bdad, glow: 0xf0ebe2, glowR: 0.42, vignette: 0.32, fogNear: 80, fogFar: 220, env: 0.3 },
+  // Graphite studio: deep neutral grey, the white type blocks lit from above.
+  { bg: 0x1d2026, top: 0x2b2f37, bottom: 0x111317, glow: 0x3e4450, glowR: 0.46, vignette: 0.55, fogNear: 80, fogFar: 220, env: 0.35 },
+  { bg: 0x0b0d26, top: 0x0b0d26, bottom: 0x0b0d26, glow: 0x0b0d26, glowR: 0.4, vignette: 0, fogNear: 30, fogFar: 130, env: 0.4 },
+  { bg: 0xefe9df, top: 0xefe9df, bottom: 0xefe9df, glow: 0xefe9df, glowR: 0.4, vignette: 0, fogNear: 45, fogFar: 160, env: 0.85 },
 ];
 
 /** Scene centres along the path, and where the camera stands for each (objects sit right of centre). */
@@ -61,19 +72,55 @@ function cameraFor(i: number, mobile: boolean, aspect = 0.46, width = 1440): { p
 }
 
 /**
- * Moves `out` from `a` to `b` along the shorter way round the colour wheel. Coral to cobalt then goes through
- * magenta and violet; a straight HSL lerp would cross green.
+ * The studio backdrop: a full-screen sweep drawn behind everything. A vertical gradient (the light falls
+ * from above), a soft glow behind the object, a vignette, and a little dither so the gradient never bands.
+ * Its colours are exact (no tone mapping), like the flat backgrounds it replaces.
  */
-export function lerpHue(out: THREE.Color, a: THREE.Color, b: THREE.Color, k: number): THREE.Color {
-  const ha = { h: 0, s: 0, l: 0 };
-  const hb = { h: 0, s: 0, l: 0 };
-  a.getHSL(ha);
-  b.getHSL(hb);
-  let dh = hb.h - ha.h;
-  if (dh > 0.5) dh -= 1;
-  if (dh < -0.5) dh += 1;
-  const h = (((ha.h + dh * k) % 1) + 1) % 1;
-  return out.setHSL(h, ha.s + (hb.s - ha.s) * k, ha.l + (hb.l - ha.l) * k);
+function makeBackdrop(glowAt: THREE.Vector2): { mesh: THREE.Mesh; u: { top: THREE.Color; bottom: THREE.Color; glow: THREE.Color; glowR: { value: number }; vig: { value: number }; aspect: { value: number } } } {
+  const top = new THREE.Color();
+  const bottom = new THREE.Color();
+  const glow = new THREE.Color();
+  const glowR = { value: 0.4 };
+  const vig = { value: 0 };
+  const aspect = { value: 1 };
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTop: { value: top }, uBottom: { value: bottom }, uGlow: { value: glow }, uGlowAt: { value: glowAt }, uGlowR: glowR, uVig: vig, uAspect: aspect },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 1.0, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uTop;
+      uniform vec3 uBottom;
+      uniform vec3 uGlow;
+      uniform vec2 uGlowAt;
+      uniform float uGlowR;
+      uniform float uVig;
+      uniform float uAspect;
+      varying vec2 vUv;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main() {
+        vec3 c = mix(uBottom, uTop, smoothstep(0.0, 1.0, vUv.y));
+        vec2 d = vUv - uGlowAt;
+        d.x *= uAspect;
+        c = mix(c, uGlow, exp(-dot(d, d) / (uGlowR * uGlowR)));
+        vec2 v = vUv - 0.5;
+        v.x *= min(uAspect, 1.6);
+        c *= 1.0 - uVig * dot(v, v);
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+        gl_FragColor.rgb += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+      }`,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -10;
+  return { mesh, u: { top, bottom, glow, glowR, vig, aspect } };
 }
 
 function textTexture(draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number): THREE.CanvasTexture {
@@ -158,9 +205,9 @@ interface RequestScene {
 }
 
 function buildRequest(root: THREE.Group, disposables: { dispose(): void }[]): RequestScene {
-  // The coral is the scene's own background; this wall only catches the paper's shadow (tinted, never
-  // grey), writes no depth and so never hides the flight to stop 2.
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.ShadowMaterial({ color: 0x6e1a06, opacity: 0.28, depthWrite: false }));
+  // The stone backdrop is drawn behind everything; this wall only catches the paper's shadow (a warm
+  // umber, never a cold grey), writes no depth and so never hides the flight to stop 2.
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.ShadowMaterial({ color: 0x3a2f24, opacity: 0.36, depthWrite: false }));
   wall.position.set(4, 0, -1.6);
   wall.receiveShadow = true;
   root.add(wall);
@@ -179,7 +226,8 @@ function buildRequest(root: THREE.Group, disposables: { dispose(): void }[]): Re
     p.setZ(i, bow + curl);
   }
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ map: withWords, roughness: 0.82 });
+  // A touch of the sheet's own light keeps it the whitest thing in the stone studio, so it never reads grey.
+  const mat = new THREE.MeshStandardMaterial({ map: withWords, roughness: 0.82, emissive: 0xffffff, emissiveMap: withWords, emissiveIntensity: 0.9 });
   const paper = new THREE.Mesh(geo, mat);
   paper.castShadow = true;
   paper.receiveShadow = true;
@@ -195,7 +243,7 @@ function buildRequest(root: THREE.Group, disposables: { dispose(): void }[]): Re
   tape.rotation.z = -0.05;
   paper.add(tape);
 
-  // Daylight from the upper left, a soft shadow on the coral, and a warm fill so nothing goes muddy.
+  // Daylight from the upper left, a soft shadow on the stone, and a warm fill so nothing goes muddy.
   const sun = new THREE.DirectionalLight(0xfff4e8, 1.55);
   sun.position.set(-14, 18, 22);
   sun.target = paper;
@@ -210,7 +258,7 @@ function buildRequest(root: THREE.Group, disposables: { dispose(): void }[]): Re
   sc.bottom = -16;
   sc.near = 1;
   sc.far = 80;
-  root.add(sun, new THREE.HemisphereLight(0xfff7f0, 0xff7a5c, 0.6));
+  root.add(sun, new THREE.HemisphereLight(0xfffaf2, 0xd6ccbd, 0.6));
 
   disposables.push(geo, withWords, without, mat, tapeMat, tape.geometry, wall.geometry, wall.material as THREE.Material);
   return {
@@ -225,6 +273,7 @@ function buildRequest(root: THREE.Group, disposables: { dispose(): void }[]): Re
     },
     showWords: (on) => {
       mat.map = on ? withWords : without;
+      mat.emissiveMap = mat.map;
       mat.needsUpdate = true;
     },
   };
@@ -303,8 +352,9 @@ function chip(text: string, verdict: Verdict, disposables: { dispose(): void }[]
     else if (verdict === 'confirmed') ctx.fillStyle = '#14171f';
     else ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
     ctx.fill();
-    if (verdict === 'plain') {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+    if (verdict !== 'unclear') {
+      // Plain is an outline; Confirmed is solid ink with a light edge so it holds on the graphite.
+      ctx.strokeStyle = verdict === 'plain' ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.5)';
       ctx.lineWidth = 4;
       ctx.stroke();
     }
@@ -328,13 +378,13 @@ function buildRules(root: THREE.Group, disposables: { dispose(): void }[]): Rule
   set.scale.setScalar(0.62);
   set.position.set(4.6, 0.2, 0);
   root.add(set);
-  // The cobalt is the background; the floor only catches the blocks' shadows, in deep navy.
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.ShadowMaterial({ color: 0x0a1450, opacity: 0.32, depthWrite: false }));
+  // The graphite backdrop is drawn behind everything; the floor only catches the blocks' shadows.
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.ShadowMaterial({ color: 0x050608, opacity: 0.5, depthWrite: false }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(6, -2.4, -4);
   floor.receiveShadow = true;
   root.add(floor);
-  const stickMat = new THREE.MeshStandardMaterial({ color: 0x15225c, metalness: 0.35, roughness: 0.45 });
+  const stickMat = new THREE.MeshStandardMaterial({ color: 0x4a505c, metalness: 0.6, roughness: 0.38 });
   const sideMat = new THREE.MeshStandardMaterial({ color: 0xe3e6ee, roughness: 0.7 });
 
   const words: { word: string; verdict: Verdict }[] = [
@@ -391,9 +441,9 @@ function buildRules(root: THREE.Group, disposables: { dispose(): void }[]): Rule
   const sw = (total - gap * 3) / 4;
   const sockets = missing.map((label, i) => {
     const m = plate(sw, 2.3, (ctx, w, h) => {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = '#ff8a6b';
+      ctx.strokeStyle = 'rgba(246, 244, 238, 0.82)';
       ctx.lineWidth = 9;
       ctx.setLineDash([30, 20]);
       ctx.strokeRect(8, 8, w - 16, h - 16);
@@ -420,7 +470,7 @@ function buildRules(root: THREE.Group, disposables: { dispose(): void }[]): Rule
   sc.right = 22;
   sc.top = 16;
   sc.bottom = -16;
-  root.add(sun, new THREE.HemisphereLight(0xeef2ff, 0x2f4bd6, 0.55));
+  root.add(sun, new THREE.HemisphereLight(0xf4f5f8, 0x2b2f37, 0.6));
   disposables.push(stickMat, sideMat, floor.geometry, floor.material as THREE.Material, stick.geometry);
 
   const ease = (k: number) => {
@@ -461,36 +511,127 @@ interface LensScene {
   lens: THREE.Group;
   drag: { held: boolean; moved: boolean; target: THREE.Vector3 };
   tick: (t: number) => void;
+  /** Tells the glass where the eye is, once per frame before rendering. */
+  view: (camera: THREE.Camera) => void;
+}
+
+/** Canvas px per world unit on the line board: high enough that the magnifier still has detail to show. */
+const BOARD_PX = 170;
+const BOARD_W = 21;
+const BOARD_H = 6;
+const LENS_R = 3.4;
+
+/**
+ * The magnifier's glass. It does not refract a blurred copy of the screen: it finds the point on the board
+ * behind each pixel, pulls it toward the lens centre (stronger toward the rim, as a real convex lens does)
+ * and reads the board's own high-resolution texture there, so the enlarged text stays sharp. A faint
+ * colour split at the rim, a darkened edge and a soft highlight make it read as glass.
+ */
+function magnifierMaterial(map: THREE.Texture, bgColor: THREE.Color): { mat: THREE.ShaderMaterial; cam: THREE.Vector3; centre: THREE.Vector3; boardInv: THREE.Matrix4 } {
+  const cam = new THREE.Vector3();
+  const centre = new THREE.Vector3();
+  const boardInv = new THREE.Matrix4();
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: map },
+      uBoardInv: { value: boardInv },
+      uBoardHalf: { value: new THREE.Vector2(BOARD_W / 2, BOARD_H / 2) },
+      uCam: { value: cam },
+      uCentre: { value: centre },
+      uMag: { value: 1.7 },
+      uBg: { value: bgColor },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vWorld = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform mat4 uBoardInv;
+      uniform vec2 uBoardHalf;
+      uniform vec3 uCam;
+      uniform vec3 uCentre;
+      uniform float uMag;
+      uniform vec3 uBg;
+      varying vec3 vWorld;
+      varying vec2 vUv;
+      // Where the ray from the eye through a world point meets the board (board units, centre origin).
+      vec2 onBoard(vec3 p) {
+        vec3 o = (uBoardInv * vec4(uCam, 1.0)).xyz;
+        vec3 d = (uBoardInv * vec4(p, 1.0)).xyz - o;
+        return (o + d * (-o.z / d.z)).xy;
+      }
+      vec3 board(vec2 q) {
+        vec2 uv = q / (2.0 * uBoardHalf) + 0.5;
+        if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return uBg;
+        return texture2D(uMap, uv).rgb;
+      }
+      void main() {
+        vec2 c = vUv - 0.5;
+        float r = clamp(length(c) * 2.0, 0.0, 1.0);
+        vec2 mid = onBoard(uCentre);
+        vec2 off = (onBoard(vWorld) - mid) / (uMag * (1.0 + 0.14 * r * r));
+        float split = 0.016 * r * r * r;
+        vec3 col = vec3(board(mid + off * (1.0 + split)).r, board(mid + off).g, board(mid + off * (1.0 - split)).b);
+        col *= mix(1.0, 0.72, smoothstep(0.82, 1.0, r));
+        // A thin crescent of window light along the upper-left rim and one small hard glint, not a milky blob.
+        vec2 dir = c / max(length(c), 1e-4);
+        float crescent = smoothstep(0.78, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r)) * max(0.0, dot(dir, vec2(-0.62, 0.78)));
+        float glint = exp(-pow(length(c - vec2(-0.21, 0.25)) / 0.035, 2.0));
+        col += vec3(0.88, 0.94, 1.0) * (crescent * 0.32 + glint * 0.55);
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    toneMapped: false,
+  });
+  return { mat, cam, centre, boardInv };
 }
 
 function buildLens(root: THREE.Group, disposables: { dispose(): void }[]): LensScene {
+  // The line board is unlit: its gradient and glow are drawn into the texture, so the board and the view
+  // through the magnifier show exactly the same colours.
   const lineTex = textTexture((ctx, w, h) => {
-    ctx.fillStyle = '#12153a';
+    const k = BOARD_PX / (1400 / BOARD_W);
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#171a4c');
+    g.addColorStop(1, '#2a2873');
+    ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.font = '700 92px "Zilla Slab", Georgia, serif';
-    ctx.fillStyle = '#e7e9ff';
+    const glow = ctx.createRadialGradient(w * 0.3, h * 0.2, 0, w * 0.3, h * 0.2, w * 0.45);
+    glow.addColorStop(0, 'rgba(143, 211, 255, 0.16)');
+    glow.addColorStop(1, 'rgba(143, 211, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    ctx.font = `700 ${92 * k}px "Zilla Slab", Georgia, serif`;
+    ctx.fillStyle = '#eef0ff';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Build a modern website', 60, h / 2 - 40);
-    ctx.fillStyle = '#f2aa55';
-    ctx.fillText('quickly', 60, h / 2 + 70);
-    ctx.font = 'italic 400 48px "Spectral", Georgia, serif';
+    ctx.fillText('Build a modern website', 60 * k, h / 2 - 40 * k);
+    ctx.fillStyle = '#ffc247';
+    ctx.fillText('quickly', 60 * k, h / 2 + 70 * k);
+    ctx.font = `italic 400 ${48 * k}px "Spectral", Georgia, serif`;
     ctx.fillStyle = '#8fd3ff';
-    ctx.fillText('→ may set a launch date', 420, h / 2 + 76);
-  }, 1400, 400);
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(21, 6), new THREE.MeshStandardMaterial({ map: lineTex, roughness: 0.7 }));
+    ctx.fillText('→ may set a launch date', 420 * k, h / 2 + 76 * k);
+  }, BOARD_W * BOARD_PX, BOARD_H * BOARD_PX);
+  const boardMat = new THREE.MeshBasicMaterial({ map: lineTex, toneMapped: false });
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_H), boardMat);
   board.position.set(3, -1, -1);
   root.add(board);
 
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 1, thickness: 1.6, ior: 1.52, roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, attenuationColor: new THREE.Color(0xdde6ff), attenuationDistance: 6 });
+  const glass = magnifierMaterial(lineTex, new THREE.Color(TOUR_PALETTES[2]!.bg));
   const brass = new THREE.MeshStandardMaterial({ color: 0x9aa3b8, metalness: 0.9, roughness: 0.25 });
   const lens = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.6, 64), glass);
-  disc.rotation.x = Math.PI / 2;
+  const face = new THREE.Mesh(new THREE.CircleGeometry(LENS_R, 96), glass.mat);
+  face.position.z = 0.3;
   const ring = new THREE.Mesh(new THREE.TorusGeometry(3.45, 0.28, 24, 96), brass);
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 6, 24), brass);
   handle.position.set(3.6, -4.2, 0);
   handle.rotation.z = Math.PI / 5;
-  lens.add(disc, ring, handle);
+  lens.add(face, ring, handle);
   lens.position.set(0, -0.5, 2.6);
   root.add(lens);
 
@@ -522,7 +663,7 @@ function buildLens(root: THREE.Group, disposables: { dispose(): void }[]): LensS
   const rim = new THREE.PointLight(0x8b7bff, 900, 80);
   rim.position.set(14, -4, 8);
   root.add(key, rim, new THREE.AmbientLight(0x6a70c8, 0.25));
-  disposables.push(lineTex, board.geometry, disc.geometry, ring.geometry, handle.geometry, glass, brass, starGeo);
+  disposables.push(lineTex, boardMat, board.geometry, face.geometry, glass.mat, ring.geometry, handle.geometry, brass, starGeo);
 
   // Once someone grabs the lens it stays where they put it; until then it sweeps the line by itself.
   const drag = { held: false, moved: false, target: new THREE.Vector3(3, -0.5, 2.6) };
@@ -540,25 +681,34 @@ function buildLens(root: THREE.Group, disposables: { dispose(): void }[]): LensS
       }
       stars.rotation.y = t * 0.05;
     },
+    view: (camera) => {
+      board.updateWorldMatrix(true, false);
+      glass.boardInv.copy(board.matrixWorld).invert();
+      camera.getWorldPosition(glass.cam);
+      face.getWorldPosition(glass.centre);
+    },
   };
 }
 
 /* ---------- Scene 4: your brief ---------- */
 
+/** Card faces are drawn at twice their largest on-screen size, so labels and notes stay sharp. */
 function cardTexture(title: string, value: string, note: string): THREE.CanvasTexture {
-  return textTexture((ctx, w, h) => {
-    ctx.fillStyle = '#fcfaf6';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(10,10,10,0.55)';
-    ctx.font = '500 34px "Libre Franklin", system-ui, sans-serif';
-    ctx.fillText(title.toUpperCase(), 44, 70);
+  return textTexture((ctx) => {
+    ctx.fillStyle = '#fdfcf9';
+    ctx.fillRect(0, 0, 1280, 600);
+    ctx.fillStyle = '#5e5e58';
+    ctx.font = '600 44px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
+    ctx.letterSpacing = '5px';
+    ctx.fillText(title.toUpperCase(), 88, 132);
+    ctx.letterSpacing = '0px';
     ctx.fillStyle = '#0a0a0a';
-    ctx.font = '700 64px "Zilla Slab", Georgia, serif';
-    ctx.fillText(value, 44, 160);
-    ctx.font = 'italic 400 34px "Spectral", Georgia, serif';
-    ctx.fillStyle = note.startsWith('✓') ? '#0a0a0a' : '#81511a';
-    ctx.fillText(note, 44, 228);
-  }, 640, 300);
+    ctx.font = '700 124px "Zilla Slab", Georgia, serif';
+    ctx.fillText(value, 84, 310);
+    ctx.font = 'italic 400 64px "Spectral", Georgia, serif';
+    ctx.fillStyle = note.startsWith('✓') ? '#121212' : '#6f520c';
+    ctx.fillText(note, 88, 450);
+  }, 1280, 600);
 }
 
 function buildBrief(root: THREE.Group, disposables: { dispose(): void }[]): (t: number, enter: number) => void {
@@ -593,8 +743,9 @@ function buildBrief(root: THREE.Group, disposables: { dispose(): void }[]): (t: 
     ['Ask first', 'Go-live date?', 'Question for the client'],
   ].map(([a, b, c], i) => {
     const tex = cardTexture(a!, b!, c!);
-    // A little of the card's own light keeps the paper white under the tone mapping.
-    const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.32 });
+    // The printed face is unlit and skips tone mapping, so its greys stay the greys that were drawn
+    // (the lit, tone-mapped face washed the labels out). The edges still take the daylight.
+    const face = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
     const mesh = new THREE.Mesh(cardGeo, [face, edge]);
     mesh.scale.setScalar(0.76);
     mesh.castShadow = true;
@@ -616,6 +767,9 @@ function buildBrief(root: THREE.Group, disposables: { dispose(): void }[]): (t: 
     const t = 'READY';
     ctx.fillText(t, (cw - ctx.measureText(t).width) / 2, ch / 2);
   }, 512, 512);
+  // The cap's UVs run sideways once the seal is stood up; turn the print so READY reads left to right.
+  sealTex.center.set(0.5, 0.5);
+  sealTex.rotation = Math.PI / 2;
   const sealTop = new THREE.MeshStandardMaterial({ map: sealTex, metalness: 0.9, roughness: 0.3 });
   const seal = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.4, 64), [gold, sealTop, gold]);
   seal.rotation.x = Math.PI / 2;
@@ -677,7 +831,12 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   const scene = new THREE.Scene();
   const bg = new THREE.Color(TOUR_PALETTES[0]!.bg);
   scene.background = bg;
-  scene.fog = new THREE.Fog(bg.clone(), TOUR_PALETTES[0]!.fogNear, TOUR_PALETTES[0]!.fogFar);
+  const fog = new THREE.Fog(bg.clone(), TOUR_PALETTES[0]!.fogNear, TOUR_PALETTES[0]!.fogFar);
+  scene.fog = fog;
+  // The glow sits behind the object right of the panel on desktop; on a phone it sits above the object so
+  // the sheet keeps a darker ground under it.
+  const backdrop = makeBackdrop(opts.mobile ? new THREE.Vector2(0.5, 0.8) : new THREE.Vector2(0.66, 0.52));
+  scene.add(backdrop.mesh);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 600);
   // A soft studio environment so metal reads as metal and the lens has something to refract.
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -688,7 +847,40 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   roomEnv.dispose();
   pmrem.dispose();
 
-  const disposables: { dispose(): void }[] = [];
+  const disposables: { dispose(): void }[] = [backdrop.mesh.geometry];
+
+  /** Everything a scene's palette sets, so a move can blend from wherever the last one left off. */
+  interface Skin {
+    bg: THREE.Color;
+    top: THREE.Color;
+    bottom: THREE.Color;
+    glow: THREE.Color;
+    glowR: number;
+    vig: number;
+    fogNear: number;
+    fogFar: number;
+    env: number;
+  }
+  const skinOf = (p: Palette): Skin => ({ bg: new THREE.Color(p.bg), top: new THREE.Color(p.top), bottom: new THREE.Color(p.bottom), glow: new THREE.Color(p.glow), glowR: p.glowR, vig: p.vignette, fogNear: p.fogNear, fogFar: p.fogFar, env: p.env });
+  const u = backdrop.u;
+  const snapshot = (): Skin => ({ bg: bg.clone(), top: u.top.clone(), bottom: u.bottom.clone(), glow: u.glow.clone(), glowR: u.glowR.value, vig: u.vig.value, fogNear: fog.near, fogFar: fog.far, env: scene.environmentIntensity });
+  const lerp = THREE.MathUtils.lerp;
+  // A straight blend of every colour: stone to graphite reads as the studio lights going down, with no
+  // detour through another hue.
+  const blend = (a: Skin, b: Skin, k: number) => {
+    bg.copy(a.bg).lerp(b.bg, k);
+    u.top.copy(a.top).lerp(b.top, k);
+    u.bottom.copy(a.bottom).lerp(b.bottom, k);
+    u.glow.copy(a.glow).lerp(b.glow, k);
+    u.glowR.value = lerp(a.glowR, b.glowR, k);
+    u.vig.value = lerp(a.vig, b.vig, k);
+    fog.color.copy(bg);
+    fog.near = lerp(a.fogNear, b.fogNear, k);
+    fog.far = lerp(a.fogFar, b.fogFar, k);
+    scene.environmentIntensity = lerp(a.env, b.env, k);
+  };
+  blend(skinOf(TOUR_PALETTES[0]!), skinOf(TOUR_PALETTES[0]!), 1);
+
   const groups = CENTRES.map((c) => {
     const g = new THREE.Group();
     g.position.copy(c);
@@ -715,6 +907,10 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
       ctx.fillStyle = '#1a1310';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      // A paper-white halo keeps the ink readable while the studio dims from stone to graphite.
+      ctx.shadowColor = 'rgba(255, 253, 248, 0.95)';
+      ctx.shadowBlur = 22;
+      ctx.fillText(word, w / 2, h / 2 + 10);
       ctx.fillText(word, w / 2, h / 2 + 10);
     }, cw, 256);
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 });
@@ -852,6 +1048,7 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
     canvas.style.height = `${h}px`;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    u.aspect.value = w / h;
   };
   resize();
   window.addEventListener('resize', resize);
@@ -863,7 +1060,7 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   const look = startCam.look.clone();
   camera.lookAt(look);
   const enterAt = [performance.now(), -1, -1, -1];
-  let move: { from: THREE.Vector3; to: THREE.Vector3; mid: THREE.Vector3; lookFrom: THREE.Vector3; lookTo: THREE.Vector3; bgFrom: THREE.Color; bgTo: THREE.Color; pal: [Palette, Palette]; t0: number; ms: number; bridge: boolean; hue: boolean; done: () => void } | null = null;
+  let move: { from: THREE.Vector3; to: THREE.Vector3; mid: THREE.Vector3; lookFrom: THREE.Vector3; lookTo: THREE.Vector3; skin: [Skin, Skin]; target: number; late: boolean; t0: number; ms: number; bridge: boolean; done: () => void } | null = null;
   const intro = { from: camera.position.clone(), to: startCam.pos.clone(), t0: performance.now(), ms: opts.reduced ? 0 : 1400 };
 
   let raf = 0;
@@ -885,16 +1082,10 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
       const b = move.mid.clone().lerp(move.to, k);
       camera.position.copy(a.lerp(b, k));
       look.lerpVectors(move.lookFrom, move.lookTo, k);
-      // Stops 1 and 2: through hue the short way (coral, magenta, violet, cobalt), never through grey or
-      // green. The other moves keep their straight blend.
-      if (move.hue) lerpHue(bg, move.bgFrom, move.bgTo, k);
-      else bg.copy(move.bgFrom).lerp(move.bgTo, k);
+      // Between stops 1 and 2 the studio keeps its stone light while the words lift off and hang in front of
+      // you, and dims to graphite as they land: the in-between grey only lasts a moment.
+      blend(move.skin[0], move.skin[1], move.late ? THREE.MathUtils.smoothstep(k, 0.35, 0.95) : k);
       if (bridging && move.bridge) flyBridge(k);
-      const fog = scene.fog as THREE.Fog;
-      fog.color.copy(bg);
-      fog.near = THREE.MathUtils.lerp(move.pal[0].fogNear, move.pal[1].fogNear, k);
-      fog.far = THREE.MathUtils.lerp(move.pal[0].fogFar, move.pal[1].fogFar, k);
-      scene.environmentIntensity = THREE.MathUtils.lerp(move.pal[0].env, move.pal[1].env, k);
       if (k >= 1) {
         const done = move.done;
         move = null;
@@ -905,7 +1096,11 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
       const k = Math.min(1, (now - exitState.t0) / exitState.ms);
       camera.position.lerpVectors(exitState.from, exitState.to, easeInOutCubic(k));
       bg.lerp(APP_BG, 0.08);
-      (scene.fog as THREE.Fog).color.copy(bg);
+      u.top.lerp(APP_BG, 0.08);
+      u.bottom.lerp(APP_BG, 0.08);
+      u.glow.lerp(APP_BG, 0.08);
+      u.vig.value *= 0.92;
+      fog.color.copy(bg);
       exitState.cb(k);
       if (k >= 1) {
         const done = exitState.done;
@@ -914,11 +1109,15 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
       }
     }
     camera.lookAt(look);
+    // Only the scene in view (and the one a move is heading to) is drawn: the others would show as stray
+    // slivers on the horizon, such as stop 4's floor seen edge-on from stop 3.
+    groups.forEach((g, j) => (g.visible = j === current || (move !== null && j === move.target)));
     const since = (i: number) => (enterAt[i]! < 0 ? 0 : (now - enterAt[i]!) / 1000);
     request.tick(t);
     rules.tick(t, opts.reduced ? 5 : since(1));
     if (bridging && !move && current === 1) settleBridge(since(1));
     glass.tick(t);
+    if (current === 2 || move) glass.view(camera);
     tick4(t, opts.reduced ? 5 : since(3));
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
@@ -931,7 +1130,7 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
         const vw = host.clientWidth || window.innerWidth;
         const from = cameraFor(current, opts.mobile, camera.aspect, vw);
         const to = cameraFor(i, opts.mobile, camera.aspect, vw);
-        const pal: [Palette, Palette] = [TOUR_PALETTES[current]!, TOUR_PALETTES[i]!];
+        const target = TOUR_PALETTES[i]!;
         const mid = from.pos.clone().lerp(to.pos, 0.5).add(new THREE.Vector3(0, 9, 18));
         const finish = () => {
           current = i;
@@ -942,19 +1141,14 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
           request.showWords(i === 0);
           camera.position.copy(to.pos);
           look.copy(to.look);
-          bg.set(pal[1].bg);
-          const fog = scene.fog as THREE.Fog;
-          fog.color.copy(bg);
-          fog.near = pal[1].fogNear;
-          fog.far = pal[1].fogFar;
-          scene.environmentIntensity = pal[1].env;
+          blend(skinOf(target), skinOf(target), 1);
           finish();
           return;
         }
         const bridgeNow = current === 0 && i === 1;
         if (bridgeNow) startBridge();
         else if (i === 0) resetBridge();
-        move = { from: camera.position.clone(), to: to.pos, mid, lookFrom: look.clone(), lookTo: to.look, bgFrom: bg.clone(), bgTo: new THREE.Color(pal[1].bg), pal, t0: performance.now(), ms: 1700, bridge: bridgeNow, hue: current + i === 1, done: finish };
+        move = { from: camera.position.clone(), to: to.pos, mid, lookFrom: look.clone(), lookTo: to.look, skin: [snapshot(), skinOf(target)], target: i, late: current + i === 1, t0: performance.now(), ms: 1700, bridge: bridgeNow, done: finish };
       });
     },
     exit(ms: number, onProgress: (p: number) => void) {

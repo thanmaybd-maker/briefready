@@ -82,8 +82,8 @@
   outline: 2px solid var(--paper);
   outline-offset: 3px;
 }
-.intro--station-coral .tpanel :focus-visible,
-.intro--station-cobalt .tpanel :focus-visible,
+.intro--station-stone .tpanel :focus-visible,
+.intro--station-graphite .tpanel :focus-visible,
 .intro--station-day :focus-visible,
 .intro-skip--day:focus-visible {
   outline-color: #0a0a0a;
@@ -325,13 +325,14 @@
 }
 
 .tpanel {
-  /* Stop 1 (coral wall): a warm white card, ink text, a deep coral accent (AA on white). */
-  --t-bg: #fffdf9;
-  --t-ink: #1a1310;
-  --t-muted: #5e5048;
-  --t-rule: rgb(26 19 16 / 0.12);
-  --t-accent: #b8391b;
-  --t-card: #fff1ea;
+  /* Stop 1 (stone studio): a white card, near-black ink, a deep ochre accent (AA on white) that the
+     Unclear highlight and the stop-4 seal share. */
+  --t-bg: #ffffff;
+  --t-ink: #121212;
+  --t-muted: #5e5e58;
+  --t-rule: rgb(18 18 18 / 0.12);
+  --t-accent: #846810;
+  --t-card: #f6f3ec;
   position: absolute;
   left: max(24px, 4vw);
   top: 50%;
@@ -344,22 +345,23 @@
   border-radius: 10px;
   background: var(--t-bg);
   color: var(--t-ink);
-  box-shadow: 0 28px 70px -34px rgb(110 30 10 / 0.55);
+  box-shadow: 0 1px 2px rgb(40 32 20 / 0.08), 0 28px 70px -34px rgb(60 48 30 / 0.5);
   transition: opacity 260ms var(--ease-out), transform 260ms var(--ease-out), background-color 600ms var(--ease-in-out), color 600ms var(--ease-in-out);
 }
 .tpanel.is-moving {
   opacity: 0;
   transform: translateY(calc(-50% + 10px));
 }
-.intro--station-cobalt .tpanel {
-  /* Stop 2 (cobalt): a cool white card, navy ink, the cobalt itself as accent. */
+.intro--station-graphite .tpanel {
+  /* Stop 2 (graphite studio): the same white card, lifted harder off the dark. */
   --t-bg: #ffffff;
-  --t-ink: #0f1a3d;
-  --t-muted: #48536f;
-  --t-rule: rgb(15 26 61 / 0.12);
-  --t-accent: #2f4bd6;
-  --t-card: #eef1ff;
-  box-shadow: 0 28px 70px -34px rgb(10 20 90 / 0.6);
+  --t-ink: #121212;
+  --t-muted: #55565c;
+  --t-rule: rgb(18 18 18 / 0.12);
+  --t-accent: #846810;
+  --t-card: #f3f4f6;
+  border-color: rgb(255 255 255 / 0.12);
+  box-shadow: 0 30px 80px -28px rgb(0 0 0 / 0.7);
 }
 .intro--station-indigo .tpanel {
   --t-bg: #12143a;
@@ -378,19 +380,19 @@
   --t-card: #f3eee5;
   box-shadow: 0 30px 80px -36px rgb(80 60 20 / 0.45);
 }
-.intro--station-coral .ibtn--primary,
-.intro--station-cobalt .ibtn--primary,
+.intro--station-stone .ibtn--primary,
+.intro--station-graphite .ibtn--primary,
 .intro--station-day .ibtn--primary {
   background: #121212;
   color: #ffffff;
 }
-.intro--station-coral .ibtn--primary:hover:not(:disabled),
-.intro--station-cobalt .ibtn--primary:hover:not(:disabled),
+.intro--station-stone .ibtn--primary:hover:not(:disabled),
+.intro--station-graphite .ibtn--primary:hover:not(:disabled),
 .intro--station-day .ibtn--primary:hover:not(:disabled) {
   background: #000;
 }
-.intro--station-coral .ibtn--quiet,
-.intro--station-cobalt .ibtn--quiet,
+.intro--station-stone .ibtn--quiet,
+.intro--station-graphite .ibtn--quiet,
 .intro--station-day .ibtn--quiet {
   color: #0a0a0a;
   border-color: rgb(10 10 10 / 0.3);
@@ -495,7 +497,7 @@
 }
 .rchip--c { color: #ffffff; background: #14171f; }
 .rchip--u { color: #2b1d00; background: #ffc247; }
-.rchip--m { color: #b8391b; box-shadow: inset 0 0 0 1px #b8391b; }
+.rchip--m { color: #4a4a45; outline: 1px dashed #8a8a84; outline-offset: -1px; }
 .rdemo__eyebrow {
   margin: 0 0 6px;
   color: var(--t-accent);
