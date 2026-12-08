@@ -69,33 +69,34 @@ left behind.
   as an archive branch so nothing is left behind (its gateway work conflicts with the deployed Worker and
   stays out of `main`).
   CHECK: `git ls-remote origin main overnight`
-  EVIDENCE: Fast-forwarded without force to `18e159b04c2a182bc370786aaab91d4f6b4b9708` (followed by
-  independent live-QA polish commits `b8110e15a4b9beaaa005c2852339df689243e0a5` and
-  `531b03b8a562fdda8fa2ade58a46dc0b6f511d56`, synced with `origin/engine6` and `origin/main`);
-  `refs/heads/overnight` preserved at `573d9da27e3d8cfc832ff36529a7b912e8021a70`.
+  EVIDENCE: Fast-forwarded without force to `18e159b04c2a182bc370786aaab91d4f6b4b9708`, followed by
+  live-QA polish & backup failover commits `b8110e1`, `531b03b`, `f725a4f`, `f72df6b`, and
+  `f8eba3fbe5c4aa3f4dceaabc7a4a9a0393f99f7e` (synced across `origin/engine6` and `origin/main`, zero
+  secrets in git history); `refs/heads/overnight` preserved at `573d9da27e3d8cfc832ff36529a7b912e8021a70`.
 
 - [x] G9: GitHub Pages deploy for that SHA succeeds and the live site serves the new build (the Full Editor
   shows a "Checklist" tab).
-  EVIDENCE: GitHub Actions run `48172880000` for `531b03b` (`build: success`, `deploy: success`). Live static
-  endpoints (`/`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/og.png`) all return HTTP `200`, and live
-  Worker `briefready-gateway` (Version `8754177f-3288-4ec1-bd60-625def219bc0`) `/api/refine?check=1`
-  returns HTTP `200` with `gemini`, `gemini-fallback`, `groq`, and `openrouter` checked.
+  EVIDENCE: GitHub Actions run `48183816271` for `f8eba3f` (`build: success`, `deploy: success`). Live
+  static endpoints (`/`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/og.png`) all return HTTP `200`,
+  and live Worker `briefready-gateway` (Version `ad3d26c0-863d-4815-b1af-6546dc63eb91`, 8 encrypted
+  secrets: primary+backup `Gemini`, `Groq`, `OpenRouter` + `Cloudflare` Workers AI) returns HTTP `200` on
+  `GET /api/refine?check=1` with all 5 routes `ready`, `15/15` concurrent burst `200`, all 3 `POST` modes
+  (`decide`, `review`, `suggest`) `200`, and disallowed origin `403`.
 
 - [x] G10: Live judge QA on the deployed site, desktop and mobile: paste, review, full editor through all
   four steps with the forward buttons, finish; "Let AI decide"; copy. A separate agent checks the work it
   did not build.
   EVIDENCE: Independent Windows QA + live Chromium Playwright (`1352x800` desktop and `375x812` / `360x740`
   emulated touch mobile — note: mobile tested in Chromium emulation, not physical phone hardware):
-  (1) `browser` subagent audited `18e159b` live across desktop + mobile (Tour unclipped, ONNX + cloud AI
-  status `Ready`, vermilion `#cc3b1a` forward button `0px` centre offset, `:focus-visible` ring, reactive
-  `Copy brief`) and caught three defects fixed cleanly in `b8110e1` & `531b03b` (mobile edited checklist
-  row wrap, `0px` `.brief-field__head` overflow, manual `EDIT_FIELD` open-question sync, collapsed ledger
-  padding, and exact rule vs. ONNX attribution);
-  (2) Re-verified live on `531b03b` (`live-g10-verify.mjs` exit `0`, `live-judge-gate.mjs` exit `0`):
-  mobile edited textarea `269x85.6px` (`0px` overflow at `375px`/`360px`), 4 tabs fit in 1 row (`317/317`
-  & `302/302`), manual `Budget` edit cleared from Step 3 / `Still open` & synced into `Copy brief`,
-  desktop `#proof-ledger` `diff: 0`, `.brief-field__head` overflow `0`, vermilion button centre offset `0px`,
-  cold/warm ONNX ready (`22.4s`/`2.4s`), cloud + cloud-OFF `"Let AI decide all"` honest, `0` console/page errors.
+  on `f8eba3f` + Worker `ad3d26c0`, `live-final-hostile.mjs` (`HOSTILE_EXIT:0` across `desktop-1352`,
+  `mobile-375`, and `mobile-360`: `?intro=1` Tour 4 scenes + Replay/Skip, blank submit error, CRLF +
+  zero-width + billing/exclusion/hedge adversarial paste, all 9 export/copy buttons + `.md` download
+  `project-brief-website.md`, 4-step Full Editor layout/centring, mobile edited checklist `269x85.6px` /
+  `254x85.6px`, `.brief-field__head` `0px` overflow, `#proof-ledger` `diff: 0`, cross-request isolation,
+  `0` `429`s, `0` console/page errors), `5/5` simultaneous live browser tabs (`AI ready`, all 5 cloud rows
+  `Ready`, `0` `429`s), live clipboard-denied Step 3 `Copy brief` manual backup test, and
+  `live-judge-gate.mjs` (`GATE_EXIT:0`, cold/warm ONNX + 5 cloud rows + cloud-OFF `"Let AI decide all"` +
+  `beforeunload` reload reset).
 
 - [x] G11: Laptop checked for anything left behind: the Astra checkout and its worktrees; report what is
   local-only and why it is not pushed.
@@ -111,10 +112,10 @@ left behind.
 
 - [x] G12: Report: what changed against Antigravity's live build, commits, tests, Worker status, open
   issues.
-  EVIDENCE: Complete through `531b03b`: Windows `npm run verify` (`694` unit tests, `0` static violations,
-  Vite build clean), `tsc -p worker/tsconfig.json`, and full Playwright (`137` passed, `9` viewport skips,
-  `0` failed) all passed. Sets 9/8/7 (`0` false confirmations / `0` bad spans), 10k sweeps Seed A/B (`0`
-  invariant violations), `context-audit.mjs`, and `tuple-eval.mjs` all green. Open note: `mobile` checks
-  used Chromium mobile emulation rather than a physical phone handset, and upstream free-tier rate limits
-  (`Gemini` / `OpenRouter` occasional `429` burst) fall back cleanly across `Gemini`, `Groq`, `OpenRouter`,
-  `On-device AI`, and `BriefReady’s rules`.
+  EVIDENCE: Complete through `f8eba3f` + Worker `ad3d26c0-863d-4815-b1af-6546dc63eb91`: Windows
+  `npm run verify` (`48` unit test files, `68` files `0` static violations, clean Vite build),
+  `tsc -p worker/tsconfig.json`, and full Playwright (`137` passed, `9` viewport skips, `0` failed) all
+  passed. Sets 9/8/7 (`0` false confirmations / `0` bad spans), 10k sweeps Seed `20261208` & `424242`
+  (`0` invariant violations), `context-audit.mjs`, and `tuple-eval.mjs` all green. Open note: `mobile`
+  checks used Chromium mobile emulation rather than physical phone hardware; rotate pasted keys in
+  provider dashboards after judging completes.
