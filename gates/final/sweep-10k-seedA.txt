@@ -1,0 +1,9 @@
+messages: 10000, slowest: 87.1 ms; cold first call (module start-up, untimed): 164.8 ms; second call (regex native compile, untimed): 136.4 ms
+I1 crashes or slow: 0
+I2 quotes not verbatim: 0
+I3 confirmed inside a trap: 0 {}
+I4 negation recall: 3722/3722
+I5 CRLF changed the findings: 0
+I6 decorated paste broke a quote or confirmed a trap: 0
+I7 same text, different answer: 0
+I8 negation recall on decorated paste: 3722/3722
