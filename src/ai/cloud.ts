@@ -67,15 +67,32 @@ export interface CloudReadiness {
 const ALL_PROVIDERS = ['gemini', 'groq', 'openrouter'];
 
 /**
+ * The gateway answers a readiness check in at most about 30 s (two Gemini checks one after the other, plus
+ * the others in parallel); past this the page stops waiting.
+ */
+export const CLOUD_CHECK_TIMEOUT_MS = 40_000;
+
+/**
  * Asks the gateway to prove each provider with BriefReady's synthetic sample (never client text). The
  * gateway caches healthy checks for 5 minutes and failed ones for 10 seconds, so opening the page or
  * retrying missing providers does not spend healthy providers' quota.
  */
-export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: AbortSignal): Promise<CloudReadiness> {
+export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: AbortSignal, timeoutMs = CLOUD_CHECK_TIMEOUT_MS): Promise<CloudReadiness> {
   if (!endpoint) return { gateway: false, providers: [], unverified: false };
+  // A hung Worker or network must not leave the panel on "Checking" forever: past the time limit every
+  // provider reads "Did not answer in time" and the panel's own retry takes over.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const leave = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', leave, { once: true });
   try {
     const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}check=1`;
-    const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
+    const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal });
     if (r.status === 429) {
       return { gateway: true, unverified: false, rateLimited: true, providers: [] };
     }
@@ -98,7 +115,11 @@ export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: 
       providers: ALL_PROVIDERS.map((name) => ({ name, state: named.includes(name) ? 'unverified' : 'not-configured' })),
     };
   } catch {
-    return { gateway: true, unverified: false, providers: ALL_PROVIDERS.map((name) => ({ name, state: 'error' as const })) };
+    const state = timedOut ? ('timeout' as const) : ('error' as const);
+    return { gateway: true, unverified: false, providers: ALL_PROVIDERS.map((name) => ({ name, state })) };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', leave);
   }
 }
 
