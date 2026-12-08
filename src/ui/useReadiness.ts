@@ -32,7 +32,7 @@ export const READINESS_DELAY_MS = 100;
 /** Any failed local model check retries every 10 seconds. */
 export const LOCAL_RETRY_MS = [10_000, 10_000, 10_000, 10_000, 10_000, 10_000];
 /** Any timed-out, unrouted, or failing cloud provider retries every 10 seconds (matching gateway 10 s shaky cache). */
-export const CLOUD_RETRY_MS = [10_000, 10_000, 10_000, 10_000, 10_000, 10_000];
+export const CLOUD_RETRY_MS = [10_000, 10_000, 10_000, 10_000, 10_000, 15_000];
 
 const localOk = (report: LocalReadiness | null): report is LocalReadiness => !!report && report.checks.length > 0 && report.checks.every((c) => c.state !== 'failed');
 const cloudShaky = (result: CloudReadiness): boolean =>
