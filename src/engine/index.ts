@@ -9,7 +9,7 @@
  */
 import { buildReview } from './build';
 import { extract, renumber } from './extract';
-import { unwrapForReading } from './segment';
+import { foldPaste, unwrapForReading } from './segment';
 import type { Finding, Review } from './types';
 
 export interface AnalyzeOptions {
@@ -23,9 +23,13 @@ export function analyze(request: string, options: AnalyzeOptions = {}): Review {
   // and hard CRLF breaks become a single LF. Every quote span is then remapped to its exact UTF-16
   // offsets and sliced verbatim from the original request, so evidence stays 100% verbatim while
   // CRLF inputs behave identically to LF inputs.
-  const { text: reading, map } = unwrapForReading(text);
+  const unwrapped = unwrapForReading(text);
+  // Pasted text is folded too (curly quotes, odd spaces, invisible marks), so "don’t" and "If\u200b there"
+  // read like typed text; the folding map is composed with the line-break map.
+  const folded = foldPaste(unwrapped.text);
+  const reading = folded.text;
   const result = extract(reading, options.now ?? new Date());
-  if (reading !== text) restoreQuotes(result, text, map);
+  if (reading !== text) restoreQuotes(result, text, readingToOriginal(unwrapped.map, folded.map, reading.length));
   if (reading !== text || text.includes('\r') || /[\u00A0\u200B\uFEFF]/.test(text)) {
     for (const f of result.findings) {
       f.value = f.value.replace(/[\r\n\u00A0\u200B\uFEFF]+/g, ' ').replace(/ {2,}/g, ' ').trim();
@@ -56,8 +60,27 @@ function dropNestedExclusions(findings: Finding[]): Finding[] {
   });
 }
 
-/** Re-slices every span's text from the original request, remapping reading offsets when CRLF was normalised. */
-function restoreQuotes(value: unknown, original: string, map: number[] | null, seen = new WeakSet<object>()): void {
+/** Where reading offsets fall in the original text: starts and ends, after unwrapping and folding. */
+interface OffsetMap {
+  start: (i: number) => number;
+  end: (i: number) => number;
+}
+
+/**
+ * Composes the line-break map and the folding map. A quote's start maps to its first character; its end
+ * maps to just after its last character, so a quote never swallows an invisible mark the folding dropped.
+ */
+function readingToOriginal(unwrapMap: number[] | null, foldMap: number[] | null, readingLength: number): OffsetMap {
+  const unwrap = (i: number) => (unwrapMap ? (unwrapMap[i] ?? i) : i);
+  const fold = (i: number) => (foldMap ? (foldMap[Math.min(i, readingLength)] ?? i) : i);
+  return {
+    start: (i) => unwrap(fold(i)),
+    end: (i) => (foldMap && i > 0 ? unwrap(fold(i - 1) + 1) : unwrap(fold(i))),
+  };
+}
+
+/** Re-slices every span's text from the original request, remapping reading offsets to the original's. */
+function restoreQuotes(value: unknown, original: string, map: OffsetMap, seen = new WeakSet<object>()): void {
   if (!value || typeof value !== 'object' || seen.has(value)) return;
   seen.add(value);
   if (Array.isArray(value)) {
@@ -66,8 +89,8 @@ function restoreQuotes(value: unknown, original: string, map: number[] | null, s
   }
   const o = value as Record<string, unknown>;
   if (typeof o.start === 'number' && typeof o.end === 'number' && typeof o.text === 'string' && (o.doc === undefined || o.doc === 'request')) {
-    const start = map ? (map[o.start] ?? o.start) : o.start;
-    const end = map ? (map[o.end] ?? o.end) : o.end;
+    const start = map.start(o.start);
+    const end = Math.max(start, map.end(o.end));
     o.start = start;
     o.end = end;
     o.text = original.slice(start, end);
