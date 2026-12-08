@@ -10,6 +10,7 @@ export interface CloudAddition {
   quote: string;
   decision: DecisionKey;
   item: string;
+  provider?: string;
 }
 
 const LOOPBACK = /^(?:localhost|127\.0\.0\.1|\[::1\])$/;
@@ -118,9 +119,10 @@ export async function fetchSuggestions(input: SuggestRequest, signal: AbortSigna
  */
 export async function fetchAdditions(request: string, context: string, signal: AbortSignal, endpoint = refineEndpoint()): Promise<CloudAddition[]> {
   if (!endpoint) throw new Error('Gemini is not set up for this site.');
-  const data = await post<{ additions?: unknown }>(endpoint, { mode: 'review', request, context }, signal);
+  const data = await post<{ additions?: unknown; provider?: unknown }>(endpoint, { mode: 'review', request, context }, signal);
   if (!Array.isArray(data.additions)) throw new Error('Gemini did not return review items.');
-  return verifiedAdditions(data.additions, request);
+  const provider = typeof data.provider === 'string' ? PROVIDER_NAMES[data.provider] ?? 'AI' : 'Gemini';
+  return verifiedAdditions(data.additions, request).map((a) => ({ ...a, provider }));
 }
 
 export interface CloudDecision {

@@ -158,7 +158,6 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
     return () => controller.abort();
   }, [cloud, settled, reviewSeq]);
 
-  const fieldOf = (key: DecisionKey) => draft.fields.find((f) => f.key === key);
   const decided = useMemo(() => ORDER.map((key) => {
     const field = draft.fields.find((f) => f.key === key);
     if (!field?.value?.trim()) return null;
@@ -242,8 +241,7 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
   };
 
   const addCloud = (a: CloudAddition) => {
-    const current = fieldOf(a.decision)?.value?.trim();
-    dispatch({ type: 'EDIT_FIELD', key: a.decision, value: current ? `${current}; ${a.item}` : a.item });
+    dispatch({ type: 'ADD_CLOUD_ITEM', key: a.decision, item: a.item, source: a.provider ?? 'Gemini' });
     setHidden((m) => ({ ...m, [a.quote]: true }));
   };
 

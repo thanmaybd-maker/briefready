@@ -101,17 +101,31 @@ const LETTERS = ['A', 'B', 'C'];
  */
 export function clientMessage(draft: Draft): string {
   const qs = openQuestions(draft);
-  if (!qs.length) return 'Thanks for the details. I have everything I need to prepare a quote.\n';
-  const lines = [
-    'Hi! Thanks for sharing the project. A few quick questions so I can quote accurately.',
-    'Reply with the number and a letter, like “1A, 2C”, or just write your own answer.',
-    '',
-  ];
+  const assumed = draft.fields.filter((f) => f.decidedByAi && f.value?.trim());
+  if (!qs.length && !assumed.length) return 'Thanks for the details. I have everything I need to prepare a quote.\n';
+  const lines = qs.length
+    ? [
+      'Hi! Thanks for sharing the project. A few quick questions so I can quote accurately.',
+      'Reply with the number and a letter, like “1A, 2C”, or just write your own answer.',
+      '',
+    ]
+    : [
+      'Hi! Thanks for sharing the project. Before I prepare a quote, could you check what I have assumed?',
+      '',
+    ];
   qs.forEach((q, i) => {
     lines.push(`${i + 1}. ${q.text.replace(/\s+/g, ' ').trim()}`);
     clientOptions(q).forEach((o, j) => lines.push(`   ${LETTERS[j]}) ${o}`));
     lines.push('');
   });
+  if (assumed.length) {
+    lines.push('I have assumed the following. Tell me if any of it is wrong:');
+    for (const f of assumed) {
+      const text = (f.reviewAnswer ?? f.value!).replace(/\s+/g, ' ').trim();
+      lines.push(`- ${f.title}: ${text}`);
+    }
+    lines.push('');
+  }
   lines.push('Thanks!');
   return lines.join('\n') + '\n';
 }

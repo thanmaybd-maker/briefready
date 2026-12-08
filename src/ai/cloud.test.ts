@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { refineEndpoint, verifiedAdditions } from './cloud';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fetchAdditions, refineEndpoint, verifiedAdditions } from './cloud';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('refineEndpoint', () => {
   it('uses the configured Worker URL wherever the page is served', () => {
@@ -40,5 +44,24 @@ describe('verifiedAdditions', () => {
     const out = verifiedAdditions(items, long);
     expect(out).toHaveLength(6);
     expect(out[0]!.item).toHaveLength(160);
+  });
+});
+
+describe('fetchAdditions', () => {
+  it('attaches the responding provider name to each verified cloud addition', async () => {
+    const request = 'Please build a website for the Pine Quay print archive.';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({
+        provider: 'groq',
+        additions: [
+          { quote: 'the Pine Quay print archive', decision: 'features', item: 'Browsable print archive' },
+        ],
+      }),
+    }));
+    const items = await fetchAdditions(request, '', new AbortController().signal, '/api/refine');
+    expect(items).toEqual([
+      { quote: 'the Pine Quay print archive', decision: 'features', item: 'Browsable print archive', provider: 'Groq' },
+    ]);
   });
 });

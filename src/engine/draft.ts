@@ -103,6 +103,39 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
   });
 }
 
+/**
+ * Saves an accepted cloud-spotted requirement into one field with AI provenance intact so the brief
+ * tags it as an AI pick, reloads keep the tag, and client messages list it under assumptions to check.
+ */
+export function addCloudItem(d: Draft, key: DraftField['key'], item: string, source = 'Gemini'): Draft {
+  const v = item.trim();
+  if (!v) return d;
+  const tag = source.trim() || 'Gemini';
+  return {
+    ...d,
+    fields: d.fields.map((f) => {
+      if (f.key !== key) return f;
+      const base = f.value?.trim();
+      const value = !base ? v : base.toLowerCase().includes(v.toLowerCase()) ? base : `${base}; ${v}`;
+      const prevAnswer = f.answeredInReview && f.reviewAnswer?.trim() ? f.reviewAnswer.trim() : '';
+      const reviewAnswer = !prevAnswer
+        ? v
+        : prevAnswer.toLowerCase().includes(v.toLowerCase())
+          ? prevAnswer
+          : `${prevAnswer}; ${v}`;
+      return {
+        ...f,
+        value,
+        edited: value !== f.original,
+        answeredInReview: true,
+        decidedByAi: true,
+        decidedBy: tag,
+        reviewAnswer,
+      };
+    }),
+  };
+}
+
 /** Takes back an answer from the guided review or "Let AI decide": the field returns to the rules' value and its question comes back. */
 export function undoDecision(d: Draft, key: DraftField['key']): Draft {
   const field = d.fields.find((f) => f.key === key);
@@ -166,10 +199,10 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
   const next = createDraft(review);
   const fields = next.fields.map((f) => {
     const old = prev.fields.find((o) => o.key === f.key);
-    if (!old?.edited && !old?.answeredInReview) return f;
-    // An answer from the guided review keeps its source, so "Chosen by AI" and Undo survive a re-check.
-    const flags = old.answeredInReview
-      ? { answeredInReview: true, decidedByAi: old.decidedByAi ?? false, ...(old.decidedBy ? { decidedBy: old.decidedBy } : {}), answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
+    if (!old?.edited && !old?.answeredInReview && !old?.decidedByAi) return f;
+    // An answer from the guided review or a cloud addition keeps its source, so "Chosen by AI" and Undo survive a re-check.
+    const flags = old.answeredInReview || old.decidedByAi
+      ? { answeredInReview: Boolean(old.answeredInReview), decidedByAi: old.decidedByAi ?? false, ...(old.decidedBy ? { decidedBy: old.decidedBy } : {}), answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
       : {};
     return { ...f, value: old.value, edited: old.value !== f.original, ...flags };
   });

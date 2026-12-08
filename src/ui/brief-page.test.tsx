@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useReducer } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { analyze, createDraft, type Draft } from '../engine';
+import { analyze, createDraft, questionsMessage, type Draft } from '../engine';
+import type { CloudAddition } from '../ai/cloud';
+import { loadSession, saveSession } from '../utils/storage';
+import { clientMessage, updatedRequestText } from './changes';
 import { GuidedReview } from './GuidedReview';
+import { appReducer, deriveReview, INITIAL_STATE } from './state';
 import type { LocalAiState } from './useLocalAi';
 
-const cloud = vi.hoisted(() => ({ on: false, suggestions: [] as string[] }));
+const cloud = vi.hoisted(() => ({ on: false, suggestions: [] as string[], additions: [] as CloudAddition[] }));
 vi.mock('../ai/cloud', () => ({
   cloudAvailable: () => Promise.resolve(cloud.on),
-  fetchAdditions: () => Promise.resolve([]),
+  fetchAdditions: () => Promise.resolve(cloud.additions),
   fetchSuggestions: () => Promise.resolve(cloud.suggestions),
   // The batch call answers every point with the same mocked suggestion.
   fetchDecisions: (input: { questions: { id: string }[] }) =>
@@ -21,6 +26,7 @@ afterEach(() => {
   cleanup();
   cloud.on = false;
   cloud.suggestions = [];
+  cloud.additions = [];
 });
 
 const DONE: LocalAiState = { phase: 'done', progress: null, settledFor: null };
@@ -70,5 +76,90 @@ describe('"Let AI decide" with Gemini on', () => {
     await vi.waitFor(() => expect(dispatch.mock.calls.some(([a]) => a.type === 'DECIDE_QUESTION')).toBe(true));
     const action = dispatch.mock.calls.map(([a]) => a).find((a) => a.type === 'DECIDE_QUESTION');
     expect(action.answer).toBe('Around 40k, as the client said. Confirm the exact ceiling before quoting.');
+  });
+});
+
+describe('cloud Add provenance', () => {
+  it('saves an added cloud item with its AI provider tag, survives a reload, and lists it under assumptions in client messages', async () => {
+    const request = 'Please build a website for the Pine Quay print archive. Launch by 12 March.';
+    cloud.on = true;
+    cloud.additions = [
+      { quote: 'the Pine Quay print archive', decision: 'features', item: 'Browsable print archive', provider: 'Groq' } as CloudAddition,
+    ];
+    let latest = appReducer(appReducer(INITIAL_STATE, { type: 'SET_COMPOSER', text: request }), { type: 'REVIEW_REQUEST' });
+
+    function Harness() {
+      const [state, dispatch] = useReducer(appReducer, latest);
+      latest = state;
+      const review = deriveReview(state.reviewed, state.aiEnhanced)!;
+      return (
+        <GuidedReview
+          view="review"
+          review={review}
+          draft={state.draft!}
+          guide={state.guide}
+          reviewSeq={state.reviewSeq}
+          dispatch={dispatch}
+          localAi={DONE}
+          settled
+          onEditRequest={() => undefined}
+        />
+      );
+    }
+
+    render(<Harness />);
+    const addBtn = await screen.findByRole('button', { name: /Add\s*Browsable print archive/ });
+    await userEvent.click(addBtn);
+
+    const row = screen.getByText('Core features', { selector: 'dt' }).closest('.bp-row')!;
+    expect(row.textContent).toContain('Browsable print archive');
+    expect(row.textContent).toContain('Chosen by Groq · check it');
+    expect(row.textContent).not.toContain('Edited');
+
+    const field = latest.draft!.fields.find((f) => f.key === 'features')!;
+    expect(field.decidedByAi).toBe(true);
+    expect(field.decidedBy).toBe('Groq');
+
+    const review = deriveReview(latest.reviewed, latest.aiEnhanced)!;
+    expect(updatedRequestText(latest.draft!, review)).toContain('(AI pick, to confirm)');
+
+    const qMsg = questionsMessage(latest.draft!);
+    expect(qMsg).toContain('I have assumed the following. Tell me if any of it is wrong:');
+    expect(qMsg).toContain('- Core features: Browsable print archive');
+
+    const cMsg = clientMessage(latest.draft!);
+    expect(cMsg).toContain('I have assumed the following. Tell me if any of it is wrong:');
+    expect(cMsg).toContain('- Core features: Browsable print archive');
+
+    // Simulate a full sessionStorage reload (including a rebase triggered by an orphaned ai-* findingChange).
+    const mem = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => { mem.set(k, v); },
+      removeItem: (k: string) => { mem.delete(k); },
+      clear: () => { mem.clear(); },
+      key: (i: number) => [...mem.keys()][i] ?? null,
+      get length() { return mem.size; },
+    } as Storage;
+
+    expect(saveSession({
+      request: latest.reviewed!.text,
+      draft: latest.draft!,
+      findingChanges: [{ id: 'ai-qa-budget-1', userConfirmed: true }],
+      view: 'review',
+    }, storage)).toBe(true);
+
+    const loaded = loadSession(storage);
+    expect(loaded.ok).toBe(true);
+    expect(loaded.data).not.toBeNull();
+    const restored = appReducer(INITIAL_STATE, { type: 'RESTORE_SESSION', session: loaded.data! });
+    const restoredField = restored.draft!.fields.find((f) => f.key === 'features')!;
+    expect(restoredField.value).toContain('Browsable print archive');
+    expect(restoredField.decidedByAi).toBe(true);
+    expect(restoredField.decidedBy).toBe('Groq');
+    expect(questionsMessage(restored.draft!)).toContain('I have assumed the following.');
+    expect(questionsMessage(restored.draft!)).toContain('- Core features: Browsable print archive');
+    expect(clientMessage(restored.draft!)).toContain('I have assumed the following.');
+    expect(clientMessage(restored.draft!)).toContain('- Core features: Browsable print archive');
   });
 });
