@@ -56,6 +56,17 @@ function revealLedgerSpan(offset?: number): void {
 
 const TAB_ORDER: ResultsTab[] = ['brief', 'questions', 'findings'];
 
+/** Whether this page load is the person pressing refresh (not a first visit or a back/forward move). */
+function pageWasReloaded(): boolean {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (nav) return nav.type === 'reload';
+    return (performance as Performance & { navigation?: { type: number } }).navigation?.type === 1;
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const [state, dispatch] = useReducer(appReducer, INITIAL_STATE);
   // Derived from the previous render (React's "storing information from previous renders" pattern).
@@ -92,6 +103,12 @@ export function App() {
   useEffect(() => {
     if (didRestore.current) return;
     didRestore.current = true;
+    // Owner's acceptance rule (8 Dec 2026): an ordinary refresh starts over on the blank paste page. The
+    // intro is not replayed (it plays once per browser session), and copied or downloaded files are untouched.
+    if (pageWasReloaded()) {
+      clearSession();
+      return;
+    }
     const urlTab = readTabFromUrl();
     const { data, ok } = loadSession();
     if (!ok) {

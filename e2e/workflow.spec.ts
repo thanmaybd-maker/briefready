@@ -130,12 +130,8 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(clipAfterChecklist).toContain('Workshop calendar with Saturday classes');
     expect(await page.locator('#proof-ledger .proof-text').textContent()).toBe(POTTERY_REQUEST);
 
-    // Reload restores edited draft from sessionStorage
+    // A reload now starts over (owner's rule, 8 Dec 2026); e2e/refresh-reset.spec.ts covers it.
     trackInteraction = false;
-    await page.reload();
-    await expect(
-      page.locator('#checklist-section input[value="Workshop calendar with Saturday classes"]'),
-    ).toBeVisible();
 
     // Edit brief field -> Edited by you -> Reset restores generated value
     const deliverableField = page.getByLabel('Deliverable', { exact: true });

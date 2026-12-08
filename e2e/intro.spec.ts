@@ -123,7 +123,7 @@ test.describe('Intro timing and replay', () => {
     await expect(page.getByLabel('Client request')).toBeVisible();
   });
 
-  test('the BriefReady wordmark replays the intro over the current step; a reload keeps the step and skips it', async ({ page }) => {
+  test('the BriefReady wordmark replays the intro over the current step; a reload starts over without the intro', async ({ page }) => {
     await page.goto('/');
     await page.getByLabel('Client request').fill('Build a modern website quickly');
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
@@ -140,8 +140,10 @@ test.describe('Intro timing and replay', () => {
     await expect(changes).toBeVisible();
     await expect(wordmark).toBeFocused();
 
+    // Owner's rule (8 Dec 2026): an ordinary refresh clears the brief and shows the blank paste page.
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'What changed', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Client request')).toHaveValue('');
+    await expect(page.getByRole('heading', { name: 'What changed', exact: true })).toHaveCount(0);
     await expect(intro).toHaveCount(0);
   });
 });
