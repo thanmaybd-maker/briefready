@@ -53,9 +53,11 @@ function thirdPartyLead(st: Structure, clause: Range, c: Candidate): Range | nul
   const after = st.text.slice(clause.end, sentence.end);
   if (ADOPTED_RE.test(after)) return null;
   const suggestion = new RegExp(`^${SUGGEST_VERB}$`, 'i').test(m.groups.verb!.replace(/\s+/g, ' '));
-  const doubted = /\b(?:not\s+(?:sure|convinced|decided|agreed|approved|keen)|nothing\s+(?:is|has\s+been)\s+decided|no\s+decision|undecided|let'?s\s+see|we'?ll\s+see|on\s+the\s+fence|haven'?t\s+(?:decided|agreed)|has\s+not\s+(?:approved|agreed|decided)|up\s+to\s+you)\b/i.test(sentenceText);
+  const doubted = /\b(?:not\s+(?:sure|convinced|decided|agreed|approved|keen)|nothing\s+(?:is|has\s+been)\s+decided|no\s+decision|undecided|let'?s\s+see|we'?ll\s+see|on\s+the\s+fence|haven'?t\s+(?:decided|agreed)|has\s+not\s+(?:approved|agreed|decided)|up\s+to\s+you|(?:i|we)\s*(?:'ll|will|shall|need\s+to|have\s+to)\s+(?:confirm|check|decide|discuss|ask|talk)\b(?=[^.]*\b(?:first|later|with|before)\b)|let\s+me\s+(?:check|confirm|ask)|subject\s+to\s+(?:[\w-]+\s+)?approval|pending\s+(?:[\w-]+\s+)?approval|i\s+don'?t\s+care)\b/i.test(sentenceText);
   if (!suggestion && !m.groups.outsider && !doubted) return null;
-  return { start: from.start + m.index, end: Math.max(end, c.start <= clause.start ? end : clause.start) };
+  // The pattern's own leading whitespace is not part of the quote.
+  const start = from.start + m.index + (m[0].length - m[0].trimStart().length);
+  return { start, end: Math.max(end, c.start <= clause.start ? end : clause.start) };
 }
 const QUARTER_DEADLINE_RE = /\b(?:(?:end of |early |mid[- ]?|late )?Q[1-4](?:\s+\d{4})?)\b/gi;
 /** The verb of another event right before its date: "school reopens", "the board meets on". */
@@ -987,11 +989,17 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
         reason: 'About someone else\'s hosting, not who hosts this project.' });
       continue;
     }
-    const owned = HOSTING_OWNER_RE.test(clauseText);
+    // "I have no idea about hosting", "my partner says use AWS", "Can you do hosting?", "hosting maybe later":
+    // not knowing, someone else's idea, a question or a hedge leaves hosting open, whatever words it contains.
+    const open = HOSTING_UNKNOWN_RE.test(clauseText) ? 'The client does not know yet who hosts the project.'
+      : THIRD_PARTY_RE.test(clauseText) || ATTRIBUTED_RE.test(clauseText) ? 'Suggested by someone else; the client has not agreed to it yet.'
+        : /\?\s*$/.test(clauseText) || /^\s*(?:can|could|would|will|do|does|is|are|should|what|which|how|where|who)\b/i.test(clauseText) ? 'Asked as a question, not settled.'
+          : HEDGE_ONE.test(clauseText) ? 'Hedged, so hosting is not settled.' : null;
+    const owned = !open && HOSTING_OWNER_RE.test(clauseText);
     out.push({
       decision: 'hosting', value: clauseText, start: r.start, end: r.end, kind: 'statement',
       label: owned ? 'confirmed' : 'unclear',
-      reason: owned ? 'The request says who provides or sets up hosting and domain.' : 'Hosting or domain is mentioned, but not who provides it.',
+      reason: owned ? 'The request says who provides or sets up hosting and domain.' : open ?? 'Hosting or domain is mentioned, but not who provides it.',
     });
   }
 
@@ -1588,6 +1596,8 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
   return out;
 }
 
+/** Not knowing about hosting: "no idea about hosting", "hosting idk", "use whatever is cheap", "pata nahi". */
+const HOSTING_UNKNOWN_RE = /\b(?:no\s+(?:idea|clue)|idk|(?:i|we)\s+(?:don'?t|do\s+not)\s+know|not\s+sure|unsure|(?:haven'?t|have\s+not|not)\s+(?:yet\s+)?(?:thought|decided|figured|sure)|what\s+is\s+(?:that|this|it)|whatever\s+is\s+(?:cheap|cheapest|best|easy|easiest|fine)|kya\s+hai|pata\s+nahi|confused)\b/i;
 const OTHER_PERSON_HOSTING_RE = /^\s*(?:(?:my|our)\s+(?:friend|sister|brother|cousin|uncle|aunt|neighbou?r|colleague|mother|father|mom|mum|dad|wife|husband|relative|competitor|nephew|niece|son|daughter)s?|(?:a|one)\s+(?:friend|competitor)|(?:he|she|they))\s+(?:pays?|paid|uses?|used|has|had|have|spends?|got)\b/i;
 
 /** "forget that", "we are dropping it", "scrap that": takes back what was just asked for. */

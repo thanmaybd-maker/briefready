@@ -85,3 +85,53 @@ describe('text pasted from phones, WhatsApp and Word reads like typed text (swee
     expect(sig(run(deco))).toBe(sig(run(plain)));
   });
 });
+
+describe('someone else\'s idea stays open however the person is named (Set 9 first run)', () => {
+  const confirmedIn = (r: Review, decision: DecisionKey) => r.findings.filter((f) => on(f) && f.label === 'confirmed' && f.kind === 'item' && f.decision === decision);
+
+  it('a role typed without "my" or "the" ("treasurer says add …")', () => {
+    const r = run('Need a website for our dance school. treasurer says add a donation page.');
+    expect(confirmedQuoting(r, 'donation')).toEqual([]);
+  });
+
+  it('a possessive chain ("my manager\'s wife suggests …")', () => {
+    const r = run('We need a website for our tile showroom. My manager\'s wife suggests we use Wix.');
+    expect(confirmedIn(r, 'platform')).toEqual([]);
+  });
+
+  it('a title with a capitalised office before it, and "has asked for"', () => {
+    const r = run('Need an app for the cooperative. The District Collector has asked for a members area.');
+    expect(quoted(r, 'members area').some((f) => f.label === 'confirmed')).toBe(true);
+    const doubted = run('Need an app for the cooperative. The District Collector has asked for a members area, but I will check with the committee first.');
+    expect(confirmedQuoting(doubted, 'members area')).toEqual([]);
+  });
+
+  it('a voice-note filler before the person ("Hmm, my brother says use Hostinger")', () => {
+    const r = run('We need a website for our tuition classes. Hmm, my brother says use Hostinger.');
+    expect(confirmedIn(r, 'hosting')).toEqual([]);
+  });
+
+  it('the client\'s own item with "I will confirm with … first" is not settled', () => {
+    const r = run('We need a gallery page, but I will confirm with my partner first.');
+    expect(confirmedQuoting(r, 'gallery')).toEqual([]);
+  });
+});
+
+describe('hosting is settled only when the client says who provides it (Set 9 first run)', () => {
+  const hosting = (t: string) => run(t).findings.filter((f) => on(f) && f.decision === 'hosting');
+
+  it('not knowing is never a hosting decision', () => {
+    for (const t of ['Need a portfolio site. We have no clue about the domain.', 'Need a portfolio site. domain idk what that is', 'Need a portfolio site. Hosting, use whatever is cheapest.']) {
+      expect(hosting(t).filter((f) => f.label === 'confirmed')).toEqual([]);
+    }
+  });
+
+  it('"we will arrange hosting" settles it', () => {
+    const r = hosting('Need a portfolio site. The domain we will arrange ourselves.');
+    expect(r.some((f) => f.label === 'confirmed')).toBe(true);
+  });
+
+  it('a question about hosting is not settled', () => {
+    expect(hosting('Need a portfolio site. Can you also set up the hosting?').filter((f) => f.label === 'confirmed')).toEqual([]);
+  });
+});
