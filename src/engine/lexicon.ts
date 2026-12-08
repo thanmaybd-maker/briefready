@@ -8,6 +8,18 @@ import type { DecisionKey, DecisionMeta } from './types';
 /* ----------------------------------------------------------------------------
  * The 12 decisions, in the fixed question order of ruling 2.5.
  * ------------------------------------------------------------------------- */
+/** A phone platform stated by itself: "Android only", "iOS only", "Android and iPhone both". */
+const STORE_TARGET_RE = /\b(?:android|ios|iphone)\s+only\b|\b(?:android|ios|iphone)\s+(?:and|&|\/|\+)\s+(?:android|ios|iphone)\b/i;
+/** Whether an Android or iOS mention names the app's platform. */
+function phoneTarget(c: { match: string; before: string; after: string; sentence: string }): boolean {
+  if (/^\s*apps?\b/i.test(c.after)) return false;
+  // "iPhone users are very few", "iOS not needed": the platform that is ruled out or played down.
+  if (/^\s*(?:users?|people|phones?)?\s*(?:are|is)\s+(?:very\s+|too\s+|quite\s+)?(?:few|less|rare|not\s+many|not\s+(?:needed|required|necessary))\b|^\s*(?:not\s+(?:needed|required)|nahi)\b/i.test(c.after)) return false;
+  if (/\bapps?\b/i.test(c.sentence)) return true;
+  // Without the word "app" in the sentence, only the stated target itself counts ("Android only", "Android and iPhone both").
+  return /\bonly$/i.test(c.match) || /^\s*(?:and|&|\/|\+)\s*(?:android|ios|iphone)\b/i.test(c.after) || /\b(?:android|ios|iphone)\s*(?:and|&|\/|\+)\s*$/i.test(c.before);
+}
+
 export const DECISIONS: DecisionMeta[] = [
   { key: 'deliverable', title: 'Deliverable', tier: 'P0', order: 1 },
   { key: 'deadline', title: 'Deadline', tier: 'P0', order: 2 },
@@ -160,7 +172,12 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'features', value: 'SEO', re: /\b(?:seo|search engines?)\b/gi },
   { decision: 'features', value: 'Analytics', re: /\b(?:google )?analytics\b/gi },
   { decision: 'features', value: 'Order tracking', re: /\b(?:order tracking|track (?:their |my )?orders?)\b/gi, complex: true },
-  { decision: 'features', value: 'Notifications', re: /\b(?:(?:email |sms |push )?notifications?|sms alerts?)\b/gi },
+  { decision: 'features', value: 'Notifications', re: /\b(?:(?:email |sms |push |whats ?app )?notifications?|sms (?:alerts?|confirmations?|updates?|messages?)|(?:booking|order|payment|appointment|slot)\s+confirmations?\s+(?:by|via|on|through|over)\s+(?:sms|e-?mail|whats ?app))\b/gi },
+  // "reminders for vaccination dates", "fee reminders on WhatsApp", "send due-date reminders".
+  { decision: 'features', value: 'Reminders', re: /\b(?:(?:sms|e-?mail|whats ?app|automatic|auto|payment|fee|fees|appointment|vaccination|renewal|due[- ]date|class|medicine|follow[- ]up)\s+)?reminders?\b/gi,
+    accept: (c) => !/\b(?:a|just a|friendly|gentle|quick)\s+$/i.test(c.before) && !/^\s+(?:that|to\s+(?:you|me|myself))\b/i.test(c.after) },
+  // "an attendance tracker for teachers", "mark attendance", "attendance register".
+  { decision: 'features', value: 'Attendance tracking', re: /\b(?:attendance\s+(?:tracker|tracking|register|system|module|records?|sheet|marking|reports?|app)|(?:track|mark|record|take)\s+(?:the\s+)?attendance)\b/gi },
   { decision: 'features', value: 'File uploads', re: /\b(?:file uploads?|upload (?:files|documents|resumes?|cvs?))\b/gi, complex: true },
   { decision: 'features', value: 'Responsive mobile layout', re: /\b(?:responsive(?: design| layout)?|mobile[- ](?:friendly|first|responsive)(?: layout| design)?|(?:look|looks|work|works|display|displays) (?:good|great|fine|well|properly|nicely) on (?:phones?|mobiles?|mobile phones?|tablets?|smartphones?))\b/gi },
   { decision: 'features', value: 'Subscriptions', re: /\b(?:subscriptions?|membership plans?|recurring payments?)\b/gi, complex: true },
@@ -259,8 +276,10 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'platform', value: 'Joomla', re: /\bjoomla\b/gi },
   { decision: 'platform', value: 'React Native', re: /\breact native\b/gi },
   // "android only for now", "for iOS and Android": the app's store targets are its platform.
-  { decision: 'platform', value: 'Android', re: /\bandroid(?:\s+only)?\b/gi, accept: (c) => !/^\s*apps?\b/i.test(c.after) && /\bapps?\b/i.test(c.sentence) },
-  { decision: 'platform', value: 'iOS', re: /\b(?:ios|iphone)(?:\s+only)?\b/gi, accept: (c) => !/^\s*apps?\b/i.test(c.after) && /\bapps?\b/i.test(c.sentence) },
+  // "Android only" or "Android and iPhone both" says the platform on its own, even in a chat line that does not
+  // repeat the word "app".
+  { decision: 'platform', value: 'Android', re: /\bandroid(?:\s+only)?\b/gi, accept: (c) => phoneTarget(c) },
+  { decision: 'platform', value: 'iOS', re: /\b(?:ios|iphone)(?:\s+only)?\b/gi, accept: (c) => phoneTarget(c) },
   { decision: 'platform', value: 'React', re: /\breact(?:\.?js)?\b/gi,
     // "built in React with a Node backend": after "in/on/using" it is the framework even when "with" follows.
     accept: (c) => !/^\s*native/i.test(c.after) && (/\b(?:in|on|using|via|built\s+(?:in|on|with))\s*$/i.test(c.before) || !/^\s*(?:to|with|smoothly|quickly|fast|well|when|on|properly|instantly)\b/i.test(c.after)) && (c.match[0] === 'R' || /react\.?js/i.test(c.match)) },
@@ -324,6 +343,8 @@ export interface StatementPattern {
 }
 
 const OWN = "(?:i|we)(?:'ll| will| can| shall| would)?(?: also)?";
+/** Languages a client may want the content in. */
+const LANG = '(?:Kannada|Hindi|English|Tamil|Telugu|Malayalam|Marathi|Gujarati|Bengali|Bangla|Punjabi|Odia|Oriya|Urdu|Assamese|Konkani|Tulu|Sanskrit|Nepali|Sinhala|Arabic|French|Spanish|German|Japanese|Chinese|Mandarin)';
 export const STATEMENT_PATTERNS: StatementPattern[] = [
   /* written content */
   { decision: 'content', value: 'Client writes the text', label: 'unclear', reason: 'The client says the text is not written yet, so its owner and date are open.',
@@ -335,6 +356,9 @@ export const STATEMENT_PATTERNS: StatementPattern[] = [
   { decision: 'content', value: 'Builder writes the text', label: 'confirmed', reason: 'The client asks the builder to write the content.',
     re: /\b(?:(?:you|freelancer|developer|designer)(?:'ll| will| should| would)? (?:write|create|draft)\b[^.;\n]{0,30}?\b(?:copy|content|text)|(?:need|want|include)s? (?:help with )?(?:copy ?writing|content writing)|original (?:copy|text|content))\b/gi },
 
+  { decision: 'content', value: 'Languages of the content', label: 'confirmed', reason: 'The client names the languages the content must be in.',
+    re: new RegExp(`\\b(?:(?:available|written|published|shown|displayed|both)\\s+)?in\\s+${LANG}(?:\\s*(?:,|&|\\/|\\band\\b|\\bplus\\b)\\s*${LANG})+\\b|\\b${LANG}(?:\\s*(?:,|&|\\/|\\band\\b)\\s*${LANG})+\\s+(?:pages?|versions?|content|text|site|website|app|screens?|languages?|both)\\b|\\b${LANG}\\s+(?:language\\s+)?only\\b|\\bonly\\s+(?:in\\s+)?${LANG}\\b`, 'gi') },
+
   /* visual assets */
   { decision: 'assets', value: 'Client has no logo or images yet', label: 'unclear', reason: 'The client says some brand assets do not exist yet.',
     re: /\b(?:(?:don'?t|do not|doesn'?t) have (?:a |any )?(?:\w+ ){0,2}?(?:logo|images|photos|pictures|brand)|no (?:logo|images|photos) yet)\b/gi },
@@ -342,6 +366,10 @@ export const STATEMENT_PATTERNS: StatementPattern[] = [
     re: /\b(?:(?:don'?t|do not|doesn'?t) have (?:a |any |the )?(?:\w+ ){0,2}?3d (?:models?|files?|assets?)|no 3d (?:models?|files?|assets?)(?: yet)?|(?:without|lack(?:ing)?) (?:a |any )?3d (?:models?|files?))\b/gi },
   { decision: 'assets', value: 'Client provides logo and images', label: 'confirmed', reason: 'The client says they will supply brand assets.',
     re: new RegExp(`\\b${OWN}\\s+(?:supply|provide|send|share|give|have|already have|own)\\b[^.;\\n]{0,55}?\\b(?:logos?|images|photos|photography|pictures|imagery|brand (?:colou?rs|guidelines|kit|assets|style guide)|style guide|palette|dielines?|barcodes?)\\b|\\b(?:logos?|images|photos|photography|pictures|style guide|brand (?:colou?rs|guidelines|kit|assets))\\b[^.;\\n]{0,35}?\\b(?:is|are) (?:ready|available|done|finali[sz]ed)\\b`, 'gi') },
+  { decision: 'assets', value: 'Client provides logo and images', label: 'confirmed', reason: 'The client says they already have, or will send, the brand assets.',
+    re: /\b(?:logos?|photos?|images|pictures|videos?|footage)\b[^.;?\n]{0,25}?\b(?:hamare|humare|hamaare|mere|apne)\s+paas\s+(?:hai|hain|he)\b|\b(?:logos?|photos?|images|videos?)\s+(?:hai|hain)\s+(?:already|ready)\b|\b(?:the\s+)?(?:logos?|photos?|images|pictures|videos?|footage)\b[^.;?\n]{0,40}?(?:,\s*|\s+)(?:will|'ll|can)\s+(?:send|share|give|provide|mail|forward)\b(?!\s+(?:you\s+)?(?:later|soon)?\s*\?)/gi },
+  { decision: 'assets', value: 'Client team makes the photos or videos', label: 'confirmed', reason: 'The client says someone on their side will shoot or record the visual material.',
+    re: /\b(?:(?:i|we)|(?:our|my)\s+[a-z][\w -]{0,25}?)\s+(?:will|'ll|can|shall)\s+(?:record|shoot|film|click|take|make|create|capture|provide|supply|send)\s+(?:all\s+)?(?:the\s+|our\s+)?(?:lesson\s+|product\s+|clinic\s+)?(?:videos?|photos?|images|pictures|footage|clips?)\b/gi },
   { decision: 'assets', value: 'Client brand assets to use', label: 'confirmed', reason: 'The client asks the builder to use brand assets they already have.',
     re: /\buse (?:our|my|the client'?s) (?:existing |current |own |official )?(?:brand colou?rs|colou?r palette|palette|logo|photos|images|fonts|brand guidelines|brand kit|style guide)\b/gi },
   { decision: 'assets', value: 'Builder sources images', label: 'confirmed', reason: 'The client asks the builder to source or create images.',

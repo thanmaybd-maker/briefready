@@ -1042,7 +1042,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
 const SCREEN_TAB_COUNT_RE =
   /\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:[- ](?:main|core|key|separate|distinct))?[- ](?:screens?|tabs?)\b/gi;
 const PAGE_LIST_CUE_RE =
-  /\b(?:pages?|sections?|screens?|tabs?)\s+(?:for|including|include|such as|like)\s+|\b(?:pages?|sections?|screens?|tabs?)\s*(?:\(\s*\d+\s*\))?\s*(?:only\s*)?:\s*/gi;
+  /\b(?:pages?|sections?|screens?|tabs?)\s+(?:for|including|include|such as|like|(?:are|will\s+be|should\s+be|would\s+be)(?=\s+[a-z][\w'’-]*(?:\s+[a-z][\w'’-]*)?\s*(?:,|&|\band\b|\bn\b)))\s+|\b(?:pages?|sections?|screens?|tabs?)\s*(?:\(\s*\d+\s*\))?\s*(?:only\s*)?:\s*/gi;
 const SITE_COLON_HOME_LIST_RE =
   /\b\d+[- ]page\b[^.:\n]{0,60}:\s*(?=Home\b)/gi;
 const SITE_PAREN_HOME_LIST_RE =
@@ -1155,7 +1155,8 @@ function pageNames(st: Structure): Candidate[] {
   const parseListRange = (listStart: number, listEnd: number, unitSuffix: 'page' | 'screen' | 'tab' | 'section' = 'page') => {
     let cursor = listStart;
     const listSlice = text.slice(listStart, listEnd);
-    const sepRe = /\s*(?:,\s*(?:and|or|aur)\s+|,|&|\band\b|\bor\b|\baur\b)\s*/gi;
+    // "home, about, treatments n contact": chat English writes "n" for "and".
+    const sepRe = /\s*(?:,\s*(?:and|or|aur|n)\s+|,|&|\band\b|\bor\b|\baur\b|\s\bn\b(?=\s))\s*/gi;
     for (const s of listSlice.matchAll(sepRe)) {
       pushListedPageItem(cursor, listStart + s.index, unitSuffix);
       cursor = listStart + s.index + s[0].length;
