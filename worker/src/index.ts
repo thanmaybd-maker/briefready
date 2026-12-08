@@ -32,6 +32,8 @@ interface Env {
 // One limiter per Worker isolate. Cloudflare may run several isolates, so this is a best-effort guard;
 // the Gemini free-tier quota is the hard ceiling.
 let limiter: Limiter | null = null;
+/** The readiness check calls every provider, so it has its own small per-caller budget (a faked Origin cannot drain quotas). */
+let checkLimiter: Limiter | null = null;
 const readiness = new ReadinessCache();
 
 function corsHeaders(origin: string): Record<string, string> {
@@ -75,8 +77,15 @@ export default {
     if (request.method === 'GET') {
       const base = { available, providers: [...(gemini ? ['gemini'] : []), ...extras.map((p) => p.name)] };
       if (url.searchParams.get('check') !== '1') return json(200, base, origin);
-      const r = await readiness.get(Date.now(), () => checkProviders({ gemini, extras, fetcher: (u, init) => fetch(u, init) }));
-      return json(200, { ...base, checks: r.checks, checkedAt: new Date(r.checkedAt).toISOString(), cached: r.cached }, origin);
+      checkLimiter ??= new Limiter(6, 4);
+      const checker = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      if (!checkLimiter.take(checker, Date.now())) return json(429, { error: 'Too many readiness checks. Try again in a minute.' }, origin);
+      try {
+        const r = await readiness.get(Date.now(), () => checkProviders({ gemini, extras, fetcher: (u, init) => fetch(u, init) }));
+        return json(200, { ...base, checks: r.checks, checkedAt: new Date(r.checkedAt).toISOString(), cached: r.cached }, origin);
+      } finally {
+        checkLimiter.release();
+      }
     }
     if (request.method !== 'POST') return json(405, { error: 'Use GET or POST.' }, origin);
     if (!available) return json(503, { error: 'No AI provider is configured.' }, origin);

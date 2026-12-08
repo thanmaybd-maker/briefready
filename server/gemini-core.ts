@@ -558,8 +558,8 @@ export async function checkProviders(options: { gemini?: { apiKey: string; model
 export class ReadinessCache {
   private value: { at: number; checks: ProviderCheck[] } | null = null;
   private running: Promise<ProviderCheck[]> | null = null;
-  /** A clean result is kept for `ttlMs`; one with a timeout or an unreachable provider only for `shakyTtlMs`, so a retry gets a fresh answer. */
-  constructor(private readonly ttlMs = 5 * 60_000, private readonly shakyTtlMs = 10_000) {}
+  /** A clean result is kept for `ttlMs`; one with a timeout or an unreachable provider for `shakyTtlMs` (a minute, so repeated checks cannot hammer a struggling provider), then asked again. */
+  constructor(private readonly ttlMs = 5 * 60_000, private readonly shakyTtlMs = 60_000) {}
   async get(now: number, run: () => Promise<ProviderCheck[]>): Promise<{ checks: ProviderCheck[]; checkedAt: number; cached: boolean }> {
     const shaky = this.value?.checks.some((c) => c.state === 'timeout' || c.state === 'error') ?? false;
     if (this.value && now - this.value.at < (shaky ? this.shakyTtlMs : this.ttlMs)) return { checks: this.value.checks, checkedAt: this.value.at, cached: true };

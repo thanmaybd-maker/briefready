@@ -93,4 +93,14 @@ describe('the Worker gateway as the browser meets it', () => {
     expect((await w.fetch(post(CANARY_INPUT), bare)).status).toBe(503);
     expect(sent).toEqual([]);
   });
+
+  it('repeated readiness checks from one caller are throttled (6 a minute) before any provider is called', async () => {
+    network({ gemini: geminiOk, 'gemini-fallback': geminiOk, groq: openAiOk, openrouter: openAiOk });
+    const w = await worker();
+    const req = () => new Request('https://gw.test/api/refine?check=1', { headers: { Origin: ORIGIN, 'CF-Connecting-IP': '198.51.100.9' } });
+    const codes: number[] = [];
+    for (let i = 0; i < 7; i++) codes.push((await w.fetch(req(), env)).status);
+    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 429]);
+    expect(sent).toHaveLength(4); // one real round of checks; the rest came from the cache or were refused
+  });
 });

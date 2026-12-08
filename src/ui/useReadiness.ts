@@ -24,8 +24,8 @@ const START: Readiness = { local: { state: 'checking', report: null }, cloud: { 
 export const READINESS_DELAY_MS = 1_200;
 /** A failed model check is tried again after these pauses (a dropped download or a busy CPU passes). */
 export const LOCAL_RETRY_MS = [4_000, 15_000, 45_000];
-/** An unreachable gateway or a provider that timed out is asked again after these pauses. */
-export const CLOUD_RETRY_MS = [15_000, 45_000];
+/** An unreachable gateway or a provider that timed out is asked again after these pauses (past the gateway's one-minute hold on a shaky result). */
+export const CLOUD_RETRY_MS = [65_000, 125_000];
 
 const localOk = (report: LocalReadiness | null): report is LocalReadiness => !!report && report.checks.length > 0 && report.checks.every((c) => c.state !== 'failed');
 const cloudShaky = (result: CloudReadiness): boolean => result.providers.some((p) => p.state === 'error' || p.state === 'timeout');
