@@ -90,7 +90,8 @@ describe('separate custom wording and presets across all 12 brief fields', () =>
     expect(field.value).toContain('Include printable allergen PDF');
 
     const plain = briefPlainText(draft, review);
-    expect(plain).toContain('Browsable menu gallery; Include printable allergen PDF (chosen by AI + custom wording, check it)');
+    // Each part keeps its own source: the AI pick names its provider, the freelancer's words are theirs.
+    expect(plain).toContain('Browsable menu gallery (chosen by Groq, check it); Include printable allergen PDF (custom wording)');
     expect(questionsMessage(draft)).toContain('I have assumed the following.');
     expect(questionsMessage(draft)).toContain('- Core features: Browsable menu gallery');
     expect(questionsMessage(draft)).not.toContain('Include printable allergen PDF');

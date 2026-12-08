@@ -3,7 +3,7 @@
  * Client text is never emitted as live HTML: Markdown escapes angle brackets
  * and the original request sits in a fenced block.
  */
-import type { Draft, Review } from './types';
+import type { Draft, DraftField, Review } from './types';
 import { TO_BE_CONFIRMED } from './types';
 
 const LABEL: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclear', missing: 'Missing' };
@@ -26,6 +26,39 @@ function fence(text: string): string {
 }
 
 const val = (v: string | null) => (v && v.trim() ? v : TO_BE_CONFIRMED);
+
+/** Who picked a field's answer, for the tag after it. */
+const pickedBy = (f: DraftField) => (f.decidedBy === 'Rules' ? 'BriefReady’s rules' : f.decidedBy?.trim() || 'AI');
+
+/**
+ * A field's text with each part tagged by where it came from. When an AI pick was added after the client's
+ * own words ("Online ordering; Order status by SMS"), the client's part and the AI's part are tagged
+ * separately, so an export never presents the client's words as an AI guess or the guess as theirs.
+ */
+function taggedValue(f: DraftField, wrap: (s: string) => string, clean: (s: string) => string): string {
+  const text = val(f.value);
+  const partsOf = (s: string | undefined) => new Set((s ?? '').split(/;\s+/).map((p) => p.trim().toLowerCase()).filter(Boolean));
+  const custom = partsOf(f.customWording);
+  const answered = f.answeredInReview || f.decidedByAi ? partsOf(f.reviewAnswer) : new Set<string>();
+  if (!custom.size && !answered.size) return clean(text);
+  // Each part of the value says where it came from: the client, an AI pick, a review answer or the
+  // freelancer's own wording. Neighbouring parts from the same place share one tag.
+  const tagOf = (part: string): string => {
+    const k = part.trim().toLowerCase();
+    if (custom.has(k)) return 'custom wording';
+    if (answered.has(k)) return f.decidedByAi ? `chosen by ${pickedBy(f)}, check it` : 'added during review';
+    return 'from the client';
+  };
+  const groups: { tag: string; parts: string[] }[] = [];
+  for (const part of text.split(/;\s+/)) {
+    const tag = tagOf(part);
+    const last = groups[groups.length - 1];
+    if (last && last.tag === tag) last.parts.push(part);
+    else groups.push({ tag, parts: [part] });
+  }
+  if (groups.length === 1 && groups[0]!.tag === 'from the client') return clean(text);
+  return groups.map((g) => `${clean(g.parts.join('; '))} ${wrap(g.tag)}`).join('; ');
+}
 const singleLine = (s: string) => s.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function briefMarkdown(draft: Draft, review: Review): string {
@@ -35,18 +68,9 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   lines.push('## Original request', '', fence(review.request), '');
   lines.push('## Brief', '');
   for (const f of draft.fields) {
-    const tag = f.decidedByAi && f.customWording
-      ? ' _(chosen by AI + custom wording, check it)_'
-      : f.decidedByAi
-        ? ' _(chosen by AI, check it)_'
-        : f.customWording
-          ? ' _(custom wording)_'
-          : f.answeredInReview
-            ? ' _(added during review)_'
-            : f.edited
-              ? ' _(edited)_'
-              : '';
-    lines.push(`- **${escapeMdInline(f.title)}:** ${escapeMdInline(val(f.value))}${tag}`);
+    const body = taggedValue(f, (s) => `_(${s})_`, escapeMdInline);
+    const extra = !f.customWording && !f.decidedByAi && !f.answeredInReview && f.edited ? ' _(edited)_' : '';
+    lines.push(`- **${escapeMdInline(f.title)}:** ${body}${extra}`);
   }
   lines.push('', checklistMarkdown(draft), '', '## Questions for the client', '');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${escapeMdInline(q.text)}`));
@@ -87,18 +111,7 @@ export function checklistMarkdown(draft: Draft): string {
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Draft - check before sending.`, ''];
   lines.push('ORIGINAL REQUEST', review.request, '', 'BRIEF');
-  for (const f of draft.fields) {
-    const tag = f.decidedByAi && f.customWording
-      ? ' (chosen by AI + custom wording, check it)'
-      : f.decidedByAi
-        ? ' (chosen by AI, check it)'
-        : f.customWording
-          ? ' (custom wording)'
-          : f.answeredInReview
-            ? ' (added during review)'
-            : '';
-    lines.push(`${f.title}: ${singleLine(val(f.value))}${tag}`);
-  }
+  for (const f of draft.fields) lines.push(`${f.title}: ${taggedValue(f, (s) => `(${s})`, singleLine)}`);
   lines.push('', checklistPlainText(draft), '', 'QUESTIONS FOR THE CLIENT');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
   return lines.join('\n').trim() + '\n';

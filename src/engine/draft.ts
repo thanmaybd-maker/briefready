@@ -98,6 +98,11 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const value = combine(f);
+      // An AI answer the field already held in the client's own words (or the person's edit) adds nothing:
+      // the question is settled, but the field keeps its real source instead of turning into an AI pick.
+      if (by === 'ai' && value === (f.answeredInReview ? f.original : f.value)?.trim()) {
+        return { ...f, value, edited: value !== f.original, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: questionId, reviewAnswer: undefined };
+      }
       return { ...f, value, edited: value !== f.original, answeredInReview: true, decidedByAi: by === 'ai', decidedBy: by === 'ai' ? source : undefined, answeredQuestionId: questionId, reviewAnswer: v };
     }),
     // The question is settled only when the answer was saved under the field it asks about. An answer
@@ -119,7 +124,9 @@ export function addCloudItem(d: Draft, key: DraftField['key'], item: string, sou
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const base = f.value?.trim();
-      const value = !base ? v : base.toLowerCase().includes(v.toLowerCase()) ? base : `${base}; ${v}`;
+      // Already there, in the client's words or an earlier answer: nothing to add, and no AI tag on them.
+      if (base && base.toLowerCase().includes(v.toLowerCase())) return f;
+      const value = !base ? v : `${base}; ${v}`;
       const prevAnswer = f.answeredInReview && f.reviewAnswer?.trim() ? f.reviewAnswer.trim() : '';
       const reviewAnswer = !prevAnswer
         ? v
