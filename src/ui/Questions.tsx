@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { META, questionsMessage, type Draft, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { withViewTransition } from '../utils/motion';
+import { ExportIconCluster } from './ExportIcons';
 import type { CopyFeedback } from './state';
 
 interface QuestionsProps {
@@ -63,11 +64,12 @@ export function Questions({
           </span>
           <button
             type="button"
-            className="btn btn--secondary"
+            className="btn btn--secondary btn--with-icons"
             disabled={isStale}
             onClick={handleCopyMessage}
           >
-            Copy as message
+            <span>Copy as message</span>
+            <ExportIconCluster kind="client" />
           </button>
         </div>
       </div>

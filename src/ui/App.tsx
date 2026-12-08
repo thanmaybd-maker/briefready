@@ -477,6 +477,7 @@ export function App() {
               onDismissFinished={() => setFinishedReview(false)}
               dispatch={dispatch}
               localAi={localAi}
+              readiness={readiness}
               settled={localSettled}
               onEditRequest={() => {
                 setFinishedReview(false);

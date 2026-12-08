@@ -56,7 +56,24 @@ export function AiStatus({ readiness }: { readiness: Readiness }) {
           {local.state === 'off' ? (
             <li className="ai-status__row"><span>On-device models</span><span>Off in this browser</span></li>
           ) : local.state === 'checking' ? (
-            <li className="ai-status__row"><span>On-device models</span><span>Loading and checking…</span></li>
+            <li className="ai-status__row ai-status__row--progress">
+              <span className="ai-status__stage-wrap">
+                <span>On-device models</span>
+                {local.progress ? (
+                  <progress
+                    className="ai-status__progress"
+                    max={100}
+                    value={local.progress.pct ?? undefined}
+                    aria-label="On-device model download progress"
+                  />
+                ) : null}
+              </span>
+              <span>
+                {local.progress?.stage === 'router' || local.progress?.stage === 'nli' || local.progress?.stage === 'qa'
+                  ? `Loading ${MODEL_NAME[local.progress.stage]}${local.progress.pct !== null ? ` · ${local.progress.pct}%` : '…'}`
+                  : local.progress?.status || 'Loading and checking…'}
+              </span>
+            </li>
           ) : checks.length ? checks.map((c) => (
             <li key={c.stage} className={`ai-status__row ai-status__row--${c.state === 'failed' ? 'bad' : 'ok'}`}>
               <span>{MODEL_NAME[c.stage]}</span><span>{modelLine(c)}{c.state === 'failed' && local.retrying ? ' · Trying again in 10s…' : ''}</span>

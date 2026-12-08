@@ -72,21 +72,102 @@ export interface PosterWall {
   stop(): void;
 }
 
-/** Mounts the wall into `host`. Returns null where WebGL is unavailable, so the caller can fall back. */
-export function startPosterWall(host: HTMLElement, opts: { reduced: boolean }): PosterWall | null {
+/** Renders an infinite-scrolling 2D fallback wall when WebGL is unavailable on a constrained device. */
+function startCanvasWallFallback(host: HTMLElement, atlasCanvas: HTMLCanvasElement, opts: { reduced: boolean }): PosterWall | null {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  canvas.className = 'intro-wall__canvas';
+  host.prepend(canvas);
+
+  let width = 1;
+  let height = 1;
+  let dpr = 1;
+  const resize = () => {
+    width = Math.max(1, host.clientWidth || window.innerWidth || 1);
+    const phone = width < 720;
+    height = Math.round(
+      Math.max((width * 414) / 1075, phone ? window.innerHeight * 0.62 : Math.min(window.innerHeight * 0.52, width * 1.1)),
+    );
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+  };
+  resize();
+
+  let scrollY = 0;
+  let boost = 0;
+  let last = performance.now();
+  let raf = 0;
+  let stopped = false;
+
+  const frame = (now: number) => {
+    if (stopped) return;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+    last = now;
+    const speed = (opts.reduced ? 0 : 38) + boost * 42;
+    scrollY += speed * dt;
+    boost *= Math.pow(0.85, dt * 60);
+    if (boost < 0.005) boost = 0;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, width, height);
+
+    const cols = width < 720 ? 4 : 8;
+    const gap = 8;
+    const tileW = (width - gap * (cols + 1)) / cols;
+    const tileH = tileW * (40 / 27) * 0.58;
+    const stepY = tileH + gap;
+    const offset = scrollY % stepY;
+    const cellW = atlasCanvas.width / POSTER.cols;
+    const cellH = atlasCanvas.height / POSTER.rows;
+    const visibleRows = Math.ceil(height / stepY) + 2;
+
+    for (let r = -1; r < visibleRows; r++) {
+      const y = height - (r + 1) * stepY - (stepY - offset);
+      for (let c = 0; c < cols; c++) {
+        const posterIdx = (((Math.floor(scrollY / stepY) + r + cols) * cols + c) % (POSTER.cols * POSTER.rows) + (POSTER.cols * POSTER.rows)) % (POSTER.cols * POSTER.rows);
+        const sx = (posterIdx % POSTER.cols) * cellW;
+        const sy = Math.floor(posterIdx / POSTER.cols) * cellH;
+        const x = gap + c * (tileW + gap);
+        ctx.drawImage(atlasCanvas, sx, sy, cellW, cellH, x, y, tileW, tileH);
+      }
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+
+  return {
+    nudge(deltaY: number) {
+      if (opts.reduced) return;
+      boost = Math.min(30, boost + Math.abs(deltaY) * 0.02);
+    },
+    resize,
+    stop() {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      canvas.remove();
+    },
+  };
+}
+
+/** Mounts the wall into `host`. Uses a 2D scrolling canvas fallback if WebGL is unavailable on the device. */
+export function startPosterWall(host: HTMLElement, opts: { reduced: boolean; mobile?: boolean }): PosterWall | null {
+  const isPhone = opts.mobile ?? (typeof window !== 'undefined' ? window.innerWidth < 720 : false);
+  let atlasCanvas = drawPosterAtlas({ scale: isPhone ? 0.5 : 1 });
+  if (!atlasCanvas) return null;
+
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
   } catch {
-    return null;
+    return startCanvasWallFallback(host, atlasCanvas, opts);
   }
-  let atlasCanvas = drawPosterAtlas();
-  if (!atlasCanvas) {
-    renderer.dispose();
-    return null;
-  }
-  // The atlas is 2112 × 2840; a GPU with a smaller texture limit gets a scaled copy instead of a black wall.
-  const maxTex = renderer.capabilities.maxTextureSize;
+  // If a GPU has a smaller texture limit than the drawn atlas, scale down cleanly instead of a black wall.
+  const maxTex = renderer.capabilities.maxTextureSize || 2048;
   if (atlasCanvas.width > maxTex || atlasCanvas.height > maxTex) {
     const k = maxTex / Math.max(atlasCanvas.width, atlasCanvas.height);
     const small = document.createElement('canvas');
@@ -135,12 +216,12 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean }): 
 
   const camera = new THREE.PerspectiveCamera(75, 1, 0.01, 1000);
   camera.rotation.x = 0.6;
-  camera.position.z = 100;
+  camera.position.z = isPhone ? 128 : 100;
   camera.position.y = POSTER.h * 1.5;
 
-  const spot = new THREE.PointLight(0xffffff, 2500, 500);
-  spot.position.set(0, POSTER.h * 1.5, 50);
-  const ambient = new THREE.AmbientLight(0xffffff, 0.05);
+  const spot = new THREE.PointLight(0xffffff, 2600, 650);
+  spot.position.set(0, POSTER.h * 1.5, 55);
+  const ambient = new THREE.AmbientLight(0xffffff, 0.26);
   scene.add(spot, ambient);
 
   const canvas = renderer.domElement;
@@ -148,13 +229,17 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean }): 
   host.prepend(canvas);
 
   const resize = () => {
-    const w = host.clientWidth || window.innerWidth;
-    // Reference aspect 1075:414, but never shorter than 52% of a tall phone screen.
-    const h = Math.round(Math.max((w * 414) / 1075, Math.min(window.innerHeight * 0.52, w * 1.1)));
+    const w = Math.max(1, host.clientWidth || window.innerWidth || 1);
+    const phone = w < 720;
+    // Reference aspect 1075:414, taller bottom sweep on phones so columns stay rich & readable.
+    const h = Math.round(
+      Math.max((w * 414) / 1075, phone ? window.innerHeight * 0.62 : Math.min(window.innerHeight * 0.52, w * 1.1)),
+    );
     renderer.setSize(w, h, false);
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
-    camera.aspect = (w / h) * 0.5; // the reference's horizontal stretch, which the poster art is drawn for
+    camera.position.z = phone ? 128 : 100;
+    camera.aspect = phone ? Math.max(0.62, (w / h) * 0.72) : (w / h) * 0.5;
     camera.updateProjectionMatrix();
   };
   resize();

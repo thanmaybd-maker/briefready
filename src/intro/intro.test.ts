@@ -3,7 +3,7 @@ import { decideIntro } from './show';
 import { loopRows, POSTER, slotPoster } from './posterWall';
 import { atlasCell, POSTERS } from './posters';
 import { PHYS, softwareGl, stepDot } from './dotField';
-import { TOUR_PALETTES } from './tour';
+import { cameraFor, TOUR_PALETTES } from './tour';
 
 describe('decideIntro', () => {
   const base = { search: '', webdriver: false, seen: false };
@@ -169,6 +169,19 @@ describe('tour palettes', () => {
         const ch = [c >> 16, (c >> 8) & 255, c & 255];
         expect(Math.max(...ch) - Math.min(...ch)).toBeLessThanOrEqual(36);
       }
+    }
+  });
+
+  it('frames all 4 tour scenes within a 375x812 mobile portrait viewport without horizontal clipping', () => {
+    const aspect = 375 / 812;
+    const minWidths = [16, 18, 21, 16];
+    const tanH = Math.tan((42 * Math.PI) / 360);
+    for (let i = 0; i < 4; i++) {
+      const cam = cameraFor(i, true, aspect, 375);
+      const dist = cam.pos.z - cam.look.z;
+      const visibleWidth = 2 * dist * tanH * aspect;
+      expect(visibleWidth).toBeGreaterThanOrEqual(minWidths[i]!);
+      expect(cam.look.y).toBeLessThan(cam.pos.y);
     }
   });
 });

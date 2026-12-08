@@ -76,26 +76,28 @@ const STYLE_WORD = /\b(?:modern|clean|minimal\w*|sleek|simple|premium|luxur\w*|e
 
 /** Up to three built-in short replies for a field question, plus any custom reply choices added on Step 3. */
 export function clientOptions(q: DraftQuestion): string[] {
-  const key = q.decision ?? 'features';
+  const key = q.decision;
   let base: string[] = [];
-  switch (key) {
-    case 'deliverable': base = ['A website', 'A mobile app', 'Both, website first']; break;
-    case 'deadline': base = ['Within 2–3 weeks of design approval', 'Within 1–2 months', 'No fixed date yet, flexible']; break;
-    case 'pages': base = ['Home, About, Services, Contact', 'One page with sections', 'Not sure, please recommend']; break;
-    case 'features': base = ['Just a contact form', 'Contact plus booking or payments', 'Not sure, please recommend']; break;
-    case 'integrations': base = ['Nothing at launch', 'WhatsApp, maps or a booking tool', 'Online payments']; break;
-    case 'content': base = ['I will write all the text', 'Please write it for me', 'You draft it, I approve']; break;
-    case 'assets':
-      base = STYLE_WORD.test(q.text)
-        ? ['Clean and minimal, lots of white space', 'Bold and colourful', 'I will send 2–3 sites I like']
-        : ['I will send my logo, photos and colours', 'Please create the logo and photos', 'Use stock images for now'];
-      break;
-    case 'platform': base = ['Whatever you recommend', 'WordPress', 'A custom build']; break;
-    case 'hosting': base = ['I already have hosting and a domain', 'Please set them up for me', 'Not sure']; break;
-    case 'budget': base = ['I have a fixed budget and will share it', 'Please quote first', 'Flexible for the right result']; break;
-    case 'acceptance': base = ['I approve it in writing at the end', 'Two rounds of changes, then sign-off', 'I review a preview link']; break;
-    case 'exclusions': base = ['Nothing else for now', 'I will list what is not included', 'Not sure yet']; break;
-    default: base = [];
+  if (key) {
+    switch (key) {
+      case 'deliverable': base = ['A website', 'A mobile app', 'Both, website first']; break;
+      case 'deadline': base = ['Within 2–3 weeks of design approval', 'Within 1–2 months', 'No fixed date yet, flexible']; break;
+      case 'pages': base = ['Home, About, Services, Contact', 'One page with sections', 'Not sure, please recommend']; break;
+      case 'features': base = ['Just a contact form', 'Contact plus booking or payments', 'Not sure, please recommend']; break;
+      case 'integrations': base = ['Nothing at launch', 'WhatsApp, maps or a booking tool', 'Online payments']; break;
+      case 'content': base = ['I will write all the text', 'Please write it for me', 'You draft it, I approve']; break;
+      case 'assets':
+        base = STYLE_WORD.test(q.text)
+          ? ['Clean and minimal, lots of white space', 'Bold and colourful', 'I will send 2–3 sites I like']
+          : ['I will send my logo, photos and colours', 'Please create the logo and photos', 'Use stock images for now'];
+        break;
+      case 'platform': base = ['Whatever you recommend', 'WordPress', 'A custom build']; break;
+      case 'hosting': base = ['I already have hosting and a domain', 'Please set them up for me', 'Not sure']; break;
+      case 'budget': base = ['I have a fixed budget and will share it', 'Please quote first', 'Flexible for the right result']; break;
+      case 'acceptance': base = ['I approve it in writing at the end', 'Two rounds of changes, then sign-off', 'I review a preview link']; break;
+      case 'exclusions': base = ['Nothing else for now', 'I will list what is not included', 'Not sure yet']; break;
+      default: base = [];
+    }
   }
   const custom = q.customOptions ?? [];
   if (!custom.length) return base;

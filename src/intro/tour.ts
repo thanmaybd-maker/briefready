@@ -37,9 +37,9 @@ export const TOUR_PALETTES: Palette[] = [
   // Stone studio: warm pale stone, white paper, a soft daylight pool behind the sheet.
   { bg: 0xdcd4c7, top: 0xe5dfd5, bottom: 0xc8bdad, glow: 0xf0ebe2, glowR: 0.42, vignette: 0.32, fogNear: 80, fogFar: 220, env: 0.3 },
   // Graphite studio: deep neutral grey, the white type blocks lit from above.
-  { bg: 0x1d2026, top: 0x2b2f37, bottom: 0x111317, glow: 0x3e4450, glowR: 0.46, vignette: 0.55, fogNear: 80, fogFar: 220, env: 0.35 },
-  { bg: 0x0b0d26, top: 0x0b0d26, bottom: 0x0b0d26, glow: 0x0b0d26, glowR: 0.4, vignette: 0, fogNear: 30, fogFar: 130, env: 0.4 },
-  { bg: 0xefe9df, top: 0xefe9df, bottom: 0xefe9df, glow: 0xefe9df, glowR: 0.4, vignette: 0, fogNear: 45, fogFar: 160, env: 0.85 },
+  { bg: 0x1d2026, top: 0x2b2f37, bottom: 0x111317, glow: 0x3e4450, glowR: 0.46, vignette: 0.55, fogNear: 95, fogFar: 240, env: 0.35 },
+  { bg: 0x0b0d26, top: 0x0b0d26, bottom: 0x0b0d26, glow: 0x0b0d26, glowR: 0.4, vignette: 0, fogNear: 110, fogFar: 260, env: 0.4 },
+  { bg: 0xefe9df, top: 0xefe9df, bottom: 0xefe9df, glow: 0xefe9df, glowR: 0.4, vignette: 0, fogNear: 110, fogFar: 260, env: 0.85 },
 ];
 
 /** Scene centres along the path, and where the camera stands for each (objects sit right of centre). */
@@ -47,8 +47,15 @@ const FOV = 42;
 /** The app's page colour, which the last push fades into. */
 const APP_BG = new THREE.Color(0xf5f5f2);
 const CENTRES = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(90, 6, -50), new THREE.Vector3(190, -2, -20), new THREE.Vector3(290, 4, -70)];
+/** Exact object-group centre offset and horizontal world width for each scene on portrait mobile screens. */
+const SCENE_MOBILE = [
+  { x: 4.0, y: -0.4, w: 18.0 },
+  { x: 4.6, y: 0.4, w: 19.6 },
+  { x: 3.0, y: -0.9, w: 23.4 },
+  { x: 4.1, y: 0.2, w: 18.6 },
+] as const;
 
-function cameraFor(i: number, mobile: boolean, aspect = 0.46, width = 1440): { pos: THREE.Vector3; look: THREE.Vector3 } {
+export function cameraFor(i: number, mobile: boolean, aspect = 0.46, width = 1440): { pos: THREE.Vector3; look: THREE.Vector3 } {
   const c = CENTRES[i]!;
   const tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
   if (!mobile && i < 2) {
@@ -62,12 +69,19 @@ function cameraFor(i: number, mobile: boolean, aspect = 0.46, width = 1440): { p
     const look = new THREE.Vector3(objX - panel * hw, c.y, c.z);
     return { pos: new THREE.Vector3(look.x - 2, c.y + 3, c.z + far), look };
   }
-  // Desktop: the panel is on the left, so the camera looks a little left of the object.
-  const look = c.clone().add(new THREE.Vector3(mobile ? 5 : -2, mobile ? -4 : 0, 0));
-  // Phone: back off until each scene's widest object (about 19 units) fits the narrow portrait view.
-  const halfH = tanH * Math.max(0.3, aspect);
-  const far = mobile ? Math.min(64, Math.max(36, 9.5 / halfH)) : 27;
-  const pos = c.clone().add(new THREE.Vector3(mobile ? 0 : -4, mobile ? 4 + (far - 36) * 0.12 : 3, far));
+  if (mobile) {
+    // Phone: centre each scene horizontally by its true world width (no left/right clipping) and aim slightly
+    // lower so the 3D scene frames cleanly in the top half above the bottom caption card.
+    const m = SCENE_MOBILE[i]!;
+    const halfH = tanH * Math.max(0.32, aspect);
+    const far = Math.max(34, m.w / 2 / halfH + 2);
+    const look = new THREE.Vector3(c.x + m.x, c.y + m.y - far * tanH * 0.36, c.z);
+    const pos = new THREE.Vector3(c.x + m.x, c.y + m.y + 1.8, c.z + far);
+    return { pos, look };
+  }
+  // Desktop stops 3 & 4: the panel is on the left, so the camera looks a little left of the object.
+  const look = c.clone().add(new THREE.Vector3(-2, 0, 0));
+  const pos = c.clone().add(new THREE.Vector3(-4, 3, 27));
   return { pos, look };
 }
 
@@ -151,17 +165,20 @@ const QUOTE_FONT = 'italic 400 168px "Spectral", Georgia, serif';
 /** The paper's face. With `words` false the quote is gone (it has lifted off toward stop 2). */
 function paperTexture(words: boolean, boxes: WordBox[]): THREE.CanvasTexture {
   const tex = textTexture((ctx, w, h) => {
-    ctx.fillStyle = '#fffdf8';
+    ctx.fillStyle = '#fffcf5';
     ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(26, 19, 16, 0.16)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
     // A whisper of tooth so it reads as paper, not a screen.
     ctx.fillStyle = 'rgba(80, 60, 40, 0.025)';
     for (let i = 0; i < 1600; i++) ctx.fillRect((i * 7919) % w, (i * 104729) % h, 2, 2);
     const left = 170;
-    ctx.fillStyle = '#7a6a60';
-    ctx.font = '600 40px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
-    ctx.fillText('CLIENT MESSAGE  ·  11:42 PM', left, 210);
-    ctx.fillStyle = 'rgba(26, 19, 16, 0.12)';
-    ctx.fillRect(left, 250, w - left * 2, 3);
+    ctx.fillStyle = '#2a1f17';
+    ctx.font = '700 54px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
+    ctx.fillText('CLIENT MESSAGE  ·  11:42 PM', left, 205);
+    ctx.fillStyle = 'rgba(26, 19, 16, 0.28)';
+    ctx.fillRect(left, 250, w - left * 2, 4);
     ctx.font = QUOTE_FONT;
     ctx.textBaseline = 'alphabetic';
     const lines: string[][] = [['Build', 'a', 'modern'], ['website', 'quickly']];
@@ -173,7 +190,7 @@ function paperTexture(words: boolean, boxes: WordBox[]): THREE.CanvasTexture {
         // Hanging open quote: the text edge stays on the margin.
         const q = ctx.measureText('“').width;
         if (words) {
-          ctx.fillStyle = '#1a1310';
+          ctx.fillStyle = '#120d0a';
           ctx.fillText('“', left - q, base[li]!);
         }
       }
@@ -182,15 +199,15 @@ function paperTexture(words: boolean, boxes: WordBox[]): THREE.CanvasTexture {
         const ww = ctx.measureText(word).width;
         if (boxes.length < 5) boxes.push({ word, cx: x + ww / 2, cy: base[li]! - 58 });
         if (words) {
-          ctx.fillStyle = '#1a1310';
+          ctx.fillStyle = '#120d0a';
           ctx.fillText(text, x, base[li]!);
         }
         x += ctx.measureText(text).width + space;
       });
     });
-    ctx.fillStyle = '#7a6a60';
-    ctx.font = '500 40px "Libre Franklin", system-ui, sans-serif';
-    ctx.fillText(words ? 'Sent from WhatsApp' : 'Sent from WhatsApp  ·  the words have gone to be read', left, 1070);
+    ctx.fillStyle = '#2a1f17';
+    ctx.font = '600 52px "Libre Franklin", system-ui, sans-serif';
+    ctx.fillText(words ? 'Sent from WhatsApp' : 'Sent from WhatsApp  ·  the words have gone to be read', left, 1090);
   }, PAPER_W, PAPER_H);
   tex.anisotropy = 8;
   return tex;
@@ -226,8 +243,8 @@ function buildRequest(root: THREE.Group, disposables: { dispose(): void }[]): Re
     p.setZ(i, bow + curl);
   }
   geo.computeVertexNormals();
-  // A touch of the sheet's own light keeps it the whitest thing in the stone studio, so it never reads grey.
-  const mat = new THREE.MeshStandardMaterial({ map: withWords, roughness: 0.82, emissive: 0xffffff, emissiveMap: withWords, emissiveIntensity: 0.9 });
+  // Keep emissive and light balanced so bright paper stays clean while dark metadata never blows out under ACES.
+  const mat = new THREE.MeshStandardMaterial({ map: withWords, roughness: 0.85, emissive: 0xffffff, emissiveMap: withWords, emissiveIntensity: 0.24 });
   const paper = new THREE.Mesh(geo, mat);
   paper.castShadow = true;
   paper.receiveShadow = true;
@@ -244,7 +261,7 @@ function buildRequest(root: THREE.Group, disposables: { dispose(): void }[]): Re
   paper.add(tape);
 
   // Daylight from the upper left, a soft shadow on the stone, and a warm fill so nothing goes muddy.
-  const sun = new THREE.DirectionalLight(0xfff4e8, 1.55);
+  const sun = new THREE.DirectionalLight(0xfff4e8, 1.08);
   sun.position.set(-14, 18, 22);
   sun.target = paper;
   sun.castShadow = true;
@@ -258,7 +275,7 @@ function buildRequest(root: THREE.Group, disposables: { dispose(): void }[]): Re
   sc.bottom = -16;
   sc.near = 1;
   sc.far = 80;
-  root.add(sun, new THREE.HemisphereLight(0xfffaf2, 0xd6ccbd, 0.6));
+  root.add(sun, new THREE.HemisphereLight(0xfffaf2, 0xd6ccbd, 0.5));
 
   disposables.push(geo, withWords, without, mat, tapeMat, tape.geometry, wall.geometry, wall.material as THREE.Material);
   return {
@@ -607,15 +624,18 @@ function buildLens(root: THREE.Group, disposables: { dispose(): void }[]): LensS
     glow.addColorStop(1, 'rgba(143, 211, 255, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, h);
-    ctx.font = `700 ${92 * k}px "Zilla Slab", Georgia, serif`;
+    ctx.strokeStyle = 'rgba(143, 211, 255, 0.24)';
+    ctx.lineWidth = 6 * k;
+    ctx.strokeRect(12 * k, 12 * k, w - 24 * k, h - 24 * k);
+    ctx.font = `700 ${82 * k}px "Zilla Slab", Georgia, serif`;
     ctx.fillStyle = '#eef0ff';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Build a modern website', 60 * k, h / 2 - 40 * k);
+    ctx.fillText('Build a modern website', 115 * k, h / 2 - 42 * k);
     ctx.fillStyle = '#ffc247';
-    ctx.fillText('quickly', 60 * k, h / 2 + 70 * k);
-    ctx.font = `italic 400 ${48 * k}px "Spectral", Georgia, serif`;
+    ctx.fillText('quickly', 115 * k, h / 2 + 68 * k);
+    ctx.font = `italic 400 ${44 * k}px "Spectral", Georgia, serif`;
     ctx.fillStyle = '#8fd3ff';
-    ctx.fillText('→ may set a launch date', 420 * k, h / 2 + 76 * k);
+    ctx.fillText('→ may set a launch date', 435 * k, h / 2 + 74 * k);
   }, BOARD_W * BOARD_PX, BOARD_H * BOARD_PX);
   const boardMat = new THREE.MeshBasicMaterial({ map: lineTex, toneMapped: false });
   const board = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_W, BOARD_H), boardMat);
@@ -678,8 +698,8 @@ function buildLens(root: THREE.Group, disposables: { dispose(): void }[]): LensS
         lens.position.lerp(drag.target, drag.held ? k1 : k2);
         lens.rotation.z += ((drag.target.x - lens.position.x) * -0.04 - lens.rotation.z) * kr;
       } else {
-        lens.position.x = 3 + Math.sin(t * 0.55) * 6;
-        lens.position.y = -0.5 + Math.cos(t * 0.8) * 0.6;
+        lens.position.x = 3 + Math.sin(t * 0.55) * 5.2;
+        lens.position.y = -0.5 + Math.cos(t * 0.8) * 0.55;
         lens.rotation.z = Math.sin(t * 0.55) * 0.12;
       }
       stars.rotation.y = t * 0.05;

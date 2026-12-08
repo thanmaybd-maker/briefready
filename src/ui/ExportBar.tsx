@@ -11,6 +11,7 @@ import {
 } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
+import { ExportIconCluster, type ExportIconKind } from './ExportIcons';
 import type { CopyFeedback } from './state';
 
 type ExportKey = 'brief' | 'prompt' | 'checklist' | 'questions' | 'markdown' | 'download';
@@ -18,13 +19,16 @@ type ExportKey = 'brief' | 'prompt' | 'checklist' | 'questions' | 'markdown' | '
 const FLASH_MS = 1500;
 
 /** Label that crossfades to a confirmation; the accessible name stays the idle label. */
-function SwapLabel({ idle, done, active }: { idle: string; done: string; active: boolean }) {
+function SwapLabel({ idle, done, active, iconKind }: { idle: string; done: string; active: boolean; iconKind?: ExportIconKind }) {
   return (
-    <span className="btn-swap" data-done={active ? 'true' : 'false'}>
-      <span className="btn-swap__idle">{idle}</span>
-      <span className="btn-swap__done" aria-hidden="true">
-        {done}
+    <span className="btn-swap-wrap">
+      <span className="btn-swap" data-done={active ? 'true' : 'false'}>
+        <span className="btn-swap__idle">{idle}</span>
+        <span className="btn-swap__done" aria-hidden="true">
+          {done}
+        </span>
       </span>
+      {iconKind ? <ExportIconCluster kind={iconKind} /> : null}
     </span>
   );
 }
@@ -109,11 +113,11 @@ export function ExportBar({
   const primaryButton = (
     <button
       type="button"
-      className={copyBriefClass}
+      className={`${copyBriefClass} btn--with-icons`}
       disabled={isStale}
       onClick={() => handleCopy('brief', 'Brief copied', briefPlainText(draft, review))}
     >
-      <SwapLabel idle="Copy brief" done="✓ Copied brief" active={flashKey === 'brief'} />
+      <SwapLabel idle="Copy brief" done="✓ Copied brief" active={flashKey === 'brief'} iconKind="brief" />
     </button>
   );
 
@@ -130,29 +134,29 @@ export function ExportBar({
 
       <button
         type="button"
-        className="btn btn--quiet"
+        className="btn btn--quiet btn--with-icons"
         disabled={isStale}
         onClick={() => handleCopy('questions', 'Client questions copied', questionsMessage(draft))}
       >
-        <SwapLabel idle="Copy questions" done="✓ Copied" active={flashKey === 'questions'} />
+        <SwapLabel idle="Copy questions" done="✓ Copied" active={flashKey === 'questions'} iconKind="client" />
       </button>
 
       <button
         type="button"
-        className="btn btn--quiet"
+        className="btn btn--quiet btn--with-icons"
         disabled={isStale}
         onClick={() => handleCopy('markdown', 'Markdown copied', reviewPackMarkdown(draft, review))}
       >
-        <SwapLabel idle="Copy Markdown" done="✓ Copied" active={flashKey === 'markdown'} />
+        <SwapLabel idle="Copy Markdown" done="✓ Copied" active={flashKey === 'markdown'} iconKind="brief" />
       </button>
 
       <button
         type="button"
-        className="btn btn--quiet"
+        className="btn btn--quiet btn--with-icons"
         disabled={isStale}
         onClick={() => handleCopy('prompt', 'AI prompt copied', briefPrompt(draft, review))}
       >
-        <SwapLabel idle="Copy as AI prompt" done="✓ Copied" active={flashKey === 'prompt'} />
+        <SwapLabel idle="Copy as AI prompt" done="✓ Copied" active={flashKey === 'prompt'} iconKind="prompt" />
       </button>
 
       <button

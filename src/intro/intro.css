@@ -172,6 +172,7 @@
   inset: 0;
   z-index: 20;
   background: #000;
+  touch-action: pan-y;
   transition: opacity 620ms var(--ease-in-out);
 }
 .intro-wall.is-leaving {
@@ -183,7 +184,7 @@
   right: 0;
   bottom: 0;
   opacity: 0;
-  animation: introFadeIn 1400ms var(--ease-out) 60ms forwards;
+  animation: introFadeIn 650ms var(--ease-out) 60ms forwards;
 }
 .intro-wall__canvas {
   display: block;
@@ -550,14 +551,17 @@
     top: auto;
     bottom: max(12px, env(safe-area-inset-bottom));
     width: auto;
+    max-height: min(48dvh, 380px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     transform: none;
-    padding: 18px 18px 16px;
+    padding: 16px 16px 14px;
   }
   .tpanel.is-moving {
     transform: translateY(10px);
   }
   .tpanel__body {
-    margin: 12px 0 14px;
+    margin: 10px 0 12px;
     font-size: var(--text-sm);
   }
   .rdemo--brief > div {

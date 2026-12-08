@@ -12,8 +12,14 @@ import { CANARY_REQUEST } from '../engine/policy';
  * synthetic sample, ask the gateway to prove Gemini and every backup provider, and see whether
  * Chrome's built-in model is present. Missing/failed models or cloud routes retry every 10 seconds.
  */
+export interface LocalProgressInfo {
+  stage: string;
+  pct: number | null;
+  status: string;
+}
+
 export interface Readiness {
-  local: { state: 'checking' | 'done' | 'off' | 'failed'; report: LocalReadiness | null; detail?: string; retrying?: boolean };
+  local: { state: 'checking' | 'done' | 'off' | 'failed'; report: LocalReadiness | null; detail?: string; retrying?: boolean; progress?: LocalProgressInfo | null };
   cloud: { state: 'checking' | 'done'; result: CloudReadiness | null; retrying?: boolean };
   chrome: boolean | null;
   refresh?: () => void;
@@ -72,17 +78,42 @@ export function useReadiness(): Readiness {
 
     const localAllowed = typeof Worker !== 'undefined' && window.__BRIEFREADY_TEST_NO_LOCAL_AI__ !== true;
 
+    let unsubProgress: (() => void) | null = null;
+    const stopProgress = () => {
+      unsubProgress?.();
+      unsubProgress = null;
+    };
+
     const runLocal = (attempt: number) => {
       if (!live || !localAllowed) return;
       const retry = attempt < LOCAL_RETRY_MS.length;
       const failed = (report: LocalReadiness | null, detail: string | undefined) => {
-        set((r) => ({ ...r, local: { state: 'failed', report, retrying: retry, ...(detail ? { detail } : {}) } }));
+        stopProgress();
+        set((r) => ({ ...r, local: { state: 'failed', report, retrying: retry, progress: null, ...(detail ? { detail } : {}) } }));
         if (retry) later(() => runLocal(attempt + 1), LOCAL_RETRY_MS[attempt]!);
       };
-      localClient().warmup(analyze(CANARY_REQUEST))
+      const client = localClient();
+      stopProgress();
+      if (typeof client.onProgress === 'function') {
+        unsubProgress = client.onProgress((ev) => {
+          if (!live || latest.local.state === 'done') return;
+          const pct = typeof ev.progress === 'number' && Number.isFinite(ev.progress) ? Math.max(0, Math.min(100, Math.round(ev.progress))) : null;
+          set((r) => ({
+            ...r,
+            local: r.local.state === 'done'
+              ? r.local
+              : { ...r.local, progress: { stage: ev.stage, pct, status: ev.status } },
+          }));
+        });
+      }
+      client.warmup(analyze(CANARY_REQUEST))
         .then((report) => {
-          if (localOk(report)) set((r) => ({ ...r, local: { state: 'done', report, retrying: false } }));
-          else failed(report, report ? undefined : 'the self-test returned no report');
+          if (localOk(report)) {
+            stopProgress();
+            set((r) => ({ ...r, local: { state: 'done', report, retrying: false, progress: null } }));
+          } else {
+            failed(report, report ? undefined : 'the self-test returned no report');
+          }
         })
         .catch((error: unknown) => failed(null, error instanceof Error && error.message ? error.message : 'the model worker did not start'));
     };
@@ -125,6 +156,7 @@ export function useReadiness(): Readiness {
     window.addEventListener('online', online);
     return () => {
       live = false;
+      stopProgress();
       triggerRefreshRef.current = () => {};
       controller.abort();
       clearTimers();

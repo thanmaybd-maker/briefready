@@ -3,7 +3,9 @@ import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Revie
 import { copyText } from '../utils/clipboard';
 import { prefersReducedMotion } from '../utils/motion';
 import { clientMessage, clientOptions, decisionChanges, openQuestions, settledCount, updatedRequestLines, updatedRequestText } from './changes';
+import { ExportIconCluster } from './ExportIcons';
 import type { AppAction, ReviewStep } from './state';
+import { explainDecisionChoice } from './whyChosen';
 
 const STEPS: { key: ReviewStep; label: string }[] = [
   { key: 'review', label: 'Brief' },
@@ -133,13 +135,25 @@ export function ChangesPage({ draft, review, dispatch }: { draft: Draft; review:
             </button>
           </div>
           <ul className="upd-list">
-            {lines.map((l) => (
-              <li key={l.title} className="upd-list__row">
-                <span className="upd-list__title">{l.title}</span>
-                <span className="upd-list__text">{l.text}</span>
-                <span className={`tag ${NOW_TAG[l.status]}`}>{l.by}</span>
-              </li>
-            ))}
+            {lines.map((l) => {
+              const change = changes.find((c) => c.title === l.title);
+              const field = change ? draft.fields.find((f) => f.key === change.key) : undefined;
+              return (
+                <li key={l.title} className="upd-list__row">
+                  <span className="upd-list__title">{l.title}</span>
+                  <span className="upd-list__text">
+                    {l.text}
+                    {l.status === 'ai' && change && field ? (
+                      <details className="why-chosen why-chosen--inline">
+                        <summary className="why-chosen__summary">Why chosen</summary>
+                        <p className="why-chosen__text">{explainDecisionChoice(change.key, field, review)}</p>
+                      </details>
+                    ) : null}
+                  </span>
+                  <span className={`tag ${NOW_TAG[l.status]}`}>{l.by}</span>
+                </li>
+              );
+            })}
           </ul>
           {open ? (
             <p className="upd-open">
@@ -222,7 +236,8 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
     });
   }, [draft.questions]);
 
-  const card = deck[index];
+  const rawCard = deck[index];
+  const card = rawCard ? (draft.questions.find((q) => q.id === rawCard.id) ?? rawCard) : undefined;
   // Readiness: decisions in play (settled when the step opened, plus every card) that are now handled.
   const inPlay = settledAtStart + deck.length;
   const score = inPlay ? Math.round(((settledAtStart + log.length) / inPlay) * 100) : 100;
@@ -428,14 +443,17 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
       ) : (
         <div className="send">
           <div className="send__actions">
-            <button type="button" className="btn btn--primary" data-done={copied === 'msg' ? 'true' : undefined} onClick={() => copy('msg', message)}>
-              {copied === 'msg' ? 'Copied' : 'Copy message for the client'}
+            <button type="button" className="btn btn--primary btn--with-icons" data-done={copied === 'msg' ? 'true' : undefined} onClick={() => copy('msg', message)}>
+              <span>{copied === 'msg' ? 'Copied' : 'Copy message for the client'}</span>
+              <ExportIconCluster kind="client" />
             </button>
-            <button type="button" className="btn btn--secondary" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', briefPlainText(draft, review))}>
-              {copied === 'brief' ? 'Copied' : 'Copy brief'}
+            <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', briefPlainText(draft, review))}>
+              <span>{copied === 'brief' ? 'Copied' : 'Copy brief'}</span>
+              <ExportIconCluster kind="brief" />
             </button>
-            <button type="button" className="btn btn--secondary" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', briefPrompt(draft, review))}>
-              {copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}
+            <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', briefPrompt(draft, review))}>
+              <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
+              <ExportIconCluster kind="prompt" />
             </button>
           </div>
           <form className="ask__add-question" onSubmit={handleAddCustomQuestion}>

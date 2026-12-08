@@ -135,18 +135,38 @@ export function Intro({ onReveal, onDone }: IntroProps) {
   /* wall */
   useEffect(() => {
     if (phase !== 'wall' || !wallHostRef.current) return;
-    wall.current ??= startPosterWall(wallHostRef.current, { reduced });
+    wall.current ??= startPosterWall(wallHostRef.current, { reduced, mobile });
+    let lastTouchY: number | null = null;
     const onWheel = (e: WheelEvent) => wall.current?.nudge(e.deltaY);
+    const onTouchStart = (e: TouchEvent) => {
+      lastTouchY = e.touches[0]?.clientY ?? null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const y = e.touches[0]?.clientY;
+      if (y === undefined || lastTouchY === null) return;
+      const dy = lastTouchY - y;
+      lastTouchY = y;
+      if (Math.abs(dy) > 0.5) wall.current?.nudge(dy * 2.4);
+    };
+    const onTouchEnd = () => {
+      lastTouchY = null;
+    };
     const onResize = () => wall.current?.resize();
     window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('resize', onResize);
     const id = window.setTimeout(() => setPhase('wall-out'), reduced ? 1600 : WALL_MS);
     return () => {
       clearTimeout(id);
       window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('resize', onResize);
     };
-  }, [phase, reduced]);
+  }, [phase, reduced, mobile]);
 
   useEffect(() => {
     if (phase !== 'wall-out') return;

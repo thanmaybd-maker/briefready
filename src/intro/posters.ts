@@ -224,7 +224,7 @@ function verdictMark(ctx: CanvasRenderingContext2D, d: PosterDesign, x: number, 
 }
 
 /** Draws one poster into a cell. Works in a 2×-wide virtual space (see the file header). */
-function drawPoster(ctx: CanvasRenderingContext2D, d: PosterDesign, x: number, y: number, seed: number): void {
+function drawPoster(ctx: CanvasRenderingContext2D, d: PosterDesign, x: number, y: number): void {
   const vw = CELL_W * 2;
   const vh = CELL_H;
   const pad = 26;
@@ -241,25 +241,19 @@ function drawPoster(ctx: CanvasRenderingContext2D, d: PosterDesign, x: number, y
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, vw, vh);
 
-  // Soft key light from the upper left, the depth a printed one-sheet gets from varnish.
+  // Soft key light from the upper left and a subtle diagonal sheen (fast on mobile CPUs).
   const glow = ctx.createRadialGradient(vw * 0.22, vh * 0.12, 0, vw * 0.22, vh * 0.12, vw * 0.9);
   glow.addColorStop(0, 'rgba(255,255,255,0.16)');
   glow.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, vw, vh);
 
-  // Film grain: deterministic per poster so the atlas is identical on every load.
-  let s = seed * 9301 + 49297;
-  const rand = () => {
-    s = (s * 9301 + 49297) % 233280;
-    return s / 233280;
-  };
-  ctx.globalAlpha = 0.06;
-  for (let i = 0; i < 420; i++) {
-    ctx.fillStyle = rand() > 0.5 ? '#ffffff' : '#000000';
-    ctx.fillRect(rand() * vw, rand() * vh, 2, 2);
-  }
-  ctx.globalAlpha = 1;
+  const sheen = ctx.createLinearGradient(0, 0, vw, vh);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.05)');
+  sheen.addColorStop(0.55, 'rgba(255,255,255,0)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.08)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, vw, vh);
   ctx.textBaseline = 'top';
   const quote = `“${d.line}”`;
 
@@ -338,17 +332,19 @@ function drawPoster(ctx: CanvasRenderingContext2D, d: PosterDesign, x: number, y
 }
 
 /** Draws every poster into one atlas canvas. Returns null where canvas is unavailable (tests, old browsers). */
-export function drawPosterAtlas(): HTMLCanvasElement | null {
+export function drawPosterAtlas(opts?: { scale?: number }): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
+  const scale = Math.max(0.25, Math.min(1, opts?.scale ?? 1));
   const canvas = document.createElement('canvas');
-  canvas.width = CELL_W * ATLAS_COLS;
-  canvas.height = CELL_H * ATLAS_ROWS;
+  canvas.width = Math.round(CELL_W * ATLAS_COLS * scale);
+  canvas.height = Math.round(CELL_H * ATLAS_ROWS * scale);
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (scale !== 1) ctx.scale(scale, scale);
   POSTERS.forEach((d, i) => {
-    drawPoster(ctx, d, (i % ATLAS_COLS) * CELL_W, Math.floor(i / ATLAS_COLS) * CELL_H, i + 1);
+    drawPoster(ctx, d, (i % ATLAS_COLS) * CELL_W, Math.floor(i / ATLAS_COLS) * CELL_H);
   });
   return canvas;
 }

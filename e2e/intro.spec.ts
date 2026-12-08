@@ -190,4 +190,35 @@ test.describe('Intro timing and replay', () => {
     await page.getByRole('button', { name: 'Replay intro', exact: true }).click();
     await expect(intro).toBeVisible();
   });
+
+  test('displays 3-model stack proof, Why chosen provenance, and export destination icons with zero horizontal overflow', async ({ page }) => {
+    await page.goto('/');
+    await page.getByLabel('Client request').fill('Build a modern website quickly. No blog.');
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+    const proof = page.locator('.engine-proof summary');
+    await expect(proof).toContainText('MiniLM');
+    await expect(proof).toContainText('DeBERTa-v3');
+    await expect(proof).toContainText('RoBERTa-SQuAD2');
+
+    // Why chosen provenance on confirmed deliverable opens cleanly
+    const delivWhy = page.locator('.bp-row', { hasText: 'Deliverable' }).locator('.why-chosen summary');
+    await delivWhy.click();
+    await expect(page.locator('.bp-row', { hasText: 'Deliverable' }).locator('.why-chosen__text')).toContainText('DeBERTa-v3');
+
+    // Copy brief + Copy as AI prompt carry decorative destination icons without breaking accessible names
+    await expect(page.getByRole('button', { name: 'Copy brief', exact: true }).locator('.btn-dest-icons')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy as AI prompt', exact: true }).locator('.btn-dest-icons')).toBeVisible();
+
+    // Proceed to Step 3 Ready to send (skipping cards) and check client destination icons
+    await page.getByRole('button', { name: 'Let AI decide all', exact: true }).click();
+    await expect(page.locator('.brief-page__status--done')).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
+    await page.getByRole('button', { name: /^Proceed:/ }).click();
+    await expect(page.getByRole('button', { name: 'Copy message for the client', exact: true }).locator('.btn-dest-icons svg')).toHaveCount(3);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow).toBe(false);
+  });
 });

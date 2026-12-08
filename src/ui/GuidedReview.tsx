@@ -8,9 +8,12 @@ import { prefersReducedMotion } from '../utils/motion';
 import { betterHomeFor, fieldPresets, fitsClient, isContradictingExclusion, localSuggestions, PLACEHOLDER_RE } from './guide';
 import { decidable, decidedTag, decideOpenPoints, excludedText, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
 import { clientMessage } from './changes';
+import { ExportIconCluster, type ExportIconKind } from './ExportIcons';
 import { AskPage, ChangesPage, Stepper } from './ReviewSteps';
 import type { AppAction, GuideState } from './state';
 import type { LocalAiState } from './useLocalAi';
+import type { Readiness } from './useReadiness';
+import { explainDecisionChoice, summarizeEngineStack } from './whyChosen';
 
 const TITLE: Record<string, string> = Object.fromEntries(DECISIONS.map((d) => [d.key, d.title]));
 /** The heading for an open point. A clause no field could take has only a fallback field, so it says so. */
@@ -28,6 +31,7 @@ interface Props {
   onDismissFinished?: () => void;
   dispatch: Dispatch<AppAction>;
   localAi: LocalAiState;
+  readiness?: Readiness;
   /** True once the local models finished (or had their fair wait), so the cloud refinement can start. */
   settled: boolean;
   onEditRequest: () => void;
@@ -76,7 +80,7 @@ function checkedSuggestions(review: Review, options: string[], decision: Decisio
 }
 
 
-function CopyButton({ label, text, primary }: { label: string; text: () => string; primary?: boolean }) {
+function CopyButton({ label, text, primary, iconKind }: { label: string; text: () => string; primary?: boolean; iconKind?: ExportIconKind }) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const [manualText, setManualText] = useState('');
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -90,7 +94,7 @@ function CopyButton({ label, text, primary }: { label: string; text: () => strin
     <span className="copy-btn">
       <button
         type="button"
-        className={`btn ${primary ? 'btn--primary' : 'btn--secondary'}`}
+        className={`btn ${primary ? 'btn--primary' : 'btn--secondary'}${iconKind ? ' btn--with-icons' : ''}`}
         data-done={state === 'copied' ? 'true' : undefined}
         onClick={async () => {
           const value = text();
@@ -99,7 +103,8 @@ function CopyButton({ label, text, primary }: { label: string; text: () => strin
           setState(result);
         }}
       >
-        {state === 'copied' ? 'Copied' : label}
+        <span>{state === 'copied' ? 'Copied' : label}</span>
+        {iconKind ? <ExportIconCluster kind={iconKind} /> : null}
       </button>
       {state === 'manual' ? (
         <span className="copy-btn__manual">
@@ -129,7 +134,7 @@ interface Row {
   custom?: boolean;
 }
 
-function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismissFinished, dispatch, localAi, settled, onEditRequest }: Props) {
+function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismissFinished, dispatch, localAi, readiness, settled, onEditRequest }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const finishHeadingRef = useRef<HTMLHeadingElement>(null);
   const cloud = useCloudEnabled();
@@ -242,7 +247,7 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
       if (item) {
         dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
         const by = item.source === 'Rules' ? 'BriefReady’s rules' : item.source;
-        setDecidedNote(`${pointTitle(q)} decided by ${by}. Check it, then proceed.`);
+        setDecidedNote(`${pointTitle(q)} decided by ${by}. Grounded & exclusion-checked by BriefReady’s rules + MiniLM / DeBERTa-v3 / RoBERTa-SQuAD2. Check it, then proceed.`);
       }
     } finally {
       setDeciding((m) => ({ ...m, [q.id]: false }));
@@ -274,13 +279,15 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
       setDecidingAll(false);
     }
     const sources = [...new Set(all.map((i) => i.source))];
-    if (all.length) setDecidedNote(`${all.length} ${all.length === 1 ? 'point' : 'points'} decided by ${sources.join(', ').replace('Rules', 'BriefReady’s rules')}. Check them, then proceed.`);
+    if (all.length) setDecidedNote(`${all.length} ${all.length === 1 ? 'point' : 'points'} decided by ${sources.join(', ').replace('Rules', 'BriefReady’s rules')}. Grounded & exclusion-checked by BriefReady’s rules + 3 on-device models (MiniLM · DeBERTa-v3 · RoBERTa-SQuAD2). Check them, then proceed.`);
   };
 
   const addCloud = (a: CloudAddition) => {
     dispatch({ type: 'ADD_CLOUD_ITEM', key: a.decision, item: a.item, source: a.provider ?? 'Gemini' });
     setHidden((m) => ({ ...m, [a.quote]: true }));
   };
+
+  const engineStack = useMemo(() => summarizeEngineStack(review, readiness), [review, readiness]);
 
   return (
     <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
@@ -293,10 +300,38 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
           </p>
         </div>
         <div className="brief-page__actions">
-          <CopyButton primary label="Copy brief" text={() => briefPlainText(draft, review)} />
-          <CopyButton label="Copy as AI prompt" text={() => briefPrompt(draft, review)} />
+          <CopyButton primary label="Copy brief" iconKind="brief" text={() => briefPlainText(draft, review)} />
+          <CopyButton label="Copy as AI prompt" iconKind="prompt" text={() => briefPrompt(draft, review)} />
         </div>
       </header>
+
+      <details className="engine-proof">
+        <summary className="engine-proof__summary">
+          <span className="engine-proof__title">Built by BriefReady’s 3-model on-device stack + rules</span>
+          <span className="engine-proof__meta">
+            MiniLM · DeBERTa-v3 · RoBERTa-SQuAD2 · {engineStack.localStatusText}
+          </span>
+        </summary>
+        <div className="engine-proof__body">
+          <p className="engine-proof__lead">
+            Not a generic AI wrapper: BriefReady anchors scope client-side first so models cannot hallucinate confirmed requirements.
+          </p>
+          <ul className="engine-proof__layers">
+            <li>
+              <strong>1. Deterministic Grounding Engine:</strong> {engineStack.confirmedCount}/12 decisions confirmed verbatim by offset,{' '}
+              {engineStack.unclearCount} flagged unclear/conflicting, {engineStack.exclusionCount} exclusions enforced.
+            </li>
+            <li>
+              <strong>2. 3 On-Device ONNX Models (zero client text leaves browser):</strong>{' '}
+              <code>all-MiniLM-L6-v2</code> (topic routing) · <code>nli-deberta-v3-xsmall</code> (3-way wording verification) ·{' '}
+              <code>roberta-base-squad2</code> (missing-slot QA). Models can only flag for review — never promote unconfirmed claims.
+            </li>
+            <li>
+              <strong>3. Verified Open-Point Drafting:</strong> Open-point suggestions are checked locally against all client exclusions and fall back smoothly from cloud providers to local On-device AI and BriefReady’s rules.
+            </li>
+          </ul>
+        </div>
+      </details>
 
       {finishedReview ? (
         <section id="editor-finish-banner" className="editor-finish-box" aria-labelledby="editor-finish-heading">
@@ -455,6 +490,10 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
                         {field.customWording && !rows.some((r) => r.custom) ? <span className="brief-tag brief-tag--custom">Custom wording</span> : null}
                         {!field.decidedByAi && field.answeredInReview ? <span className="brief-tag">Your answer</span> : null}
                         {!field.decidedByAi && !field.answeredInReview && !field.customWording && field.edited ? <span className="brief-tag">Edited</span> : null}
+                        <details className="why-chosen">
+                          <summary className="why-chosen__summary">Why chosen</summary>
+                          <p className="why-chosen__text">{explainDecisionChoice(key, field, review, excluded)}</p>
+                        </details>
                         <button type="button" className="btn btn--link" onClick={() => { setCustomDraft(''); setEditing({ key, text: field.value ?? '' }); }}>
                           Edit<span className="visually-hidden"> {TITLE[key]}</span>
                         </button>
@@ -535,7 +574,7 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
               </li>
             ))}
           </ol>
-          <CopyButton label="Copy questions for client" text={() => clientMessage(draft)} />
+          <CopyButton label="Copy questions for client" iconKind="client" text={() => clientMessage(draft)} />
         </section>
       ) : null}
 
