@@ -1,3 +1,4 @@
+import { CustomWording } from './CustomWording';
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
 import { briefPlainText, briefPrompt, DECISIONS, isClarification, saveReviewAnswer, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
@@ -321,6 +322,13 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
                         autoFocus
                         onChange={(e) => setEditing({ key, text: e.target.value })}
                       />
+                      <CustomWording
+                        idPrefix="bp-custom"
+                        fieldKey={key}
+                        title={TITLE[key] ?? key}
+                        value={field.custom ?? ''}
+                        onChange={(text) => dispatch({ type: 'SET_CUSTOM', key, text })}
+                      />
                       <span className="bp-row__edit-actions">
                         <button type="submit" className="btn btn--primary">Save</button>
                         <button type="button" className="btn btn--quiet" onClick={() => setEditing(null)}>Cancel</button>
@@ -335,6 +343,11 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
                             {r.quote ? <q className="bp-row__quote">{r.quote}</q> : null}
                           </li>
                         ))}
+                        {field.custom?.trim() ? (
+                          <li className="bp-row__custom">
+                            <span className="brief-tag brief-tag--you">Your wording</span> <span className="bp-row__text">{field.custom}</span>
+                          </li>
+                        ) : null}
                       </ul>
                       <span className="bp-row__meta">
                         {field.decidedByAi ? <span className="brief-tag brief-tag--ai">{decidedTag(field.decidedBy)}</span> : null}
@@ -527,6 +540,15 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
         </div>
         {current.status === 'loading' ? <p className="guided__muted">Getting more suggestions…</p> : null}
       </div>
+
+      {/* A separate entry for the person's own wording: tapping a preset above never overwrites it. */}
+      <CustomWording
+        idPrefix="guide-custom"
+        fieldKey={target}
+        title={TITLE[target] ?? target}
+        value={draft.fields.find((f) => f.key === target)?.custom ?? ''}
+        onChange={(text) => dispatch({ type: 'SET_CUSTOM', key: target, text })}
+      />
 
       <p className="guided__dest">
         <span>{home ? <>Saving under <strong>{TITLE[home]}</strong>, where this belongs.</> : <>Saving under <strong>{TITLE[target]}</strong>.</>}</span>

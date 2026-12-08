@@ -143,6 +143,25 @@ export function addCloudItem(d: Draft, key: DraftField['key'], item: string, sou
   };
 }
 
+/**
+ * Sets the person's own wording for one field, kept apart from its value (the client's words, an answer or an
+ * AI pick). Blank wording removes it.
+ */
+export function setCustomWording(d: Draft, key: DraftField['key'], text: string): Draft {
+  const t = text.replace(/\s+$/g, '');
+  return {
+    ...d,
+    fields: d.fields.map((f) => {
+      if (f.key !== key) return f;
+      if (!t.trim()) {
+        const { custom: _drop, ...rest } = f;
+        return rest;
+      }
+      return { ...f, custom: t };
+    }),
+  };
+}
+
 /** Takes back an answer from the guided review or "Let AI decide": the field returns to the rules' value and its question comes back. */
 export function undoDecision(d: Draft, key: DraftField['key']): Draft {
   const field = d.fields.find((f) => f.key === key);
@@ -204,8 +223,10 @@ export function moveQuestion(d: Draft, id: string, delta: -1 | 1): Draft {
  */
 export function rebaseDraft(prev: Draft, review: Review): Draft {
   const next = createDraft(review);
-  const fields = next.fields.map((f) => {
-    const old = prev.fields.find((o) => o.key === f.key);
+  const fields = next.fields.map((fresh) => {
+    const old = prev.fields.find((o) => o.key === fresh.key);
+    // The person's own wording is theirs whatever the rules read now.
+    const f = old?.custom ? { ...fresh, custom: old.custom } : fresh;
     if (!old?.edited && !old?.answeredInReview && !old?.decidedByAi) return f;
     // An answer from the guided review or a cloud addition keeps its source, so "Chosen by AI" and Undo survive a re-check.
     const flags = old.answeredInReview || old.decidedByAi

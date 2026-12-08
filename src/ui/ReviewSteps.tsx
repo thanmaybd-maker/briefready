@@ -1,3 +1,4 @@
+import { CustomWording } from './CustomWording';
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
 import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
@@ -302,6 +303,13 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
               <form className="qcard__answer" onSubmit={(e) => { e.preventDefault(); act('answer'); }}>
                 <label htmlFor="qcard-answer" className="qcard__optlabel">Your answer</label>
                 <textarea id="qcard-answer" className="field-textarea field-textarea--compact" rows={2} value={answer} autoFocus onChange={(e) => setAnswer(e.target.value)} />
+                <CustomWording
+                  idPrefix="qcard-custom"
+                  fieldKey={card.decision ?? 'features'}
+                  title={card.decision ?? 'features'}
+                  value={draft.fields.find((f) => f.key === (card.decision ?? 'features'))?.custom ?? ''}
+                  onChange={(text) => dispatch({ type: 'SET_CUSTOM', key: card.decision ?? 'features', text })}
+                />
                 <span className="qcard__answer-actions">
                   <button type="submit" className="btn btn--primary" disabled={!answer.trim()}>Save answer</button>
                   <button type="button" className="btn btn--quiet" onClick={() => setAnswering(false)}>Cancel</button>

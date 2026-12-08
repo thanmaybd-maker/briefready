@@ -252,6 +252,11 @@ export interface DraftField {
   answeredQuestionId?: string;
   /** The guided-review answer on its own; value also keeps the facts the rules had confirmed. */
   reviewAnswer?: string;
+  /**
+   * The person's own wording for this field, entered separately from the preset choices. Never mixed into
+   * `value`, so the client's quoted words and AI picks keep their sources; exports label it as theirs.
+   */
+  custom?: string;
 }
 
 export interface DraftChecklistItem {

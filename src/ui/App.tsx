@@ -655,6 +655,7 @@ export function App() {
                     />
                   )}
                   onEditField={(key, value) => dispatch({ type: 'EDIT_FIELD', key, value })}
+                  onCustomWording={(key, text) => dispatch({ type: 'SET_CUSTOM', key, text })}
                   onResetField={(key) => dispatch({ type: 'RESET_FIELD', key })}
                   onToggleChecklist={(id) => dispatch({ type: 'TOGGLE_CHECKLIST', id })}
                   onEditChecklist={(id, text) => dispatch({ type: 'EDIT_CHECKLIST', id, text })}

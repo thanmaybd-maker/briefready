@@ -57,6 +57,7 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   for (const f of draft.fields) {
     const body = taggedValue(f, (s) => `_(${s})_`, escapeMdInline);
     lines.push(`- **${escapeMdInline(f.title)}:** ${body}${!f.decidedByAi && !f.answeredInReview && f.edited ? ' _(edited)_' : ''}`);
+    if (f.custom?.trim()) lines.push(`  - _Your wording:_ ${escapeMdInline(singleLine(f.custom))}`);
   }
   lines.push('', checklistMarkdown(draft), '', '## Questions for the client', '');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${escapeMdInline(q.text)}`));
@@ -97,7 +98,10 @@ export function checklistMarkdown(draft: Draft): string {
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Draft - check before sending.`, ''];
   lines.push('ORIGINAL REQUEST', review.request, '', 'BRIEF');
-  for (const f of draft.fields) lines.push(`${f.title}: ${taggedValue(f, (s) => `(${s})`, singleLine)}`);
+  for (const f of draft.fields) {
+    lines.push(`${f.title}: ${taggedValue(f, (s) => `(${s})`, singleLine)}`);
+    if (f.custom?.trim()) lines.push(`  Your wording: ${singleLine(f.custom)}`);
+  }
   lines.push('', checklistPlainText(draft), '', 'QUESTIONS FOR THE CLIENT');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
   return lines.join('\n').trim() + '\n';
@@ -134,8 +138,9 @@ export function briefPrompt(draft: Draft, review: Review): string {
   lines.push(`Build ${has(what?.value) ? `a ${singleLine(what!.value!).toLowerCase()}` : 'this project'} for my client. Follow the requirements below exactly.`, '');
   lines.push('Requirements:');
   for (const f of draft.fields) {
-    if (f.key === 'deliverable' || f.key === 'exclusions' || !has(f.value)) continue;
-    lines.push(`- ${f.title}: ${singleLine(f.value!)}${f.decidedByAi ? ' (my best guess; keep it easy to change)' : ''}`);
+    if (f.key === 'deliverable' || f.key === 'exclusions') continue;
+    if (has(f.value)) lines.push(`- ${f.title}: ${singleLine(f.value!)}${f.decidedByAi ? ' (my best guess; keep it easy to change)' : ''}`);
+    if (has(f.custom)) lines.push(`- ${f.title} (my own wording): ${singleLine(f.custom)}`);
   }
   const out = field('exclusions');
   // "Nothing is ruled out yet" is a decision, but not an instruction to leave anything out.

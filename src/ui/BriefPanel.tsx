@@ -1,3 +1,4 @@
+import { CustomWording } from './CustomWording';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TO_BE_CONFIRMED, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
@@ -15,6 +16,8 @@ interface BriefPanelProps {
   moreExportsSlot?: ReactNode;
   reviewDetailsSlot?: ReactNode;
   onEditField: (key: DecisionKey, value: string) => void;
+  /** The person's own wording for a field, kept separate from its value. */
+  onCustomWording?: (key: DecisionKey, text: string) => void;
   onResetField: (key: DecisionKey) => void;
   onToggleChecklist: (id: string) => void;
   onEditChecklist: (id: string, text: string) => void;
@@ -34,6 +37,7 @@ export function BriefPanel({
   moreExportsSlot,
   reviewDetailsSlot,
   onEditField,
+  onCustomWording,
   onResetField,
   onToggleChecklist,
   onEditChecklist,
@@ -186,10 +190,19 @@ export function BriefPanel({
                   onChange={(e) => onEditField(field.key, e.target.value)}
                 />
 
+
                 {dateMeta?.inferredIso ? (
                   <p className="inferred-date-note">
                     Calendar reference: <span className="agate">{dateMeta.inferredIso}</span> (year inferred from today)
                   </p>
+                ) : null}
+                {onCustomWording ? (
+                  <CustomWording
+                    fieldKey={field.key}
+                    title={field.title}
+                    value={field.custom ?? ''}
+                    onChange={(text) => onCustomWording(field.key, text)}
+                  />
                 ) : null}
               </div>
             );

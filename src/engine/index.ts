@@ -115,7 +115,7 @@ export function applyFindingChanges(review: Review, changes: { id: string; userC
 }
 
 export { buildReview, hasInvalidConfirmedRelation, isClarification, MAX_QUESTIONS, verifyGrounding } from './build';
-export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, addCloudItem, undoDecision, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, removeQuestion, moveQuestion } from './draft';
+export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, addCloudItem, setCustomWording, undoDecision, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, removeQuestion, moveQuestion } from './draft';
 export { briefMarkdown, briefPlainText, briefPrompt, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
 export { highlightSegments, type HighlightSegment } from './partition';
 export { SAMPLES, type Sample } from './samples';
