@@ -85,7 +85,8 @@ test.describe('compulsory local models in the editor', () => {
     await page.getByLabel('Deliverable', { exact: true }).fill('Edited brochure');
     await page.waitForTimeout(1000);
     await expect(page.getByLabel('Deliverable', { exact: true })).toHaveValue('Edited brochure');
-    await expect(page.getByText(/Test model unavailable/)).toHaveCount(0);
+    // The review workspace itself shows nothing broken; only the masthead's AI status panel logs model failures.
+    await expect(page.locator('#main-workspace').getByText(/Test model unavailable/)).toHaveCount(0);
   });
 
   test('a late result from an older review cannot replace the newer one', async ({ page }) => {

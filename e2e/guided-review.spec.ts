@@ -130,6 +130,7 @@ test('refinement runs on its own: verified extras and suggested answers appear, 
   expect(reviewPosts).toEqual([{ mode: 'review', request: requestText, context: expect.any(String) }]);
   await page.getByRole('button', { name: 'Add Browsable print archive', exact: true }).click();
   await expect(page.locator('.bp-row', { hasText: 'Core features' })).toContainText('Browsable print archive');
+  await expect(page.locator('.bp-row', { hasText: 'Core features' })).toContainText('Chosen by Gemini · check it');
 
   await page.getByRole('button', { name: 'Answer one by one', exact: true }).click();
   const answer = page.getByLabel('Your answer', { exact: true });

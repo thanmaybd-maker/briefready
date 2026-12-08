@@ -81,7 +81,7 @@ test('Proceed walks Brief → What changed → Client questions → Send, and ev
   // The client message: numbered, lettered quick replies, answered and dropped points left out.
   await page.getByRole('button', { name: 'Copy message for the client', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
-  const msg = await page.evaluate(() => navigator.clipboard.readText());
+  const msg = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n');
   expect(msg).toContain(first.trim());
   expect(msg).not.toContain(second.trim());
   expect(msg).toMatch(/^1\. .+\n {3}A\) /m);

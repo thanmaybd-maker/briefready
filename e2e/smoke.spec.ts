@@ -29,15 +29,18 @@ test('loads under CSP with no console errors and sends no request text across fu
   await expect(page.locator('.export-status')).toContainText('Brief copied');
 
   const origin = new URL(page.url()).origin;
-  // Allowed: font files, and one bodiless same-origin GET asking the local gateway whether a Gemini key
-  // is set. With no key (this run), no request text may leave the tab: no POST, nothing cross-origin.
+  // Allowed: font files, one bodiless same-origin GET asking the local gateway whether a Gemini key is
+  // set, and the bodiless readiness check (?check=1) that starts on a timer on entry. With no key (this
+  // run), no request text may leave the tab: no POST, nothing cross-origin.
   const availabilityChecks = requests.filter((r) => r.url === `${origin}/api/refine` && r.method === 'GET' && r.postData === null);
+  const readinessChecks = requests.filter((r) => r.url === `${origin}/api/refine?check=1` && r.method === 'GET' && r.postData === null);
   const nonFontOrExternal = requests.filter(
-    (r) => !availabilityChecks.includes(r) &&
+    (r) => !availabilityChecks.includes(r) && !readinessChecks.includes(r) &&
       (!r.url.startsWith(`${origin}/assets/`) || !/\.woff2?$/i.test(r.url) || r.method !== 'GET' || r.postData !== null),
   );
   expect(errors).toEqual([]);
   expect(availabilityChecks.length).toBeLessThanOrEqual(1);
+  expect(readinessChecks.length).toBeLessThanOrEqual(3);
   expect(nonFontOrExternal).toEqual([]);
 });
 
