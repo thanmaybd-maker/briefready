@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
 import { briefPlainText, briefPrompt, DECISIONS, isClarification, saveReviewAnswer, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
+import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
 import { prefersReducedMotion } from '../utils/motion';
 import { betterHomeFor, fitsClient, localSuggestions, PLACEHOLDER_RE } from './guide';
@@ -194,13 +195,16 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
     .filter((f) => (f.label === 'confirmed' || f.userConfirmed) && !f.dismissed && f.kind !== 'missing')
     .flatMap((f) => f.spans);
   const covered = (start: number, end: number) => confirmedSpans.some((sp) => sp.start < end && sp.end > start);
+  // Every AI proposal, local or cloud, passes the same evidence check the rules use (src/engine/policy.ts):
+  // a hedge, a question, background or someone else's idea is never offered as a requirement.
   const aiFound = review.findings.filter((f) => f.source === 'ai' && !f.dismissed && !f.userConfirmed && f.kind !== 'missing'
-    && !f.spans.some((sp) => covered(sp.start, sp.end)));
+    && !f.spans.some((sp) => covered(sp.start, sp.end))
+    && (f.kind === 'conflict' || f.spans.every((sp) => aiEvidenceVerdict(review, sp.start, sp.end, f.decision) === 'ok')));
   const cloudFound = additions && additions.seq === reviewSeq
     ? additions.items.filter((a) => {
       if (hidden[a.quote]) return false;
       const at = review.request.indexOf(a.quote);
-      return at >= 0 && !covered(at, at + a.quote.length);
+      return at >= 0 && !covered(at, at + a.quote.length) && quoteVerdict(review, a.quote, a.decision) === 'ok';
     })
     : [];
   const checking = localAi.phase === 'loading' || localAi.phase === 'checking' || additionsBusy;

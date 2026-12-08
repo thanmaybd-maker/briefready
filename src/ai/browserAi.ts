@@ -4,6 +4,8 @@
  * multi-gigabyte download on someone's behalf. Any failure returns null and the next tier takes over.
  */
 
+import { policyLines, VAGUE_READINGS } from '../engine/policy';
+
 export interface BrowserQuestion {
   id: string;
   decision: string;
@@ -38,11 +40,12 @@ export async function browserAiReady(): Promise<boolean> {
   }
 }
 
-const SYSTEM = [
+/** Built from the same rule book as the cloud prompts (src/engine/policy.ts), so Chrome AI decides by the same rules. */
+export const SYSTEM = [
   'You help a freelancer finish a project brief. For every open question choose the single most sensible answer a non-technical client would accept.',
   'Each answer is one or two plain sentences about the client ("the client", never "you"), at most 300 characters.',
-  '"quickly" or "ASAP" means launching within two to three weeks of design approval, to be confirmed; "modern" means a clean look with plenty of white space and simple navigation.',
-  'Never invent dates, amounts, brands or services the client did not mention. Never answer with a question or a placeholder.',
+  `Read vague words concretely: ${VAGUE_READINGS}`,
+  ...policyLines('decide'),
 ].join('\n');
 
 const SCHEMA = {

@@ -14,6 +14,7 @@
  *   7. Must start from a fresh Stage 0 review (never re-merged on an AI review).
  */
 import { buildReview } from '../engine/build';
+import { aiEvidenceVerdict } from '../engine/policy';
 import { META } from '../engine/lexicon';
 import type { ClauseContext, ClauseReading, ClientQuestion, DecisionKey, Finding, Review, SourceSpan } from '../engine/types';
 import { isBillingTermsClause, isNonProjectMoneyClause, routeIncompatibility } from './stage1-router';
@@ -433,6 +434,13 @@ export function mergeNeuralIntoReviewWithTrace(
       trace.push({ stage: 'exclusion', clauseIndex: ex.clauseIndex, spanText: ex.span.text, accepted: false, reason: 'protected_clause' });
       continue;
     }
+    {
+      const verdict = aiEvidenceVerdict(baseReview, ex.span.start, ex.span.end, 'exclusions');
+      if (verdict !== 'ok') {
+        trace.push({ stage: 'exclusion', clauseIndex: ex.clauseIndex, spanText: ex.span.text, accepted: false, reason: `policy_${verdict}` });
+        continue;
+      }
+    }
     if (isInsideSpeakerPrefix(ex.span, baseReview.speakers)) {
       trace.push({ stage: 'exclusion', clauseIndex: ex.clauseIndex, spanText: ex.span.text, accepted: false, reason: 'inside_speaker_prefix' });
       continue;
@@ -491,6 +499,10 @@ export function mergeNeuralIntoReviewWithTrace(
       trace.push({ stage: 'qa', spanText: ex.span.text, accepted: false, reason: 'protected_clause' });
       continue;
     }
+    if (aiEvidenceVerdict(baseReview, ex.span.start, ex.span.end, ex.decision) !== 'ok') {
+      trace.push({ stage: 'qa', spanText: ex.span.text, accepted: false, reason: 'policy_clause_role' });
+      continue;
+    }
     if (hasFindingCoveringSpan(live, ex.decision, ex.span)) {
       trace.push({ stage: 'qa', spanText: ex.span.text, accepted: false, reason: 'already_covered' });
       continue;
@@ -545,6 +557,13 @@ export function mergeNeuralIntoReviewWithTrace(
       trace.push({ stage: 'rescue', clauseIndex: r.clauseIndex, spanText: r.span.text, accepted: false, reason: 'protected_clause' });
       continue;
     }
+    {
+      const verdict = aiEvidenceVerdict(baseReview, r.span.start, r.span.end, r.decision);
+      if (verdict !== 'ok') {
+        trace.push({ stage: 'rescue', clauseIndex: r.clauseIndex, spanText: r.span.text, accepted: false, reason: `policy_${verdict}` });
+        continue;
+      }
+    }
     if (isInsideSpeakerPrefix(r.span, baseReview.speakers)) {
       trace.push({ stage: 'rescue', clauseIndex: r.clauseIndex, spanText: r.span.text, accepted: false, reason: 'inside_speaker_prefix' });
       continue;
@@ -580,6 +599,7 @@ export function mergeNeuralIntoReviewWithTrace(
     if (!isValidSpan(request, r.span)) continue;
     if (isProtectedRuleClause(r.span, baseReview.clauses)) continue;
     if (isInsideSpeakerPrefix(r.span, baseReview.speakers)) continue;
+    if (aiEvidenceVerdict(baseReview, r.span.start, r.span.end, r.decision) !== 'ok') continue;
     const ctx = contextForSpan(r.span, baseReview.clauseContexts);
     const incompat = routeIncompatibility(r.decision, r.span.text, ctx?.fieldLabel);
     if (incompat) {
@@ -613,10 +633,16 @@ export function mergeNeuralIntoReviewWithTrace(
   }
 
   const built = buildReview(request, live, baseReview.speakers, baseReview.clauses, baseReview.clauseContexts);
-  const merged: Review = {
-    ...built,
-    questions: rankQuestionsRulesFirst(baseReview, built),
-  };
+  const questions = rankQuestionsRulesFirst(baseReview, built);
+  // Re-ranking keeps every open point: whatever the client message does not take waits in reserve, once.
+  const chosen = new Set(questions.map((q) => q.id));
+  const waiting: ClientQuestion[] = [];
+  for (const q of [...built.questions, ...(built.laterQuestions ?? [])]) {
+    if (!chosen.has(q.id) && !waiting.some((w) => w.id === q.id)) waiting.push(q);
+  }
+  const { laterQuestions: _unused, ...rest } = built;
+  void _unused;
+  const merged: Review = { ...rest, questions, ...(waiting.length ? { laterQuestions: waiting } : {}) };
   assertAiSafetyInvariants(baseReview, merged);
   return { review: merged, trace };
 }

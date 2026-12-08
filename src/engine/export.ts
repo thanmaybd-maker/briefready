@@ -133,12 +133,23 @@ export function briefPrompt(draft: Draft, review: Review): string {
   return lines.join('\n') + '\n';
 }
 
-/** A message ready to paste into WhatsApp or email. */
+/**
+ * A message ready to paste into WhatsApp or email. Points an AI (or BriefReady's rules) chose for the client
+ * are listed as assumptions to confirm, so a model's guess reaches the client as a proposal, never as settled.
+ */
 export function questionsMessage(draft: Draft): string {
   const qs = draft.questions.filter((q) => q.included && q.text.trim());
-  if (!qs.length) return 'Thanks for the details. I have everything I need to prepare a quote.\n';
-  const lines = ['Hi, thanks for sharing the project details. Before I prepare a quote, could you confirm a few things?', ''];
+  const assumed = draft.fields.filter((f) => f.decidedByAi && f.value && f.value.trim());
+  if (!qs.length && !assumed.length) return 'Thanks for the details. I have everything I need to prepare a quote.\n';
+  const lines = [qs.length
+    ? 'Hi, thanks for sharing the project details. Before I prepare a quote, could you confirm a few things?'
+    : 'Hi, thanks for sharing the project details. Before I prepare a quote, could you check what I have assumed?', ''];
   qs.forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
+  if (assumed.length) {
+    if (qs.length) lines.push('');
+    lines.push('I have assumed the following. Tell me if any of it is wrong:');
+    for (const f of assumed) lines.push(`- ${f.title}: ${singleLine(f.reviewAnswer ?? f.value!)}`);
+  }
   lines.push('', 'Thanks!');
   return lines.join('\n') + '\n';
 }

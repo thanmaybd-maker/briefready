@@ -170,7 +170,9 @@ export function fitsClient(suggestion: string, request: string, excluded: string
     if (!match) return null;
     if (match.hedged && !HEDGE_RE.test(text)) return null;
   }
-  if (decision === 'integrations' && SERVICES.some((name) => text.toLowerCase().includes(name) && !req.includes(name))) return null;
+  // A named service the client never mentioned is invented, whatever field it was typed for. A platform
+  // answer may name the tool to build on: that is the freelancer's proposal, checked with the client.
+  if (decision !== 'platform' && SERVICES.some((name) => text.toLowerCase().includes(name) && !req.includes(name))) return null;
   const ex = excluded.toLowerCase();
   if (/\b(?:shop|store|e-?commerce|selling online)\b/.test(ex) && /\b(?:woocommerce|shopify|e-?commerce|online (?:store|shop)|shopping cart|checkout)\b/i.test(text)) return null;
   if (/\bpayments?\b/.test(ex) && /\b(?:payment gateway|razorpay|stripe|paypal|online payments?)\b/i.test(text)) return null;

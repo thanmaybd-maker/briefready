@@ -169,7 +169,7 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     if (!old?.edited && !old?.answeredInReview) return f;
     // An answer from the guided review keeps its source, so "Chosen by AI" and Undo survive a re-check.
     const flags = old.answeredInReview
-      ? { answeredInReview: true, decidedByAi: old.decidedByAi ?? false, answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
+      ? { answeredInReview: true, decidedByAi: old.decidedByAi ?? false, ...(old.decidedBy ? { decidedBy: old.decidedBy } : {}), answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
       : {};
     return { ...f, value: old.value, edited: old.value !== f.original, ...flags };
   });
