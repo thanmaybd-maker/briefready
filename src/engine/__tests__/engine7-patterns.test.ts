@@ -178,3 +178,40 @@ describe('the budget is the client\'s own money (Set 9 first run)', () => {
     expect(budgets('Need a portal for the block office. Our allocated fund is Rs 90,000 for this year.').some((f) => f.label === 'confirmed')).toBe(true);
   });
 });
+
+describe('languages, assets, features, platforms and page lists a client states plainly (Set 9 first run)', () => {
+  const confirmedIn = (r: Review, decision: DecisionKey) => r.findings.filter((f) => on(f) && f.label === 'confirmed' && f.decision === decision);
+
+  it('content languages: "available in Tamil and English", "Marathi and English pages", "Telugu only"', () => {
+    for (const t of ['Need a site for our weaving society. It must be available in Tamil and English.', '- Marathi and English pages\n- Budget: 40k', 'Need an app for the milk route. Telugu language only for the app.']) {
+      expect(confirmedIn(run(t), 'content')).toHaveLength(1);
+    }
+  });
+
+  it('a question or a hedge about a language is not settled', () => {
+    expect(confirmedIn(run('Need an app for the milk route. Will Telugu screens be possible?'), 'content')).toEqual([]);
+    expect(confirmedIn(run('Need an app for the milk route. Maybe Telugu and English later.'), 'content')).toEqual([]);
+  });
+
+  it('assets: Hinglish possession, "will send" without a subject, and the client\'s team shooting the videos', () => {
+    expect(confirmedIn(run('website chahiye for our ghee brand. photos humare paas hain, will send.'), 'assets')).toHaveLength(1);
+    expect(confirmedIn(run('We want an app for our yoga school. Our instructors will shoot the videos themselves.'), 'assets')).toHaveLength(1);
+    expect(confirmedIn(run('Can you send the photos?'), 'assets')).toEqual([]);
+  });
+
+  it('features named as nouns: reminders, attendance tracking, SMS confirmations', () => {
+    const r = run('We need an app for our tuition centre. Fee reminders on WhatsApp are a must. Also an attendance register for teachers. Booking confirmation by SMS to parents.');
+    const values = confirmedIn(r, 'features').map((f) => f.value);
+    expect(values).toEqual(expect.arrayContaining(['Reminders', 'Attendance tracking', 'Notifications']));
+  });
+
+  it('"Android only" in a chat line is the platform; the platform played down next to it is not', () => {
+    const r = run('Asha: We want an app for our library.\nVinod: Android only, iOS users are very few.');
+    expect(confirmedIn(r, 'platform').map((f) => f.value)).toEqual(['Android']);
+  });
+
+  it('"pages are home, about, menu n contact" is a page list', () => {
+    const r = run('need website for my sweet shop, pages are home, about, menu n contact. order form must be there.');
+    expect(confirmedIn(r, 'pages').length).toBeGreaterThanOrEqual(4);
+  });
+});
