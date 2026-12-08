@@ -3,7 +3,7 @@ import type { LocalModelCheck } from '../ai/types';
 import type { Readiness } from './useReadiness';
 
 const MODEL_NAME: Record<LocalModelCheck['stage'], string> = { router: 'Topic model (MiniLM)', nli: 'Wording model (DeBERTa)', qa: 'Answer model (RoBERTa)' };
-const PROVIDER_NAME: Record<string, string> = { gemini: 'Gemini', 'gemini-fallback': 'Gemini, second model', groq: 'Groq', openrouter: 'OpenRouter' };
+const PROVIDER_NAME: Record<string, string> = { gemini: 'Gemini', 'gemini-fallback': 'Gemini, second model', groq: 'Groq', openrouter: 'OpenRouter', cloudflare: 'Cloudflare AI' };
 
 const PROVIDER_STATE: Record<ProviderStatus['state'], string> = {
   ready: 'Ready',

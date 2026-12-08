@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { addQuestion, addQuestionOption, analyze, createDraft } from '../engine';
+import { addQuestion, addQuestionOption, analyze, briefPlainText, createDraft } from '../engine';
 import { clientOptions } from './changes';
 import { ExportIconCluster } from './ExportIcons';
 import { GuidedReview } from './GuidedReview';
+import { AskPage } from './ReviewSteps';
 import { explainDecisionChoice, summarizeEngineStack } from './whyChosen';
 
 function ReviewStepsApp() {
@@ -128,7 +129,7 @@ describe('whyChosen rationale and 3-model stack proof', () => {
     expect(clientOptions(updatedQ)).toEqual(['Yes, sharing today']);
   });
 
-  it('renders decorative destination icons cleanly without altering button accessible names and has zero undefined CSS tokens', () => {
+  it('renders decorative destination icons cleanly without altering button accessible names and has zero undefined CSS tokens', async () => {
     render(
       <div>
         <button type="button">
@@ -158,6 +159,25 @@ describe('whyChosen rationale and 3-model stack proof', () => {
     expect(screen.getByText(/all-MiniLM-L6-v2/)).toBeTruthy();
     expect(screen.getByText(/nli-deberta-v3-xsmall/)).toBeTruthy();
     expect(screen.getByText(/roberta-base-squad2/)).toBeTruthy();
+
+    // Verify Step 3 Ready-to-send Copy brief opens a focused manual-copy backup textarea if clipboard rejects
+    cleanup();
+    const prevClip = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error('denied')) },
+    });
+    try {
+      const rev = analyze('Build a modern website quickly');
+      const dft = { ...createDraft(rev), questions: [] };
+      render(<AskPage draft={dft} review={rev} dispatch={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Copy brief' }));
+      const backupBox = await screen.findByLabelText(/Clipboard access was blocked for brief/i);
+      expect((backupBox as HTMLTextAreaElement).value).toBe(briefPlainText(dft, rev));
+      expect((backupBox as HTMLTextAreaElement).readOnly).toBe(true);
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: prevClip });
+    }
 
     const tokensCss = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
     const appCss = readFileSync(resolve(process.cwd(), 'src/styles/app.css'), 'utf8');

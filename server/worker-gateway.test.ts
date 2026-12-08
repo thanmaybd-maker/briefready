@@ -7,21 +7,45 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CANARY_INPUT, FALLBACK_MODEL } from './gemini-core';
 
 const ORIGIN = 'https://thanmaybd-maker.github.io';
-const KEYS = { GEMINI_API_KEY: 'gem-TEST-1', GROQ_API_KEY: 'gsk_TEST_2', OPENROUTER_API_KEY: 'sk-or-TEST-3' };
-const env = { ...KEYS, ALLOWED_ORIGINS: `${ORIGIN},http://localhost:4173` };
+const KEYS = {
+  GEMINI_API_KEY: 'gem-TEST-1',
+  GEMINI_API_KEY_BACKUP: 'gem-BK-1',
+  GROQ_API_KEY: 'gsk_TEST_2',
+  GROQ_API_KEY_BACKUP: 'gsk_BK_2',
+  OPENROUTER_API_KEY: 'sk-or-TEST-3',
+  OPENROUTER_API_KEY_BACKUP: 'sk-or-BK-3',
+  CLOUDFLARE_AI_TOKEN: 'cf-TEST-4',
+};
+const CF_ACCOUNT = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4';
+const env = {
+  GEMINI_API_KEY: KEYS.GEMINI_API_KEY,
+  GROQ_API_KEY: KEYS.GROQ_API_KEY,
+  OPENROUTER_API_KEY: KEYS.OPENROUTER_API_KEY,
+  ALLOWED_ORIGINS: `${ORIGIN},http://localhost:4173`,
+};
+const envWithBackups = { ...KEYS, CLOUDFLARE_ACCOUNT_ID: CF_ACCOUNT, ALLOWED_ORIGINS: `${ORIGIN},http://localhost:4173` };
 const answer = JSON.stringify({ answers: [{ id: 'q-deadline', answer: 'Launch within two to three weeks of design approval; exact date to be confirmed with the client.' }] });
 const geminiOk = () => new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: answer }] } }] }), { status: 200 });
 const openAiOk = () => new Response(JSON.stringify({ choices: [{ message: { content: answer } }] }), { status: 200 });
 
-type Script = Partial<Record<'gemini' | 'gemini-fallback' | 'groq' | 'openrouter', () => Response>>;
-let sent: { provider: string; body: string }[] = [];
+type Script = Partial<Record<'gemini' | 'gemini-fallback' | 'groq' | 'openrouter' | 'cloudflare', (key: string, body: string) => Response | Promise<Response>>>;
+let sent: { provider: string; body: string; key: string }[] = [];
 function network(script: Script) {
   sent = [];
   vi.stubGlobal('fetch', async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
-    const provider = u.includes('generativelanguage') ? (u.includes(FALLBACK_MODEL) ? 'gemini-fallback' : 'gemini') : u.includes('groq') ? 'groq' : 'openrouter';
-    sent.push({ provider, body: String(init?.body ?? '') });
-    return (script[provider as keyof Script] ?? (() => new Response('{}', { status: 500 })))();
+    const hdrs = new Headers(init?.headers);
+    const key = hdrs.get('x-goog-api-key') ?? (hdrs.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+    const provider = u.includes('generativelanguage')
+      ? (u.includes(FALLBACK_MODEL) ? 'gemini-fallback' : 'gemini')
+      : u.includes('groq')
+        ? 'groq'
+        : u.includes('openrouter')
+          ? 'openrouter'
+          : 'cloudflare';
+    const body = String(init?.body ?? '');
+    sent.push({ provider, body, key });
+    return (script[provider as keyof Script] ?? (() => new Response('{}', { status: 500 })))(key, body);
   });
 }
 
@@ -184,5 +208,98 @@ describe('the Worker gateway as the browser meets it', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('POST: primary Gemini 429 falls back to backup Gemini key before Groq', async () => {
+    network({
+      gemini: (key) => (key === KEYS.GEMINI_API_KEY_BACKUP ? geminiOk() : new Response('{}', { status: 429 })),
+      'gemini-fallback': (key) => (key === KEYS.GEMINI_API_KEY_BACKUP ? geminiOk() : new Response('{}', { status: 429 })),
+      groq: openAiOk,
+    });
+    const w = await worker();
+    const res = await w.fetch(post(CANARY_INPUT), envWithBackups);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect((JSON.parse(text) as { provider: string }).provider).toBe('gemini');
+    expect(sent.some((s) => s.provider === 'gemini' && s.key === KEYS.GEMINI_API_KEY_BACKUP)).toBe(true);
+    expect(sent.some((s) => s.provider === 'groq')).toBe(false);
+    noKeys(text);
+  });
+
+  it('POST: primary Groq 429 falls back to backup Groq key before OpenRouter', async () => {
+    network({
+      gemini: () => new Response('{}', { status: 429 }),
+      'gemini-fallback': () => new Response('{}', { status: 429 }),
+      groq: (key) => (key === KEYS.GROQ_API_KEY_BACKUP ? openAiOk() : new Response('{}', { status: 429 })),
+      openrouter: openAiOk,
+    });
+    const w = await worker();
+    const res = await w.fetch(post(CANARY_INPUT), envWithBackups);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect((JSON.parse(text) as { provider: string }).provider).toBe('groq');
+    expect(sent.some((s) => s.provider === 'groq' && s.key === KEYS.GROQ_API_KEY_BACKUP)).toBe(true);
+    expect(sent.some((s) => s.provider === 'openrouter')).toBe(false);
+    noKeys(text);
+  });
+
+  it('POST: primary OpenRouter 429 falls back to backup OpenRouter key before Cloudflare Workers AI', async () => {
+    network({
+      gemini: () => new Response('{}', { status: 500 }),
+      'gemini-fallback': () => new Response('{}', { status: 500 }),
+      groq: () => new Response('{}', { status: 503 }),
+      openrouter: (key) => (key === KEYS.OPENROUTER_API_KEY_BACKUP ? openAiOk() : new Response('{}', { status: 429 })),
+      cloudflare: openAiOk,
+    });
+    const w = await worker();
+    const res = await w.fetch(post(CANARY_INPUT), envWithBackups);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect((JSON.parse(text) as { provider: string }).provider).toBe('openrouter');
+    expect(sent.some((s) => s.provider === 'openrouter' && s.key === KEYS.OPENROUTER_API_KEY_BACKUP)).toBe(true);
+    expect(sent.some((s) => s.provider === 'cloudflare')).toBe(false);
+    noKeys(text);
+  });
+
+  it('POST: all Gemini/Groq/OpenRouter failing reaches Cloudflare Workers AI with json_schema', async () => {
+    network({
+      gemini: () => new Response('{}', { status: 500 }),
+      'gemini-fallback': () => new Response('{}', { status: 500 }),
+      groq: () => new Response('{}', { status: 500 }),
+      openrouter: () => new Response('{}', { status: 500 }),
+      cloudflare: () => openAiOk(),
+    });
+    const w = await worker();
+    const res = await w.fetch(post(CANARY_INPUT), envWithBackups);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect((JSON.parse(text) as { provider: string }).provider).toBe('cloudflare');
+    const cfCall = sent.find((s) => s.provider === 'cloudflare');
+    expect(cfCall).toBeDefined();
+    expect(JSON.parse(cfCall!.body).response_format.type).toBe('json_schema');
+    noKeys(text);
+  });
+
+  it('GET ?check=1 stays ready when primary keys return 429 and backup keys answer 200, including Cloudflare AI', async () => {
+    network({
+      gemini: (key) => (key === KEYS.GEMINI_API_KEY_BACKUP ? geminiOk() : new Response('{}', { status: 429 })),
+      'gemini-fallback': (key) => (key === KEYS.GEMINI_API_KEY_BACKUP ? geminiOk() : new Response('{}', { status: 429 })),
+      groq: (key) => (key === KEYS.GROQ_API_KEY_BACKUP ? openAiOk() : new Response('{}', { status: 429 })),
+      openrouter: (key) => (key === KEYS.OPENROUTER_API_KEY_BACKUP ? openAiOk() : new Response('{}', { status: 429 })),
+      cloudflare: () => openAiOk(),
+    });
+    const w = await worker();
+    const res = await w.fetch(get('/api/refine?check=1'), envWithBackups);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const body = JSON.parse(text) as { checks: { name: string; state: string }[] };
+    expect(Object.fromEntries(body.checks.map((c) => [c.name, c.state]))).toEqual({
+      gemini: 'ready',
+      'gemini-fallback': 'ready',
+      groq: 'ready',
+      openrouter: 'ready',
+      cloudflare: 'ready',
+    });
+    noKeys(text);
   });
 });

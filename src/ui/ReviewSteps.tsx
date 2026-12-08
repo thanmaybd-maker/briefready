@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
 import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { prefersReducedMotion } from '../utils/motion';
@@ -31,16 +31,58 @@ export function Stepper({ current, dispatch }: { current: ReviewStep; dispatch: 
   );
 }
 
-function useCopy(): [string | null, (key: string, text: string) => void] {
+function useCopy() {
   const [done, setDone] = useState<string | null>(null);
+  const [manual, setManual] = useState<{ id: string; label: string; text: string } | null>(null);
+  const manualRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (!done) return;
     const t = window.setTimeout(() => setDone(null), 1800);
     return () => window.clearTimeout(t);
   }, [done]);
-  return [done, (key, text) => {
-    void copyText(text).then((r) => setDone(r === 'copied' ? key : null));
-  }];
+  useEffect(() => {
+    if (!manual || !manualRef.current) return;
+    manualRef.current.focus();
+    manualRef.current.select();
+  }, [manual]);
+  const copy = (key: string, label: string, text: string) => {
+    void copyText(text).then((r) => {
+      if (r === 'copied') {
+        setManual(null);
+        setDone(key);
+      } else {
+        setDone(null);
+        setManual({ id: key, label, text });
+      }
+    });
+  };
+  return { copied: done, manual, manualRef, clearManual: () => setManual(null), copy };
+}
+
+function ManualCopyBackup({
+  manual,
+  manualRef,
+  onClose,
+}: {
+  manual: { id: string; label: string; text: string } | null;
+  manualRef: RefObject<HTMLTextAreaElement | null>;
+  onClose: () => void;
+}) {
+  if (!manual) return null;
+  const inputId = `manual-copy-step-${manual.id}`;
+  return (
+    <div className="manual-copy-box" role="region" aria-label={`Manual copy fallback for ${manual.label}`}>
+      <div className="manual-copy-box__head">
+        <label htmlFor={inputId} className="composer__label">
+          Clipboard access was blocked for {manual.label}. Press Ctrl+C (or long-press and choose Copy):
+        </label>
+        <button type="button" className="btn btn--quiet" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <textarea ref={manualRef} id={inputId} readOnly className="field-textarea" value={manual.text} />
+    </div>
+  );
 }
 
 function Bar({ pct }: { pct: number }) {
@@ -78,7 +120,7 @@ export function ChangesPage({ draft, review, dispatch }: { draft: Draft; review:
   const before = review.decisions.filter((d) => d.label === 'confirmed').length;
   const now = settledCount(draft);
   const open = changes.filter((c) => c.now.status === 'open').length;
-  const [copied, copy] = useCopy();
+  const { copied, manual, manualRef, clearManual, copy } = useCopy();
   const total = changes.length;
 
   // The client's words with their verdict marks, for the side-by-side.
@@ -130,10 +172,11 @@ export function ChangesPage({ draft, review, dispatch }: { draft: Draft; review:
         <section className="compare__col compare__col--now" aria-labelledby="upd-heading">
           <div className="compare__head">
             <h3 id="upd-heading" className="compare__title">Updated request</h3>
-            <button type="button" className="btn btn--secondary btn--small" data-done={copied === 'upd' ? 'true' : undefined} onClick={() => copy('upd', updatedRequestText(draft, review))}>
+            <button type="button" className="btn btn--secondary btn--small" data-done={copied === 'upd' ? 'true' : undefined} onClick={() => copy('upd', 'updated request', updatedRequestText(draft, review))}>
               {copied === 'upd' ? 'Copied' : 'Copy'}
             </button>
           </div>
+          <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
           <ul className="upd-list">
             {lines.map((l) => {
               const change = changes.find((c) => c.title === l.title);
@@ -215,7 +258,7 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
   const [customOption, setCustomOption] = useState('');
   const [newQuestionText, setNewQuestionText] = useState('');
   const [leaving, setLeaving] = useState<CardAction | null>(null);
-  const [copied, copy] = useCopy();
+  const { copied, manual, manualRef, clearManual, copy } = useCopy();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const reduced = useMemo(() => prefersReducedMotion(), []);
@@ -443,19 +486,20 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
       ) : (
         <div className="send">
           <div className="send__actions">
-            <button type="button" className="btn btn--primary btn--with-icons" data-done={copied === 'msg' ? 'true' : undefined} onClick={() => copy('msg', message)}>
+            <button type="button" className="btn btn--primary btn--with-icons" data-done={copied === 'msg' ? 'true' : undefined} onClick={() => copy('msg', 'client message', message)}>
               <span>{copied === 'msg' ? 'Copied' : 'Copy message for the client'}</span>
               <ExportIconCluster kind="client" />
             </button>
-            <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', briefPlainText(draft, review))}>
+            <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', 'brief', briefPlainText(draft, review))}>
               <span>{copied === 'brief' ? 'Copied' : 'Copy brief'}</span>
               <ExportIconCluster kind="brief" />
             </button>
-            <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', briefPrompt(draft, review))}>
+            <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}>
               <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
               <ExportIconCluster kind="prompt" />
             </button>
           </div>
+          <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
           <form className="ask__add-question" onSubmit={handleAddCustomQuestion}>
             <label htmlFor="ask-add-question" className="visually-hidden">Add a custom question for the client</label>
             <input

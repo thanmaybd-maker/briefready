@@ -390,23 +390,50 @@ export interface ExtraProvider {
   name: string;
   url: string;
   apiKey: string;
+  backupApiKey?: string;
   model: string;
 }
 
 // llama-3.3-70b-versatile was shut down on 16 Aug 2026; Groq names gpt-oss-120b as its replacement.
 export const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-120b';
 export const OPENROUTER_DEFAULT_MODEL = 'openrouter/free';
-const PROVIDER_MODEL_RE = /^[a-z0-9][a-z0-9._:/-]{0,120}$/i;
+export const CLOUDFLARE_DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const PROVIDER_MODEL_RE = /^@?[a-z0-9][a-z0-9._:/-]{0,120}$/i;
+const CF_ACCOUNT_RE = /^[a-f0-9]{32}$/i;
+
+function resolveKeyPair(primary?: string, backup?: string): { apiKey?: string; backupApiKey?: string } {
+  const a = primary?.trim() || undefined;
+  const b = backup?.trim() || undefined;
+  if (!a && !b) return {};
+  if (!a) return { apiKey: b };
+  if (!b || a === b) return { apiKey: a };
+  return { apiKey: a, backupApiKey: b };
+}
 
 /** Extra providers from environment variables. Only those with a key are returned. */
 export function extraProviders(env: Record<string, string | undefined>): ExtraProvider[] {
   const out: ExtraProvider[] = [];
-  const groq = env.GROQ_API_KEY?.trim();
+  const groq = resolveKeyPair(env.GROQ_API_KEY, env.GROQ_API_KEY_BACKUP);
   const groqModel = env.GROQ_MODEL?.trim() || GROQ_DEFAULT_MODEL;
-  if (groq && PROVIDER_MODEL_RE.test(groqModel)) out.push({ name: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', apiKey: groq, model: groqModel });
-  const or = env.OPENROUTER_API_KEY?.trim();
+  if (groq.apiKey && PROVIDER_MODEL_RE.test(groqModel)) {
+    out.push({ name: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', apiKey: groq.apiKey, ...(groq.backupApiKey ? { backupApiKey: groq.backupApiKey } : {}), model: groqModel });
+  }
+  const or = resolveKeyPair(env.OPENROUTER_API_KEY, env.OPENROUTER_API_KEY_BACKUP);
   const orModel = env.OPENROUTER_MODEL?.trim() || OPENROUTER_DEFAULT_MODEL;
-  if (or && PROVIDER_MODEL_RE.test(orModel)) out.push({ name: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', apiKey: or, model: orModel });
+  if (or.apiKey && PROVIDER_MODEL_RE.test(orModel)) {
+    out.push({ name: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', apiKey: or.apiKey, ...(or.backupApiKey ? { backupApiKey: or.backupApiKey } : {}), model: orModel });
+  }
+  const cfToken = env.CLOUDFLARE_AI_TOKEN?.trim();
+  const cfAccount = env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const cfModel = env.CLOUDFLARE_AI_MODEL?.trim() || CLOUDFLARE_DEFAULT_MODEL;
+  if (cfToken && cfAccount && CF_ACCOUNT_RE.test(cfAccount) && PROVIDER_MODEL_RE.test(cfModel)) {
+    out.push({
+      name: 'cloudflare',
+      url: `https://api.cloudflare.com/client/v4/accounts/${cfAccount}/ai/v1/chat/completions`,
+      apiKey: cfToken,
+      model: cfModel,
+    });
+  }
   return out;
 }
 
@@ -435,7 +462,9 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
           { role: 'system', content: `${spec.instructions}\nReply with one JSON object only, matching this JSON Schema: ${JSON.stringify(spec.schema)}` },
           { role: 'user', content: JSON.stringify(spec.payload) },
         ],
-        response_format: { type: 'json_object' },
+        response_format: provider.name === 'cloudflare'
+          ? { type: 'json_schema', json_schema: { name: 'briefready_reply', schema: spec.schema } }
+          : { type: 'json_object' },
         temperature: spec.temperature,
         max_tokens: spec.maxTokens + headroom,
         ...reasoning,
@@ -487,7 +516,7 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
 }
 
 export interface AiChainOptions {
-  gemini?: { apiKey: string; model: string };
+  gemini?: { apiKey: string; backupApiKey?: string; model: string };
   extras: ExtraProvider[];
   fetcher: typeof fetch;
   signal: AbortSignal;
@@ -496,30 +525,43 @@ export interface AiChainOptions {
 }
 
 /**
- * The gateway's answer to "AI must not fail": Gemini (with its own retired-model fallback), then each extra
- * provider in turn. Every reply goes through the same validation, so a provider that answers badly simply
- * hands over to the next. Throws only when every provider failed, with the most telling status.
+ * The gateway's answer to "AI must not fail": Gemini (primary key, fallback model, then backup key),
+ * then each extra provider in turn (primary key, then backup key). Every reply goes through the same
+ * validation, so a provider that answers badly simply hands over to the next.
  */
 export async function callAi(input: CloudInput, options: AiChainOptions): Promise<CloudResult & { provider: string }> {
-  const attempts: { name: string; run: (signal: AbortSignal) => Promise<CloudResult> }[] = [];
+  const attempts: { name: string; lane: string; run: (signal: AbortSignal) => Promise<CloudResult> }[] = [];
   if (options.gemini) {
     const g = options.gemini;
-    attempts.push({ name: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: g.model, fetcher: options.fetcher, signal }) });
+    attempts.push({ name: 'gemini', lane: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: g.model, fetcher: options.fetcher, signal }) });
     // Free-tier quotas are per model, so a busy or failing primary model gets one try on the second model.
     if (g.model !== FALLBACK_MODEL) {
-      attempts.push({ name: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal }) });
+      attempts.push({ name: 'gemini', lane: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal }) });
+    }
+    if (g.backupApiKey && g.backupApiKey !== g.apiKey) {
+      const bk = g.backupApiKey;
+      attempts.push({ name: 'gemini', lane: 'gemini-backup', run: (signal) => callGemini(input, { apiKey: bk, model: g.model, fetcher: options.fetcher, signal }) });
+      if (g.model !== FALLBACK_MODEL) {
+        attempts.push({ name: 'gemini', lane: 'gemini-backup', run: (signal) => callGemini(input, { apiKey: bk, model: FALLBACK_MODEL, fetcher: options.fetcher, signal }) });
+      }
     }
   }
-  for (const p of options.extras) attempts.push({ name: p.name, run: (signal) => callOpenAiCompatible(input, p, options.fetcher, signal) });
+  for (const p of options.extras) {
+    attempts.push({ name: p.name, lane: p.name, run: (signal) => callOpenAiCompatible(input, p, options.fetcher, signal) });
+    if (p.backupApiKey && p.backupApiKey !== p.apiKey) {
+      const backupProvider: ExtraProvider = { ...p, apiKey: p.backupApiKey };
+      attempts.push({ name: p.name, lane: `${p.name}-backup`, run: (signal) => callOpenAiCompatible(input, backupProvider, options.fetcher, signal) });
+    }
+  }
   if (!attempts.length) throw new GatewayError(503, 'No AI provider is configured.');
   let last: unknown = null;
   let sawQuota = false;
-  let lastName = '';
+  let lastLane = '';
   for (const a of attempts) {
     if (options.signal.aborted) break;
-    // A provider that hung (timeout, network) is down for both models: move straight to the next provider.
-    if (a.name === lastName && !(last instanceof GatewayError)) continue;
-    lastName = a.name;
+    // A provider that hung (timeout, network) is down for both models on that key: move to the next lane/backup.
+    if (a.lane === lastLane && !(last instanceof GatewayError)) continue;
+    lastLane = a.lane;
     try {
       const signal = AbortSignal.any([options.signal, AbortSignal.timeout(options.perProviderMs ?? 12_000)]);
       return { ...(await a.run(signal)), provider: a.name };
@@ -595,7 +637,7 @@ function stateOf(error: unknown): ProviderState {
  * providers are reported as not configured. The result names models and states only, never a key.
  */
 export async function checkProviders(options: {
-  gemini?: { apiKey: string; model: string };
+  gemini?: { apiKey: string; backupApiKey?: string; model: string };
   extras: ExtraProvider[];
   fetcher: typeof fetch;
   perProviderMs?: number;
@@ -606,44 +648,75 @@ export async function checkProviders(options: {
   const limit = options.perProviderMs ?? 15_000;
   const shouldProbe = (name: string) => !options.only || options.only.has(name);
   const priorByName = new Map((options.prior ?? []).map((p) => [p.name, p]));
-  type Job = { name: string; model: string; run: (signal: AbortSignal) => Promise<unknown> };
+  type Job = { name: string; model: string; run: (signal: AbortSignal) => Promise<unknown>; backupRun?: (signal: AbortSignal) => Promise<unknown> };
   const runJob = async (j: Job): Promise<ProviderCheck> => {
     if (!shouldProbe(j.name)) {
       const kept = priorByName.get(j.name);
       if (kept) return kept;
     }
+    const tryCall = async (fn: (signal: AbortSignal) => Promise<unknown>) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        // The race stops a hung connection even where a runtime's fetch ignores the abort signal.
+        const hang = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(Object.assign(new Error('Provider check timed out.'), { name: 'TimeoutError' })), limit);
+        });
+        await Promise.race([fn(AbortSignal.timeout(limit)), hang]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     const t0 = Date.now();
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      // The race stops a hung connection even where a runtime's fetch ignores the abort signal.
-      const hang = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(Object.assign(new Error('Provider check timed out.'), { name: 'TimeoutError' })), limit);
-      });
-      await Promise.race([j.run(AbortSignal.timeout(limit)), hang]);
+      await tryCall(j.run);
       return { name: j.name, model: j.model, state: 'ready', ms: Date.now() - t0 };
-    } catch (error) {
-      const upstream = error instanceof GatewayError ? error.upstream : undefined;
-      return { name: j.name, model: j.model, state: stateOf(error), ms: Date.now() - t0, ...(upstream ? { status: upstream } : {}) };
-    } finally {
-      clearTimeout(timer);
+    } catch (firstErr) {
+      if (j.backupRun) {
+        try {
+          await tryCall(j.backupRun);
+          return { name: j.name, model: j.model, state: 'ready', ms: Date.now() - t0 };
+        } catch (backupErr) {
+          const upstream = backupErr instanceof GatewayError ? backupErr.upstream : undefined;
+          return { name: j.name, model: j.model, state: stateOf(backupErr), ms: Date.now() - t0, ...(upstream ? { status: upstream } : {}) };
+        }
+      }
+      const upstream = firstErr instanceof GatewayError ? firstErr.upstream : undefined;
+      return { name: j.name, model: j.model, state: stateOf(firstErr), ms: Date.now() - t0, ...(upstream ? { status: upstream } : {}) };
     }
   };
   const g = options.gemini;
   // Check the two Gemini models one after the other so a free-tier key is never burst-throttled by
-  // two simultaneous calls, while Groq and OpenRouter still run in parallel alongside them.
+  // two simultaneous calls, while Groq, OpenRouter and Cloudflare AI still run in parallel alongside them.
   const lanes: Promise<ProviderCheck[]>[] = [];
   if (g) {
+    const bk = g.backupApiKey && g.backupApiKey !== g.apiKey ? g.backupApiKey : undefined;
     lanes.push((async () => {
       const out: ProviderCheck[] = [];
-      out.push(await runJob({ name: 'gemini', model: g.model, run: (signal) => callGemini(CANARY_INPUT, { ...g, fetcher: options.fetcher, signal, noModelFallback: true }) }));
+      out.push(await runJob({
+        name: 'gemini',
+        model: g.model,
+        run: (signal) => callGemini(CANARY_INPUT, { apiKey: g.apiKey, model: g.model, fetcher: options.fetcher, signal, noModelFallback: true }),
+        ...(bk ? { backupRun: (signal) => callGemini(CANARY_INPUT, { apiKey: bk, model: g.model, fetcher: options.fetcher, signal, noModelFallback: true }) } : {}),
+      }));
       if (g.model !== FALLBACK_MODEL) {
-        out.push(await runJob({ name: 'gemini-fallback', model: FALLBACK_MODEL, run: (signal) => callGemini(CANARY_INPUT, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal, noModelFallback: true }) }));
+        out.push(await runJob({
+          name: 'gemini-fallback',
+          model: FALLBACK_MODEL,
+          run: (signal) => callGemini(CANARY_INPUT, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal, noModelFallback: true }),
+          ...(bk ? { backupRun: (signal) => callGemini(CANARY_INPUT, { apiKey: bk, model: FALLBACK_MODEL, fetcher: options.fetcher, signal, noModelFallback: true }) } : {}),
+        }));
       }
       return out;
     })());
   }
   for (const p of options.extras) {
-    lanes.push(runJob({ name: p.name, model: p.model, run: (signal) => callOpenAiCompatible(CANARY_INPUT, p, options.fetcher, signal) }).then((r) => [r]));
+    const bk = p.backupApiKey && p.backupApiKey !== p.apiKey ? { ...p, apiKey: p.backupApiKey } : undefined;
+    lanes.push(runJob({
+      name: p.name,
+      model: p.model,
+      run: (signal) => callOpenAiCompatible(CANARY_INPUT, p, options.fetcher, signal),
+      ...(bk ? { backupRun: (signal) => callOpenAiCompatible(CANARY_INPUT, bk, options.fetcher, signal) } : {}),
+    }).then((r) => [r]));
   }
   const done = (await Promise.all(lanes)).flat();
   const configured = new Set(done.map((d) => d.name));

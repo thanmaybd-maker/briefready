@@ -174,7 +174,7 @@ export interface CloudDecision {
 /** The deployed gateway predates "decide" mode; the caller should ask point by point instead. */
 export class DecideUnsupported extends Error {}
 
-const PROVIDER_NAMES: Record<string, string> = { gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter' };
+const PROVIDER_NAMES: Record<string, string> = { gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter', cloudflare: 'Cloudflare AI' };
 
 /**
  * "Let AI decide all" in one request: every open point goes to the gateway together, which tries Gemini

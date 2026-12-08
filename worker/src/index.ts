@@ -18,11 +18,17 @@ import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, Readine
 
 interface Env {
   GEMINI_API_KEY?: string;
+  GEMINI_API_KEY_BACKUP?: string;
   GEMINI_MODEL?: string;
   GROQ_API_KEY?: string;
+  GROQ_API_KEY_BACKUP?: string;
   GROQ_MODEL?: string;
   OPENROUTER_API_KEY?: string;
+  OPENROUTER_API_KEY_BACKUP?: string;
   OPENROUTER_MODEL?: string;
+  CLOUDFLARE_AI_TOKEN?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_AI_MODEL?: string;
   /** Comma-separated origins, e.g. "https://thanmaybd-maker.github.io,http://localhost:4173". */
   ALLOWED_ORIGINS?: string;
   /** Requests per minute per caller IP (default 30). */
@@ -71,9 +77,12 @@ export default {
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
-    const apiKey = env.GEMINI_API_KEY?.trim();
+    const primaryGemini = env.GEMINI_API_KEY?.trim();
+    const backupGemini = env.GEMINI_API_KEY_BACKUP?.trim();
+    const apiKey = primaryGemini || backupGemini;
+    const backupApiKey = primaryGemini && backupGemini && primaryGemini !== backupGemini ? backupGemini : undefined;
     const model = env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
-    const gemini = apiKey && MODEL_RE.test(model) ? { apiKey, model } : undefined;
+    const gemini = apiKey && MODEL_RE.test(model) ? { apiKey, ...(backupApiKey ? { backupApiKey } : {}), model } : undefined;
     const extras = extraProviders(env as unknown as Record<string, string | undefined>);
     const available = Boolean(gemini || extras.length);
     if (request.method === 'GET') {
