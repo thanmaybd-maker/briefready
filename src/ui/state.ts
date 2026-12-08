@@ -1,6 +1,7 @@
 import {
   addChecklistItem,
   addCloudItem,
+  addCustomWording,
   addQuestion,
   analyze,
   applyFindingChanges,
@@ -109,6 +110,7 @@ export type AppAction =
   | { type: 'UNDO_FINDING'; id: string }
   | { type: 'EDIT_FIELD'; key: DecisionKey; value: string }
   | { type: 'ADD_CLOUD_ITEM'; key: DecisionKey; item: string; source?: string }
+  | { type: 'ADD_CUSTOM_WORDING'; key: DecisionKey; text: string }
   | { type: 'RESET_FIELD'; key: DecisionKey }
   | { type: 'TOGGLE_CHECKLIST'; id: string }
   | { type: 'EDIT_CHECKLIST'; id: string; text: string }
@@ -535,6 +537,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'ADD_CLOUD_ITEM':
       return updateDraft(state, (d) => addCloudItem(d, action.key, action.item, action.source));
+
+    case 'ADD_CUSTOM_WORDING':
+      return updateDraft(state, (d) => addCustomWording(d, action.key, action.text));
 
     case 'RESET_FIELD':
       return updateDraft(state, (d) => resetField(d, action.key));

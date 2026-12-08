@@ -130,13 +130,6 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(clipAfterChecklist).toContain('Workshop calendar with Saturday classes');
     expect(await page.locator('#proof-ledger .proof-text').textContent()).toBe(POTTERY_REQUEST);
 
-    // Reload restores edited draft from sessionStorage
-    trackInteraction = false;
-    await page.reload();
-    await expect(
-      page.locator('#checklist-section input[value="Workshop calendar with Saturday classes"]'),
-    ).toBeVisible();
-
     // Edit brief field -> Edited by you -> Reset restores generated value
     const deliverableField = page.getByLabel('Deliverable', { exact: true });
     await deliverableField.fill('Custom studio website');
@@ -160,6 +153,15 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       path: testInfo.outputPath(`e2e-${testInfo.project.name}.png`),
       fullPage: false,
     });
+
+    // Ordinary browser refresh clears the active brief and returns to the blank paste-request page
+    // without replaying the intro, while the downloaded .md file on disk remains intact.
+    trackInteraction = false;
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Turn a client request into a brief' })).toBeVisible();
+    await expect(page.getByLabel('Client request')).toHaveValue('');
+    await expect(page.getByRole('dialog', { name: 'BriefReady introduction' })).toHaveCount(0);
+    expect(readFileSync(dlPath!, 'utf8')).toContain('Workshop calendar with Saturday classes');
 
     expect(consoleErrors).toEqual([]);
     expect(externalRequests).toEqual([]);

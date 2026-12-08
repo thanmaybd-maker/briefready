@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { DISPLAY_ORDER, type DecisionKey, type Review } from '../engine';
 import { StatusIcon } from './Icons';
 
@@ -6,6 +6,7 @@ interface ReadinessStripProps {
   review: Review;
   reviewSeq: number;
   exportSlot?: ReactNode;
+  forceOpenSeq?: number;
   onJumpToDecision: (key: DecisionKey) => void;
 }
 
@@ -15,11 +16,18 @@ const LABEL_TEXT = {
   missing: 'Missing',
 } as const;
 
-export function ReadinessStrip({ review, reviewSeq, exportSlot, onJumpToDecision }: ReadinessStripProps) {
+export function ReadinessStrip({ review, reviewSeq, exportSlot, forceOpenSeq = 0, onJumpToDecision }: ReadinessStripProps) {
   const byKey = new Map(review.decisions.map((d) => [d.key, d]));
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (forceOpenSeq > 0 && detailsRef.current) {
+      detailsRef.current.open = true;
+    }
+  }, [forceOpenSeq]);
 
   return (
-    <details id="review-details" className="disclosure review-details">
+    <details ref={detailsRef} id="review-details" className="disclosure review-details">
       <summary className="disclosure__summary">
         <span>Review details</span>
         <span className="disclosure__meta">

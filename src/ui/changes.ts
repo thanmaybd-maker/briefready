@@ -18,7 +18,11 @@ export interface DecisionChange {
 
 /** Who settled a field, in words for a tag. */
 export function settledBy(field: DraftField): { status: NowStatus; by: string } {
-  if (field.decidedByAi) return { status: 'ai', by: field.decidedBy && field.decidedBy !== 'Rules' ? `Chosen by ${field.decidedBy}` : field.decidedBy === 'Rules' ? 'Chosen by BriefReady’s rules' : 'Chosen by AI' };
+  if (field.decidedByAi) {
+    const aiLabel = field.decidedBy && field.decidedBy !== 'Rules' ? `Chosen by ${field.decidedBy}` : field.decidedBy === 'Rules' ? 'Chosen by BriefReady’s rules' : 'Chosen by AI';
+    return { status: 'ai', by: field.customWording ? `${aiLabel} + custom wording` : aiLabel };
+  }
+  if (field.customWording) return { status: 'you', by: 'Custom wording' };
   if (field.answeredInReview || field.edited) return { status: 'you', by: 'Your answer' };
   return field.value?.trim() ? { status: 'client', by: 'The client said' } : { status: 'open', by: 'Still open' };
 }
@@ -37,7 +41,11 @@ export function decisionChanges(draft: Draft, review: Review): DecisionChange[] 
         ? { label, text: unclearQuote ? `“${unclearQuote}” is unclear` : 'Unclear' }
         : { label, text: 'Not mentioned' };
     const s = field ? settledBy(field) : { status: 'open' as const, by: 'Still open' };
-    const text = field?.decidedByAi || field?.answeredInReview ? field.reviewAnswer ?? field.value ?? '' : field?.value ?? '';
+    const text = field?.customWording
+      ? field.value ?? ''
+      : field?.decidedByAi || field?.answeredInReview
+        ? field.reviewAnswer ?? field.value ?? ''
+        : field?.value ?? '';
     return { key, title: TITLE[key] ?? key, before, now: { ...s, text: text.trim() || 'To be confirmed with the client' } };
   });
 }

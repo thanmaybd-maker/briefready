@@ -1098,8 +1098,21 @@
 .brief-field__tags {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: 4px;
   flex-wrap: wrap;
+}
+
+.brief-field__tags .btn--link {
+  padding-inline: 6px;
+}
+
+@media (min-width: 53.75rem) {
+  .brief-field__head {
+    flex-wrap: nowrap;
+  }
+  .brief-field__tags {
+    flex-shrink: 0;
+  }
 }
 
 /* Compact "Still open (N)" list */
@@ -3082,4 +3095,128 @@
 .ai-status__model { color: var(--color-muted); font-family: var(--font-mono); }
 @media (max-width: 47.5rem) {
   .ai-status__panel { position: fixed; left: var(--space-md); right: var(--space-md); top: 64px; width: auto; }
+}
+
+/* Separate custom wording & presets inside brief fields, plus full-editor forward navigation. */
+.tag-inline--ai,
+.brief-tag--custom {
+  color: var(--color-ink);
+  border: var(--rule-hair) solid var(--color-rule-strong);
+  background: var(--color-paper-2);
+}
+
+.tag-inline--custom {
+  color: var(--color-confirmed);
+  border: var(--rule-hair) solid var(--color-confirmed-rule);
+  background: var(--color-confirmed-tint);
+}
+
+.bp-row__custom {
+  border-left: 2px solid var(--color-confirmed-rule);
+  padding-left: var(--space-xs);
+}
+
+.bp-row__edit-wrap { display: grid; gap: var(--space-sm); }
+
+.field-custom-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  padding: 4px var(--space-xs);
+  border-left: 2px solid var(--color-confirmed-rule);
+  background: var(--color-confirmed-tint);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+}
+
+.field-custom-note__label {
+  font-weight: 700;
+  color: var(--color-confirmed);
+}
+
+.field-options__body {
+  display: grid;
+  gap: var(--space-xs);
+  padding-top: var(--space-xs);
+}
+
+.field-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.field-custom-form {
+  display: grid;
+  gap: 4px;
+}
+
+.field-custom-form__label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-ink-2);
+}
+
+.field-custom-form__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: stretch;
+}
+
+.field-custom-form__row .field-input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.editor-finish-box {
+  padding: var(--space-sm) var(--space-md);
+  border: var(--rule-hair) solid var(--color-confirmed-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-confirmed-tint);
+  display: grid;
+  gap: 2px;
+}
+
+.editor-finish-box__title {
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--color-confirmed);
+}
+
+.editor-finish-box__sub {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+
+.editor-step-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+  padding-top: var(--space-2xs);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+@media (min-width: 53.75rem) {
+  #brief-section .open-fields-block {
+    margin-top: var(--space-xs);
+  }
+  #brief-section .open-field-row,
+  #brief-section .checklist-row {
+    padding-block: 1px;
+  }
+  #brief-section .disclosure {
+    margin-top: var(--space-2xs);
+    padding-top: 0;
+  }
+  #brief-section .next-question-box {
+    margin-top: var(--space-xs);
+    padding-block: var(--space-xs);
+  }
+  #brief-section .checklist-group-title {
+    margin-top: var(--space-xs);
+  }
 }

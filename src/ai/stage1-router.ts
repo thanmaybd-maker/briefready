@@ -415,6 +415,24 @@ export class Stage1Router {
     };
   }
 
+  /** Embeds arbitrary texts using the loaded MiniLM ONNX model (L2-normalized vectors). */
+  async embedTexts(texts: string[], onProgress?: (ev: NeuralProgressEvent) => void): Promise<Float32Array[]> {
+    await this.load(onProgress);
+    if (!this.extractor || texts.length === 0) return [];
+    const BATCH_SIZE = 32;
+    const out: Float32Array[] = [];
+    for (let start = 0; start < texts.length; start += BATCH_SIZE) {
+      const slice = texts.slice(start, start + BATCH_SIZE).map((t) => t.trim() || ' ');
+      const tensor = await this.extractor(slice, { pooling: 'mean', normalize: true });
+      const dim = tensor.dims[1] ?? 384;
+      const data = tensor.data as Float32Array;
+      for (let i = 0; i < slice.length; i++) {
+        out.push(new Float32Array(data.subarray(i * dim, (i + 1) * dim)));
+      }
+    }
+    return out;
+  }
+
   async dispose(): Promise<void> {
     if (this.extractor) {
       await this.extractor.dispose();

@@ -78,6 +78,91 @@ export function localSuggestions(key: DecisionKey, request: string, question = '
   }
 }
 
+export function fieldPresets(key: DecisionKey, request: string, excluded: string, question = ''): string[] {
+  const pool: Record<DecisionKey, string[]> = {
+    deliverable: [
+      'Responsive website for desktop and mobile',
+      'Mobile app (iOS and Android)',
+      'Simple launch website first; extra formats in phase two',
+    ],
+    deadline: [
+      'Launch within 2–3 weeks of design approval',
+      'Launch within 1–2 months of kickoff',
+      'No fixed date yet: agree one once the design is approved',
+    ],
+    pages: [
+      'Home, About, Services, Contact',
+      'One-page site with clear sections',
+      'Home, Portfolio or Products, About, Contact',
+    ],
+    features: [
+      'Contact form and mobile-friendly navigation',
+      'Only the essentials at launch; extras in phase two',
+      'Searchable catalogue or gallery with inquiry form',
+    ],
+    integrations: [
+      'No integrations needed at launch',
+      'Google Maps and WhatsApp inquiry link',
+      'Booking calendar or email notification tool',
+    ],
+    content: [
+      'The client writes and sends all text',
+      'Freelancer drafts text; client reviews and approves',
+      'Copywriting quoted separately',
+    ],
+    assets: [
+      'The client supplies logo, photos and brand colours',
+      'Use clean stock images at launch, replaced later',
+      'Brand styling and photography quoted separately',
+    ],
+    platform: [
+      'Recommend the simplest platform that fits the budget',
+      'WordPress or Webflow for easy client editing',
+      'Custom static build for fast load speed',
+    ],
+    hosting: [
+      'Set up hosting and domain under the client’s account',
+      'The client already has hosting and a domain',
+      'Deploy on managed static hosting (Netlify/Vercel/Cloudflare)',
+    ],
+    budget: [
+      'Budget to be agreed after a written quote',
+      'Quote separately for design and development',
+      'Keep to core essentials to fit a lean budget',
+    ],
+    acceptance: [
+      'The client approves the final version in writing',
+      'Two rounds of revisions, then written sign-off',
+      'The client reviews a staging preview link before launch',
+    ],
+    exclusions: [
+      'Anything not listed in this brief is out of scope',
+      'No online shop or checkout in phase one',
+      'Ongoing maintenance quoted separately after launch',
+    ],
+  };
+  const combined = [...localSuggestions(key, request, question), ...pool[key]];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of combined) {
+    const t = raw.trim();
+    if (!t || PLACEHOLDER_RE.test(t) || /^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(t) || t.endsWith('?')) continue;
+    const checked = fitsClient(t, request, excluded, key);
+    if (!checked) continue;
+    const norm = checked.toLowerCase();
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(checked);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+/** True when a proposed preset or suggestion names something the client explicitly ruled out. */
+export function isContradictingExclusion(text: string, excluded: string, decision: DecisionKey): boolean {
+  return decision !== 'exclusions' && contradictsExclusion(text, excluded);
+}
+
 /**
  * The client's vague words, read the way an experienced freelancer would, as a default the client can
  * confirm. These rules are the last tier of "Let AI decide": they always answer, with no network.

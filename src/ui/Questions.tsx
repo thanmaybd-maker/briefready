@@ -14,6 +14,8 @@ interface QuestionsProps {
   onRemoveQuestion: (id: string) => void;
   onMoveQuestion: (id: string, delta: -1 | 1) => void;
   onCopyFeedback: (feedback: CopyFeedback) => void;
+  onBackToBrief?: () => void;
+  onNextToFindings?: () => void;
 }
 
 export function Questions({
@@ -26,6 +28,8 @@ export function Questions({
   onRemoveQuestion,
   onMoveQuestion,
   onCopyFeedback,
+  onBackToBrief,
+  onNextToFindings,
 }: QuestionsProps) {
   const [newQuestion, setNewQuestion] = useState('');
   const quotesById = new Map(review.questions.map((q) => [q.id, q.quotes]));
@@ -52,7 +56,7 @@ export function Questions({
   return (
     <section id="questions-section" className="result-section" aria-labelledby="questions-heading">
       <div className="pane-head">
-        <h2 id="questions-heading">Client questions</h2>
+        <h2 id="questions-heading" tabIndex={-1}>Client questions</h2>
         <div className="questions-head-actions">
           <span className="pane-head__meta">
             <span className="agate">{includedCount}</span> selected (max 7 by default)
@@ -182,6 +186,21 @@ export function Questions({
           Add question
         </button>
       </form>
+
+      {onBackToBrief || onNextToFindings ? (
+        <nav className="editor-step-nav" aria-label="Full editor steps">
+          {onBackToBrief ? (
+            <button type="button" className="btn btn--quiet" onClick={onBackToBrief}>
+              <span aria-hidden="true">←</span> Back to brief
+            </button>
+          ) : null}
+          {onNextToFindings ? (
+            <button type="button" className="btn btn--secondary" onClick={onNextToFindings}>
+              Next: Findings <span aria-hidden="true">→</span>
+            </button>
+          ) : null}
+        </nav>
+      ) : null}
     </section>
   );
 }

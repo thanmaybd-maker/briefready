@@ -551,6 +551,20 @@ export class Stage2Nli {
     return rows;
   }
 
+  /** Runs 3-way DeBERTa-v3 NLI inference on premise/hypothesis pairs, retaining all 3 probabilities. */
+  async scorePairs(
+    pairs: { premise: string; hypothesis: string }[],
+    onProgress?: (ev: NeuralProgressEvent) => void,
+  ): Promise<NliThreeWay[]> {
+    await this.load(onProgress);
+    if (!this.tokenizer || !this.model || pairs.length === 0) return [];
+    const logits = await this.inferBatch(
+      pairs.map((p) => p.premise),
+      pairs.map((p) => p.hypothesis),
+    );
+    return logits.map((row) => threeWaySoftmax(row, this.labels));
+  }
+
   async scoreClauses(
     cleanSpans: Map<number, SourceSpan>,
     indices: number[],

@@ -34,7 +34,20 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   lines.push(`_Draft made with BriefReady. Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Check before sending._`, '');
   lines.push('## Original request', '', fence(review.request), '');
   lines.push('## Brief', '');
-  for (const f of draft.fields) lines.push(`- **${escapeMdInline(f.title)}:** ${escapeMdInline(val(f.value))}${f.decidedByAi ? ' _(chosen by AI, check it)_' : f.answeredInReview ? ' _(added during review)_' : f.edited ? ' _(edited)_' : ''}`);
+  for (const f of draft.fields) {
+    const tag = f.decidedByAi && f.customWording
+      ? ' _(chosen by AI + custom wording, check it)_'
+      : f.decidedByAi
+        ? ' _(chosen by AI, check it)_'
+        : f.customWording
+          ? ' _(custom wording)_'
+          : f.answeredInReview
+            ? ' _(added during review)_'
+            : f.edited
+              ? ' _(edited)_'
+              : '';
+    lines.push(`- **${escapeMdInline(f.title)}:** ${escapeMdInline(val(f.value))}${tag}`);
+  }
   lines.push('', checklistMarkdown(draft), '', '## Questions for the client', '');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${escapeMdInline(q.text)}`));
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
@@ -74,7 +87,18 @@ export function checklistMarkdown(draft: Draft): string {
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Draft - check before sending.`, ''];
   lines.push('ORIGINAL REQUEST', review.request, '', 'BRIEF');
-  for (const f of draft.fields) lines.push(`${f.title}: ${singleLine(val(f.value))}${f.decidedByAi ? ' (chosen by AI, check it)' : f.answeredInReview ? ' (added during review)' : ''}`);
+  for (const f of draft.fields) {
+    const tag = f.decidedByAi && f.customWording
+      ? ' (chosen by AI + custom wording, check it)'
+      : f.decidedByAi
+        ? ' (chosen by AI, check it)'
+        : f.customWording
+          ? ' (custom wording)'
+          : f.answeredInReview
+            ? ' (added during review)'
+            : '';
+    lines.push(`${f.title}: ${singleLine(val(f.value))}${tag}`);
+  }
   lines.push('', checklistPlainText(draft), '', 'QUESTIONS FOR THE CLIENT');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
   return lines.join('\n').trim() + '\n';

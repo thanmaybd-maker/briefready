@@ -10,11 +10,14 @@
  */
 import type { ClauseContext, Review } from '../engine/types';
 import { mergeNeuralIntoReviewWithTrace } from './merge';
-import { Stage1Router } from './stage1-router';
+import { cosineSim, Stage1Router } from './stage1-router';
 import { Stage2Nli, type ClauseNliScores } from './stage2-nli';
 import { Stage3Qa, type Stage3Output } from './stage3-qa';
 import {
   DEFAULT_NEURAL_CONFIG,
+  type LocalDecideAnswer,
+  type LocalDecideQuestion,
+  type LocalDecideResult,
   type MergeTraceEntry,
   type NeuralBundle,
   type NeuralClauseDiagnostic,
@@ -23,6 +26,7 @@ import {
   type NeuralConfig,
   type NeuralProgressEvent,
   type NeuralRunDiagnostics,
+  type NliThreeWay,
 } from './types';
 
 export interface PipelineRunResult {
@@ -223,6 +227,132 @@ export class NeuralEnsemblePipeline {
       qaDiagnostics: s3.diagnostics,
       ...(diagnostics ? { diagnostics } : {}),
     };
+  }
+
+  /**
+   * Real on-device neural inference for "Let AI decide" when cloud AI is unavailable:
+   * - Stage 3 (RoBERTa SQuAD2, warm profile) checks open budget/deadline slots for grounded spans.
+   * - Stage 1 (MiniLM) embeds each question context and candidate answer to rank semantic fit.
+   * - Stage 2 (DeBERTa-v3 NLI) scores entailment vs contradiction against the request and client exclusions.
+   * Never fakes rules-only as local AI: if models fail to load or run, throws cleanly so callers fall back.
+   */
+  async decide(
+    review: Review,
+    questions: LocalDecideQuestion[],
+    excluded: string,
+    onProgress?: (ev: NeuralProgressEvent) => void,
+  ): Promise<LocalDecideResult> {
+    const t0 = performance.now();
+    const active = questions.filter((q) => q.candidates.length > 0);
+    if (!active.length) {
+      return { answers: [], modelsUsed: [], elapsedMs: 0 };
+    }
+
+    await this.router.load(onProgress);
+    await this.nli.load(onProgress);
+    const modelsUsed: ('router' | 'nli' | 'qa')[] = ['router', 'nli'];
+
+    // Optional Stage 3 RoBERTa exact-span grounding for open budget/deadline points on warm devices.
+    const qaProposals = new Map<string, string>();
+    const wantsQa = this.config.memoryProfile === 'warm'
+      && active.some((q) => q.decision === 'budget' || q.decision === 'deadline');
+    if (wantsQa) {
+      try {
+        const s3 = await this.qa.run(review, this.config, onProgress);
+        modelsUsed.push('qa');
+        for (const ext of s3.extractions) {
+          const spanText = ext.span.text.trim();
+          if (!spanText) continue;
+          if (ext.decision === 'budget' && !qaProposals.has('budget')) {
+            qaProposals.set('budget', `${spanText}, as mentioned in the request; confirm the exact budget ceiling with the client.`);
+          } else if (ext.decision === 'deadline' && !qaProposals.has('deadline')) {
+            qaProposals.set('deadline', `Target ${spanText} as mentioned in the request; confirm the exact launch date with the client.`);
+          }
+        }
+      } catch {
+        // Keep going with MiniLM + DeBERTa if RoBERTa is unavailable.
+      }
+    }
+
+    const reqSnippet = review.request.replace(/\s+/g, ' ').trim().slice(0, 500);
+    const exclSnippet = excluded.replace(/\s+/g, ' ').trim().slice(0, 300);
+
+    // Prepare flat texts for one batched MiniLM forward pass.
+    const enriched = active.map((q) => {
+      const qaCand = qaProposals.get(q.decision);
+      const list = qaCand ? [qaCand, ...q.candidates.filter((c) => c !== qaCand)] : [...q.candidates];
+      return { ...q, candidates: list };
+    });
+
+    const textsToEmbed: string[] = [];
+    const ctxIdx: number[] = [];
+    const candIdx: number[][] = [];
+    for (const q of enriched) {
+      ctxIdx.push(textsToEmbed.length);
+      textsToEmbed.push(`${reqSnippet} | ${q.question}`);
+      const idxs: number[] = [];
+      for (const c of q.candidates) {
+        idxs.push(textsToEmbed.length);
+        textsToEmbed.push(c);
+      }
+      candIdx.push(idxs);
+    }
+
+    onProgress?.({ stage: 'router', modelId: this.config.models.router, status: 'Scoring options with MiniLM...' });
+    const vectors = await this.router.embedTexts(textsToEmbed, onProgress);
+
+    // Take top-3 MiniLM candidates per question and run one batched DeBERTa-v3 NLI check.
+    interface RankedCand { qIndex: number; text: string; sim: number; isQa: boolean }
+    const shortlisted: RankedCand[][] = [];
+    const reqPairs: { premise: string; hypothesis: string }[] = [];
+    const exclPairs: { premise: string; hypothesis: string }[] = [];
+
+    for (let qi = 0; qi < enriched.length; qi++) {
+      const q = enriched[qi]!;
+      const cVec = vectors[ctxIdx[qi]!]!;
+      const scored = q.candidates.map((text, ci) => {
+        const v = vectors[candIdx[qi]![ci]!]!;
+        return { qIndex: qi, text, sim: cosineSim(cVec, v), isQa: ci === 0 && qaProposals.has(q.decision) };
+      });
+      scored.sort((a, b) => (b.sim + (b.isQa ? 0.12 : 0)) - (a.sim + (a.isQa ? 0.12 : 0)));
+      const top = scored.slice(0, 3);
+      shortlisted.push(top);
+      for (const item of top) {
+        reqPairs.push({ premise: reqSnippet || q.question, hypothesis: item.text });
+        if (exclSnippet && q.decision !== 'exclusions') {
+          exclPairs.push({ premise: `The client explicitly ruled out: ${exclSnippet}`, hypothesis: item.text });
+        }
+      }
+    }
+
+    onProgress?.({ stage: 'nli', modelId: this.config.models.nli, status: 'Checking fit and exclusions with DeBERTa...' });
+    const reqNli = await this.nli.scorePairs(reqPairs, onProgress);
+    const exclNli = exclPairs.length ? await this.nli.scorePairs(exclPairs, onProgress) : [];
+
+    let reqCursor = 0;
+    let exclCursor = 0;
+    const answers: LocalDecideAnswer[] = [];
+    for (let qi = 0; qi < enriched.length; qi++) {
+      const q = enriched[qi]!;
+      const top = shortlisted[qi]!;
+      let best: { text: string; score: number; sim: number; nli: NliThreeWay } | null = null;
+      for (const item of top) {
+        const rn = reqNli[reqCursor++] ?? { entailment: 0, neutral: 1, contradiction: 0 };
+        const en = exclSnippet && q.decision !== 'exclusions' ? exclNli[exclCursor++] : undefined;
+        // Reject candidates that DeBERTa flags as strongly contradicting an explicit client exclusion.
+        const exclContra = en && en.contradiction >= 0.72 && en.contradiction > en.entailment + 0.35;
+        const combined = 0.65 * item.sim + 0.35 * (rn.entailment - rn.contradiction) + (item.isQa ? 0.15 : 0) - (exclContra ? 1.5 : 0);
+        if (!best || combined > best.score) {
+          best = { text: item.text, score: combined, sim: item.sim, nli: rn };
+        }
+      }
+      if (best) {
+        answers.push({ id: q.id, answer: best.text, similarity: best.sim, nli: best.nli });
+      }
+    }
+
+    onProgress?.({ stage: 'done', status: 'On-device AI decisions ready.' });
+    return { answers, modelsUsed, elapsedMs: Math.round(performance.now() - t0) };
   }
 
   async dispose(): Promise<void> {

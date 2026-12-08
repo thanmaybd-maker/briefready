@@ -4,7 +4,7 @@ import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } 
 import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
 import { prefersReducedMotion } from '../utils/motion';
-import { betterHomeFor, fitsClient, localSuggestions, PLACEHOLDER_RE } from './guide';
+import { betterHomeFor, fieldPresets, fitsClient, isContradictingExclusion, localSuggestions, PLACEHOLDER_RE } from './guide';
 import { decidable, decidedTag, decideOpenPoints, excludedText, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
 import { clientMessage } from './changes';
 import { AskPage, ChangesPage, Stepper } from './ReviewSteps';
@@ -122,6 +122,8 @@ interface Row {
   quote?: string;
   /** The guided-review answer (the AI's or the person's), as opposed to something the client said. */
   answer?: boolean;
+  /** Separate manual custom wording added by the person. */
+  custom?: boolean;
 }
 
 function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEditRequest }: Props) {
@@ -131,6 +133,7 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
   const [additionsBusy, setAdditionsBusy] = useState(false);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<{ key: DecisionKey; text: string } | null>(null);
+  const [customDraft, setCustomDraft] = useState('');
   const [deciding, setDeciding] = useState<Record<string, boolean>>({});
   const [decidingAll, setDecidingAll] = useState(false);
   const [stage, setStage] = useState<DecideStage | null>(null);
@@ -158,33 +161,51 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
     return () => controller.abort();
   }, [cloud, settled, reviewSeq]);
 
+  const excluded = useMemo(() => excludedText(review), [review]);
   const decided = useMemo(() => ORDER.map((key) => {
     const field = draft.fields.find((f) => f.key === key);
     if (!field?.value?.trim()) return null;
     const confirmedRows = (): Row[] => review.findings
       .filter((f) => f.decision === key && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed) && f.kind !== 'missing')
       .map((f) => ({ text: clientVoice(f.value), quote: f.spans[0]?.text }));
+    // Peel off separate manual custom wording first so source quotes and AI picks remain distinct.
+    let baseValue = field.value;
+    let customRow: Row | null = null;
+    if (field.customWording?.trim()) {
+      const cw = field.customWording.trim();
+      const cwSuffix = `; ${cw}`;
+      if (baseValue === cw) {
+        baseValue = '';
+        customRow = { text: cw, custom: true };
+      } else if (baseValue.endsWith(cwSuffix)) {
+        baseValue = baseValue.slice(0, -cwSuffix.length).trim();
+        customRow = { text: cw, custom: true };
+      }
+    }
     let rows: Row[];
-    if (field.answeredInReview) {
+    if (!baseValue) {
+      rows = [];
+    } else if (field.answeredInReview) {
       // What the client confirmed stays, with its quote; the answer follows as one row, semicolons and all.
-      const answer = field.reviewAnswer ?? field.value;
+      const answer = field.reviewAnswer ?? baseValue;
       const suffix = `; ${answer}`;
-      if (field.value === answer) {
+      if (baseValue === answer) {
         rows = [{ text: answer, answer: true }];
-      } else if (field.value.endsWith(suffix)) {
-        const before = field.value.slice(0, -suffix.length).trim();
+      } else if (baseValue.endsWith(suffix)) {
+        const before = baseValue.slice(0, -suffix.length).trim();
         const confirmed = before === field.original?.trim() ? confirmedRows() : [];
         rows = [...(confirmed.length ? confirmed : before.split(/\s*;\s*/).filter(Boolean).map((text) => ({ text }))), { text: answer, answer: true }];
       } else {
         rows = confirmedRows(); // the answer was already part of what the client said
-        if (!rows.length) rows = [{ text: field.value }];
+        if (!rows.length) rows = [{ text: baseValue }];
       }
-    } else if (field.edited) {
-      rows = field.value.split(/\s*;\s*/).filter(Boolean).map((text) => ({ text }));
+    } else if (field.edited && baseValue !== field.original?.trim()) {
+      rows = baseValue.split(/\s*;\s*/).filter(Boolean).map((text) => ({ text }));
     } else {
       rows = confirmedRows();
-      if (!rows.length) rows = [{ text: field.value }];
+      if (!rows.length) rows = [{ text: baseValue }];
     }
+    if (customRow) rows = [...rows, customRow];
     return { key, field, rows };
   }).filter((x): x is NonNullable<typeof x> => x !== null), [draft, review]);
 
@@ -301,43 +322,92 @@ function BriefPage({ review, draft, reviewSeq, dispatch, localAi, settled, onEdi
                 <dt className="bp-row__label">{TITLE[key]}</dt>
                 <dd className="bp-row__body">
                   {editing?.key === key ? (
-                    <form
-                      className="bp-row__edit"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        dispatch({ type: 'EDIT_FIELD', key, value: editing.text });
-                        setEditing(null);
-                      }}
-                    >
-                      <label className="visually-hidden" htmlFor={`edit-${key}`}>{TITLE[key]}</label>
-                      <textarea
-                        id={`edit-${key}`}
-                        className="field-textarea field-textarea--compact"
-                        rows={2}
-                        value={editing.text}
-                        autoFocus
-                        onChange={(e) => setEditing({ key, text: e.target.value })}
-                      />
-                      <span className="bp-row__edit-actions">
-                        <button type="submit" className="btn btn--primary">Save</button>
-                        <button type="button" className="btn btn--quiet" onClick={() => setEditing(null)}>Cancel</button>
-                      </span>
-                    </form>
+                    <div className="bp-row__edit-wrap">
+                      <form
+                        className="bp-row__edit"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          dispatch({ type: 'EDIT_FIELD', key, value: editing.text });
+                          setEditing(null);
+                          setCustomDraft('');
+                        }}
+                      >
+                        <label className="visually-hidden" htmlFor={`edit-${key}`}>{TITLE[key]}</label>
+                        <textarea
+                          id={`edit-${key}`}
+                          className="field-textarea field-textarea--compact"
+                          rows={2}
+                          value={editing.text}
+                          autoFocus
+                          onChange={(e) => setEditing({ key, text: e.target.value })}
+                        />
+                        <div className="field-presets" role="group" aria-label={`Preset choices for ${TITLE[key]}`}>
+                          {fieldPresets(key, review.request, excluded).map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              className="chip-btn"
+                              onClick={() => {
+                                const base = editing.text.trim();
+                                const next = !base ? preset : base.toLowerCase().includes(preset.toLowerCase()) ? base : `${base}; ${preset}`;
+                                setEditing({ key, text: next });
+                              }}
+                            >
+                              {preset}
+                            </button>
+                          ))}
+                        </div>
+                        <span className="bp-row__edit-actions">
+                          <button type="submit" className="btn btn--primary">Save</button>
+                          <button type="button" className="btn btn--quiet" onClick={() => { setEditing(null); setCustomDraft(''); }}>Cancel</button>
+                        </span>
+                      </form>
+                      <form
+                        className="field-custom-form"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const trimmed = customDraft.trim();
+                          if (!trimmed) return;
+                          dispatch({ type: 'ADD_CUSTOM_WORDING', key, text: trimmed });
+                          setCustomDraft('');
+                          setEditing(null);
+                        }}
+                      >
+                        <label htmlFor={`bp-custom-${key}`} className="field-custom-form__label">
+                          Add separate custom wording for {TITLE[key]}
+                        </label>
+                        <div className="field-custom-form__row">
+                          <input
+                            id={`bp-custom-${key}`}
+                            type="text"
+                            className="field-input"
+                            placeholder={`Write custom wording for ${TITLE[key]!.toLowerCase()}…`}
+                            value={customDraft}
+                            onChange={(e) => setCustomDraft(e.target.value)}
+                          />
+                          <button type="submit" className="btn btn--secondary" disabled={!customDraft.trim()}>
+                            Add custom wording
+                          </button>
+                        </div>
+                      </form>
+                    </div>
                   ) : (
                     <>
                       <ul className="bp-row__items">
                         {rows.map((r, i) => (
-                          <li key={`${key}-${i}`} className={r.answer && rows.length > 1 ? 'bp-row__answer' : undefined}>
+                          <li key={`${key}-${i}`} className={r.custom ? 'bp-row__custom' : r.answer && rows.length > 1 ? 'bp-row__answer' : undefined}>
                             <span className="bp-row__text">{r.text}</span>
                             {r.quote ? <q className="bp-row__quote">{r.quote}</q> : null}
+                            {r.custom ? <span className="brief-tag brief-tag--custom">Custom wording</span> : null}
                           </li>
                         ))}
                       </ul>
                       <span className="bp-row__meta">
                         {field.decidedByAi ? <span className="brief-tag brief-tag--ai">{decidedTag(field.decidedBy)}</span> : null}
+                        {field.customWording && !rows.some((r) => r.custom) ? <span className="brief-tag brief-tag--custom">Custom wording</span> : null}
                         {!field.decidedByAi && field.answeredInReview ? <span className="brief-tag">Your answer</span> : null}
-                        {!field.decidedByAi && !field.answeredInReview && field.edited ? <span className="brief-tag">Edited</span> : null}
-                        <button type="button" className="btn btn--link" onClick={() => setEditing({ key, text: field.value ?? '' })}>
+                        {!field.decidedByAi && !field.answeredInReview && !field.customWording && field.edited ? <span className="brief-tag">Edited</span> : null}
+                        <button type="button" className="btn btn--link" onClick={() => { setCustomDraft(''); setEditing({ key, text: field.value ?? '' }); }}>
                           Edit<span className="visually-hidden"> {TITLE[key]}</span>
                         </button>
                         {field.answeredInReview ? (
@@ -484,7 +554,9 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
   const home = keepHere[id] ? null : betterHomeFor(answer, asked);
   const target = home ?? asked;
   const current = cloudState.key === askKey ? cloudState.state : { status: 'off' as const };
-  const local = localSuggestions(asked, asked === 'features' ? question.text : review.request, question.text);
+  const excluded = excludedText(review);
+  const local = localSuggestions(asked, asked === 'features' ? question.text : review.request, question.text)
+    .filter((s) => !isContradictingExclusion(s, excluded, asked));
   const picks = [...new Set([...(current.status === 'ready' ? checkedSuggestions(review, current.items, asked) : []), ...local])].slice(0, 6);
   const placeholder = PLACEHOLDER_RE.test(answer);
   const canSave = answer.trim().length > 0 && !placeholder;

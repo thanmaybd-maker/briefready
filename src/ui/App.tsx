@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { SAMPLES, type DecisionKey } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
-import { clearSession, loadSession, saveSession } from '../utils/storage';
+import { clearSession } from '../utils/storage';
 import { BriefPanel } from './BriefPanel';
 import { Composer } from './Composer';
 import { ExportBar } from './ExportBar';
@@ -18,13 +18,7 @@ import { StatusBanners } from './StatusBanners';
 import { useLocalAi, useLocalAiSettled } from './useLocalAi';
 import { useReadiness } from './useReadiness';
 import { AiStatus } from './AiStatus';
-import { REPLAY_INTRO_EVENT } from '../intro/show';
-
-function readTabFromUrl(): ResultsTab | null {
-  if (typeof window === 'undefined') return null;
-  const param = new URLSearchParams(window.location.search).get('tab');
-  return param === 'brief' || param === 'questions' || param === 'findings' ? param : null;
-}
+import { markIntroSeen, REPLAY_INTRO_EVENT } from '../intro/show';
 
 function revealLedgerSpan(offset?: number): void {
   if (typeof document === 'undefined') return;
@@ -77,41 +71,35 @@ export function App() {
   const [pointingDecision, setPointingDecision] = useState<DecisionKey | null>(null);
   const [reviewClarifications, setReviewClarifications] = useState<Record<string, string>>({});
   const [showAllReviewItems, setShowAllReviewItems] = useState(false);
+  const [finishedReview, setFinishedReview] = useState(false);
+  const [finishOpenSeq, setFinishOpenSeq] = useState(0);
   // Local models are part of every review: they preload while typing and refine each result.
   const localAi = useLocalAi({ composerText: state.composerText, reviewed: state.reviewed, aiEnhanced: state.aiEnhanced, dispatch });
   const readiness = useReadiness();
   const localSettled = useLocalAiSettled(localAi, state.reviewed?.text ?? null);
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
-  const didRestore = useRef(false);
   const prevViewRef = useRef(state.view);
   useEffect(() => {
     if (state.view === 'editor' && prevViewRef.current !== 'editor') draftHeadingRef.current?.focus();
     prevViewRef.current = state.view;
   }, [state.view]);
 
+  // Ordinary browser refresh starts fresh on the blank paste-request first page without replaying
+  // the intro (clears only the transient active brief key, preserving intro-seen and exports).
   useEffect(() => {
-    if (didRestore.current) return;
-    didRestore.current = true;
-    const urlTab = readTabFromUrl();
-    const { data, ok } = loadSession();
-    if (!ok) {
-      dispatch({ type: 'SET_STORAGE_OK', ok: false });
-      return;
-    }
-    if (data) {
-      dispatch({ type: 'RESTORE_SESSION', session: data });
-      if (urlTab) dispatch({ type: 'SET_TAB', tab: urlTab });
-    }
+    clearSession();
   }, []);
 
   useEffect(() => {
     if (state.reviewSeq > 0) {
+      markIntroSeen();
       setComposerOpen(false);
       setMobileOriginalOpen(false);
       setReturnBriefFocusId(null);
       setPointingDecision(null);
       setReviewClarifications({});
       setShowAllReviewItems(false);
+      setFinishedReview(false);
       draftHeadingRef.current?.focus();
     }
   }, [state.reviewSeq]);
@@ -127,21 +115,6 @@ export function App() {
       // Ignore history restrictions in constrained environments
     }
   }, [state.activeTab, state.reviewed]);
-
-  useEffect(() => {
-    if (!didRestore.current) return;
-    if (!state.reviewed || !state.draft) {
-      clearSession();
-      return;
-    }
-    const ok = saveSession({
-      request: state.reviewed.text,
-      draft: state.draft,
-      findingChanges: state.reviewed.findingChanges,
-      view: state.view === 'guide' ? 'review' : state.view,
-    });
-    if (!ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
-  }, [state.reviewed, state.draft, state.storageOk, state.view]);
 
   const review = useMemo(
     () => deriveReview(state.reviewed, state.aiEnhanced),
@@ -259,6 +232,35 @@ export function App() {
   const handleEditInBrief = (key: DecisionKey) => {
     dispatch({ type: 'SET_TAB', tab: 'brief' });
     setFocusFieldDecision((prev) => ({ key, seq: (prev?.seq ?? 0) + 1 }));
+  };
+
+  const handleEditorStep = (tab: ResultsTab) => {
+    dispatch({ type: 'SET_TAB', tab });
+    window.requestAnimationFrame(() => {
+      const targetId = tab === 'brief' ? 'brief-heading' : tab === 'questions' ? 'questions-heading' : 'findings-heading';
+      const el = document.getElementById(targetId);
+      if (el) {
+        if (typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'start' });
+        }
+        el.focus({ preventScroll: true });
+      }
+    });
+  };
+
+  const handleFinishReview = () => {
+    setFinishedReview(true);
+    setFinishOpenSeq((seq) => seq + 1);
+    dispatch({ type: 'SET_TAB', tab: 'brief' });
+    window.requestAnimationFrame(() => {
+      const target = document.getElementById('editor-finish-heading') ?? document.getElementById('more-exports-disclosure');
+      if (target) {
+        if (typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'start' });
+        }
+        target.focus({ preventScroll: true });
+      }
+    });
   };
 
   const handleApplyPointedText = (key: DecisionKey, text: string) => {
@@ -570,7 +572,8 @@ export function App() {
                   focusFieldDecision={focusFieldDecision}
                   nextQuestion={nextQuestion}
                   includedQuestionsCount={includedQuestionsCount}
-                  onOpenQuestionsTab={() => dispatch({ type: 'SET_TAB', tab: 'questions' })}
+                  finishedReview={finishedReview}
+                  onOpenQuestionsTab={() => handleEditorStep('questions')}
                   onTraceFinding={handleTraceFromBrief}
                   mobileUtilitySlot={(
                     <div className="mobile-only-bar">
@@ -602,6 +605,7 @@ export function App() {
                       review={review}
                       isStale={stale}
                       copyFeedback={state.copyFeedback}
+                      forceOpenSeq={finishOpenSeq}
                       onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                       onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
                     />
@@ -610,10 +614,12 @@ export function App() {
                     <ReadinessStrip
                       review={review}
                       reviewSeq={state.reviewSeq}
+                      forceOpenSeq={finishOpenSeq}
                       onJumpToDecision={(key) => dispatch({ type: 'JUMP_TO_DECISION', key })}
                     />
                   )}
                   onEditField={(key, value) => dispatch({ type: 'EDIT_FIELD', key, value })}
+                  onAddCustomWording={(key, text) => dispatch({ type: 'ADD_CUSTOM_WORDING', key, text })}
                   onResetField={(key) => dispatch({ type: 'RESET_FIELD', key })}
                   onToggleChecklist={(id) => dispatch({ type: 'TOGGLE_CHECKLIST', id })}
                   onEditChecklist={(id, text) => dispatch({ type: 'EDIT_CHECKLIST', id, text })}
@@ -633,6 +639,8 @@ export function App() {
                   onRemoveQuestion={(id) => dispatch({ type: 'REMOVE_QUESTION', id })}
                   onMoveQuestion={(id, delta) => dispatch({ type: 'MOVE_QUESTION', id, delta })}
                   onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
+                  onBackToBrief={() => handleEditorStep('brief')}
+                  onNextToFindings={() => handleEditorStep('findings')}
                 />
               </div>
 
@@ -658,6 +666,8 @@ export function App() {
                   onEditInBrief={handleEditInBrief}
                   onPointToIt={handlePointToIt}
                   onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
+                  onBackToQuestions={() => handleEditorStep('questions')}
+                  onFinishReview={handleFinishReview}
                 />
               </div>
             </section>

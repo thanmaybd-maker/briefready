@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   briefPlainText,
+  briefPrompt,
   checklistPlainText,
   fileName,
   questionsMessage,
@@ -12,7 +13,7 @@ import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
 import type { CopyFeedback } from './state';
 
-type ExportKey = 'brief' | 'checklist' | 'questions' | 'markdown' | 'download';
+type ExportKey = 'brief' | 'prompt' | 'checklist' | 'questions' | 'markdown' | 'download';
 
 const FLASH_MS = 1500;
 
@@ -36,6 +37,7 @@ interface ExportBarProps {
   onCopyFeedback: (feedback: CopyFeedback) => void;
   onDismissFeedback: () => void;
   mode?: 'full' | 'primary' | 'secondary' | 'feedback';
+  forceOpenSeq?: number;
 }
 
 export function ExportBar({
@@ -46,9 +48,17 @@ export function ExportBar({
   onCopyFeedback,
   onDismissFeedback,
   mode = 'full',
+  forceOpenSeq = 0,
 }: ExportBarProps) {
   const manualRef = useRef<HTMLTextAreaElement>(null);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
   const [flashKey, setFlashKey] = useState<ExportKey | null>(null);
+
+  useEffect(() => {
+    if (forceOpenSeq > 0 && detailsRef.current) {
+      detailsRef.current.open = true;
+    }
+  }, [forceOpenSeq]);
 
   useEffect(() => {
     if (!flashKey) return;
@@ -136,6 +146,15 @@ export function ExportBar({
         type="button"
         className="btn btn--quiet"
         disabled={isStale}
+        onClick={() => handleCopy('prompt', 'AI prompt copied', briefPrompt(draft, review))}
+      >
+        <SwapLabel idle="Copy as AI prompt" done="✓ Copied" active={flashKey === 'prompt'} />
+      </button>
+
+      <button
+        type="button"
+        className="btn btn--quiet"
+        disabled={isStale}
         onClick={handleDownload}
       >
         <SwapLabel idle="Download .md" done="✓ Saved" active={flashKey === 'download'} />
@@ -185,7 +204,7 @@ export function ExportBar({
 
   if (mode === 'secondary') {
     return (
-      <details id="more-exports-disclosure" className="disclosure">
+      <details ref={detailsRef} id="more-exports-disclosure" className="disclosure">
         <summary className="disclosure__summary">
           <span>More export options</span>
           <span className="disclosure__meta">Checklist, questions, Markdown (.md)</span>

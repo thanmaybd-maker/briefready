@@ -12,7 +12,7 @@ import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Review } from '../engine/types';
 import { NeuralEnsemblePipeline } from './pipeline';
-import type { LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
+import type { LocalDecideQuestion, LocalDecideResult, LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
 
 // Configure ONNX Runtime Web safely for static hosts without COOP/COEP headers (e.g. GitHub Pages).
 if (env.backends?.onnx?.wasm) {
@@ -32,12 +32,14 @@ if (env.backends?.onnx?.wasm) {
 export type WorkerInboundMessage =
   | { type: 'warmup'; memoryProfile: NeuralMemoryProfile; /** BriefReady's synthetic sample, reviewed by the rules: the self-test input. */ canary?: Review }
   | { type: 'enhance'; requestId: number; review: Review; memoryProfile: NeuralMemoryProfile }
+  | { type: 'decide'; requestId: number; review: Review; questions: LocalDecideQuestion[]; excluded: string; memoryProfile: NeuralMemoryProfile }
   | { type: 'dispose' };
 
 export type WorkerOutboundMessage =
   | { type: 'progress'; event: NeuralProgressEvent; requestId?: number }
   | { type: 'ready'; report?: LocalReadiness }
   | { type: 'result'; requestId: number; review: Review; bundle: NeuralBundle }
+  | { type: 'decide-result'; requestId: number; result: LocalDecideResult }
   | { type: 'error'; requestId?: number; message: string };
 
 let activePipeline: NeuralEnsemblePipeline | null = null;
@@ -96,12 +98,24 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
         onProgress: (event) => post({ type: 'progress', event, requestId: msg.requestId }),
       });
       post({ type: 'result', requestId: msg.requestId, review, bundle });
+      return;
+    }
+
+    if (msg.type === 'decide') {
+      const pipe = await ensurePipeline(msg.memoryProfile);
+      const result = await pipe.decide(
+        msg.review,
+        msg.questions,
+        msg.excluded,
+        (event) => post({ type: 'progress', event, requestId: msg.requestId }),
+      );
+      post({ type: 'decide-result', requestId: msg.requestId, result });
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'On-device AI worker failed.';
     post({
       type: 'error',
-      ...(msg.type === 'enhance' ? { requestId: msg.requestId } : {}),
+      ...(msg.type === 'enhance' || msg.type === 'decide' ? { requestId: msg.requestId } : {}),
       message,
     });
   }

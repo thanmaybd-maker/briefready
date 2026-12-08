@@ -241,3 +241,24 @@ export interface LocalReadiness {
   checks: LocalModelCheck[];
   totalMs: number;
 }
+
+export interface LocalDecideQuestion {
+  id: string;
+  decision: DecisionKey;
+  question: string;
+  candidates: string[];
+}
+
+export interface LocalDecideAnswer {
+  id: string;
+  answer: string;
+  similarity: number;
+  nli: NliThreeWay;
+}
+
+export interface LocalDecideResult {
+  answers: LocalDecideAnswer[];
+  /** Which on-device ONNX stages actually ran inference ('router', 'nli', and optionally 'qa'). */
+  modelsUsed: ('router' | 'nli' | 'qa')[];
+  elapsedMs: number;
+}

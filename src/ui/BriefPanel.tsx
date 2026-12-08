@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { TO_BE_CONFIRMED, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
 import { ChecklistPanel } from './ChecklistPanel';
+import { decidedTag, excludedText } from './decide';
+import { fieldPresets } from './guide';
 
 interface BriefPanelProps {
   draft: Draft;
@@ -9,12 +11,14 @@ interface BriefPanelProps {
   focusFieldDecision?: { key: DecisionKey; seq: number } | null;
   nextQuestion?: DraftQuestion | null;
   includedQuestionsCount?: number;
+  finishedReview?: boolean;
   onOpenQuestionsTab?: () => void;
   onTraceFinding?: (findingId: string, returnElId: string) => void;
   mobileUtilitySlot?: ReactNode;
   moreExportsSlot?: ReactNode;
   reviewDetailsSlot?: ReactNode;
   onEditField: (key: DecisionKey, value: string) => void;
+  onAddCustomWording?: (key: DecisionKey, text: string) => void;
   onResetField: (key: DecisionKey) => void;
   onToggleChecklist: (id: string) => void;
   onEditChecklist: (id: string, text: string) => void;
@@ -28,12 +32,14 @@ export function BriefPanel({
   focusFieldDecision,
   nextQuestion,
   includedQuestionsCount = 0,
+  finishedReview = false,
   onOpenQuestionsTab,
   onTraceFinding,
   mobileUtilitySlot,
   moreExportsSlot,
   reviewDetailsSlot,
   onEditField,
+  onAddCustomWording,
   onResetField,
   onToggleChecklist,
   onEditChecklist,
@@ -41,11 +47,15 @@ export function BriefPanel({
   onRemoveChecklist,
 }: BriefPanelProps) {
   const [expandedKeys, setExpandedKeys] = useState<Set<DecisionKey>>(() => new Set());
+  const [optionsOpenKeys, setOptionsOpenKeys] = useState<Set<DecisionKey>>(() => new Set());
+  const [customInputs, setCustomInputs] = useState<Partial<Record<DecisionKey, string>>>({});
   const pendingFocusKey = useRef<DecisionKey | null>(null);
   const pendingOpenFocusKey = useRef<DecisionKey | null>(null);
 
   useEffect(() => {
     setExpandedKeys(new Set());
+    setOptionsOpenKeys(new Set());
+    setCustomInputs({});
   }, [review.request]);
 
   useEffect(() => {
@@ -90,6 +100,7 @@ export function BriefPanel({
 
   const briefByKey = new Map(review.brief.map((b) => [b.key, b]));
   const partialByKey = new Map(review.brief.map((b) => [b.key, b.partial]));
+  const excluded = excludedText(review);
   const activeFields = draft.fields.filter(
     (f) => f.key === 'deliverable' || (f.value !== null && f.value.trim() !== '') || f.edited || expandedKeys.has(f.key),
   );
@@ -109,10 +120,25 @@ export function BriefPanel({
       next.add(key);
       return next;
     });
+    setOptionsOpenKeys((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  };
+
+  const toggleOptions = (key: DecisionKey) => {
+    setOptionsOpenKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   };
 
   const handleReset = (key: DecisionKey, original: string | null) => {
     onResetField(key);
+    setCustomInputs((prev) => ({ ...prev, [key]: '' }));
     if (original === null) {
       pendingOpenFocusKey.current = key;
       setExpandedKeys((prev) => {
@@ -124,6 +150,25 @@ export function BriefPanel({
     }
   };
 
+  const handleApplyPreset = (key: DecisionKey, currentValue: string | null, preset: string) => {
+    const base = currentValue?.trim();
+    const next = !base
+      ? preset
+      : base.toLowerCase().includes(preset.toLowerCase())
+        ? base
+        : `${base}; ${preset}`;
+    onEditField(key, next);
+  };
+
+  const handleCustomSubmit = (e: FormEvent, key: DecisionKey) => {
+    e.preventDefault();
+    const raw = (customInputs[key] ?? '').trim();
+    if (!raw) return;
+    if (onAddCustomWording) onAddCustomWording(key, raw);
+    else handleApplyPreset(key, draft.fields.find((f) => f.key === key)?.value ?? null, raw);
+    setCustomInputs((prev) => ({ ...prev, [key]: '' }));
+  };
+
   return (
     <>
       <section id="brief-section" className="result-section" aria-label="Editable draft fields">
@@ -133,6 +178,8 @@ export function BriefPanel({
             const isTbc = field.value === null || field.value.trim() === '';
             const backingId = briefByKey.get(field.key)?.findingIds[0];
             const srcBtnId = `source-btn-${field.key}`;
+            const presets = fieldPresets(field.key, review.request, excluded);
+            const customDraft = customInputs[field.key] ?? '';
             const dateMeta =
               field.key === 'deadline' && field.value && !field.edited
                 ? splitInferredDate(field.value)
@@ -162,8 +209,16 @@ export function BriefPanel({
                         Source
                       </button>
                     ) : null}
-                    {field.edited ? <span className="tag-inline tag-inline--edited">Edited by you</span> : null}
-                    {field.edited ? (
+                    {field.decidedByAi ? (
+                      <span className="tag-inline tag-inline--ai">{decidedTag(field.decidedBy)}</span>
+                    ) : null}
+                    {field.customWording ? (
+                      <span className="tag-inline tag-inline--custom">Custom wording</span>
+                    ) : null}
+                    {field.edited && !field.decidedByAi && !field.customWording ? (
+                      <span className="tag-inline tag-inline--edited">Edited by you</span>
+                    ) : null}
+                    {field.edited || field.decidedByAi || field.customWording ? (
                       <button
                         type="button"
                         className="btn btn--quiet"
@@ -172,6 +227,15 @@ export function BriefPanel({
                         Reset
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      className="btn btn--link"
+                      aria-expanded={optionsOpenKeys.has(field.key)}
+                      aria-controls={`field-options-${field.key}`}
+                      onClick={() => toggleOptions(field.key)}
+                    >
+                      Options<span className="visually-hidden"> and custom wording for {field.title}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -186,10 +250,54 @@ export function BriefPanel({
                   onChange={(e) => onEditField(field.key, e.target.value)}
                 />
 
+                {field.customWording ? (
+                  <p className="field-custom-note">
+                    <span className="field-custom-note__label">Custom wording:</span> {field.customWording}
+                  </p>
+                ) : null}
+
                 {dateMeta?.inferredIso ? (
                   <p className="inferred-date-note">
                     Calendar reference: <span className="agate">{dateMeta.inferredIso}</span> (year inferred from today)
                   </p>
+                ) : null}
+
+                {optionsOpenKeys.has(field.key) ? (
+                  <div id={`field-options-${field.key}`} className="field-options__body">
+                    {presets.length > 0 ? (
+                      <div className="field-presets" role="group" aria-label={`Preset choices for ${field.title}`}>
+                        {presets.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            className="chip-btn"
+                            onClick={() => handleApplyPreset(field.key, field.value, preset)}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <form className="field-custom-form" onSubmit={(e) => handleCustomSubmit(e, field.key)}>
+                      <label htmlFor={`custom-${field.key}`} className="field-custom-form__label">
+                        Custom wording for {field.title}
+                      </label>
+                      <div className="field-custom-form__row">
+                        <input
+                          id={`custom-${field.key}`}
+                          name={`custom-${field.key}`}
+                          type="text"
+                          className="field-input"
+                          placeholder={`Write custom wording for ${field.title.toLowerCase()}…`}
+                          value={customDraft}
+                          onChange={(e) => setCustomInputs((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                        />
+                        <button type="submit" className="btn btn--secondary" disabled={!customDraft.trim()}>
+                          Add custom wording
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 ) : null}
               </div>
             );
@@ -266,8 +374,27 @@ export function BriefPanel({
           </div>
         ) : null}
 
+        {finishedReview ? (
+          <section id="editor-finish-banner" className="editor-finish-box" aria-labelledby="editor-finish-heading">
+            <h3 id="editor-finish-heading" tabIndex={-1} className="editor-finish-box__title">
+              Review complete — ready to export
+            </h3>
+            <p className="editor-finish-box__sub">
+              Additional export options and the 12-decision breakdown are open below.
+            </p>
+          </section>
+        ) : null}
+
         {moreExportsSlot}
         {reviewDetailsSlot}
+
+        {onOpenQuestionsTab ? (
+          <nav className="editor-step-nav" aria-label="Full editor steps">
+            <button type="button" className="btn btn--secondary" onClick={onOpenQuestionsTab}>
+              Next: Client questions <span aria-hidden="true">→</span>
+            </button>
+          </nav>
+        ) : null}
       </section>
     </>
   );

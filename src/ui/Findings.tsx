@@ -20,6 +20,8 @@ interface FindingsProps {
   onEditInBrief: (decision: DecisionKey) => void;
   onPointToIt?: (decision: DecisionKey) => void;
   onAddQuestion?: (text: string) => void;
+  onBackToQuestions?: () => void;
+  onFinishReview?: () => void;
   /** Decisions settled after the review (by the person or Let AI decide), shown on their finding groups. */
   resolutions?: Partial<Record<DecisionKey, { text: string; by: string; status?: 'ai' | 'you' }>>;
 }
@@ -50,6 +52,8 @@ export function Findings({
   onEditInBrief,
   onPointToIt,
   onAddQuestion,
+  onBackToQuestions,
+  onFinishReview,
   resolutions,
 }: FindingsProps) {
   useEffect(() => {
@@ -107,7 +111,7 @@ export function Findings({
   return (
     <section id="findings-section" className="result-section" aria-labelledby="findings-heading">
       <div className="pane-head">
-        <h2 id="findings-heading">Findings and evidence</h2>
+        <h2 id="findings-heading" tabIndex={-1}>Findings and evidence</h2>
         <span className="pane-head__meta">Select any quote to highlight it in the original request</span>
       </div>
 
@@ -250,6 +254,21 @@ export function Findings({
           </div>
         );
       })}
+
+      {onBackToQuestions || onFinishReview ? (
+        <nav className="editor-step-nav" aria-label="Full editor steps">
+          {onBackToQuestions ? (
+            <button type="button" className="btn btn--quiet" onClick={onBackToQuestions}>
+              <span aria-hidden="true">←</span> Back to client questions
+            </button>
+          ) : null}
+          {onFinishReview ? (
+            <button type="button" className="btn btn--primary" onClick={onFinishReview}>
+              Finish review <span aria-hidden="true">→</span>
+            </button>
+          ) : null}
+        </nav>
+      ) : null}
     </section>
   );
 }

@@ -13,22 +13,25 @@
 import { isClarification, type DecisionKey, type DraftQuestion, type Review } from '../engine';
 import { DecideUnsupported, fetchDecisions, fetchSuggestions } from '../ai/cloud';
 import { decideWithBrowserAi } from '../ai/browserAi';
-import { fitsClient, PLACEHOLDER_RE, safeRuleAnswer } from './guide';
+import { localClient } from '../ai/localClient';
+import type { LocalDecideQuestion, LocalDecideResult } from '../ai/types';
+import { fieldPresets, fitsClient, localSuggestions, PLACEHOLDER_RE, ruleAnswer, safeRuleAnswer } from './guide';
 
 export interface DecidedItem {
   id: string;
   key: DecisionKey;
   answer: string;
-  /** "Gemini", "Groq", "OpenRouter", "Chrome AI" or "Rules". */
+  /** "Gemini", "Groq", "OpenRouter", "On-device AI", "Chrome AI" or "Rules". */
   source: string;
 }
 
-export type DecideStage = 'cloud' | 'cloud-each' | 'browser' | 'rules';
+export type DecideStage = 'cloud' | 'cloud-each' | 'local' | 'browser' | 'rules';
 
 export const STAGE_LABEL: Record<DecideStage, string> = {
   cloud: 'Asking Gemini',
   'cloud-each': 'Asking the AI point by point',
-  browser: 'Using the on-device AI',
+  local: 'Deciding with the on-device models',
+  browser: 'Using Chrome’s built-in AI',
   rules: 'Filling in with BriefReady’s rules',
 };
 
@@ -63,11 +66,61 @@ function withTimeout(signal: AbortSignal, ms: number): AbortSignal {
   return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
 }
 
+function buildLocalCandidates(key: DecisionKey, request: string, excluded: string, question: string): string[] {
+  const raw = [
+    ruleAnswer(key, request, question),
+    ...localSuggestions(key, key === 'features' ? question || request : request, question),
+    ...fieldPresets(key, request, excluded, question),
+    safeRuleAnswer(key, request, excluded, question),
+  ];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const r of raw) {
+    const t = r.trim();
+    if (!t || !usableAnswer(t)) continue;
+    const checked = fitsClient(t, request, excluded, key);
+    if (!checked || !usableAnswer(checked)) continue;
+    const norm = checked.toLowerCase();
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(checked);
+  }
+  return out;
+}
+
+function canUseLocalModels(): boolean {
+  if (typeof window === 'undefined' || typeof Worker === 'undefined') return false;
+  return window.__BRIEFREADY_TEST_NO_LOCAL_AI__ !== true;
+}
+
+async function defaultLocalDecide(
+  review: Review,
+  questions: LocalDecideQuestion[],
+  excluded: string,
+  signal: AbortSignal,
+): Promise<LocalDecideResult | null> {
+  if (!canUseLocalModels() || !questions.length || signal.aborted) return null;
+  try {
+    const client = localClient();
+    const res = await Promise.race([
+      client.decide(review, questions, excluded),
+      new Promise<null>((resolve) => {
+        if (signal.aborted) { resolve(null); return; }
+        signal.addEventListener('abort', () => resolve(null), { once: true });
+      }),
+    ]);
+    return res;
+  } catch {
+    return null;
+  }
+}
+
 export interface DecideOptions {
   cloud: boolean;
   signal?: AbortSignal;
   onStage?: (stage: DecideStage) => void;
   /** Test seams. */
+  local?: (review: Review, questions: LocalDecideQuestion[], excluded: string, signal: AbortSignal) => Promise<LocalDecideResult | null>;
   browser?: typeof decideWithBrowserAi;
   batch?: typeof fetchDecisions;
   each?: typeof fetchSuggestions;
@@ -111,6 +164,21 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
         }
       };
       await Promise.all([worker(), worker(), worker()]);
+    }
+  }
+
+  if (left().length && !signal.aborted && (opts.local || canUseLocalModels())) {
+    opts.onStage?.('local');
+    const localQs: LocalDecideQuestion[] = left().map((q) => ({
+      id: q.id,
+      decision: keyOf(q),
+      question: q.text,
+      candidates: buildLocalCandidates(keyOf(q), review.request, excluded, q.text),
+    }));
+    const localRes = await (opts.local ?? defaultLocalDecide)(review, localQs, excluded, withTimeout(signal, 25_000));
+    // Only credit 'On-device AI' when real neural inference actually ran (at least router + NLI).
+    if (localRes && localRes.modelsUsed.includes('router') && localRes.modelsUsed.includes('nli')) {
+      for (const q of left()) take(q, localRes.answers.find((a) => a.id === q.id)?.answer, 'On-device AI');
     }
   }
 

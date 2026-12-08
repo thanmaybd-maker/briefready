@@ -62,6 +62,9 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
         delete next.answeredQuestionId;
         delete next.reviewAnswer;
       }
+      if (f.customWording && (!v || !v.toLowerCase().includes(f.customWording.toLowerCase()))) {
+        delete next.customWording;
+      }
       return next;
     }),
     ...(reopen ? { questions: d.questions.map((q) => (q.id === reopen ? { ...q, included: true } : q)) } : {}),
@@ -69,7 +72,7 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
 }
 
 export function resetField(d: Draft, key: DraftField['key']): Draft {
-  return { ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined } : f)) };
+  return { ...d, fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, customWording: undefined } : f)) };
 }
 
 /**
@@ -131,6 +134,35 @@ export function addCloudItem(d: Draft, key: DraftField['key'], item: string, sou
         decidedByAi: true,
         decidedBy: tag,
         reviewAnswer,
+      };
+    }),
+  };
+}
+
+/**
+ * Adds separate manual custom wording to any of the 12 brief fields without overwriting client
+ * source quotes or stripping existing AI provenance flags.
+ */
+export function addCustomWording(d: Draft, key: DraftField['key'], text: string): Draft {
+  const v = text.trim();
+  if (!v) return d;
+  return {
+    ...d,
+    fields: d.fields.map((f) => {
+      if (f.key !== key) return f;
+      const base = f.value?.trim();
+      const value = !base ? v : base.toLowerCase().includes(v.toLowerCase()) ? base : `${base}; ${v}`;
+      const prevCustom = f.customWording?.trim() ?? '';
+      const customWording = !prevCustom
+        ? v
+        : prevCustom.toLowerCase().includes(v.toLowerCase())
+          ? prevCustom
+          : `${prevCustom}; ${v}`;
+      return {
+        ...f,
+        value,
+        edited: value !== f.original,
+        customWording,
       };
     }),
   };
@@ -199,12 +231,12 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
   const next = createDraft(review);
   const fields = next.fields.map((f) => {
     const old = prev.fields.find((o) => o.key === f.key);
-    if (!old?.edited && !old?.answeredInReview && !old?.decidedByAi) return f;
-    // An answer from the guided review or a cloud addition keeps its source, so "Chosen by AI" and Undo survive a re-check.
+    if (!old?.edited && !old?.answeredInReview && !old?.decidedByAi && !old?.customWording) return f;
+    // An answer from the guided review, cloud addition or manual custom wording keeps its provenance across re-checks.
     const flags = old.answeredInReview || old.decidedByAi
       ? { answeredInReview: Boolean(old.answeredInReview), decidedByAi: old.decidedByAi ?? false, ...(old.decidedBy ? { decidedBy: old.decidedBy } : {}), answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
       : {};
-    return { ...f, value: old.value, edited: old.value !== f.original, ...flags };
+    return { ...f, value: old.value, edited: old.value !== f.original, ...flags, ...(old.customWording ? { customWording: old.customWording } : {}) };
   });
   // Ids carry character offsets, so after the request is edited a different item can reuse an id.
   // An edit follows the engine wording it was made on: same id and same original text, or, failing

@@ -123,7 +123,7 @@ test.describe('Intro timing and replay', () => {
     await expect(page.getByLabel('Client request')).toBeVisible();
   });
 
-  test('the BriefReady wordmark replays the intro over the current step; a reload keeps the step and skips it', async ({ page }) => {
+  test('the BriefReady wordmark replays the intro over the current step; an ordinary reload clears the brief and skips the intro', async ({ page }) => {
     await page.goto('/');
     await page.getByLabel('Client request').fill('Build a modern website quickly');
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
@@ -141,7 +141,38 @@ test.describe('Intro timing and replay', () => {
     await expect(wordmark).toBeFocused();
 
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'What changed', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Turn a client request into a brief' })).toBeVisible();
+    await expect(page.getByLabel('Client request')).toHaveValue('');
     await expect(intro).toHaveCount(0);
+  });
+
+  test('ordinary browser refresh from an active brief resets to a blank request without replaying the intro in a normal session', async ({ page }) => {
+    // Emulate an ordinary non-automation visitor so the intro plays on first entry and sessionStorage controls replay.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => false });
+    });
+    await page.goto('/');
+    const intro = page.getByRole('dialog', { name: 'BriefReady introduction' });
+    await expect(intro).toBeVisible();
+    await page.getByRole('button', { name: /Skip intro/ }).click();
+    await expect(intro).toHaveCount(0);
+
+    await page.getByLabel('Client request').fill('Build a 4-page bakery website with a contact form. Launch by 15 May.');
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+    // Also open full editor to verify refresh clears active state from any workspace step.
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Draft brief', exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(intro).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Turn a client request into a brief' })).toBeVisible();
+    await expect(page.getByLabel('Client request')).toHaveValue('');
+    expect(page.url()).not.toContain('tab=');
+
+    // Deliberate brand wordmark click still replays the intro on demand.
+    await page.getByRole('button', { name: 'BriefReady', exact: true }).click();
+    await expect(intro).toBeVisible();
   });
 });
