@@ -47,6 +47,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const externalRequests: string[] = [];
     const interactionRequests: string[] = [];
     const availabilityChecks: string[] = [];
+    const readinessChecks: string[] = [];
     let trackInteraction = false;
     page.on('console', (m) => {
       if (m.type() === 'error') consoleErrors.push(m.text());
@@ -57,6 +58,12 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       // One bodiless same-origin GET asks the local gateway whether a Gemini key is set; it carries no text.
       if (r.url() === 'http://localhost:4173/api/refine' && r.method() === 'GET' && r.postData() === null) {
         availabilityChecks.push(r.url());
+        return;
+      }
+      // The readiness check on entry (?check=1) is also a bodiless GET: the gateway proves each provider with its
+      // own sample, so no client text leaves the page. It starts on a timer, so it can land mid-interaction.
+      if (r.url() === 'http://localhost:4173/api/refine?check=1' && r.method() === 'GET' && r.postData() === null) {
+        readinessChecks.push(r.url());
         return;
       }
       if (trackInteraction && r.resourceType() !== 'font') {
@@ -158,6 +165,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(externalRequests).toEqual([]);
     expect(interactionRequests).toEqual([]);
     expect(availabilityChecks.length).toBeLessThanOrEqual(1);
+    expect(readinessChecks.length).toBeLessThanOrEqual(3); // first check plus at most two retries
   });
 
   test('3. clipboard denied shows focused manual-copy textarea holding exact edited brief', async ({
