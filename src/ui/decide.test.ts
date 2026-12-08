@@ -114,3 +114,53 @@ describe('DECIDE_MANY', () => {
     expect(decidedTag('Rules')).toBe('Chosen by BriefReady’s rules · check it');
   });
 });
+
+describe('client exclusions are honoured across every AI tier and the rules fallback', () => {
+  const cases: { exclusion: string; badAnswer: string; forbidden: RegExp }[] = [
+    { exclusion: 'No blog.', badAnswer: 'Home, Menu, Blog and Contact pages.', forbidden: /\bblog\b/i },
+    { exclusion: 'No login.', badAnswer: 'User login and member account portal.', forbidden: /\blog ?in\b/i },
+    { exclusion: 'No booking.', badAnswer: 'Online booking form and appointment calendar.', forbidden: /\bbooking\b/i },
+    { exclusion: 'No newsletter.', badAnswer: 'Newsletter signup and mailing list integration.', forbidden: /\bnewsletter\b/i },
+  ];
+
+  for (const { exclusion, badAnswer, forbidden } of cases) {
+    it(`never outputs an answer contradicting "${exclusion}" across batch, point-by-point, Chrome AI and rules`, async () => {
+      const req = `Build a big website for our cafe. ${exclusion}`;
+      const rev = analyze(req);
+      const qs = decidable(createDraft(rev).questions);
+
+      const runs = [
+        // 1. Cloud batch proposes the excluded thing for every question
+        await decideOpenPoints(rev, qs, {
+          cloud: true,
+          browser: noBrowser,
+          batch: async (input) => ({
+            provider: 'Gemini',
+            answers: input.questions.map((q) => ({ id: q.id, answer: badAnswer })),
+          }),
+        }),
+        // 2. Old gateway point-by-point proposes the excluded thing
+        await decideOpenPoints(rev, qs, {
+          cloud: true,
+          browser: noBrowser,
+          batch: async () => { throw new DecideUnsupported('old'); },
+          each: async () => [badAnswer],
+        }),
+        // 3. Chrome AI proposes the excluded thing
+        await decideOpenPoints(rev, qs, {
+          cloud: false,
+          browser: async (_r, asked) => asked.map((q) => ({ id: q.id, answer: badAnswer })),
+        }),
+        // 4. Rules fallback alone (for "big", VAGUE pages mentions Blog; for "No booking", integrations mentions booking)
+        await decideOpenPoints(rev, qs, { cloud: false, browser: noBrowser }),
+      ];
+
+      for (const items of runs) {
+        expect(items).toHaveLength(qs.length);
+        for (const item of items) {
+          expect(item.answer, `${exclusion} leaked into ${item.key}: ${item.answer}`).not.toMatch(forbidden);
+        }
+      }
+    });
+  }
+});

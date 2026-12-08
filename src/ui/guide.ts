@@ -110,6 +110,22 @@ const DEFAULT_ANSWER: Record<DecisionKey, string> = {
   exclusions: 'Anything not listed in this brief is not included.',
 };
 
+/** Neutral fallbacks used only if every other built-in answer mentions something the client ruled out. */
+const SAFE_FALLBACK: Record<DecisionKey, string> = {
+  deliverable: 'Core deliverable agreed with the client.',
+  deadline: 'No fixed date yet: agree one once the design is approved.',
+  pages: 'Core pages agreed with the client at kickoff.',
+  features: 'Only the essentials agreed at kickoff; extras in a second phase.',
+  integrations: 'No third-party integrations at launch.',
+  content: 'The client supplies all text before build.',
+  assets: 'The client supplies visual assets before build.',
+  platform: 'Recommend a simple platform that fits the budget.',
+  hosting: 'Set up hosting and a domain, unless the client already has them.',
+  budget: 'Budget to be agreed after a quote.',
+  acceptance: 'The client approves the final version in writing.',
+  exclusions: 'Anything not listed in this brief is not included.',
+};
+
 /**
  * The rules' own pick for one open point: a reading of the client's vague word when the question quotes
  * one, otherwise the first usable built-in suggestion, otherwise the field's safe default.
@@ -124,11 +140,100 @@ export function ruleAnswer(key: DecisionKey, request: string, question = ''): st
   return usable ?? DEFAULT_ANSWER[key];
 }
 
+/**
+ * Rules fallback checked through `fitsClient`: if the first rule reading mentions something the client
+ * ruled out (for example "big" proposing a Blog page when the client wrote "No blog"), try the remaining
+ * built-in options and finally a neutral exclusion-free default.
+ */
+export function safeRuleAnswer(key: DecisionKey, request: string, excluded: string, question = ''): string {
+  const candidates = [
+    ruleAnswer(key, request, question),
+    ...localSuggestions(key, key === 'features' ? question || request : request, question),
+    DEFAULT_ANSWER[key],
+  ];
+  for (const raw of candidates) {
+    const trimmed = raw.trim();
+    if (!trimmed || PLACEHOLDER_RE.test(trimmed) || /^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(trimmed) || trimmed.endsWith('?')) continue;
+    const checked = fitsClient(trimmed, request, excluded, key);
+    if (checked) return checked;
+  }
+  return SAFE_FALLBACK[key];
+}
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const DATE_RE = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi;
 const AMOUNT_RE = /(?:[₹$£€]|\b(?:rs\.?|inr|usd|eur|gbp)\s*)?(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|cr|crores?|thousand|million|m)?\b/gi;
 const HEDGE_RE = /\b(?:around|about|approx\w*|roughly|nearly|circa|or so|ballpark)\b|~/i;
 const SERVICES = ['whatsapp', 'google maps', 'instagram', 'facebook', 'mailchimp', 'stripe', 'razorpay', 'paypal', 'calendly', 'zapier', 'hubspot', 'salesforce', 'shopify', 'woocommerce', 'google analytics', 'tawk', 'intercom'];
+
+/** Known exclusion synonym families so "No online shop" also blocks WooCommerce and "No login" blocks Sign-in. */
+const EXCLUSION_FAMILIES: { trigger: RegExp; block: RegExp }[] = [
+  { trigger: /\b(?:shop|store|e-?commerce|selling online)\b/i, block: /\b(?:woocommerce|shopify|e-?commerce|online (?:store|shop)|shopping cart|checkout|storefront)\b/gi },
+  { trigger: /\bpayments?\b/i, block: /\b(?:payment gateway|razorpay|stripe|paypal|paytm|online payments?|card payments?|upi payments?|checkout)\b/gi },
+  { trigger: /\b(?:log ?-?in|accounts?|authentication|sign[- ]?(?:in|up)|members?(?:hip)? (?:area|portal|section))\b/i, block: /\b(?:log ?-?in|sign[- ]?(?:in|up)|(?:user|customer|member)s? accounts?|members?(?:hip)? (?:area|portal|section)|authentication|password)\b/gi },
+  { trigger: /\b(?:book(?:ing|ings)?|appointments?|reservations?)\b/i, block: /\b(?:book(?:ing|ings)?|appointments?|reservations?|calendly)\b/gi },
+  { trigger: /\bblogs?(?:ging)?\b/i, block: /\bblogs?(?:ging)?\b/gi },
+  { trigger: /\b(?:newsletters?|mailing lists?|email (?:sign[- ]?up|subscription|list))\b/i, block: /\b(?:newsletters?|mailing lists?|email (?:sign[- ]?up|subscription|list)|mailchimp)\b/gi },
+  { trigger: /\b(?:live chat|chat ?bots?|chat widgets?|whats ?app)\b/i, block: /\b(?:live chat|chat ?bots?|chat widgets?|whats ?app|intercom|tawk)\b/gi },
+  { trigger: /\b(?:forums?|community boards?)\b/i, block: /\b(?:forums?|community boards?|discussion boards?)\b/gi },
+];
+
+/** Filler/negation words ignored when extracting arbitrary excluded nouns from confirmed exclusions. */
+const EXCL_STOP = new Set([
+  'no', 'not', 'without', 'skip', 'skipping', 'omit', 'exclude', 'excluded', 'excluding', 'avoid', 'drop', 'forget',
+  'leave', 'out', 'off', 'doing', 'need', 'needed', 'want', 'wanted', 'require', 'required', 'necessary', 'included',
+  'including', 'adding', 'building', 'making', 'using', 'have', 'having', 'any', 'the', 'and', 'for', 'with', 'from',
+  'this', 'that', 'these', 'those', 'our', 'your', 'their', 'all', 'now', 'yet', 'here', 'there', 'online', 'web',
+  'site', 'website', 'app', 'page', 'pages', 'section', 'sections', 'feature', 'features', 'system', 'area', 'button',
+  'widget', 'form', 'forms', 'facility', 'tool', 'tools', 'support', 'option', 'options', 'stage', 'version', 'launch',
+  'phase', 'scope', 'stuff', 'thing', 'things', 'user', 'users', 'customer', 'customers', 'client', 'clients', 'member',
+  'members', 'item', 'items', 'new', 'extra', 'other', 'only', 'just', 'please', 'pls', 'bro', 'sir', 'none', 'nothing',
+]);
+
+const NEGATED_BEFORE_RE = /\b(?:no|not|without|skip(?:ping)?|exclud(?:e|ing|ed)|omit(?:ting|ted)?|avoid(?:ing)?|rather than|instead of)\b(?:\s+(?:a|an|the|any|adding|using|including|building|having|creating|setting up))?\s*$/i;
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasUnnegatedMatch(text: string, re: RegExp): boolean {
+  const global = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+  for (const m of text.matchAll(global)) {
+    const start = m.index ?? 0;
+    const before = text.slice(Math.max(0, start - 48), start);
+    const clauseBefore = before.slice(Math.max(before.lastIndexOf(','), before.lastIndexOf(';'), before.lastIndexOf('.')) + 1);
+    if (!NEGATED_BEFORE_RE.test(clauseBefore)) return true;
+  }
+  return false;
+}
+
+function excludedTerms(excluded: string): string[] {
+  const words = excluded.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)?/g) ?? [];
+  const terms = new Set<string>();
+  for (const w of words) {
+    if (EXCL_STOP.has(w)) continue;
+    if (w.length < 3 && !/^(?:3d|2d|ai|vr|ar)$/.test(w)) continue;
+    const stem = w.length > 4 && w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
+    terms.add(stem);
+  }
+  return [...terms];
+}
+
+function contradictsExclusion(text: string, excluded: string): boolean {
+  const ex = excluded.trim();
+  if (!ex) return false;
+  for (const fam of EXCLUSION_FAMILIES) {
+    if (fam.trigger.test(ex) && hasUnnegatedMatch(text, fam.block)) return true;
+  }
+  for (const term of excludedTerms(ex)) {
+    const base = escapeRe(term);
+    const pattern = term.endsWith('y') && term.length > 3
+      ? `\\b(?:${base}|${escapeRe(term.slice(0, -1))}ies)\\b`
+      : `\\b${base}(?:e?s|ing)?\\b`;
+    if (hasUnnegatedMatch(text, new RegExp(pattern, 'gi'))) return true;
+  }
+  return false;
+}
 
 const dates = (text: string): string[] => [...text.matchAll(DATE_RE)].map((m) => {
   const day = Number(m[1] ?? m[4]);
@@ -173,9 +278,7 @@ export function fitsClient(suggestion: string, request: string, excluded: string
   // A named service the client never mentioned is invented, whatever field it was typed for. A platform
   // answer may name the tool to build on: that is the freelancer's proposal, checked with the client.
   if (decision !== 'platform' && SERVICES.some((name) => text.toLowerCase().includes(name) && !req.includes(name))) return null;
-  const ex = excluded.toLowerCase();
-  if (/\b(?:shop|store|e-?commerce|selling online)\b/.test(ex) && /\b(?:woocommerce|shopify|e-?commerce|online (?:store|shop)|shopping cart|checkout)\b/i.test(text)) return null;
-  if (/\bpayments?\b/.test(ex) && /\b(?:payment gateway|razorpay|stripe|paypal|online payments?)\b/i.test(text)) return null;
+  if (decision !== 'exclusions' && contradictsExclusion(text, excluded)) return null;
   return text;
 }
 

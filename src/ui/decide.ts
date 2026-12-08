@@ -13,7 +13,7 @@
 import { isClarification, type DecisionKey, type DraftQuestion, type Review } from '../engine';
 import { DecideUnsupported, fetchDecisions, fetchSuggestions } from '../ai/cloud';
 import { decideWithBrowserAi } from '../ai/browserAi';
-import { fitsClient, PLACEHOLDER_RE, ruleAnswer } from './guide';
+import { fitsClient, PLACEHOLDER_RE, safeRuleAnswer } from './guide';
 
 export interface DecidedItem {
   id: string;
@@ -38,12 +38,12 @@ export function usableAnswer(s: string): boolean {
   return Boolean(t) && !PLACEHOLDER_RE.test(t) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(t) && !t.endsWith('?');
 }
 
-/** What the client ruled out, for checking answers against. */
+/** What the client ruled out, for checking answers against (value, subject and verbatim quote). */
 export function excludedText(review: Review): string {
   return review.findings
     .filter((f) => f.decision === 'exclusions' && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed))
-    .map((f) => `${f.value} ${f.spans.map((sp) => sp.text).join(' ')}`)
-    .join(' ');
+    .map((f) => [f.value, f.relation?.subject, ...f.spans.map((sp) => sp.text)].filter(Boolean).join(' '))
+    .join('\n');
 }
 
 /** Points "Let AI decide" may answer: open, not blank, and not a clarification only the client can give. */
@@ -123,7 +123,7 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
   if (left().length) {
     opts.onStage?.('rules');
     for (const q of left()) {
-      const answer = ruleAnswer(keyOf(q), review.request, q.text);
+      const answer = safeRuleAnswer(keyOf(q), review.request, excluded, q.text);
       out.set(q.id, { id: q.id, key: keyOf(q), answer, source: 'Rules' });
     }
   }
