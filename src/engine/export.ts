@@ -3,7 +3,7 @@
  * Client text is never emitted as live HTML: Markdown escapes angle brackets
  * and the original request sits in a fenced block.
  */
-import type { Draft, Review } from './types';
+import type { Draft, DraftField, Review } from './types';
 import { TO_BE_CONFIRMED } from './types';
 
 const LABEL: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclear', missing: 'Missing' };
@@ -26,6 +26,26 @@ function fence(text: string): string {
 }
 
 const val = (v: string | null) => (v && v.trim() ? v : TO_BE_CONFIRMED);
+
+/** Who picked a field's answer, for the tag after it. */
+const pickedBy = (f: DraftField) => (f.decidedBy === 'Rules' ? 'BriefReady’s rules' : f.decidedBy?.trim() || 'AI');
+
+/**
+ * A field's text with each part tagged by where it came from. When an AI pick was added after the client's
+ * own words ("Online ordering; Order status by SMS"), the client's part and the AI's part are tagged
+ * separately, so an export never presents the client's words as an AI guess or the guess as theirs.
+ */
+function taggedValue(f: DraftField, wrap: (s: string) => string, clean: (s: string) => string): string {
+  const text = val(f.value);
+  if (f.decidedByAi) {
+    const ai = f.reviewAnswer?.trim();
+    const own = ai && text.endsWith(`; ${ai}`) ? text.slice(0, -(ai.length + 2)).trim() : '';
+    if (own) return `${clean(own)} ${wrap('from the client')}; ${clean(ai!)} ${wrap(`chosen by ${pickedBy(f)}, check it`)}`;
+    return `${clean(text)} ${wrap(`chosen by ${pickedBy(f)}, check it`)}`;
+  }
+  if (f.answeredInReview) return `${clean(text)} ${wrap('added during review')}`;
+  return clean(text);
+}
 const singleLine = (s: string) => s.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function briefMarkdown(draft: Draft, review: Review): string {
@@ -34,7 +54,10 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   lines.push(`_Draft made with BriefReady. Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Check before sending._`, '');
   lines.push('## Original request', '', fence(review.request), '');
   lines.push('## Brief', '');
-  for (const f of draft.fields) lines.push(`- **${escapeMdInline(f.title)}:** ${escapeMdInline(val(f.value))}${f.decidedByAi ? ' _(chosen by AI, check it)_' : f.answeredInReview ? ' _(added during review)_' : f.edited ? ' _(edited)_' : ''}`);
+  for (const f of draft.fields) {
+    const body = taggedValue(f, (s) => `_(${s})_`, escapeMdInline);
+    lines.push(`- **${escapeMdInline(f.title)}:** ${body}${!f.decidedByAi && !f.answeredInReview && f.edited ? ' _(edited)_' : ''}`);
+  }
   lines.push('', checklistMarkdown(draft), '', '## Questions for the client', '');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${escapeMdInline(q.text)}`));
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
@@ -74,7 +97,7 @@ export function checklistMarkdown(draft: Draft): string {
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Draft - check before sending.`, ''];
   lines.push('ORIGINAL REQUEST', review.request, '', 'BRIEF');
-  for (const f of draft.fields) lines.push(`${f.title}: ${singleLine(val(f.value))}${f.decidedByAi ? ' (chosen by AI, check it)' : f.answeredInReview ? ' (added during review)' : ''}`);
+  for (const f of draft.fields) lines.push(`${f.title}: ${taggedValue(f, (s) => `(${s})`, singleLine)}`);
   lines.push('', checklistPlainText(draft), '', 'QUESTIONS FOR THE CLIENT');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
   return lines.join('\n').trim() + '\n';
