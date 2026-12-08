@@ -30,8 +30,9 @@ export function AiStatus({ readiness }: { readiness: Readiness }) {
   const localReady = checks.filter((c) => c.state !== 'failed').length;
   const providers = cloud.result?.providers ?? [];
   const usable = providers.filter((p) => p.state === 'ready' || p.state === 'unverified');
-  const checking = local.state === 'checking' || cloud.state === 'checking';
-  const problems = (local.state === 'failed' ? 1 : 0) + providers.filter((p) => p.state !== 'ready' && p.state !== 'not-configured' && p.state !== 'unverified').length;
+  const checking = local.state === 'checking' || cloud.state === 'checking' || Boolean(cloud.result?.rateLimited && providers.length === 0 && cloud.retrying);
+  const rateLimitedPending = Boolean(cloud.result?.rateLimited && providers.length === 0);
+  const problems = (local.state === 'failed' ? 1 : 0) + (rateLimitedPending ? 0 : providers.filter((p) => p.state !== 'ready' && p.state !== 'not-configured' && p.state !== 'unverified').length);
 
   const localSummary = local.state === 'off' ? 'on-device AI off' : local.state === 'checking' ? 'on-device models loading' : `${localReady} of 3 on-device models`;
   const cloudSummary = cloud.state === 'checking' ? 'checking cloud AI' : !cloud.result?.gateway ? 'no cloud AI' : `${usable.length} cloud AI ${usable.length === 1 ? 'provider' : 'providers'}`;
@@ -85,6 +86,8 @@ export function AiStatus({ readiness }: { readiness: Readiness }) {
             <li className="ai-status__row"><span>Cloud AI</span><span>Checking…</span></li>
           ) : !cloud.result?.gateway ? (
             <li className="ai-status__row"><span>Cloud AI</span><span>Not set up for this site</span></li>
+          ) : rateLimitedPending ? (
+            <li className="ai-status__row"><span>Cloud AI</span><span>Status check busy{cloud.retrying ? ' · Retrying in 15s…' : ''}</span></li>
           ) : providers.map((p) => {
             const bad = p.state !== 'ready' && p.state !== 'not-configured' && p.state !== 'unverified';
             return (

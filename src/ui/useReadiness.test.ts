@@ -71,4 +71,28 @@ describe('readiness on entry keeps trying until everything is ready', () => {
     expect(result.current.cloud.result?.providers.find((p) => p.name === 'openrouter')?.state).toBe('ready');
     expect(result.current.cloud.retrying).toBe(false);
   });
+
+  it('never fabricates fake Quota busy rows on cold 429 and recovers cleanly on retry', async () => {
+    mocks.warmup.mockResolvedValue(good);
+    mocks.cloud
+      .mockResolvedValueOnce({ gateway: true, unverified: false, rateLimited: true, providers: [] })
+      .mockResolvedValue({
+        gateway: true,
+        unverified: false,
+        providers: [
+          { name: 'gemini', model: 'gemini-3.5-flash-lite', state: 'ready' },
+          { name: 'groq', model: 'openai/gpt-oss-120b', state: 'ready' },
+          { name: 'openrouter', model: 'openrouter/free', state: 'ready' },
+        ],
+      });
+    const { result } = renderHook(() => useReadiness());
+    await flush(READINESS_DELAY_MS + 10);
+    expect(result.current.cloud.result?.rateLimited).toBe(true);
+    expect(result.current.cloud.result?.providers).toEqual([]);
+    expect(result.current.cloud.retrying).toBe(true);
+    await flush(15_010);
+    expect(result.current.cloud.result?.providers).toHaveLength(3);
+    expect(result.current.cloud.result?.providers.every((p) => p.state === 'ready')).toBe(true);
+    expect(result.current.cloud.retrying).toBe(false);
+  });
 });

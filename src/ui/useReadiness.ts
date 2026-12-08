@@ -50,7 +50,7 @@ function mergeCloudResult(prev: CloudReadiness | null, next: CloudReadiness): Cl
   }
   return prev?.providers.length
     ? { ...prev, rateLimited: true }
-    : { gateway: true, unverified: false, rateLimited: true, providers: [{ name: 'gemini', state: 'quota' }, { name: 'groq', state: 'quota' }, { name: 'openrouter', state: 'quota' }] };
+    : { gateway: true, unverified: false, rateLimited: true, providers: [] };
 }
 
 export function useReadiness(): Readiness {

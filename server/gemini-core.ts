@@ -668,6 +668,18 @@ export class ReadinessCache {
     }
     return null;
   }
+  isRunning(): boolean {
+    return this.running !== null;
+  }
+  peekStale(now: number, maxAgeMs = 10 * 60_000): { checks: ProviderCheck[]; checkedAt: number; cached: true } | null {
+    if (!this.value) return null;
+    return now - this.value.at < maxAgeMs ? { checks: this.value.checks, checkedAt: this.value.at, cached: true } : null;
+  }
+  async awaitRunning(): Promise<{ checks: ProviderCheck[]; checkedAt: number; cached: true } | null> {
+    if (!this.running) return null;
+    const checks = await this.running;
+    return { checks, checkedAt: this.value?.at ?? Date.now(), cached: true };
+  }
   async get(
     now: number,
     run: (prior?: readonly ProviderCheck[], only?: ReadonlySet<string>) => Promise<ProviderCheck[]>,

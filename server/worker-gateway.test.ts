@@ -144,4 +144,45 @@ describe('the Worker gateway as the browser meets it', () => {
       vi.useRealTimers();
     }
   });
+
+  it('coalesces 10 concurrent ?check=1 calls into one upstream probe round with all 200', async () => {
+    network({
+      gemini: async () => {
+        await new Promise((r) => setTimeout(r, 15));
+        return geminiOk();
+      },
+      'gemini-fallback': geminiOk,
+      groq: openAiOk,
+      openrouter: openAiOk,
+    });
+    const w = await worker();
+    const req = () => new Request('https://gw.test/api/refine?check=1', { headers: { Origin: ORIGIN, 'CF-Connecting-IP': '198.51.100.42' } });
+    const responses = await Promise.all(Array.from({ length: 10 }, () => w.fetch(req(), env)));
+    expect(responses.every((r) => r.status === 200)).toBe(true);
+    // All 10 concurrent callers shared the single 4-provider probe round.
+    expect(sent).toHaveLength(4);
+  });
+
+  it('serves stale cached readiness with 200 instead of 429 if uncached probe budget is exhausted', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T10:00:00Z'));
+    try {
+      network({
+        gemini: geminiOk,
+        'gemini-fallback': geminiOk,
+        groq: openAiOk,
+        openrouter: () => new Response('{}', { status: 404 }),
+      });
+      const w = await worker();
+      const req = () => new Request('https://gw.test/api/refine?check=1', { headers: { Origin: ORIGIN, 'CF-Connecting-IP': '198.51.100.77' } });
+      // Repeated uncached probe rounds across >10s shaky intervals always return 200 without surfacing 429.
+      for (let i = 0; i < 8; i++) {
+        const res = await w.fetch(req(), env);
+        expect(res.status).toBe(200);
+        vi.advanceTimersByTime(10_500);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

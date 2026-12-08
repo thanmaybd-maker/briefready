@@ -83,7 +83,7 @@ export default {
       const now = Date.now();
       const cachedHit = readiness.peek(now);
       if (cachedHit) {
-        cachedCheckLimiter ??= new Limiter(30, 8);
+        cachedCheckLimiter ??= new Limiter(60, 16);
         if (!cachedCheckLimiter.take(checker, now)) return json(429, { error: 'Too many readiness checks. Try again in a minute.' }, origin);
         try {
           return json(200, { ...base, checks: cachedHit.checks, checkedAt: new Date(cachedHit.checkedAt).toISOString(), cached: true }, origin);
@@ -91,8 +91,26 @@ export default {
           cachedCheckLimiter.release();
         }
       }
-      checkLimiter ??= new Limiter(6, 4);
-      if (!checkLimiter.take(checker, now)) return json(429, { error: 'Too many readiness checks. Try again in a minute.' }, origin);
+      if (readiness.isRunning()) {
+        cachedCheckLimiter ??= new Limiter(60, 16);
+        if (!cachedCheckLimiter.take(checker, now)) return json(429, { error: 'Too many readiness checks. Try again in a minute.' }, origin);
+        try {
+          const shared = await readiness.awaitRunning();
+          if (shared) {
+            return json(200, { ...base, checks: shared.checks, checkedAt: new Date(shared.checkedAt).toISOString(), cached: true }, origin);
+          }
+        } finally {
+          cachedCheckLimiter.release();
+        }
+      }
+      checkLimiter ??= new Limiter(12, 6);
+      if (!checkLimiter.take(checker, now)) {
+        const stale = readiness.peekStale(now);
+        if (stale) {
+          return json(200, { ...base, checks: stale.checks, checkedAt: new Date(stale.checkedAt).toISOString(), cached: true }, origin);
+        }
+        return json(429, { error: 'Too many readiness checks. Try again in a minute.' }, origin);
+      }
       try {
         const r = await readiness.get(now, (prior, only) => checkProviders({ gemini, extras, fetcher: (u, init) => fetch(u, init), ...(prior ? { prior } : {}), ...(only ? { only } : {}) }));
         return json(200, { ...base, checks: r.checks, checkedAt: new Date(r.checkedAt).toISOString(), cached: r.cached }, origin);
