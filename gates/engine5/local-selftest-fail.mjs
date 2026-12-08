@@ -1,5 +1,7 @@
 import { createServer } from 'vite';
 const server = await createServer({ configFile: false, server: { middlewareMode: true, watch: null }, appType: 'custom', logLevel: 'error' });
+const { env } = await server.ssrLoadModule('@huggingface/transformers');
+env.allowRemoteModels = false;
 const { analyze } = await server.ssrLoadModule('/src/engine/index.ts');
 const { CANARY_REQUEST } = await server.ssrLoadModule('/src/engine/policy.ts');
 const { NeuralEnsemblePipeline } = await server.ssrLoadModule('/src/ai/pipeline.ts');
