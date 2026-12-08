@@ -1086,6 +1086,8 @@
   gap: var(--space-xs);
   margin-bottom: var(--space-2xs);
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .brief-field__label {
@@ -1093,6 +1095,7 @@
   font-weight: 700;
   font-size: var(--text-md);
   color: var(--color-ink);
+  min-width: 0;
 }
 
 .brief-field__tags {
@@ -1100,19 +1103,12 @@
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .brief-field__tags .btn--link {
   padding-inline: 6px;
-}
-
-@media (min-width: 53.75rem) {
-  .brief-field__head {
-    flex-wrap: nowrap;
-  }
-  .brief-field__tags {
-    flex-shrink: 0;
-  }
 }
 
 /* Compact "Still open (N)" list */
@@ -1311,6 +1307,11 @@
   align-items: center;
   gap: var(--space-xs);
   margin-top: var(--space-md);
+}
+
+.add-form .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* Questions */
