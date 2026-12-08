@@ -591,6 +591,7 @@
 .proof-text {
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  padding-block: var(--space-xs);
   padding-left: var(--space-md);
   border-left: 2px solid var(--color-accent);
   font-family: var(--font-outlier);

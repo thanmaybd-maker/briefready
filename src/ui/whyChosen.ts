@@ -16,6 +16,7 @@ export function explainDecisionChoice(
   field: DraftField,
   review: Review,
   excludedSummary?: string,
+  localChecked = false,
 ): string {
   const title = (META[key]?.title ?? key).toLowerCase();
   const related = review.findings.filter((f) => f.decision === key && !f.dismissed);
@@ -33,7 +34,10 @@ export function explainDecisionChoice(
     const trigger = unclear?.spans[0]?.text
       ? `Client wrote “${shortQuote(unclear.spans[0].text, 44)}”, flagged as ambiguous so it wasn’t guessed silently.`
       : `No concrete ${title} was stated in the client’s message.`;
-    return `${trigger} Grounded via BriefReady’s rules + 3-model on-device stack (MiniLM routing, DeBERTa-v3 NLI, RoBERTa-SQuAD2 QA); confirmable default picked by ${by}.${exclNote}`;
+    if (field.decidedBy === 'On-device AI') {
+      return `${trigger} Scored locally by BriefReady’s 3-model on-device stack (MiniLM routing, DeBERTa-v3 NLI, RoBERTa-SQuAD2 QA) and verified by BriefReady’s rules.${exclNote}`;
+    }
+    return `${trigger} Confirmable default picked by ${by} and checked locally against the client’s words by BriefReady’s rules.${exclNote}`;
   }
 
   if (field.answeredInReview) {
@@ -46,13 +50,17 @@ export function explainDecisionChoice(
 
   if (confirmed?.spans[0]?.text) {
     const span = confirmed.spans[0];
-    return `Locked verbatim from “${shortQuote(span.text, 52)}” (chars ${span.start}–${span.end}) by BriefReady’s deterministic grounding rules and checked by DeBERTa-v3 wording NLI — never invented.`;
+    if (localChecked) {
+      return `Locked verbatim from “${shortQuote(span.text, 52)}” (chars ${span.start}–${span.end}) by BriefReady’s deterministic grounding rules and cross-checked on-device (MiniLM · DeBERTa-v3 · RoBERTa-SQuAD2) — never invented.`;
+    }
+    return `Locked verbatim from “${shortQuote(span.text, 52)}” (chars ${span.start}–${span.end}) by BriefReady’s deterministic grounding rules — never invented.`;
   }
 
   return `Extracted directly by BriefReady’s deterministic rules and checked for contradictions before entering the brief.`;
 }
 
 export interface EngineStackSummary {
+  title: string;
   confirmedCount: number;
   unclearCount: number;
   exclusionCount: number;
@@ -68,6 +76,13 @@ export function summarizeEngineStack(review: Review, readiness?: Readiness): Eng
   ).length;
   const checks = readiness?.local.report?.checks ?? [];
   const localReadyCount = checks.filter((c) => c.state !== 'failed').length;
+  const title = !readiness
+    ? 'Built by BriefReady’s rules + 3-model on-device stack'
+    : readiness.local.state === 'done' && localReadyCount > 0
+      ? 'Built by BriefReady’s rules + 3-model on-device stack'
+      : readiness.local.state === 'checking'
+        ? 'Built by BriefReady’s rules (loading 3 on-device models)'
+        : 'Built by BriefReady’s rules (3-model on-device stack optional)';
   const localStatusText = !readiness
     ? '3-model local stack'
     : readiness.local.state === 'done'
@@ -79,5 +94,5 @@ export function summarizeEngineStack(review: Review, readiness?: Readiness): Eng
         : readiness.local.state === 'off'
           ? 'Deterministic rules active'
           : 'Rules verified (local retry active)';
-  return { confirmedCount, unclearCount, exclusionCount, localStatusText, localReadyCount };
+  return { title, confirmedCount, unclearCount, exclusionCount, localStatusText, localReadyCount };
 }

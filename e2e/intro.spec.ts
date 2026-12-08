@@ -205,7 +205,8 @@ test.describe('Intro timing and replay', () => {
     // Why chosen provenance on confirmed deliverable opens cleanly
     const delivWhy = page.locator('.bp-row', { hasText: 'Deliverable' }).locator('.why-chosen summary');
     await delivWhy.click();
-    await expect(page.locator('.bp-row', { hasText: 'Deliverable' }).locator('.why-chosen__text')).toContainText('DeBERTa-v3');
+    await expect(page.locator('.bp-row', { hasText: 'Deliverable' }).locator('.why-chosen__text')).toContainText(/deterministic grounding rules/i);
+    await expect(page.locator('.bp-row', { hasText: 'Deliverable' }).locator('.why-chosen__text')).toContainText(/chars \d+–\d+/);
 
     // Copy brief + Copy as AI prompt carry decorative destination icons without breaking accessible names
     await expect(page.getByRole('button', { name: 'Copy brief', exact: true }).locator('.btn-dest-icons')).toBeVisible();

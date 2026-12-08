@@ -143,6 +143,9 @@ test('no sideways scroll on the Brief and Checklist steps at phone, tablet and d
 test('edited checklist rows wrap without collapsing at 375px and Brief heads have zero horizontal overflow', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Sets mobile and desktop sizes itself');
   await openEditor(page);
+  const ledgerOverflow = await page.locator('#proof-ledger').evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(ledgerOverflow).toBeLessThanOrEqual(1);
+
   await page.setViewportSize({ width: 375, height: 812 });
   const headOverflow = await page.evaluate(() =>
     Math.max(0, ...[...document.querySelectorAll('.brief-field__head')].map((el) => el.scrollWidth - el.clientWidth)),

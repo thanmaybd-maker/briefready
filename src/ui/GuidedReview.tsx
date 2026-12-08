@@ -250,7 +250,10 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
       if (item) {
         dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
         const by = item.source === 'Rules' ? 'BriefReady’s rules' : item.source;
-        setDecidedNote(`${pointTitle(q)} decided by ${by}. Grounded & exclusion-checked by BriefReady’s rules + MiniLM / DeBERTa-v3 / RoBERTa-SQuAD2. Check it, then proceed.`);
+        const guardNote = item.source === 'On-device AI'
+          ? 'Scored by MiniLM / DeBERTa-v3 / RoBERTa-SQuAD2 and checked against the client’s words and exclusions by BriefReady’s rules.'
+          : 'Checked against the client’s words and exclusions by BriefReady’s rules.';
+        setDecidedNote(`${pointTitle(q)} decided by ${by}. ${guardNote} Check it, then proceed.`);
       }
     } finally {
       setDeciding((m) => ({ ...m, [q.id]: false }));
@@ -282,7 +285,10 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
       setDecidingAll(false);
     }
     const sources = [...new Set(all.map((i) => i.source))];
-    if (all.length) setDecidedNote(`${all.length} ${all.length === 1 ? 'point' : 'points'} decided by ${sources.join(', ').replace('Rules', 'BriefReady’s rules')}. Grounded & exclusion-checked by BriefReady’s rules + 3 on-device models (MiniLM · DeBERTa-v3 · RoBERTa-SQuAD2). Check them, then proceed.`);
+    const guardNote = sources.includes('On-device AI')
+      ? 'Scored with the 3 on-device models (MiniLM · DeBERTa-v3 · RoBERTa-SQuAD2) and checked against the client’s words and exclusions by BriefReady’s rules.'
+      : 'Checked against the client’s words and exclusions by BriefReady’s rules.';
+    if (all.length) setDecidedNote(`${all.length} ${all.length === 1 ? 'point' : 'points'} decided by ${sources.join(', ').replace('Rules', 'BriefReady’s rules')}. ${guardNote} Check them, then proceed.`);
   };
 
   const addCloud = (a: CloudAddition) => {
@@ -291,6 +297,7 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
   };
 
   const engineStack = useMemo(() => summarizeEngineStack(review, readiness), [review, readiness]);
+  const localChecked = readiness?.local.state === 'done' || localAi.phase === 'done' || review.findings.some((f) => f.source === 'ai');
 
   return (
     <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
@@ -310,7 +317,7 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
 
       <details className="engine-proof">
         <summary className="engine-proof__summary">
-          <span className="engine-proof__title">Built by BriefReady’s 3-model on-device stack + rules</span>
+          <span className="engine-proof__title">{engineStack.title}</span>
           <span className="engine-proof__meta">
             MiniLM · DeBERTa-v3 · RoBERTa-SQuAD2 · {engineStack.localStatusText}
           </span>
@@ -495,7 +502,7 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
                         {!field.decidedByAi && !field.answeredInReview && !field.customWording && field.edited ? <span className="brief-tag">Edited</span> : null}
                         <details className="why-chosen">
                           <summary className="why-chosen__summary">Why chosen</summary>
-                          <p className="why-chosen__text">{explainDecisionChoice(key, field, review, excluded)}</p>
+                          <p className="why-chosen__text">{explainDecisionChoice(key, field, review, excluded, localChecked)}</p>
                         </details>
                         <button type="button" className="btn btn--link" onClick={() => { setCustomDraft(''); setEditing({ key, text: field.value ?? '' }); }}>
                           Edit<span className="visually-hidden"> {TITLE[key]}</span>

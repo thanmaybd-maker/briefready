@@ -36,10 +36,16 @@ describe('whyChosen rationale and 3-model stack proof', () => {
     let draft = createDraft(review);
 
     const delivField = draft.fields.find((f) => f.key === 'deliverable')!;
-    const delivWhy = explainDecisionChoice('deliverable', delivField, review);
-    expect(delivWhy).toContain('website');
-    expect(delivWhy).toMatch(/chars \d+–\d+/);
-    expect(delivWhy).toContain('DeBERTa-v3');
+    const delivRulesOnly = explainDecisionChoice('deliverable', delivField, review);
+    expect(delivRulesOnly).toContain('website');
+    expect(delivRulesOnly).toMatch(/chars \d+–\d+/);
+    expect(delivRulesOnly).toContain('deterministic grounding rules');
+    expect(delivRulesOnly).not.toContain('DeBERTa-v3');
+
+    const delivWithLocal = explainDecisionChoice('deliverable', delivField, review, undefined, true);
+    expect(delivWithLocal).toContain('MiniLM');
+    expect(delivWithLocal).toContain('DeBERTa-v3');
+    expect(delivWithLocal).toContain('RoBERTa-SQuAD2');
 
     draft = {
       ...draft,
@@ -49,25 +55,64 @@ describe('whyChosen rationale and 3-model stack proof', () => {
           : f,
       ),
     };
-    const deadlineField = draft.fields.find((f) => f.key === 'deadline')!;
-    const aiWhy = explainDecisionChoice('deadline', deadlineField, review);
-    expect(aiWhy).toContain('quickly');
-    expect(aiWhy).toContain('MiniLM');
-    expect(aiWhy).toContain('DeBERTa-v3');
-    expect(aiWhy).toContain('RoBERTa-SQuAD2');
-    expect(aiWhy).toContain('Gemini');
-    expect(aiWhy).toContain('client-exclusion');
+    const geminiField = draft.fields.find((f) => f.key === 'deadline')!;
+    const geminiWhy = explainDecisionChoice('deadline', geminiField, review);
+    expect(geminiWhy).toContain('quickly');
+    expect(geminiWhy).toContain('Gemini');
+    expect(geminiWhy).toContain('BriefReady’s rules');
+    expect(geminiWhy).toContain('client-exclusion');
+    expect(geminiWhy).not.toContain('MiniLM');
     // Never echo ruled-out words like "blog" inside non-exclusion field explanations.
-    expect(aiWhy.toLowerCase()).not.toContain('blog');
+    expect(geminiWhy.toLowerCase()).not.toContain('blog');
 
-    const stack = summarizeEngineStack(review, {
+    const localAiDraft = {
+      ...draft,
+      fields: draft.fields.map((f) =>
+        f.key === 'deadline'
+          ? { ...f, value: 'Within 2–3 weeks of design approval', decidedByAi: true, decidedBy: 'On-device AI' }
+          : f,
+      ),
+    };
+    const localWhy = explainDecisionChoice('deadline', localAiDraft.fields.find((f) => f.key === 'deadline')!, review);
+    expect(localWhy).toContain('MiniLM');
+    expect(localWhy).toContain('DeBERTa-v3');
+    expect(localWhy).toContain('RoBERTa-SQuAD2');
+
+    const stackChecking = summarizeEngineStack(review, {
       local: { state: 'checking', report: null, progress: { stage: 'nli', pct: 48, status: 'Loading' } },
       cloud: { state: 'checking', result: null },
       chrome: false,
     });
-    expect(stack.localStatusText).toContain('48%');
-    expect(stack.confirmedCount).toBe(2);
-    expect(stack.exclusionCount).toBeGreaterThanOrEqual(1);
+    expect(stackChecking.title).toContain('loading 3 on-device models');
+    expect(stackChecking.localStatusText).toContain('48%');
+    expect(stackChecking.confirmedCount).toBe(2);
+    expect(stackChecking.exclusionCount).toBeGreaterThanOrEqual(1);
+
+    const stackOff = summarizeEngineStack(review, {
+      local: { state: 'off', report: null },
+      cloud: { state: 'checking', result: null },
+      chrome: false,
+    });
+    expect(stackOff.title).toContain('optional');
+
+    const stackDone = summarizeEngineStack(review, {
+      local: {
+        state: 'done',
+        report: {
+          totalMs: 30,
+          profile: 'warm',
+          checks: [
+            { stage: 'router', model: 'MiniLM', state: 'ready', detail: 'ok', ms: 10 },
+            { stage: 'nli', model: 'DeBERTa', state: 'ready', detail: 'ok', ms: 10 },
+            { stage: 'qa', model: 'RoBERTa', state: 'ready', detail: 'ok', ms: 10 },
+          ],
+        },
+      },
+      cloud: { state: 'done', result: { gateway: false, providers: [], unverified: false } },
+      chrome: false,
+    });
+    expect(stackDone.title).toBe('Built by BriefReady’s rules + 3-model on-device stack');
+    expect(stackDone.localStatusText).toBe('3/3 on-device ONNX ready');
   });
 
   it('keeps user-added custom questions (decision: null) free of unrelated features presets', () => {
@@ -107,7 +152,7 @@ describe('whyChosen rationale and 3-model stack proof', () => {
     expect(screen.getAllByRole('button', { name: 'Copy as AI prompt' })).toHaveLength(2);
     expect(document.querySelectorAll('.btn-dest-icons[aria-hidden="true"]').length).toBeGreaterThanOrEqual(5);
 
-    const proofSummary = screen.getByText(/Built by BriefReady’s 3-model on-device stack/i);
+    const proofSummary = screen.getByText(/Built by BriefReady’s/i);
     expect(proofSummary).toBeTruthy();
     fireEvent.click(proofSummary);
     expect(screen.getByText(/all-MiniLM-L6-v2/)).toBeTruthy();
