@@ -152,11 +152,15 @@ export function Intro({ onReveal, onDone }: IntroProps) {
   }, [phase, reduced]);
 
   /* dots */
+  // The field lives through both 'dots' and 'ready'. A page opened in a background tab gets no animation
+  // frames, so the safety net below can reach 'ready' before the field starts; keying this effect on the
+  // pair (not on the phase) keeps that pending start alive, and the title appears as soon as the tab is seen.
+  const fieldOn = phase === 'dots' || phase === 'ready';
   useEffect(() => {
-    if (phase !== 'dots') return;
+    if (!fieldOn || dots.current) return;
     let alive = true;
     const start = () => {
-      if (!alive) return;
+      if (!alive || dots.current) return;
       const host = stageRef.current;
       dots.current = host
         ? startDotField(host, {
@@ -181,7 +185,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
       alive = false;
       clearTimeout(net);
     };
-  }, [phase, reduced]);
+  }, [fieldOn, reduced]);
 
   useEffect(() => {
     if (phase === 'ready') ctaRef.current?.focus({ preventScroll: true });

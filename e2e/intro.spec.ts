@@ -79,6 +79,29 @@ test.describe('Opening intro', () => {
   });
 });
 
+test.describe('Intro opened in a background tab', () => {
+  test('the glyph title still appears once the tab is seen', async ({ page }) => {
+    // A background tab gets no animation frames: hold every frame until the test "shows" the tab.
+    await page.addInitScript(() => {
+      const w = window as Window & { __held?: FrameRequestCallback[]; __hidden?: boolean; __show?: () => void };
+      const real = window.requestAnimationFrame.bind(window);
+      w.__held = [];
+      w.__hidden = true;
+      window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+        if (w.__hidden) { w.__held!.push(cb); return 0; }
+        return real(cb);
+      };
+      w.__show = () => { w.__hidden = false; for (const cb of w.__held!.splice(0)) real(cb); };
+    });
+    await page.goto('/?intro=1');
+    // The safety net brings the buttons while the tab is still hidden.
+    await expect(page.locator('.intro--ready')).toBeVisible({ timeout: 20_000 });
+    await page.evaluate(() => (window as Window & { __show?: () => void }).__show!());
+    await expect(page.locator('canvas.intro-dots')).toHaveCount(1, { timeout: 5_000 });
+    await expect(page.getByRole('button', { name: 'Start a brief' })).toBeVisible();
+  });
+});
+
 test.describe('Intro timing and replay', () => {
   test('with no choice, the dots reveal the app by themselves after two minutes', async ({ page }) => {
     await page.clock.install();
