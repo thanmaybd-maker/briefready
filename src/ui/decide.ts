@@ -15,7 +15,7 @@ import { DecideUnsupported, fetchDecisions, fetchSuggestions } from '../ai/cloud
 import { decideWithBrowserAi } from '../ai/browserAi';
 import { localClient } from '../ai/localClient';
 import type { LocalDecideQuestion, LocalDecideResult } from '../ai/types';
-import { fieldPresets, fitsClient, localSuggestions, PLACEHOLDER_RE, ruleAnswer, safeRuleAnswer } from './guide';
+import { contradictsExclusion, fieldPresets, fitsClient, localSuggestions, PLACEHOLDER_RE, ruleAnswer, safeRuleAnswer } from './guide';
 
 export interface DecidedItem {
   id: string;
@@ -47,6 +47,14 @@ export function excludedText(review: Review): string {
     .filter((f) => f.decision === 'exclusions' && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed))
     .map((f) => [f.value, f.relation?.subject, ...f.spans.map((sp) => sp.text)].filter(Boolean).join(' '))
     .join('\n');
+}
+
+/**
+ * Whether a proposal (a cloud addition, an on-device find) leaves alone everything the client ruled out:
+ * with "No blog" in the request, "Blog with weekly tips" is never offered as something to add.
+ */
+export function respectsExclusions(text: string, review: Review, extra = ''): boolean {
+  return !contradictsExclusion(text, [excludedText(review), extra].filter(Boolean).join('\n'));
 }
 
 /** Points "Let AI decide" may answer: open, not blank, and not a clarification only the client can give. */

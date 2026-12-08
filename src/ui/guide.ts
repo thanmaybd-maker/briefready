@@ -310,7 +310,7 @@ function excludedTerms(excluded: string): string[] {
   return [...terms];
 }
 
-function contradictsExclusion(text: string, excluded: string): boolean {
+export function contradictsExclusion(text: string, excluded: string): boolean {
   const ex = excluded.trim();
   if (!ex) return false;
   for (const fam of EXCLUSION_FAMILIES) {

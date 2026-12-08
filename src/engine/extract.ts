@@ -897,7 +897,6 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     const clauseIdx = st.clauses.findIndex((cl) => m.index >= cl.start && m.index < cl.end);
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
-    const clauseText = text.slice(clause.start, clause.end);
     const end = m.index + raw.length;
     const afterMoney = text.slice(end, end + 28);
     const monetaryRole = roleAt(text, clause, m.index, raw, afterMoney, clauseCtx?.fieldLabel);

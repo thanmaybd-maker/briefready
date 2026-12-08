@@ -3,6 +3,7 @@
  * each render, so an answer saved anywhere (the brief, the one-by-one step, Let AI decide, the editor)
  * shows up at once in the updated request, the updated findings, the client questions and every copy.
  */
+import { contradictsExclusion } from './guide';
 import { DECISIONS, DISPLAY_ORDER, type DecisionKey, type Draft, type DraftField, type DraftQuestion, type Review } from '../engine';
 
 const TITLE: Record<string, string> = Object.fromEntries(DECISIONS.map((d) => [d.key, d.title]));
@@ -74,31 +75,15 @@ export function updatedRequestText(draft: Draft, review: Review): string {
 
 const STYLE_WORD = /\b(?:modern|clean|minimal\w*|sleek|simple|premium|luxur\w*|elegant|fun|playful|bold|professional|corporate|fresh|contemporary)\b/i;
 
-/** Up to three built-in short replies for a field question, plus any custom reply choices added on Step 3. */
-export function clientOptions(q: DraftQuestion): string[] {
-  const key = q.decision;
-  let base: string[] = [];
-  if (key) {
-    switch (key) {
-      case 'deliverable': base = ['A website', 'A mobile app', 'Both, website first']; break;
-      case 'deadline': base = ['Within 2–3 weeks of design approval', 'Within 1–2 months', 'No fixed date yet, flexible']; break;
-      case 'pages': base = ['Home, About, Services, Contact', 'One page with sections', 'Not sure, please recommend']; break;
-      case 'features': base = ['Just a contact form', 'Contact plus booking or payments', 'Not sure, please recommend']; break;
-      case 'integrations': base = ['Nothing at launch', 'WhatsApp, maps or a booking tool', 'Online payments']; break;
-      case 'content': base = ['I will write all the text', 'Please write it for me', 'You draft it, I approve']; break;
-      case 'assets':
-        base = STYLE_WORD.test(q.text)
-          ? ['Clean and minimal, lots of white space', 'Bold and colourful', 'I will send 2–3 sites I like']
-          : ['I will send my logo, photos and colours', 'Please create the logo and photos', 'Use stock images for now'];
-        break;
-      case 'platform': base = ['Whatever you recommend', 'WordPress', 'A custom build']; break;
-      case 'hosting': base = ['I already have hosting and a domain', 'Please set them up for me', 'Not sure']; break;
-      case 'budget': base = ['I have a fixed budget and will share it', 'Please quote first', 'Flexible for the right result']; break;
-      case 'acceptance': base = ['I approve it in writing at the end', 'Two rounds of changes, then sign-off', 'I review a preview link']; break;
-      case 'exclusions': base = ['Nothing else for now', 'I will list what is not included', 'Not sure yet']; break;
-      default: base = [];
-    }
-  }
+/**
+ * Up to three built-in short replies the client can pick, in the client's own voice, plus any custom reply
+ * choices added on Step 3. With the draft given, a built-in reply that names something the client ruled out
+ * ("Online payments" after "No online payments") is left out; a custom choice the freelancer typed stays.
+ */
+export function clientOptions(q: DraftQuestion, draft?: Draft): string[] {
+  const all = presetOptions(q);
+  const ruledOut = draft?.fields.find((f) => f.key === 'exclusions')?.value?.trim() ?? '';
+  const base = !ruledOut || q.decision === 'exclusions' ? all : all.filter((o) => !contradictsExclusion(o, ruledOut));
   const custom = q.customOptions ?? [];
   if (!custom.length) return base;
   const out = [...base];
@@ -110,6 +95,28 @@ export function clientOptions(q: DraftQuestion): string[] {
     out.push(t);
   }
   return out;
+}
+
+/** A question the freelancer added (no field) gets no built-in replies: only the custom ones fit it. */
+function presetOptions(q: DraftQuestion): string[] {
+  switch (q.decision) {
+    case 'deliverable': return ['A website', 'A mobile app', 'Both, website first'];
+    case 'deadline': return ['Within 2–3 weeks of design approval', 'Within 1–2 months', 'No fixed date yet, flexible'];
+    case 'pages': return ['Home, About, Services, Contact', 'One page with sections', 'Not sure, please recommend'];
+    case 'features': return ['Just a contact form', 'Contact plus booking or payments', 'Not sure, please recommend'];
+    case 'integrations': return ['Nothing at launch', 'WhatsApp, maps or a booking tool', 'Online payments'];
+    case 'content': return ['I will write all the text', 'Please write it for me', 'You draft it, I approve'];
+    case 'assets':
+      return STYLE_WORD.test(q.text)
+        ? ['Clean and minimal, lots of white space', 'Bold and colourful', 'I will send 2–3 sites I like']
+        : ['I will send my logo, photos and colours', 'Please create the logo and photos', 'Use stock images for now'];
+    case 'platform': return ['Whatever you recommend', 'WordPress', 'A custom build'];
+    case 'hosting': return ['I already have hosting and a domain', 'Please set them up for me', 'Not sure'];
+    case 'budget': return ['I have a fixed budget and will share it', 'Please quote first', 'Flexible for the right result'];
+    case 'acceptance': return ['I approve it in writing at the end', 'Two rounds of changes, then sign-off', 'I review a preview link'];
+    case 'exclusions': return ['Nothing else for now', 'I will list what is not included', 'Not sure yet'];
+    default: return [];
+  }
 }
 
 export function openQuestions(draft: Draft): DraftQuestion[] {
@@ -138,7 +145,7 @@ export function clientMessage(draft: Draft): string {
     ];
     qs.forEach((q, i) => {
     lines.push(`${i + 1}. ${q.text.replace(/\s+/g, ' ').trim()}`);
-    clientOptions(q).forEach((o, j) => lines.push(`   ${LETTERS[j] ?? String(j + 1)}) ${o}`));
+    clientOptions(q, draft).forEach((o, j) => lines.push(`   ${LETTERS[j] ?? String(j + 1)}) ${o}`));
     lines.push('');
   });
   if (assumed.length) {

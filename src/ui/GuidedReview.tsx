@@ -6,7 +6,7 @@ import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
 import { prefersReducedMotion } from '../utils/motion';
 import { betterHomeFor, fieldPresets, fitsClient, isContradictingExclusion, localSuggestions, PLACEHOLDER_RE } from './guide';
-import { decidable, decidedTag, decideOpenPoints, excludedText, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
+import { decidable, decidedTag, decideOpenPoints, excludedText, respectsExclusions, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
 import { clientMessage } from './changes';
 import { ExportIconCluster, type ExportIconKind } from './ExportIcons';
 import { AskPage, ChangesPage, Stepper } from './ReviewSteps';
@@ -228,12 +228,15 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
   const covered = (start: number, end: number) => confirmedSpans.some((sp) => sp.start < end && sp.end > start);
   // Every AI proposal, local or cloud, passes the same evidence check the rules use (src/engine/policy.ts):
   // a hedge, a question, background or someone else's idea is never offered as a requirement.
+  // Nothing the client ruled out is offered back as something to add ("No blog" hides a found blog).
   const aiFound = review.findings.filter((f) => f.source === 'ai' && !f.dismissed && !f.userConfirmed && f.kind !== 'missing'
+    && (f.kind === 'exclusion' || f.decision === 'exclusions' || respectsExclusions(f.value, review))
     && !f.spans.some((sp) => covered(sp.start, sp.end))
     && (f.kind === 'conflict' || f.spans.every((sp) => aiEvidenceVerdict(review, sp.start, sp.end, f.decision) === 'ok')));
   const cloudFound = additions && additions.seq === reviewSeq
     ? additions.items.filter((a) => {
       if (hidden[a.quote]) return false;
+      if (a.decision !== 'exclusions' && !respectsExclusions(a.item, review)) return false;
       const at = review.request.indexOf(a.quote);
       return at >= 0 && !covered(at, at + a.quote.length) && quoteVerdict(review, a.quote, a.decision) === 'ok';
     })
