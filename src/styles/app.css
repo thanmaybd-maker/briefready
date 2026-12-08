@@ -3083,3 +3083,26 @@
 @media (max-width: 47.5rem) {
   .ai-status__panel { position: fixed; left: var(--space-md); right: var(--space-md); top: 64px; width: auto; }
 }
+
+/* Full editor: the way forward at the end of each tab (Brief, Client questions, Findings). */
+.editor-next {
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: var(--rule-hair) solid var(--color-rule);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.editor-next__hint {
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  flex: 1 1 18rem;
+}
+
+.editor-next__btn {
+  min-height: 44px;
+}

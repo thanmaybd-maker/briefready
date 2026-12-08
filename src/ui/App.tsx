@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { SAMPLES, type DecisionKey } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
@@ -56,6 +56,21 @@ function revealLedgerSpan(offset?: number): void {
 
 const TAB_ORDER: ResultsTab[] = ['brief', 'questions', 'findings'];
 
+/**
+ * Full editor only: the way forward at the end of each tab (owner's acceptance change, 8 Dec 2026). Brief leads
+ * to Client questions, Client questions to Findings, and Findings to the final review and the export options.
+ */
+function EditorNext({ label, hint, onClick }: { label: string; hint?: string; onClick: () => void }) {
+  return (
+    <div className="editor-next">
+      {hint ? <p className="editor-next__hint">{hint}</p> : null}
+      <button type="button" className="btn btn--primary editor-next__btn" onClick={onClick}>
+        {label} <span aria-hidden="true">→</span>
+      </button>
+    </div>
+  );
+}
+
 /** Whether this page load is the person pressing refresh (not a first visit or a back/forward move). */
 function pageWasReloaded(): boolean {
   try {
@@ -95,6 +110,15 @@ export function App() {
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const didRestore = useRef(false);
   const prevViewRef = useRef(state.view);
+  // The editor's forward buttons move to the next tab and put focus on it, at the top of the tabs.
+  const goToTab = useCallback((tab: ResultsTab) => {
+    dispatch({ type: 'SET_TAB', tab });
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`tab-${tab}`);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: 'nearest' });
+    });
+  }, []);
   useEffect(() => {
     if (state.view === 'editor' && prevViewRef.current !== 'editor') draftHeadingRef.current?.focus();
     prevViewRef.current = state.view;
@@ -637,6 +661,7 @@ export function App() {
                   onAddChecklist={(text) => dispatch({ type: 'ADD_CHECKLIST', text })}
                   onRemoveChecklist={(id) => dispatch({ type: 'REMOVE_CHECKLIST', id })}
                 />
+                <EditorNext label="Next: Client questions" onClick={() => goToTab('questions')} />
               </div>
 
               <div id="panel-questions" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-questions" hidden={state.activeTab !== 'questions'}>
@@ -651,6 +676,7 @@ export function App() {
                   onMoveQuestion={(id, delta) => dispatch({ type: 'MOVE_QUESTION', id, delta })}
                   onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                 />
+                <EditorNext label="Next: Findings" onClick={() => goToTab('findings')} />
               </div>
 
               <div id="panel-findings" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-findings" hidden={state.activeTab !== 'findings'}>
@@ -675,6 +701,11 @@ export function App() {
                   onEditInBrief={handleEditInBrief}
                   onPointToIt={handlePointToIt}
                   onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
+                />
+                <EditorNext
+                  label="Finish review"
+                  hint="Next: what changed, then copy the brief, the message for the client or an AI prompt."
+                  onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}
                 />
               </div>
             </section>
