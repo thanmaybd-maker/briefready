@@ -7,9 +7,9 @@ import type {
   ClauseContext, ClauseReading, DecisionKey, Finding, FindingKind, FindingRelation, Label, MilestoneRole, MonetaryRole, ScopePhase, SourceSpan,
 } from './types';
 import {
-  ALREADY_OR_NO_HAVE_RE, ATTRIBUTED_ALL_RE, ATTRIBUTED_RE, BARE_BUDGET_RE, BUDGET_CUE_RE, CURRENT_STATE_RE, DATE_SUBJECT_RE,
+  ADOPTED_RE, ALREADY_OR_NO_HAVE_RE, ATTRIBUTED_ALL_RE, ATTRIBUTED_RE, THIRD_PARTY_RE, BARE_BUDGET_RE, BUDGET_CUE_RE, CURRENT_STATE_RE, DATE_SUBJECT_RE,
   REQUEST_VERB_RE, DEADLINE_CUE_RE, DEFER_RE, HEDGE_RE, PRICE_CONTEXT_RE, HOSTING_OWNER_RE, HOSTING_RE,
-  ITEM_PATTERNS, MONEY_RE, TRAILING_DOUBT_RE, NEGATION_COLON_POST_RE, NEGATION_POST_RE, NEGATION_PRE_RE, OPTIONS_CUE_RE,
+  ITEM_PATTERNS, MONEY_RE, WORD_MONEY_RE, SUGGEST_VERB, TRAILING_DOUBT_RE, NEGATION_COLON_POST_RE, NEGATION_POST_RE, NEGATION_PRE_RE, OPTIONS_CUE_RE,
   PAGE_COUNT_RE, PAGE_NAMES, PAGE_RANGE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
   REVISION_CUE_RE, SPEED_CONTEXT_RE, STATEMENT_PATTERNS, VAGUE_TERMS, toNumber,
 } from './lexicon';
@@ -22,7 +22,40 @@ const DOUBLE_NEG_BEFORE_RE = /\b(?:cannot|can'?t|won'?t|will not|must not|mustn'
 const DOUBLE_NEG_TRIGGER_RE = /^(?:without|skip(?:ping)?|omit(?:ting)?|exclud(?:e|ing)|avoid(?:ing)?|leave out)$/i;
 /** Reason for a hedged finding: another person's suggestion reads differently from the client's own "maybe". */
 function hedgeReason(hedgeText: string, fallback: string): string {
-  return ATTRIBUTED_RE.test(hedgeText) ? 'Suggested by someone else; the client has not agreed to it yet.' : fallback;
+  return ATTRIBUTED_RE.test(hedgeText) || THIRD_PARTY_RE.test(hedgeText) ? 'Suggested by someone else; the client has not agreed to it yet.' : fallback;
+}
+
+/**
+ * Someone else's view, read once for the whole engine: the clause opens with another person and a reporting
+ * verb before the item ("The board says we should add a blog"). A reported idea stays open unless the client
+ * adopts it in the same sentence. A wish ("my partner wants X") is open when it comes from an outsider, or when
+ * the sentence also doubts it ("… but nothing is decided"); "The board wants a fee page" is the client's
+ * organisation asking, so it stands.
+ */
+function thirdPartyLead(st: Structure, clause: Range, c: Candidate): Range | null {
+  // "The board says | we should add a blog": the reporting clause can be split off just before the item's.
+  const sentenceOf = st.sentences.find((s) => s.start <= clause.start && s.end >= clause.end);
+  const prev = sentenceOf ? st.clauses.filter((x) => x.end <= clause.start && x.start >= sentenceOf.start).pop() : undefined;
+  let from = clause;
+  let m = THIRD_PARTY_RE.exec(st.text.slice(clause.start, clause.end));
+  if (!m && prev) {
+    const pm = THIRD_PARTY_RE.exec(st.text.slice(prev.start, prev.end));
+    if (pm && /^\s*(?:that\s*)?[,:]?\s*$/.test(st.text.slice(prev.start + pm.index + pm[0].length, prev.end))) {
+      m = pm;
+      from = prev;
+    }
+  }
+  if (!m?.groups) return null;
+  const end = from.start + m.index + m[0].length;
+  if (c.start < end) return null; // the item is the speaker, not what they asked for
+  const sentence = st.sentences.find((s) => s.start <= clause.start && s.end >= clause.end) ?? clause;
+  const sentenceText = st.text.slice(sentence.start, sentence.end);
+  const after = st.text.slice(clause.end, sentence.end);
+  if (ADOPTED_RE.test(after)) return null;
+  const suggestion = new RegExp(`^${SUGGEST_VERB}$`, 'i').test(m.groups.verb!.replace(/\s+/g, ' '));
+  const doubted = /\b(?:not\s+(?:sure|convinced|decided|agreed|approved|keen)|nothing\s+(?:is|has\s+been)\s+decided|no\s+decision|undecided|let'?s\s+see|we'?ll\s+see|on\s+the\s+fence|haven'?t\s+(?:decided|agreed)|has\s+not\s+(?:approved|agreed|decided)|up\s+to\s+you)\b/i.test(sentenceText);
+  if (!suggestion && !m.groups.outsider && !doubted) return null;
+  return { start: from.start + m.index, end: Math.max(end, c.start <= clause.start ? end : clause.start) };
 }
 const QUARTER_DEADLINE_RE = /\b(?:(?:end of |early |mid[- ]?|late )?Q[1-4](?:\s+\d{4})?)\b/gi;
 /** The verb of another event right before its date: "school reopens", "the board meets on". */
@@ -39,6 +72,8 @@ const ORDINAL_DAY_DEADLINE_RE =
 /** Known festivals/holidays/occasions (matched case-insensitively so lowercase "before diwali" works). */
 const KNOWN_FESTIVAL_ALT =
   '(?:Makar\\s+Sankranti|Sankranti|Diwali|Deepavali|Pongal|Onam|Holi|Navratri|Dussehra|Dasara|Ugadi|Gudi\\s+Padwa|Baisakhi|Vaisakhi|Lohri|Bihu|Rakhi|Raksha\\s+Bandhan|Janmashtami|Ganesh\\s+Chaturthi|Durga\\s+Puja|Karva\\s+Chauth|Chhath|Mahashivratri|Shivratri|Ram\\s+Navami|Eid|Ramadan|Ramzan|Bakrid|Muharram|Christmas|Xmas|Easter|Thanksgiving|Halloween|Hanukkah|Chanukah|Passover|Kwanzaa|Valentine[\'’]?s(?:\\s+Day)?|New\\s+Year(?:[\'’]?s)?(?:\\s+(?:Day|Eve))?|Black\\s+Friday|Cyber\\s+Monday|Boxing\\s+Day|Memorial\\s+Day|Labou?r\\s+Day|Independence\\s+Day|Republic\\s+Day|Mother[\'’]?s\\s+Day|Father[\'’]?s\\s+Day|Lunar\\s+New\\s+Year|Chinese\\s+New\\s+Year|Festive\\s+Season|Holiday\\s+Season)';
+/** "Ram Navami is on 6 April", "Diwali is 1 November": the festival's own date. */
+const FESTIVAL_DATE_LEAD_RE = new RegExp(`\\b${KNOWN_FESTIVAL_ALT}\\s+(?:itself\\s+)?(?:is|falls|will be|comes|this year is)\\s+(?:on\\s+)?$`, 'i');
 const PROPER_OCCASION_ALT = '[A-Z][a-z]{2,}\\s+(?:Day|Eve|Sale|Season|Festival|Week|Puja|Chaturthi|Expo|Fair|Show|Conference|Summit)';
 /** Case-insensitive known-festival occasion deadlines ("before diwali", "a Diwali launch", "around Sankranti"). */
 const KNOWN_FESTIVAL_DEADLINE_RE = new RegExp(
@@ -54,7 +89,7 @@ const PASSIVE_BY_BEFORE_RE =
   /\b(?:hosted|built|made|designed|developed|created|written|produced|managed|run|owned|powered|supplied|provided|approved|approval|acceptance|reviewed|signed(?:\s+off)?|tested|maintained|deployed|handled|delivered|sent|shared|uploaded|prepared|filmed|shot|edited|recorded|published|operated|supported|backed|funded|sponsored|led|driven|followed|used|chosen|selected|picked|checked|verified|cleared|accepted|commissioned|authored|drawn|illustrated|translated|voiced|narrated)\s+$/i;
 const NOT_AN_OCCASION_RE =
   /^(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Today|Tomorrow|Tonight|Noon|Midnight|Morning|Afternoon|Evening|Night|Midday|Launch|Release|Kickoff|Delivery|Handover|Staging|Beta|Alpha|Production|Draft|Review|Approval|Deadline|Phase|Sprint|Version|Milestone|Start|End|Opening|Closing|Next|This|Mid|Early|Late|The|Then|Now|Email|Phone|WhatsApp|Google|Admin|Client|Owner|Me|Us|Them|Him|Her|Vercel|Netlify|Cloudflare|Shopify|Webflow|WordPress|Framer|Wix|Squarespace|Stripe|Razorpay|PayPal|HubSpot|Calendly|Adobe|Apple|Amazon|Microsoft|Meta|Instagram|Facebook|Tableau|Power|Acme)$/;
-const MONEY_RANGE_RE = /(?:-|–|\bto\b)/i;
+const MONEY_RANGE_RE = /(?:-|–|\bto\b|\band\b)/i;
 const INSTALLMENT_AFTER_RE = /^\s*(?:upfront|in advance|now|on handover|on delivery|on completion|on sign-?off|deposit|at kickoff)\b/i;
 
 const TURNOVER_ROLE_RE =
@@ -171,7 +206,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     }
 
     // A clause right after it in the same sentence that only doubts it ("..., I am not sure about it") hedges it too.
-    const hedge = hedgeFor(st, clause, phrase, c, hedges, c.kind === 'statement') ?? trailingDoubt(st, clause);
+    const hedge = hedgeFor(st, clause, phrase, c, hedges, c.kind === 'statement') ?? trailingDoubt(st, clause) ?? (c.decision !== 'exclusions' ? thirdPartyLead(st, clause, c) : null);
     const negated = EXCLUDABLE.has(c.decision) && isNegated(request, clause, phrase, c, negPre, negPost, negColonPost);
 
     if (negated) {
@@ -356,6 +391,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     }
   }
   let out = resolveAnaphoricChallenges(request, clauseContexts, findings);
+  out = applyRetractions(request, st, out);
   out = resolveIncludeExclude(request, st, out);
   out = resolveConflicts(request, st, out);
   out = addTensions(request, st, out, cands);
@@ -574,6 +610,8 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     if (!certainDay && !isRelativeOffset) {
       const afterMonth = text.slice(end, Math.min(text.length, end + 35));
       const beforeMonth = text.slice(Math.max(clause.start, start - 25), start);
+      // "because December is peak season": the month described, not a date to deliver by.
+      if (/^\s+(?:is|was|will\s+be|being)\s+(?:our\s+|the\s+|a\s+|usually\s+)?(?:peak|busy|off|slow|holiday|festive|wedding|tourist|high|low|exam|rush|main|lean)\b/i.test(afterMonth)) continue;
       if (/^\s+(?:[\w-]+\s+)?(?:mailers?|campaigns?|newsletters?|editions?|issues?|sales?|events?|shows?|expos?|meetings?|retreats?|promos?|ads|classes|batch|term|semester|bookings?)\b/i.test(afterMonth)
         && !/\b(?:in|by|before|until|till|end\s+of)\s*$/i.test(beforeMonth)) {
         continue;
@@ -591,7 +629,9 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       const beforeSeg = text.slice(clause.start, r.index);
       const segment = beforeSeg.slice(Math.max(beforeSeg.lastIndexOf(','), beforeSeg.lastIndexOf(';')) + 1);
       isDeliverableOpen = DELIVERABLE_OPEN_LEAD_RE.test(segment);
-      if (EVENT_DATE_LEAD_RE.test(segment) && !LAUNCH_MILESTONE_RE.test(segment) && !isDeliverableOpen) continue;
+      // "The launch party is on 9 April" names an event called a launch party, not the launch itself.
+      const milestoneText = segment.replace(/\blaunch\s+(?:party|event|celebration|function|dinner|night|show)\b/gi, '');
+      if ((EVENT_DATE_LEAD_RE.test(segment) || FESTIVAL_DATE_LEAD_RE.test(segment)) && !LAUNCH_MILESTONE_RE.test(milestoneText) && !isDeliverableOpen) continue;
     }
     const nearby = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 20));
     const isDuration = isRelativeOffset || /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate) || /^within\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:days?|weeks?|months?)\b/i.test(rawDate);
@@ -896,6 +936,35 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     });
   }
 
+  // Amounts in words ("twenty-five thousand rupees"): a project budget only when the clause, or failing that
+  // its sentence ("Budget, I was thinking sixty thousand, actually fifty thousand"), says so.
+  for (const m of text.matchAll(WORD_MONEY_RE)) {
+    const start = m.index;
+    const raw = m[0].trim();
+    const end = start + raw.length;
+    if (overlapsAny(moneyRanges, start, end)) continue;
+    const clauseIdx = st.clauses.findIndex((cl) => start >= cl.start && start < cl.end);
+    const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
+    const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
+    const sentence = rangeAt(st.sentences, start) ?? clause;
+    const after = text.slice(end, end + 28);
+    let role = classifyMonetaryRole(text.slice(clause.start, clause.end), raw, after, clauseCtx?.fieldLabel);
+    if (role !== 'project_price' && role !== 'turnover' && role !== 'operating_cost' && role !== 'other_price' && BUDGET_CUE_RE.test(text.slice(sentence.start, sentence.end))) {
+      role = classifyMonetaryRole(text.slice(sentence.start, sentence.end), raw, after, clauseCtx?.fieldLabel);
+    }
+    if (role !== 'project_price') continue;
+    moneyRanges.push({ start, end });
+    out.push({
+      decision: 'budget',
+      value: raw,
+      start,
+      end,
+      kind: 'money',
+      key: raw.toLowerCase().replace(/\s+/g, ' '),
+      relation: { polarity: 'include', phase: clauseCtx?.phaseCue && clauseCtx.phaseCue !== 'unknown' ? clauseCtx.phaseCue : 'current', monetaryRole: 'project_price' },
+    });
+  }
+
   for (const p of STATEMENT_PATTERNS) {
     for (const m of text.matchAll(p.re)) {
       const clause = rangeAt(st.clauses, m.index) ?? { start: m.index, end: m.index + m[0].length };
@@ -912,6 +981,12 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     const r = trimRange(text, clause);
     const clauseText = text.slice(r.start, r.end);
     if (ACCEPTANCE_RE.test(clauseText)) continue; // "Done means all pages live on our domain"
+    // "My friend pays ₹9,000 a year for her site hosting": someone else's hosting is context, not this decision.
+    if (OTHER_PERSON_HOSTING_RE.test(clauseText)) {
+      out.push({ decision: 'hosting', value: clauseText, start: r.start, end: r.end, kind: 'statement', label: 'unclear',
+        reason: 'About someone else\'s hosting, not who hosts this project.' });
+      continue;
+    }
     const owned = HOSTING_OWNER_RE.test(clauseText);
     out.push({
       decision: 'hosting', value: clauseText, start: r.start, end: r.end, kind: 'statement',
@@ -1208,8 +1283,25 @@ function hedgeFor(st: Structure, clause: Range, phrase: Range, c: Candidate, hed
     const before = text.slice(clause.start, h.start).trim();
     if (!lead && h.end <= c.start && before.split(/\s+/).filter(Boolean).length <= 2 && !/[,]/.test(before)) lead = h;
   }
-  return best ?? lead;
+  return best ?? lead ?? conditionLead(st, clause, hedges);
 }
+
+/** A clause that is nothing but a condition ("If budget allows", "Budget permitting", "If time permits"). */
+const CONDITION_ONLY_RE = /^\s*(?:and\s+|but\s+)?(?:if (?:the )?(?:budget|time|money) (?:allows|permits)|(?:budget|time) permitting|if (?:there(?:'s| is) )?(?:budget|money|time) (?:left|remaining|to spare)|if possible|if (?:needed|required))\s*[,;:-]?\s*$/i;
+
+/**
+ * "If budget allows, add a language switch": the condition is its own clause, so the hedge inside it would
+ * miss the request after the comma. A condition-only clause right before, in the same sentence, governs it.
+ */
+function conditionLead(st: Structure, clause: Range, hedges: Range[]): Range | null {
+  const sentence = st.sentences.find((s) => s.start <= clause.start && s.end >= clause.end);
+  if (!sentence) return null;
+  const prev = st.clauses.filter((c) => c.end <= clause.start && c.start >= sentence.start).pop();
+  if (!prev || !CONDITION_ONLY_RE.test(st.text.slice(prev.start, prev.end))) return null;
+  return hedges.find((h) => h.start >= prev.start && h.end <= prev.end) ?? null;
+}
+
+const NEW_POSITIVE_CLAUSE_RE = /^\s*(?:and\s+|but\s+|so\s+)?(?:we|they|people|customers|buyers|users|clients|students|parents|guests|patients|visitors|members|devotees|i|you|our\s+\w+|the\s+\w+)\s+(?:will|can|could|would|should|just|already|usually|always|currently|use|call|message|pay|order|contact|book|prefer|reach|text|email|send|come|go)\b/i;
 
 function isNegated(
   text: string,
@@ -1227,6 +1319,8 @@ function isNegated(
       if (isLabelPostNegation(n) && n.start < clause.start) continue;
       // Double negation ("cannot launch without payments", "do not skip SEO") is mandatory, never an exclusion.
       const negWord = text.slice(n.start, n.end).trim();
+      // "Everything else stays the same except I now want X": "except" introduces an addition here.
+      if (/^except/i.test(negWord) && /^\s*(?:for\s+)?(?:that\s+)?(?:i|we)\s+(?:now\s+|also\s+|really\s+)?(?:want|need|would like|'d like|’d like|require)\b/i.test(text.slice(n.end, c.start))) continue;
       if (DOUBLE_NEG_TRIGGER_RE.test(negWord) && DOUBLE_NEG_BEFORE_RE.test(text.slice(clause.start, n.start))) {
         continue;
       }
@@ -1240,6 +1334,10 @@ function isNegated(
             || /\b(?:only|instead)\b/i.test(afterComma)) {
             continue;
           }
+          // "No checkout or cart, buyers will message us on WhatsApp": a new subject and verb after the comma
+          // starts a positive clause, and the negation does not reach into it.
+          const lastComma = between.lastIndexOf(',');
+          if (NEW_POSITIVE_CLAUSE_RE.test(between.slice(lastComma + 1))) continue;
         }
       }
       return true;
@@ -1430,7 +1528,23 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
       const k = compareKey(f);
       if (!distinct.has(k)) distinct.set(k, f);
     }
-    const parts = [...distinct.values()].sort((a, b) => a.spans[0]!.start - b.spans[0]!.start);
+    let parts = [...distinct.values()].sort((a, b) => a.spans[0]!.start - b.spans[0]!.start);
+    if (parts.length >= 2 && conflictable.has(decision)) {
+      // A spoken or written correction replaces the earlier value: "six pages, actually no, make that five",
+      // "by the 10th of March, no wait, 10th April", "ignore the earlier deadline of 3 March, the new date is 17 March".
+      const gone = superseded(request, parts);
+      if (gone.size) {
+        parts = parts.filter((p) => !gone.has(p));
+        const keep = new Set(parts.map(compareKey));
+        const kept = list.filter((f) => keep.has(compareKey(f)));
+        if (parts.length === 1) {
+          out.push(...kept);
+          continue;
+        }
+        list.length = 0;
+        list.push(...kept);
+      }
+    }
     if (parts.length >= 2) {
       if (revConflictable.has(decision)) {
         const laterHasRev = parts.slice(1).some((p) => {
@@ -1472,6 +1586,73 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
     } else out.push(...list);
   }
   return out;
+}
+
+const OTHER_PERSON_HOSTING_RE = /^\s*(?:(?:my|our)\s+(?:friend|sister|brother|cousin|uncle|aunt|neighbou?r|colleague|mother|father|mom|mum|dad|wife|husband|relative|competitor|nephew|niece|son|daughter)s?|(?:a|one)\s+(?:friend|competitor)|(?:he|she|they))\s+(?:pays?|paid|uses?|used|has|had|have|spends?|got)\b/i;
+
+/** "forget that", "we are dropping it", "scrap that": takes back what was just asked for. */
+const RETRACT_RE = /\b(?:forget (?:that|it|about it)|scratch that|scrap (?:that|it)|drop (?:that|it)|we(?:'re|’re| are) dropping (?:it|that)|never ?mind (?:that|it)|ignore that|leave (?:that|it) out|not any ?more)\b/i;
+
+/**
+ * "I said I might want a forum, forget that, we are dropping it": what the sentence asked for before the
+ * retraction is now ruled out. It becomes a Confirmed exclusion quoting the item through the retraction.
+ */
+function applyRetractions(request: string, st: Structure, findings: Finding[]): Finding[] {
+  const out: Finding[] = [];
+  for (const f of findings) {
+    const s = f.spans[0];
+    const takeBack = s && (f.kind === 'item' || f.kind === 'hedge') && ['features', 'integrations', 'pages', 'content', 'assets'].includes(f.decision)
+      ? (() => {
+          const sentence = rangeAt(st.sentences, s.start);
+          if (!sentence) return null;
+          const tail = request.slice(s.end, sentence.end);
+          const m = RETRACT_RE.exec(tail);
+          if (!m || m.index > 80) return null;
+          // "forget that, we are dropping it": the quote runs through every retraction in a row.
+          let end = m.index + m[0].length;
+          for (let more = RETRACT_RE.exec(tail.slice(end)); more && more.index <= 4; more = RETRACT_RE.exec(tail.slice(end))) end += more.index + more[0].length;
+          return { end: s.end + end, gap: tail.slice(0, m.index) };
+        })()
+      : null;
+    // Another requested item between them means the retraction is about that one, not this.
+    if (!takeBack || findings.some((o) => o !== f && o.spans[0] && o.spans[0].start > s!.end && o.spans[0].start < takeBack.end && o.kind === 'item')) {
+      out.push(f);
+      continue;
+    }
+    const start = s!.start;
+    const x = make(request, 'exclusions', 'exclusion', 'confirmed', f.value, [{ start, end: takeBack.end }], 'Asked for, then taken back in the same breath.');
+    x.isExclusion = true;
+    x.relation = { subject: f.value, polarity: 'exclude', phase: 'current' };
+    out.push(x);
+  }
+  return out;
+}
+
+/** Words between two values that mean the second one corrects the first. */
+// A bare "actually" stays a conflict to ask about (Gate 2: "Launch by 10 Dec ... actually by end of month");
+// only an explicit self-correction replaces the earlier value.
+const CORRECTION_GAP_RE = /\b(?:actually,?\s+no|no,?\s+wait|wait,?\s+no|i mean|make (?:that|it)|scratch that|correction:?|change (?:that|it) to)\b/i;
+/** "fifty thousand, actually forty-five thousand, yeah forty-five": the speaker settles on the second value. */
+const SETTLED_AFTER_RE = /^\s*,?\s*(?:yeah|yes|yep|ok(?:ay)?|right)\b/i;
+const IGNORE_EARLIER_RE = /\b(?:ignore|forget|scrap|drop|cancel|disregard)\s+(?:the\s+|my\s+)?(?:earlier|old|previous|original|first)\s+(?:deadline|date|due date|launch date|budget|amount|figure|page count|number)(?:\s+(?:of|was|i gave))?\s*$/i;
+const NEW_VALUE_RE = /\b(?:the\s+)?(?:new|revised|updated|correct)\s+(?:deadline|date|due date|launch date|budget|amount|figure|page count|number)\s+(?:is|will be|now is|:)\s*$/i;
+
+/** The values a later correction replaces. Only within a short reach, so two real alternatives still conflict. */
+function superseded(request: string, parts: Finding[]): Set<Finding> {
+  const gone = new Set<Finding>();
+  parts.forEach((p, i) => {
+    const s = p.spans[0]!;
+    const before = request.slice(Math.max(0, s.start - 60), s.start);
+    if (IGNORE_EARLIER_RE.test(before)) gone.add(p);
+    if (NEW_VALUE_RE.test(before)) for (const q of parts.slice(0, i)) gone.add(q);
+    const next = parts[i + 1];
+    if (!next) return;
+    const gap = request.slice(s.end, next.spans[0]!.start);
+    if (gap.length > 90 || /\b(?:or|either|between)\b/i.test(gap)) return;
+    const settled = /\bactually\b/i.test(gap) && SETTLED_AFTER_RE.test(request.slice(next.spans[0]!.end, next.spans[0]!.end + 25));
+    if (CORRECTION_GAP_RE.test(gap) || settled) gone.add(p);
+  });
+  return gone;
 }
 
 function isComparable(f: Finding): boolean {

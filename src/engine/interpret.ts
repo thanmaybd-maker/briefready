@@ -122,12 +122,20 @@ const WHERE_CAN_RE = new RegExp(`\\b(?:where|so that|so|that|which lets|to let)\
 const ACTOR_COORD_RE = new RegExp(`,?\\s+(?:and|while|whereas)\\s+(?=(?:(?:the|our|each|all|every)\\s+)?[a-z][\\w'’-]*(?:\\s+[a-z][\\w'’-]*)?\\s+(?:must|should|shall|will|can|could|might|may|need to|needs to|have to|has to)\\b)`, 'gi');
 const FOR_TO_RE = new RegExp(`\\bfor\\s+(?<actor>${ACTOR})\\s+to\\s+(?<vp>(?:${VERB_ALT})\\b.*?)\\s*$`, 'i');
 /** Present-tense end-user interaction clauses ("Owners book a walk, see the walker's GPS route live, and get a photo at the end"). */
-const END_USER_ROLE = '(?:visitors?|users?|customers?|clients?|members?|guests?|owners?|parents?|students?|patients?|buyers?|shoppers?|diners?|teachers?|walkers?|drivers?|referring\\s+vets?|vets?)';
+const END_USER_ROLE = '(?:visitors?|users?|customers?|clients?|members?|guests?|owners?|parents?|students?|patients?|buyers?|shoppers?|diners?|teachers?|walkers?|drivers?|referring\\s+vets?|vets?|devotees?|donors?|players?|readers?|subscribers?|tenants?|residents?|employees?|staff|coaches?|trainees?|learners?|kids|children|fans?|attendees?)';
+/** "parents should see progress reports and pending fees": an end user's view or action stated with should/must/will. */
+// Contact verbs (message, call, chat) are left out: "buyers will message us on WhatsApp" is how they reach the client.
+const SEE_VERBS = 'see|view|check|track|get|receive|download|access|book|pay|order|upload|log\\s+in|sign\\s+up|register|rate|review|cancel|reschedule';
 const PRESENT_USER_VERBS = 'book|reserve|browse|view|see|search|filter|upload|download|order|buy|purchase|pay|track|select|choose|submit|schedule|cancel|reschedule|receive|get|accept|claim|sign|register|log\\s+in|check|compare|share|rate|review|save|export|print|scan';
 const PRESENT_ABILITY_RE = new RegExp(
   `^(?:(?:(?:our|the|registered|referring|local)\\s+)?)(?<actor>${END_USER_ROLE})\\s+(?<vp>(?:${PRESENT_USER_VERBS})\\b.+?)\\s*$`,
   'i',
 );
+const MODAL_USER_RE = new RegExp(
+  `(?:^|\\b)(?<lead>)(?<actor>(?:(?:the|our|all|every|each|registered)\\s+)?${END_USER_ROLE})\\s+(?<modal>should|must|will|shall|need to|needs to|have to|has to)\\s+(?:(?:also|easily)\\s+)?(?<vp>(?:${SEE_VERBS})\\b.+?)\\s*$`,
+  'i',
+);
+const NEW_TOPIC_AFTER_COMMA_RE = /,\s*(?=(?:android|ios|iphone|budget|deadline|hosting|domain|launch|need|maybe|later|no|not|by|before|until|please|also|plus|pricing|price|cost)\b)/i;
 const BAD_ACTOR_RE = /^(?:you|it|this|that|there|i|we|me|us|him|her|them)\b|\b(?:please|maybe|probably)\b/i;
 /** The work itself as subject: "The app should send a reminder", "It should have one tab per flat and a summary tab". */
 const WORK_SUBJECT = '(?:it|(?:the|our|this|each|every)\\s+(?:[a-z][\\w-]*\\s+){0,2}?(?:app|website|site|storefront|system|platform|portal|tool|bot|chatbot|dashboard|sheet|spreadsheet|workbook|timetable|file|deck|presentation|brochure|video|film|explainer|report|form|page|tracker|template|game|kiosk|guide|handbook|logo|packaging))';
@@ -1014,10 +1022,10 @@ function readAbility(text: string, p: Preliminary): Ability[] {
   let actorStart = -1;
   let vp = '';
   let negated = false;
-  const m = ABILITY_RE.exec(t) ?? CAN_RE.exec(t);
+  const m = ABILITY_RE.exec(t) ?? CAN_RE.exec(t) ?? MODAL_USER_RE.exec(t);
   if (m?.groups) {
     actor = m.groups.actor!;
-    actorStart = p.start + (m.groups.lead?.length ?? 0);
+    actorStart = p.start + m.index + (m.groups.lead?.length ?? 0);
     vp = m.groups.vp!;
     negated = /\b(?:not|never)\b|n't|cannot/i.test(m.groups.modal!);
   } else {
@@ -1043,6 +1051,10 @@ function readAbility(text: string, p: Preliminary): Ability[] {
       return [];
     }
   }
+  // A run-on keeps going after the action ("see homework and marks, android only for now, ios later maybe"):
+  // the action ends where a new topic starts after a comma.
+  const shift = NEW_TOPIC_AFTER_COMMA_RE.exec(vp);
+  if (shift) vp = vp.slice(0, shift.index);
   if (!actor || BAD_ACTOR_RE.test(actor) || !vp.trim()) return [];
   // "No in-app chat, they can call": an offline fallback the client mentions, not something to build.
   if (m?.groups && /^(?:can|could)$/i.test(m.groups.modal!.trim()) && OFFLINE_ACTION_RE.test(vp.trim())) return [];
@@ -1238,6 +1250,8 @@ function readLimit(p: Preliminary): Candidate | null {
 
 /** Task instructions, one row per task verb; "add X and a Y" lists its parts. */
 function readTasks(text: string, p: Preliminary, lex: Candidate[], ctx?: ClauseContext): { add: Candidate[]; replaced: Candidate[] } {
+  // "Update on my earlier message: …" is a heading, not a task to update something.
+  if (/^\s*(?:(?:a|an|quick|small|short|one|final)\s+)?update\s+(?:on|about|regarding|re\b|from|to my|:)/i.test(p.text)) return { add: [], replaced: [] };
   const add: Candidate[] = [];
   const replaced: Candidate[] = [];
   const lead = TASK_START_RE.exec(p.text);
