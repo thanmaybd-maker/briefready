@@ -54,14 +54,32 @@ export interface CloudReadiness {
 const ALL_PROVIDERS = ['gemini', 'groq', 'openrouter'];
 
 /**
+ * How long the browser waits for a readiness answer. The gateway's slowest honest answer is about 30 s
+ * (two Gemini checks one after the other, 15 s each, beside Groq and OpenRouter), so this only trips
+ * when the Worker or the network hangs; the panel then says "Did not answer in time" and retries.
+ */
+export const CLOUD_CHECK_TIMEOUT_MS = 40_000;
+
+/**
  * Asks the gateway to prove each provider with BriefReady's synthetic sample (never client text). The
  * gateway caches the answer for a few minutes, so opening the page does not spend the providers' quota.
  */
-export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: AbortSignal): Promise<CloudReadiness> {
+export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: AbortSignal, timeoutMs = CLOUD_CHECK_TIMEOUT_MS): Promise<CloudReadiness> {
   if (!endpoint) return { gateway: false, providers: [], unverified: false };
+  // One controller for both ways the check can end early, built by hand because AbortSignal.any is
+  // missing from older Safari: the time limit (reported as a timeout) and the caller leaving.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const leave = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', leave, { once: true });
   try {
     const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}check=1`;
-    const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
+    const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal });
     if (!r.ok) throw new Error(String(r.status));
     const data = await r.json() as { available?: boolean; providers?: unknown; checks?: unknown; checkedAt?: unknown };
     if (Array.isArray(data.checks)) {
@@ -78,7 +96,11 @@ export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: 
       providers: ALL_PROVIDERS.map((name) => ({ name, state: named.includes(name) ? 'unverified' : 'not-configured' })),
     };
   } catch {
-    return { gateway: true, unverified: false, providers: ALL_PROVIDERS.map((name) => ({ name, state: 'error' as const })) };
+    const state = timedOut ? 'timeout' as const : 'error' as const;
+    return { gateway: true, unverified: false, providers: ALL_PROVIDERS.map((name) => ({ name, state })) };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', leave);
   }
 }
 

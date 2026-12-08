@@ -8,6 +8,7 @@
  *   checks the quote again and shows survivors as "Suggested by Gemini", never as Confirmed.
  */
 
+import { hedged } from './hedge';
 import { CANARY_REQUEST, policyLines, VAGUE_READINGS } from '../src/engine/policy';
 
 export const LIMITS = { request: 50_000, question: 4_000, decision: 120, currentValue: 12_000, context: 12_000 } as const;
@@ -275,13 +276,76 @@ export interface CallOptions {
   noModelFallback?: boolean;
 }
 
-export const FALLBACK_MODEL = 'gemini-flash-lite-latest';
+/**
+ * The second Gemini model: a pinned, documented stable Flash-Lite from a different generation than the
+ * default, so retiring one does not take both down. Not a "-latest" alias: on 8 Dec 2026 the floating
+ * `gemini-flash-lite-latest` took 12.4 s to prove and timed out on a page load, and an alias can be
+ * moved to another model with two weeks' notice.
+ */
+export const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+
+/** Gemini calls one request may make on one model while repairing rejected parameters (a 503 retry adds one). */
+const MAX_GEMINI_CALLS = 5;
+
+/** A Gemini call that has not answered after this long gets a second copy (see hedge.ts). */
+export const GEMINI_HEDGE_MS = 6_000;
+
+/** A Groq or OpenRouter call that has not answered after this long gets a second copy. */
+export const EXTRA_HEDGE_MS = 6_000;
+
+type GeminiConfig = { withSchema: boolean; thinking?: Record<string, unknown> };
 
 /**
- * Calls Gemini for one validated input. Raises GatewayError with a status the caller can return.
- * Resilience: a 404 (model retired or renamed) retries once on FALLBACK_MODEL; a 400 (schema field not
- * accepted by this API version) retries once with plain JSON mode. The output is validated either way.
+ * What each model accepted after a repair the API explained (a named thinking or schema field), so later
+ * requests on this Worker isolate go straight to it instead of repeating the failed calls.
  */
+const acceptedConfigs = new Map<string, GeminiConfig>();
+
+/** Test hook: forget what each model accepted. */
+export function forgetGeminiConfigs(): void {
+  acceptedConfigs.clear();
+}
+
+/** Thinking settings that use the least thinking each Gemini generation accepts. */
+function thinkingFor(model: string): Record<string, unknown> {
+  // Flash-Lite supports 'minimal'; other Gemini 3.x and 4 models accept 'low'; Gemini 2.x uses a budget.
+  return /^gemini-2\./.test(model)
+    ? { thinkingBudget: 0 }
+    : /lite/i.test(model)
+      ? { thinkingLevel: 'minimal' }
+      : { thinkingLevel: 'low' };
+}
+
+/** The next thinking setting after the API rejected `current`: 'minimal', then 'low', then a 0 budget, then none. */
+function nextThinking(current: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (current.thinkingLevel === 'minimal') return { thinkingLevel: 'low' };
+  if ('thinkingLevel' in current) return { thinkingBudget: 0 };
+  return undefined;
+}
+
+/**
+ * How to repair a request Gemini rejected with a 400. The error message names the field when it can
+ * ("thinking_level", "responseJsonSchema"), and that field is repaired first, so a rejected thinking
+ * setting never costs the answer schema. An unexplained 400 follows the old order: drop the schema, then a
+ * 0 thinking budget, then no thinking setting. Returns null when nothing is left to change.
+ */
+function repairFor(reason: string, config: GeminiConfig): { config: GeminiConfig; explained: boolean } | null {
+  if (/thinking/i.test(reason) && config.thinking) return { config: { ...config, thinking: nextThinking(config.thinking) }, explained: true };
+  if (/schema/i.test(reason) && config.withSchema) return { config: { ...config, withSchema: false }, explained: true };
+  if (config.withSchema) return { config: { ...config, withSchema: false }, explained: false };
+  if (config.thinking && 'thinkingLevel' in config.thinking) return { config: { ...config, thinking: { thinkingBudget: 0 } }, explained: false };
+  if (config.thinking) return { config: { ...config, thinking: undefined }, explained: false };
+  return null;
+}
+
+async function errorReason(response: Response): Promise<string> {
+  try {
+    return (await response.text()).slice(0, 2_000);
+  } catch {
+    return '';
+  }
+}
+
 export type CloudResult = { suggestions: string[] } | { additions: Addition[] } | { answers: Decision[] };
 
 /** What one mode sends and how its reply is read, shared by every provider. */
@@ -309,24 +373,17 @@ function modeSpec(input: CloudInput) {
 
 /**
  * Calls Gemini for one validated input. Raises GatewayError with a status the caller can return.
- * Resilience: a 404 (model retired or renamed) retries once on FALLBACK_MODEL; a 400 (schema field not
- * accepted by this API version) retries once with plain JSON mode. The output is validated either way.
+ * Resilience: a 404 (model retired or renamed) retries once on FALLBACK_MODEL; a 400 (a parameter this
+ * model does not accept) is repaired field by field as `repairFor` describes, at most MAX_GEMINI_CALLS
+ * calls in all; a 503 is retried once. Thinking is capped at the lightest setting each model accepts, so
+ * thinking tokens never burn the time limit on a short JSON reply. The output is validated either way.
  */
 export async function callGemini(input: CloudInput, options: CallOptions): Promise<CloudResult> {
   const spec = modeSpec(input);
   const doFetch = options.fetcher;
-  // Cap reasoning effort on Gemini Flash models (matching Groq/OpenRouter low-effort config) so
-  // thinking tokens never burn the timeout budget on short structured JSON replies.
-  // Flash-Lite supports 'minimal'; full Gemini 3.x Flash supports 'low'; Gemini 2.x uses thinkingBudget: 0.
-  const thinkingFor = (m: string): Record<string, unknown> =>
-    /^gemini-2\./.test(m)
-      ? { thinkingBudget: 0 }
-      : /lite/i.test(m)
-        ? { thinkingLevel: 'minimal' }
-        : { thinkingLevel: 'low' };
-  const attempt = (model: string, withSchema: boolean, thinking?: Record<string, unknown>) =>
+  const attempt = (model: string, withSchema: boolean, thinking: Record<string, unknown> | undefined, signal: AbortSignal) =>
     doFetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST', redirect: 'manual', signal: options.signal,
+      method: 'POST', redirect: 'manual', signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: spec.instructions }] },
@@ -341,41 +398,48 @@ export async function callGemini(input: CloudInput, options: CallOptions): Promi
       }),
     });
   let model = options.model;
-  let withSchema = true;
-  let thinking: Record<string, unknown> | undefined = thinkingFor(model);
-  let response = await attempt(model, withSchema, thinking);
+  const startFor = (m: string): GeminiConfig => acceptedConfigs.get(m) ?? { withSchema: true, thinking: thinkingFor(m) };
+  let config = startFor(model);
+  let calls = 0;
+  // Each call is hedged: a copy starts if Gemini has not answered after GEMINI_HEDGE_MS. A rejected
+  // parameter (400) or a retired model (404) is a real answer; a busy 429 or 5xx waits for the copy.
+  const send = () => {
+    calls += 1;
+    const { withSchema, thinking } = config;
+    return hedged((signal) => attempt(model, withSchema, thinking, signal), GEMINI_HEDGE_MS, options.signal, {
+      wins: (r) => r.ok || (r.status < 500 && r.status !== 429),
+      discard: (r) => void r.body?.cancel().catch(() => undefined),
+    });
+  };
+  let response = await send();
   if (response.status === 404 && model !== FALLBACK_MODEL && !options.noModelFallback) {
     await response.body?.cancel();
     model = FALLBACK_MODEL;
-    thinking = thinkingFor(model);
-    response = await attempt(model, withSchema, thinking);
+    config = startFor(model);
+    response = await send();
   }
-  if (response.status === 400) {
-    await response.body?.cancel();
-    withSchema = false;
-    response = await attempt(model, withSchema, thinking);
-  }
-  if (response.status === 400 && thinking && 'thinkingLevel' in thinking) {
-    await response.body?.cancel();
-    thinking = { thinkingBudget: 0 };
-    response = await attempt(model, withSchema, thinking);
-  }
-  if (response.status === 400) {
-    await response.body?.cancel();
-    thinking = undefined;
-    response = await attempt(model, withSchema, thinking);
+  let explained = false;
+  while (response.status === 400 && calls < MAX_GEMINI_CALLS && !options.signal.aborted) {
+    const repair = repairFor(await errorReason(response), config);
+    if (!repair) break;
+    explained ||= repair.explained;
+    config = repair.config;
+    response = await send();
   }
   // Retry once on transient 503 overload (common on Google's free tier) using the exact accepted config.
   if (response.status === 503 && !options.signal.aborted) {
     await response.body?.cancel();
     await new Promise((r) => setTimeout(r, 400));
-    if (!options.signal.aborted) response = await attempt(model, withSchema, thinking);
+    if (!options.signal.aborted) response = await send();
   }
   if (!response.ok) {
-    await response.body?.cancel();
+    // A 400 whose reason was read above has no body left to cancel.
+    if (!response.bodyUsed) await response.body?.cancel().catch(() => undefined);
     if (response.status === 429) throw new GatewayError(429, 'Gemini quota is busy. Try again later.', 429);
     throw new GatewayError(502, 'Gemini could not complete this request. Check the server key and model.', response.status);
   }
+  // Only a repair the API explained is remembered: an unexplained 400 may have been about this one request.
+  if (explained) acceptedConfigs.set(model, config);
   return spec.read(candidateText(await response.json()));
 }
 
@@ -445,19 +509,13 @@ export async function callOpenAiCompatible(input: CloudInput, provider: ExtraPro
     if (!text) throw new GatewayError(502, `${provider.name} returned no answer.`);
     return spec.read(text);
   };
-  // openrouter/free routes to a random free model on each call; if the first pick stalls or hits
-  // a busy/overloaded node, try openrouter/free once more within the caller's overall deadline.
-  if (provider.name === 'openrouter' && provider.model === OPENROUTER_DEFAULT_MODEL) {
-    try {
-      return await sendOnce(AbortSignal.any([signal, AbortSignal.timeout(7_000)]));
-    } catch (err) {
-      const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-      const busy = err instanceof GatewayError && (err.upstream === 429 || err.upstream === 503);
-      if ((!timedOut && !busy) || signal.aborted) throw err;
-      return sendOnce(signal);
-    }
-  }
-  return sendOnce(signal);
+  // Hedged: a copy starts if the provider has not answered after EXTRA_HEDGE_MS. openrouter/free picks a
+  // random free model each time, so a stalled or busy (429, 503) pick is often beaten by the next one, and
+  // a busy reply there starts the copy at once; a fixed model that is busy hands over to the next provider.
+  const randomPick = provider.name === 'openrouter' && provider.model === OPENROUTER_DEFAULT_MODEL;
+  return hedged((callSignal) => sendOnce(callSignal), EXTRA_HEDGE_MS, signal, {
+    retryEarly: (err) => randomPick && err instanceof GatewayError && (err.upstream === 429 || err.upstream === 503),
+  });
 }
 
 export interface AiChainOptions {
