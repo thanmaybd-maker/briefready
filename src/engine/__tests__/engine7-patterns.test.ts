@@ -210,6 +210,11 @@ describe('languages, assets, features, platforms and page lists a client states 
     expect(confirmedIn(r, 'platform').map((f) => f.value)).toEqual(['Android']);
   });
 
+  it('a feature in a chat fragment or after "because" is still read', () => {
+    expect(quoted(run('Asha: Need an app for the tuition centre.\nVikram: Also an attendance register for the tutors.'), 'attendance').some((f) => f.label === 'confirmed')).toBe(true);
+    expect(quoted(run('Make it 40k, because I also want reminders for fee dates.'), 'reminders').some((f) => f.label === 'confirmed')).toBe(true);
+  });
+
   it('"pages are home, about, menu n contact" is a page list', () => {
     const r = run('need website for my sweet shop, pages are home, about, menu n contact. order form must be there.');
     expect(confirmedIn(r, 'pages').length).toBeGreaterThanOrEqual(4);
