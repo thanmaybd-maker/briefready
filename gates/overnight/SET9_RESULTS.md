@@ -13,6 +13,16 @@ Scored with `node gates/engine5/score-set.mjs gates/overnight/set9.json --detail
 | Run | Engine | Facts lost | Facts not quoted | False confirmations | Exclusions missed | Quotes not verbatim |
 |---|---|---|---|---|---|---|
 | First run (the only generalisation number) | `fff2458`, unchanged engine | 18 of 48 | 9 | 5 of 52 traps | 0 of 10 | 0 of 87 |
+| After the pattern fixes (no longer unseen) | `7af9309` | 1 of 48 | 0 | 0 of 52 traps | 0 of 10 | 0 of 96 |
+
+Regressions checked on the older sets with the same script, both revisions scored at 22:19 IST:
+
+| Set | `fff2458` lost / not quoted / false confirmations | `7af9309` lost / not quoted / false confirmations |
+|---|---|---|
+| Set 8 (`gates/engine6/set8.json`) | 4 / 0 / 0 | 4 / 0 / 0 |
+| Set 7 (`gates/engine5/set7.json`) | 8 / 7 / 0 | 7 / 6 / 0 |
+
+Set 9 is spent now: the next honest accuracy number needs a new blind set (Set 10) scored once before any fix.
 
 The first-run detail is kept verbatim in `set9-first-run.txt`. Literal matching is an upper bound on misses:
 a finding with the right meaning but a different quote is counted as lost.
