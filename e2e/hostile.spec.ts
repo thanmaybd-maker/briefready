@@ -34,16 +34,33 @@ test.describe('Reliability Gates R1, R3, R4 — Hostile journeys, accessibility 
     await page.getByRole('button', { name: 'Review trimmed text' }).click();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
-    // 5. HTML / <script> literal safety + 6. Windows CRLF + 7. RTL text
+    // 5. HTML / <script> literal safety + 6. Windows CRLF + 7. RTL text + 8. Control chars & smart quotes + 9. Long unspaced token
     await page.getByRole('button', { name: 'BriefReady', exact: true }).click();
+    const longToken = 'A'.repeat(240);
     const hostileText =
-      '<script>window.__xss=1;</script>\r\nBuild a website\r\nfor أهلاً بك بالعالم.\r\nNo blog. Launch by 10 Dec.';
+      `<script>window.__xss=1;</script>\u0007\r\n“Build a website” — ${longToken}\r\nfor أهلاً بك بالعالم.\r\nNo blog. Launch by 10 Dec.`;
     await input.fill(hostileText);
     await submit.click();
     expect(await page.evaluate(() => (window as Window & { __xss?: number }).__xss)).toBeUndefined();
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.locator('#proof-ledger .proof-text')).toContainText('<script>window.__xss=1;</script>');
     await expect(page.locator('#proof-ledger .proof-text')).toContainText('أهلاً بك بالعالم');
+    const overflowOnLongToken = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflowOnLongToken).toBeLessThanOrEqual(0);
+
+    // 10. Corrupt JSON & 11. Foreign-version sessionStorage recover cleanly on reload
+    await page.evaluate(() => {
+      window.sessionStorage.setItem('briefready:v1', '{broken json!!!');
+    });
+    page.once('dialog', (d) => d.accept());
+    await page.reload();
+    await expect(page.getByLabel('Client request')).toBeVisible();
+
+    await page.evaluate(() => {
+      window.sessionStorage.setItem('briefready:v1', JSON.stringify({ version: 999, junk: true }));
+    });
+    await page.reload();
+    await expect(page.getByLabel('Client request')).toBeVisible();
 
     expect(errors).toEqual([]);
   });
@@ -204,12 +221,30 @@ test.describe('Reliability Gates R1, R3, R4 — Hostile journeys, accessibility 
     await expect(page.getByRole('button', { name: 'Edit Pages or screens' })).toBeVisible();
     await expect(page.locator('#brief-section')).not.toContainText('5 pages');
 
-    // 14. Duplicate reply 1 after reload still shows already merged
+    // 22. Duplicate reply after reload shows "This reply is already merged" + inspect earlier changes link + zero re-apply
     await page.getByRole('tab', { name: /Client questions/i }).click();
     await page.getByRole('button', { name: 'Client reply' }).click();
     await page.getByLabel(/Paste the client's reply/i).fill('Budget 40k. Wait maybe 15 Dec or 25 Dec?');
     await page.getByRole('button', { name: 'Check reply' }).click();
     await expect(page.getByText(/This reply is already merged/i)).toBeVisible();
+    await page.getByRole('button', { name: 'See Reply 1 changes' }).click();
+    await expect(page.getByRole('heading', { name: /Client reply already checked/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to brief' }).click();
+
+    // 23. WhatsApp timestamp export format + Reply 2 apply + ProofLedger Request / Reply 1 / Reply 2 chip switching
+    await page.getByRole('button', { name: 'Client reply' }).click();
+    await page.getByLabel(/Paste the client's reply/i).fill('[10/12/26, 9:41 pm] Riya: 5 pages please');
+    await page.getByRole('button', { name: 'Check reply' }).click();
+    await page.getByRole('button', { name: /Apply 1 change$/i }).click();
+    await expect(page.getByText('Brief updated from reply 2')).toBeVisible();
+    await expect(page.getByLabel('Pages or screens', { exact: true })).toHaveValue('5 pages');
+
+    // 24. Keyboard Escape closes ReplyPanel without side effects
+    await page.getByRole('tab', { name: /Client questions/i }).click();
+    await page.getByRole('button', { name: 'Client reply' }).click();
+    await expect(page.getByRole('heading', { name: 'Paste client reply' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: 'Paste client reply' })).toHaveCount(0);
 
     expect(errors).toEqual([]);
   });
