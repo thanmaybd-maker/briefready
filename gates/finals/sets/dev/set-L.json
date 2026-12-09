@@ -1,0 +1,312 @@
+[
+ {
+  "id": "L-01",
+  "text": "[10/12/26, 9:41 pm] Riya: hi! so for the bakery site we need the menu page with photos and online ordering for cakes\n[10/12/26, 9:42 pm] Riya: also contact page with map. we want to launch later this month, before Christmas orders start\n[10/12/26, 9:43 pm] Riya: loyalty points can come in phase 2, not now\n[10/12/26, 9:44 pm] Riya: maybe a blog? not sure yet\n[10/12/26, 9:45 pm] Riya: and no need for a mobile app\n[10/12/26, 9:45 pm] Riya: I will send the cake photos later tonight",
+  "mustLaunch": [
+   "menu page",
+   "online ordering",
+   "contact page with map"
+  ],
+  "mustLater": [
+   "loyalty points"
+  ],
+  "mustExclude": [
+   "mobile app"
+  ],
+  "mustNotConfirm": [
+   "blog",
+   "launch later this month",
+   "send the cake photos later"
+  ],
+  "notes": "Deadline 'later this month', content-responsibility 'later', tentative blog."
+ },
+ {
+  "id": "L-03",
+  "text": "Sam: bro the gym app. MVP = class timetable, member check-in via QR and membership renewal reminders\nSam: personal trainer booking is for v2\nSam: diet plans eventually, maybe AI one\nSam: iOS can wait, Android first\nSam: dont want any shopping/store section\nSam: basic search for classes now, filters by trainer later",
+  "mustLaunch": [
+   "class timetable",
+   "check-in via QR",
+   "renewal reminders",
+   "basic search",
+   "Android"
+  ],
+  "mustLater": [
+   "personal trainer booking",
+   "diet plans",
+   "filters by trainer",
+   "iOS"
+  ],
+  "mustExclude": [
+   "shopping/store section"
+  ],
+  "mustNotConfirm": [],
+  "notes": "Basic search now / filters later split; iOS later while Android first."
+ },
+ {
+  "id": "L-05",
+  "text": "[11/12/26, 11:02 am] Farah: We're an NGO, need a donation website\n[11/12/26, 11:03 am] Farah: must have: donate button with Razorpay, 80G receipt email, and a page for our projects\n[11/12/26, 11:05 am] Farah: volunteer signup form — phase 2\n[11/12/26, 11:05 am] Farah: multilingual (Hindi, Kannada) down the line\n[11/12/26, 11:07 am] Farah: not looking for a shop or merchandise\n[11/12/26, 11:08 am] Farah: board wants annual report page, will see later",
+  "mustLaunch": [
+   "donate button",
+   "80G receipt email",
+   "page for our projects"
+  ],
+  "mustLater": [
+   "volunteer signup form",
+   "multilingual"
+  ],
+  "mustExclude": [
+   "shop or merchandise"
+  ],
+  "mustNotConfirm": [
+   "annual report page"
+  ],
+  "notes": "Timestamped chat; 'will see later' is undecided, not a phase."
+ },
+ {
+  "id": "L-07",
+  "text": "Trustee Rao: Namaste. For temple trust website: pooja timings page, event calendar, and online seva booking.\nTrustee Rao: E-hundi donation later, after the audit is complete\nTrustee Rao: Live darshan streaming - maybe in future, depends on committee\nTrustee Rao: Previous website (templeold.in) is dead, just take photos from it\nTrustee Rao: Photo gallery of festivals needed at start\nTrustee Rao: We do not want any advertisements",
+  "mustLaunch": [
+   "pooja timings page",
+   "event calendar",
+   "online seva booking",
+   "Photo gallery of festivals"
+  ],
+  "mustLater": [
+   "E-hundi donation"
+  ],
+  "mustExclude": [
+   "advertisements"
+  ],
+  "mustNotConfirm": [
+   "Live darshan streaming",
+   "Previous website"
+  ],
+  "notes": "Tentative 'maybe in future' without commitment; dead old site as reference."
+ },
+ {
+  "id": "L-09",
+  "text": "Hi Arjun,\n\nThanks for the call. Here is what we need for our coaching institute site. For the first version: course listing pages for JEE and NEET, an online enquiry form, and a student results page with toppers. We would like to launch later this month, before admissions open.\n\nA student portal with test series can be considered in phase 2. We are not interested in an online payment gateway at this time; fees are collected at the centre.\n\nWe will send the toppers' photos later this week.\n\nRegards,\nSunita Verma\nDirector, BrightPath Classes",
+  "mustLaunch": [
+   "course listing pages",
+   "online enquiry form",
+   "student results page"
+  ],
+  "mustLater": [
+   "student portal with test series"
+  ],
+  "mustExclude": [
+   "online payment gateway"
+  ],
+  "mustNotConfirm": [
+   "launch later this month",
+   "send the toppers' photos later"
+  ],
+  "notes": "Two 'later' traps (deadline, content) plus a real phase 2."
+ },
+ {
+  "id": "L-11",
+  "text": "Dear Team,\n\nOur school wants a new website. To start with, we need a home page, admissions information, a notice board for circulars and a fee structure page. A parent login to view attendance can be done after launch.\n\nSometime later we may also want an alumni network section, but this is only an idea at the moment and not part of this work. We do not need a school app.\n\nPlease let me know the timeline. I will call you later today.\n\nWarm regards,\nMrs. Kulkarni\nPrincipal",
+  "mustLaunch": [
+   "home page",
+   "admissions information",
+   "notice board",
+   "fee structure page"
+  ],
+  "mustLater": [
+   "parent login"
+  ],
+  "mustExclude": [
+   "school app"
+  ],
+  "mustNotConfirm": [
+   "alumni network section",
+   "call you later today"
+  ],
+  "notes": "'Sometime later' idea explicitly outside this work; 'call you later today'."
+ },
+ {
+  "id": "L-13",
+  "text": "Hi Meera,\n\nWe sell kurtas online and want a proper store. Launch needs: product catalogue with size and colour variants, cart and checkout with UPI, and order confirmation emails. We want basic search in the first version, with smart filters and sorting added later once we have more products.\n\nWe will upload product photos later, we are still shooting them. Please don't add a wishlist feature.\n\nThanks and regards,\nNeha Kapoor",
+  "mustLaunch": [
+   "product catalogue",
+   "cart and checkout with UPI",
+   "order confirmation emails",
+   "basic search"
+  ],
+  "mustLater": [
+   "smart filters and sorting"
+  ],
+  "mustExclude": [
+   "wishlist feature"
+  ],
+  "mustNotConfirm": [
+   "upload product photos later"
+  ],
+  "notes": "Basic search now, enhancements later; photo upload is a client duty."
+ },
+ {
+  "id": "L-15",
+  "text": "Hi Karan,\n\nQuick brief for my handmade soap store. We need a Shopify-style store with 20 products, Razorpay checkout, and a simple About us page. Subscriptions (monthly soap box) are a v2 thing, not for launch. Gift cards, maybe, if budget allows.\n\nI don't need multi-currency, we only ship within India. Please quote separately for a blog; I will decide later after seeing the price.\n\nThanks,\nLata",
+  "mustLaunch": [
+   "20 products",
+   "Razorpay checkout",
+   "About us page"
+  ],
+  "mustLater": [
+   "Subscriptions",
+   "Gift cards"
+  ],
+  "mustExclude": [
+   "multi-currency"
+  ],
+  "mustNotConfirm": [
+   "a blog"
+  ],
+  "notes": "Blog quote request with 'decide later' is not a feature phase; 'if budget allows'."
+ },
+ {
+  "id": "L-17",
+  "text": "Project: Yoga studio website\n\nFor launch:\n- Home, About, Classes pages\n- Class booking with payment\n- Instructor bios\n\nPhase 2:\n- Mobile app\n- Monthly membership plans\n\nNot needed:\n- Blog\n- Shop for yoga mats\n\nNotes: studio opens later this month. I will share class photos later.",
+  "mustLaunch": [
+   "Classes pages",
+   "Class booking with payment",
+   "Instructor bios"
+  ],
+  "mustLater": [
+   "Mobile app",
+   "Monthly membership plans"
+  ],
+  "mustExclude": [
+   "Blog",
+   "Shop for yoga mats"
+  ],
+  "mustNotConfirm": [
+   "studio opens later this month",
+   "share class photos later"
+  ],
+  "notes": "Heading-scoped lists plus two 'later' traps in the notes."
+ },
+ {
+  "id": "L-19",
+  "text": "BRIEF - Cloud kitchen ordering site\n\nPhase 1 —\n* Menu with categories\n* Cart + UPI/COD checkout\n* Order status page\n\nPhase 2 —\n* Loyalty points\n* Table QR ordering\n* Zomato/Swiggy sync\n\nDon't want: our own delivery fleet tracking, coupons.\n\nTBD: maybe a chatbot? Need to ask the owner.",
+  "mustLaunch": [
+   "Menu with categories",
+   "UPI/COD checkout",
+   "Order status page"
+  ],
+  "mustLater": [
+   "Loyalty points",
+   "Table QR ordering",
+   "Zomato/Swiggy sync"
+  ],
+  "mustExclude": [
+   "delivery fleet tracking",
+   "coupons"
+  ],
+  "mustNotConfirm": [
+   "chatbot"
+  ],
+  "notes": "Em-dash phase headings; TBD item that is neither phase."
+ },
+ {
+  "id": "L-21",
+  "text": "Diagnostic lab website\n\nTo start with:\n- Test list with prices\n- Home sample collection booking\n- Report download via mobile number OTP\n\nDown the line:\n- Health packages subscription\n- Doctor teleconsult\n\nMaybe: blog on health tips (no decision yet)\n\nNo: insurance claim processing\n\nReference only: competitor lab layout, we like the look of it but dont copy features.",
+  "mustLaunch": [
+   "Test list with prices",
+   "Home sample collection booking",
+   "Report download"
+  ],
+  "mustLater": [
+   "Health packages subscription",
+   "Doctor teleconsult"
+  ],
+  "mustExclude": [
+   "insurance claim processing"
+  ],
+  "mustNotConfirm": [
+   "blog on health tips",
+   "competitor lab layout"
+  ],
+  "notes": "'Maybe:' heading is tentative; competitor reference only."
+ },
+ {
+  "id": "L-23",
+  "text": "Need a 5 page website for my interior design studio: home, portfolio, services, about, contact. Online consultation booking and a blog after launch, maybe in 6 months. No chatbot please. Budget is 40k and I want it live by January, will send portfolio images later.",
+  "mustLaunch": [
+   "5 page website",
+   "portfolio",
+   "services"
+  ],
+  "mustLater": [
+   "Online consultation booking",
+   "blog"
+  ],
+  "mustExclude": [
+   "chatbot"
+  ],
+  "mustNotConfirm": [
+   "send portfolio images later"
+  ],
+  "notes": "Terse; 'after launch' items inline; 'will send images later' is a duty."
+ },
+ {
+  "id": "L-25",
+  "text": "Want a simple sales dashboard on the web: revenue by region, top 10 customers, CSV download. Forecasting module can come once we grow and have more data. We dont want user management for now, everyone shares one login. Maybe integrate with Salesforce? Unclear. Need first version in 3 weeks.",
+  "mustLaunch": [
+   "revenue by region",
+   "top 10 customers",
+   "CSV download"
+  ],
+  "mustLater": [
+   "Forecasting module"
+  ],
+  "mustExclude": [
+   "user management"
+  ],
+  "mustNotConfirm": [
+   "integrate with Salesforce"
+  ],
+  "notes": "'For now' exclusion; tentative integration; 'first version' deadline."
+ },
+ {
+  "id": "L-27",
+  "text": "Hi bhaiya, pls make website for my salon itself, ladies and gents both. Kindly add online booking, price list and gallery. Facebook page integration and membership cards later na, after 2-3 months. Payment gateway nahi chahiye yaar, customers pay in shop only. Maybe a blog also? Will think. Pls prepone the delivery if possible, Diwali ke baad customers aate hain. Budget 25k only.",
+  "mustLaunch": [
+   "online booking",
+   "price list",
+   "gallery"
+  ],
+  "mustLater": [
+   "Facebook page integration",
+   "membership cards"
+  ],
+  "mustExclude": [
+   "Payment gateway"
+  ],
+  "mustNotConfirm": [
+   "Maybe a blog"
+  ],
+  "notes": "Hinglish; 'prepone the delivery' is timing; tentative blog."
+ },
+ {
+  "id": "L-29",
+  "text": "Bhai, new builder website banana hai, 3 projects dikhane hain with photos, floor plans download and enquiry form. Initially bas yeh. EMI calculator and virtual tour baad me, phase 2 mein. Budget around 2 lakh max na. Customer login nahi chahiye. Old brochure site ka design copy mat karna, wo sirf reference ke liye hai. Maybe WhatsApp button? Pls confirm kar dena.",
+  "mustLaunch": [
+   "3 projects",
+   "floor plans download",
+   "enquiry form"
+  ],
+  "mustLater": [
+   "EMI calculator",
+   "virtual tour"
+  ],
+  "mustExclude": [
+   "Customer login"
+  ],
+  "mustNotConfirm": [
+   "WhatsApp button",
+   "Old brochure site"
+  ],
+  "notes": "Hinglish with 'baad me' and 'Initially'; tentative WhatsApp button; reference-only old site."
+ }
+]

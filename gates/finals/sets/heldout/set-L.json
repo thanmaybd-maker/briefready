@@ -1,0 +1,313 @@
+[
+ {
+  "id": "L-02",
+  "text": "Dr. Mehta: Hi, for the clinic website first version should have appointment booking and a services page\nDr. Mehta: Also doctor profiles with photos\nDr. Mehta: WhatsApp chat button also yes\nDr. Mehta: Patient login and reports download we can do after launch, once the clinic grows\nDr. Mehta: Online payment is not needed, patients pay at the clinic\nDr. Mehta: Our old site was on Wix, only for colour reference. Dont copy its features\nDr. Mehta: call me later today to discuss",
+  "mustLaunch": [
+   "appointment booking",
+   "services page",
+   "doctor profiles",
+   "WhatsApp chat button"
+  ],
+  "mustLater": [
+   "Patient login",
+   "reports download"
+  ],
+  "mustExclude": [
+   "Online payment"
+  ],
+  "mustNotConfirm": [
+   "call me later today",
+   "old site was on Wix"
+  ],
+  "notes": "Speaker prefix chat; 'call me later today'; old site as reference only."
+ },
+ {
+  "id": "L-04",
+  "text": "Anu: Hi Kabir, for my photography portfolio site I need a gallery with wedding albums, an about page and an enquiry form\nAnu: Client proofing area where couples pick favourite photos — next year when bookings are steady\nAnu: Pricing page, maybe, havent decided\nAnu: Pls no video reels section\nAnu: Launch with the gallery, then add the proofing area\nAnu: i'll share logo later, dont wait on it",
+  "mustLaunch": [
+   "gallery with wedding albums",
+   "about page",
+   "enquiry form"
+  ],
+  "mustLater": [
+   "Client proofing area"
+  ],
+  "mustExclude": [
+   "video reels section"
+  ],
+  "mustNotConfirm": [
+   "Pricing page",
+   "share logo later"
+  ],
+  "notes": "Sequence cue 'launch with X then add Y'; tentative pricing page; logo is a responsibility."
+ },
+ {
+  "id": "L-06",
+  "text": "Chef Imran: need online menu and table reservations for the restaurant\nChef Imran: QR code menu for tables too, thats priority for opening day\nChef Imran: Zomato integration later, once we have 3 months of orders\nChef Imran: delivery tracking if budget allows\nChef Imran: no loyalty app, I hate those\nChef Imran: Opening is later this month btw so need it quick",
+  "mustLaunch": [
+   "online menu",
+   "table reservations",
+   "QR code menu"
+  ],
+  "mustLater": [
+   "Zomato integration",
+   "delivery tracking"
+  ],
+  "mustExclude": [
+   "loyalty app"
+  ],
+  "mustNotConfirm": [
+   "later this month"
+  ],
+  "notes": "'later this month' opening date vs real later items; 'if budget allows'."
+ },
+ {
+  "id": "L-08",
+  "text": "Vik: need a dashboard for our trucks\nVik: v1: live truck map, driver list, trip status. thats it\nVik: invoicing module later\nVik: fuel analytics next year\nVik: driver app is not part of this project\nVik: will send the GPS API docs later, vendor is slow\nVik: maybe SMS alerts?",
+  "mustLaunch": [
+   "live truck map",
+   "driver list",
+   "trip status"
+  ],
+  "mustLater": [
+   "invoicing module",
+   "fuel analytics"
+  ],
+  "mustExclude": [
+   "driver app"
+  ],
+  "mustNotConfirm": [
+   "SMS alerts",
+   "GPS API docs later"
+  ],
+  "notes": "v1 label; docs 'later' is a responsibility; tentative SMS alerts."
+ },
+ {
+  "id": "L-10",
+  "text": "Hello Priya,\n\nFollowing up on our discussion. For the MVP of our analytics dashboard we need: Google Analytics connection, a weekly report PDF export, and role-based login (admin and viewer).\n\nStretch goal: Slack alerts and a white-label option for agencies. Also, once we grow past 50 customers we will look at a public API.\n\nPlease do not build billing or subscription management; we will use Stripe's hosted pages.\n\nOur old Excel sheets are only for reference on which metrics matter.\n\nThanks,\nDaniel",
+  "mustLaunch": [
+   "Google Analytics connection",
+   "weekly report PDF export",
+   "role-based login"
+  ],
+  "mustLater": [
+   "Slack alerts",
+   "white-label option",
+   "public API"
+  ],
+  "mustExclude": [
+   "billing or subscription management"
+  ],
+  "mustNotConfirm": [
+   "old Excel sheets"
+  ],
+  "notes": "Stretch goal and 'once we grow' as later cues; legacy spreadsheets as reference."
+ },
+ {
+  "id": "L-12",
+  "text": "Hi Rohan,\n\nWe are a small real estate agency. Phase 1: property listings with filters for price and area, a property detail page with photo gallery, and an enquiry form that emails our sales team. Phase 2: virtual 3D tours and a mortgage calculator. We are not looking for a buyer login or any user accounts.\n\nWe may add a blog for market updates, haven't decided. Our previous brochure PDF can be used for content reference.\n\nBest,\nImran Shaikh\nShaikh Realty",
+  "mustLaunch": [
+   "property listings",
+   "property detail page",
+   "enquiry form"
+  ],
+  "mustLater": [
+   "virtual 3D tours",
+   "mortgage calculator"
+  ],
+  "mustExclude": [
+   "buyer login"
+  ],
+  "mustNotConfirm": [
+   "blog for market updates",
+   "brochure PDF"
+  ],
+  "notes": "Clean phase labels with tentative blog and reference-only brochure."
+ },
+ {
+  "id": "L-14",
+  "text": "Hello,\n\nWe are organising a tech meetup in March and need a small event website. For the initial version: speaker lineup, schedule page, and ticket registration through an Eventbrite embed. Sponsor logos go on the home page.\n\nAfter the event we would like to add a video archive of talks. Next year, maybe a mobile app for attendees if the event grows.\n\nWe don't want a live chat widget.\n\nCheers,\nTom, Meetup Collective",
+  "mustLaunch": [
+   "speaker lineup",
+   "schedule page",
+   "ticket registration",
+   "Sponsor logos"
+  ],
+  "mustLater": [
+   "video archive",
+   "mobile app for attendees"
+  ],
+  "mustExclude": [
+   "live chat widget"
+  ],
+  "mustNotConfirm": [],
+  "notes": "Later items tied to event timing ('after the event', 'next year')."
+ },
+ {
+  "id": "L-16",
+  "text": "Dear Developer,\n\nWe run a neighbourhood grocery and want a delivery app. Version 1 should be an Android app with product browsing, cart, and cash on delivery orders. Delivery partner tracking and push notifications can wait till version 2. We would also like UPI payments in due course.\n\nNo iOS version, our customers are all on Android. The earlier WhatsApp ordering system was the old way, use it only to understand the item list.\n\nKindly confirm the quote.\n\nRegards,\nSuresh Nair",
+  "mustLaunch": [
+   "Android app",
+   "product browsing",
+   "cash on delivery orders"
+  ],
+  "mustLater": [
+   "Delivery partner tracking",
+   "push notifications",
+   "UPI payments"
+  ],
+  "mustExclude": [
+   "iOS version"
+  ],
+  "mustNotConfirm": [
+   "WhatsApp ordering system"
+  ],
+  "notes": "'In due course' later cue; legacy WhatsApp ordering as reference only."
+ },
+ {
+  "id": "L-18",
+  "text": "Client: Verma Traders (inventory web app)\n\nMVP:\n1. Stock in/out entry\n2. Low-stock alert emails\n3. Daily sales report\n\nLater (after 3 months):\n- Barcode scanning\n- Tally export\n\nNice to have:\n- Dark mode\n\nOut of scope: multi-warehouse support.\n\nNote: the old Tally setup stays running for now, it is not part of this scope.",
+  "mustLaunch": [
+   "Stock in/out entry",
+   "Low-stock alert emails",
+   "Daily sales report"
+  ],
+  "mustLater": [
+   "Barcode scanning",
+   "Tally export",
+   "Dark mode"
+  ],
+  "mustExclude": [
+   "multi-warehouse support"
+  ],
+  "mustNotConfirm": [
+   "old Tally setup"
+  ],
+  "notes": "'Tally' appears as later export and as legacy system; 'Nice to have' is later."
+ },
+ {
+  "id": "L-20",
+  "text": "College fest mobile app - scope\n\nInitial release (before 20 Jan):\n- Event schedule\n- Live notifications\n- Campus map\n\nAfter the fest:\n- Photo wall\n- Feedback survey\n\nStretch goal: AR treasure hunt\n\nExcluded: ticket sales, we use an external ticketing site\n\nPlease confirm which of these fit the budget. Content will come later from the committee.",
+  "mustLaunch": [
+   "Event schedule",
+   "Live notifications",
+   "Campus map"
+  ],
+  "mustLater": [
+   "Photo wall",
+   "Feedback survey",
+   "AR treasure hunt"
+  ],
+  "mustExclude": [
+   "ticket sales"
+  ],
+  "mustNotConfirm": [
+   "Content will come later"
+  ],
+  "notes": "'Initial release' and 'After the fest' as non-standard phase headings."
+ },
+ {
+  "id": "L-22",
+  "text": "Courier booking web app\n\nLAUNCH SCOPE\n- Shipment booking form\n- Rate calculator by pincode\n- Tracking page by AWB number\n\nFUTURE SCOPE (v2)\n- Bulk upload via Excel\n- Customer wallet\n- API for merchants\n\nOut: international shipping\n\nPrevious vendor's portal screenshots attached for reference. Deadline: go live later this month.",
+  "mustLaunch": [
+   "Shipment booking form",
+   "Rate calculator by pincode",
+   "Tracking page"
+  ],
+  "mustLater": [
+   "Bulk upload via Excel",
+   "Customer wallet",
+   "API for merchants"
+  ],
+  "mustExclude": [
+   "international shipping"
+  ],
+  "mustNotConfirm": [
+   "Previous vendor's portal",
+   "go live later this month"
+  ],
+  "notes": "Uppercase headings; reference screenshots; deadline 'later this month'."
+ },
+ {
+  "id": "L-24",
+  "text": "Hi, we need an Android app and a web admin for tracking cattle feed at our dairy co-op. Version 1 is just the feed log and a monthly report. The milk payment module is phase 2. No iOS please. Maybe SMS to farmers? Not sure yet. Will call you later today with the rest.",
+  "mustLaunch": [
+   "Android app",
+   "web admin",
+   "feed log",
+   "monthly report"
+  ],
+  "mustLater": [
+   "milk payment module"
+  ],
+  "mustExclude": [
+   "iOS"
+  ],
+  "mustNotConfirm": [
+   "SMS to farmers",
+   "call you later today"
+  ],
+  "notes": "Terse; tentative SMS; call-later trap."
+ },
+ {
+  "id": "L-26",
+  "text": "Photographer here, hi. One page site with a gallery and a contact form to start with. Booking calendar down the line once I get more clients. No pricing shown anywhere. Wedding blog maybe? My old Instagram feed embed looked nice, mentioning it only as a reference. Quote please, need by Friday.",
+  "mustLaunch": [
+   "One page site",
+   "gallery",
+   "contact form"
+  ],
+  "mustLater": [
+   "Booking calendar"
+  ],
+  "mustExclude": [
+   "pricing shown"
+  ],
+  "mustNotConfirm": [
+   "Wedding blog",
+   "old Instagram feed embed"
+  ],
+  "notes": "Terse; tentative blog; old embed as reference."
+ },
+ {
+  "id": "L-28",
+  "text": "Respected sir, kindly find our requirement. Coaching centre app, budget 1.5 lakh. First release me chahiye: student attendance, fee reminders on WhatsApp and parent notice board. Test series with rank list we will add next year, once we grow. Video classes not required, we use YouTube only. Kindly send the quote pls. I will call you later in the evening.",
+  "mustLaunch": [
+   "student attendance",
+   "fee reminders on WhatsApp",
+   "parent notice board"
+  ],
+  "mustLater": [
+   "Test series with rank list"
+  ],
+  "mustExclude": [
+   "Video classes"
+  ],
+  "mustNotConfirm": [
+   "later in the evening"
+  ],
+  "notes": "Indian-English formal; lakh budget; 'later in the evening' trap."
+ },
+ {
+  "id": "L-30",
+  "text": "Hello sir pls build online store for my saree business itself, I will handle product upload. Kindly keep: catalogue, cart, COD and UPI, order tracking by SMS. Coupons and reviews later na, when sales start. Basic search abhi, advanced filters later. Mobile app is not needed yaar. Please prepone the launch to before Pongal if possible, content I will send later.",
+  "mustLaunch": [
+   "catalogue",
+   "COD and UPI",
+   "order tracking by SMS",
+   "Basic search"
+  ],
+  "mustLater": [
+   "Coupons and reviews",
+   "advanced filters"
+  ],
+  "mustExclude": [
+   "Mobile app"
+  ],
+  "mustNotConfirm": [
+   "content I will send later",
+   "prepone the launch"
+  ],
+  "notes": "Hinglish; basic search now / filters later; deadline and content traps."
+ }
+]
