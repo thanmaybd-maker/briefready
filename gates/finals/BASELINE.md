@@ -48,4 +48,14 @@ Round 2 has no way to merge a reply: every reply decision in set R is unresolved
 | AI router clauses abstained (not filed under any decision) | — | 42 of 74 | — | 42 of 73 |
 | Grounding failures | 0 | 0 | 0 | 0 |
 
+## Windows baseline (`d8330d8`, 10 Dec 2026 ~01:43 IST, Astra-finals)
+
+Measured on Windows after `npm ci` + `npx playwright test --workers=6` (note: the very first cold `npm run verify` hit a parallel ONNX `.cache` rename race `EPERM` on Windows before the cache populated; the immediate re-run passed cleanly):
+
+| Check | Result |
+|---|---|
+| `npm run verify` (`d8330d8`) | 0 TypeScript errors (app + node); `68` source files checked, `0` violations; `48` files, `702` Vitest tests passed; main `index.js` `672.50 kB` (`207.36 kB` gzip), `Intro.js` `641.36 kB` (`169.17 kB` gzip), `index.css` `84.09 kB` (`14.00 kB` gzip), AI worker `666.27 kB`, WASM `26,861.77 kB` (`6,762.79 kB` gzip) |
+| Playwright Chromium E2E (`d8330d8`) | `137 passed, 9 skipped` (`0 failed`, 1.3m) |
+| `npm run verify` after merging `finals-engine` (`c289f25` + `@axe-core/playwright`) | 0 TypeScript errors; `72` source files checked, `0` violations; `50` files, `731` Vitest tests passed; `index.js` `672.74 kB` (`207.44 kB` gzip) |
+
 Reading: the hand-written "personal dashboard + no login" rule never fires on paraphrased conflicts, so Round 2 catches none of the 9. Round 2's AI raises no checks on the clean cases, so the noise target is to stay at 0 while catching conflicts and filing more clauses.
