@@ -36,4 +36,16 @@ Round 2 has no way to merge a reply: every reply decision in set R is unresolved
 
 ## Improvement 3 baseline — set A (implied conflicts, routing, noise)
 
-Scored when `gates/finals/score-ai.mjs` lands (rules-only and rules + on-device AI rows).
+`node gates/finals/score-ai.mjs gates/finals/sets/<half>/set-A.json [--ai]`, run from a worktree at `d8330d8`. `--ai` loads the three on-device models in Node and merges them exactly as the app's worker does (`NeuralEnsemblePipeline.warmup()` then `enhance(review)`, warm profile).
+
+| Round 2 (`d8330d8`) | Dev, rules only | Dev, rules + AI | Held-out, rules only (totals) | Held-out, rules + AI (totals) |
+|---|---:|---:|---:|---:|
+| Implied conflicts caught (both sides quoted) | 0 of 5 (1 half) | 0 of 5 (1 half) | 0 of 4 | 0 of 4 |
+| False alarms on clean requests | 0 (3 cases) | 0 | 0 (3 cases) | 0 |
+| Routing phrases filed right / wrong / nowhere | 4 / 2 / 4 of 10 | 4 / 2 / 4 | 11 / 2 / 2 of 15 | 11 / 2 / 2 |
+| Findings added by the on-device AI | — | 3 | — | 1 |
+| …of which on clean requests (noise) | — | 0 | — | 0 |
+| AI router clauses abstained (not filed under any decision) | — | 42 of 74 | — | 42 of 73 |
+| Grounding failures | 0 | 0 | 0 | 0 |
+
+Reading: the hand-written "personal dashboard + no login" rule never fires on paraphrased conflicts, so Round 2 catches none of the 9. Round 2's AI raises no checks on the clean cases, so the noise target is to stay at 0 while catching conflicts and filing more clauses.
