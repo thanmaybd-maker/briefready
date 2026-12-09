@@ -3,7 +3,7 @@
  * spans are never changed by an edit.
  */
 import { MAX_QUESTIONS } from './build';
-import type { ClientQuestion, Draft, DraftChecklistItem, DraftField, DraftQuestion, Review } from './types';
+import type { ClientQuestion, Draft, DraftChecklistItem, DraftField, DraftQuestion, Review, ScopeGroup } from './types';
 
 const toDraftQuestion = (q: ClientQuestion): DraftQuestion => ({
   id: q.id, decision: q.decision, tier: q.tier, text: q.text, original: q.text, included: true, edited: false, added: false,
@@ -16,6 +16,7 @@ export function createDraft(review: Review): Draft {
     fields: review.brief.map<DraftField>((b) => ({ key: b.key, title: b.title, value: b.value, original: b.value, edited: false })),
     checklist: review.checklist.map<DraftChecklistItem>((c) => ({
       id: c.id, kind: c.kind, text: c.text, original: c.text, open: c.open, done: false, edited: false, added: false,
+      ...(c.phase === 'later' ? { phase: 'later' as const } : {}),
     })),
     questions: review.questions.map(toDraftQuestion),
     ...(review.laterQuestions?.length ? { reserve: review.laterQuestions.map(toDraftQuestion) } : {}),
@@ -305,7 +306,9 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
       ?? prev.checklist.find((o) => !o.added && !claimed.has(o) && o.kind === c.kind && o.original === c.original);
     if (!old) return c;
     claimed.add(old);
-    return { ...c, done: old.done, text: old.edited ? old.text : c.text, edited: old.edited && old.text !== c.original };
+    // A Launch/Later move the person made outlives re-checks; otherwise the engine's phase stands.
+    const moved = old.movedByPerson ? { phase: old.phase ?? 'launch', movedByPerson: true } : {};
+    return { ...c, done: old.done, text: old.edited ? old.text : c.text, edited: old.edited && old.text !== c.original, ...moved };
   });
   for (const old of prev.checklist) if (old.added) checklist.push(old);
   const nextIds = new Set(next.questions.map((q) => q.id));
@@ -318,5 +321,25 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original, ...(old.customOptions?.length ? { customOptions: old.customOptions } : {}) });
   }
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
-  return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept });
+  const sent = prev.sentQuestionIds ? { sentQuestionIds: prev.sentQuestionIds } : {};
+  return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent });
+}
+
+/**
+ * Round 3: remembers which questions went out in the client message, in message order, so a numbered
+ * reply ("2. 40k") can be matched to the question it answers. Call it whenever the message is copied.
+ * The order matches questionsMessage: included questions with text, as they appear in the draft.
+ */
+export function recordSentQuestions(d: Draft): Draft {
+  const ids = d.questions.filter((q) => q.included && q.text.trim()).map((q) => q.id);
+  return { ...d, sentQuestionIds: ids };
+}
+
+/** Round 3: moves a checklist item between the launch scope and Later (phase 2). Re-checks keep the move. */
+export function moveChecklistItem(d: Draft, id: string, to: ScopeGroup): Draft {
+  if (!d.checklist.some((c) => c.id === id)) return d;
+  return {
+    ...d,
+    checklist: d.checklist.map((c) => (c.id === id ? { ...c, phase: to, movedByPerson: true } : c)),
+  };
 }

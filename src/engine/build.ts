@@ -5,7 +5,7 @@
  * on findings and call `buildReview` again without touching any span.
  */
 import type {
-  BriefField, ChecklistItem, ClauseContext, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, Finding, GroundingReport, Label, Review, SourceSpan,
+  BriefField, ChecklistItem, ClauseContext, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, DocText, Finding, GroundingReport, Label, Review, SourceSpan,
 } from './types';
 import { DECISIONS, DISPLAY_ORDER, META } from './lexicon';
 import { shortName } from './interpret';
@@ -402,7 +402,13 @@ function questionFor(f: Finding, quotes: string[]): string {
 
 /* --------------------------------------------------------------- grounding */
 
-export function verifyGrounding(request: string, findings: Finding[], brief: BriefField[]): GroundingReport {
+/**
+ * Checks every quote against the exact text it claims to come from. Round 2 passed the request string;
+ * Round 3 passes every message (request + replies) so a quote from a client reply is checked against
+ * that reply. A quote naming a document that is not supplied never matches.
+ */
+export function verifyGrounding(docs: string | DocText, findings: Finding[], brief: BriefField[]): GroundingReport {
+  const texts: DocText = typeof docs === 'string' ? { request: docs } : docs;
   let checked = 0;
   let matched = 0;
   let invalidRelations = 0;
@@ -415,7 +421,8 @@ export function verifyGrounding(request: string, findings: Finding[], brief: Bri
     if (hasInvalidConfirmedRelation(f)) invalidRelations++;
     for (const s of f.spans) {
       checked++;
-      if (s.doc === 'request' && s.start >= 0 && s.end <= request.length && s.start < s.end && request.slice(s.start, s.end) === s.text) matched++;
+      const source = texts[s.doc];
+      if (typeof source === 'string' && s.start >= 0 && s.end <= source.length && s.start < s.end && source.slice(s.start, s.end) === s.text) matched++;
     }
   }
   const invented = brief.filter((b) =>
