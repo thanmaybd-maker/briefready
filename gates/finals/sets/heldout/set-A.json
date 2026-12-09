@@ -1,0 +1,172 @@
+[
+ {
+  "id": "A-02",
+  "type": "conflict",
+  "text": "We're a yoga studio in Bengaluru. Need a website with a class schedule, trainer bios, and a contact form. Members should be able to pay while booking a class so we stop chasing people for fees. The studio is in Indiranagar with three rooms. Design should be calm, earthy greens. We'll host on our existing Hostinger plan. Our accountant insists we stay cash only, so no payment gateway or card fees touching the business. Need it done in 5 weeks, and trainer photos will come from me.",
+  "mustFlagConflict": [
+   [
+    "pay while booking a class",
+    "we stay cash only"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "pay while booking a class": "features",
+   "we stay cash only": "exclusions",
+   "existing Hostinger plan": "hosting",
+   "done in 5 weeks": "deadline"
+  },
+  "notes": "Accountant framing hides the exclusion; 'pay while booking' never says payment gateway."
+ },
+ {
+  "id": "A-04",
+  "type": "conflict",
+  "text": "Namaste! We run a coaching institute in Jaipur and need a website for admissions. Pages: home, courses, faculty, results, contact. The site should work in Hindi and English because many parents are more comfortable in Hindi. Add an enquiry form and a Google Map. Our content team is tiny, so all the text will be written in English only, we have nobody who can write or translate anything else. Colors: navy and saffron. Launch before the new batch begins in April.",
+  "mustFlagConflict": [
+   [
+    "work in Hindi and English",
+    "written in English only"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "work in Hindi and English": "features",
+   "written in English only": "content",
+   "Launch before the new batch begins in April": "deadline"
+  },
+  "notes": "Bilingual requirement vs content constraint, which may be filed as content not exclusion."
+ },
+ {
+  "id": "A-06",
+  "type": "conflict",
+  "text": "We're launching a small directory of homestays in Coorg. Each homestay gets a page with photos, rooms, rates and a map. Guests should be able to post reviews and star ratings after their stay. Add a price filter and an enquiry form on each homestay page. To keep things lightweight there will be no user profiles or accounts of any kind on the site. Hosting on the Netlify free tier. Need the first version in 4 weeks.",
+  "mustFlagConflict": [
+   [
+    "post reviews and star ratings",
+    "no user profiles or accounts"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "post reviews and star ratings": "features",
+   "no user profiles or accounts": "exclusions",
+   "Netlify free tier": "hosting"
+  },
+  "notes": "Anonymous reviews are possible but implied-account conflict should be raised."
+ },
+ {
+  "id": "A-08",
+  "type": "conflict",
+  "text": "We sell handloom sarees and want an online store. Customers should get push notifications about new arrivals and sale days. We need a catalog with filters by fabric and color, a cart, Razorpay checkout and a size guide page. Brand colors are maroon and gold, photos will be shot next week. This is strictly a website only, no mobile app, because we can't maintain an app and most buyers browse in the browser anyway. Target launch is mid January.",
+  "mustFlagConflict": [
+   [
+    "get push notifications about new arrivals",
+    "website only, no mobile app"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "get push notifications about new arrivals": "features",
+   "website only, no mobile app": "exclusions",
+   "Razorpay checkout": "integrations",
+   "mid January": "deadline"
+  },
+  "notes": "Push notifications are not unambiguous on web but should be flagged against no app."
+ },
+ {
+  "id": "A-10",
+  "type": "clean",
+  "text": "We make soy candles in Goa and want an online store with a product catalog, a cart, and checkout through Razorpay. Customers should be able to track their order using an order number and the email we send, guest checkout only, no account needed. Add discount codes and an embedded Instagram feed. No blog needed. We'll host on Shopify and the logo and product photos come from us. Please finish before the wedding season in November.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "track their order using an order number",
+   "guest checkout only",
+   "discount codes",
+   "embedded Instagram feed"
+  ],
+  "expectedDecision": {
+   "guest checkout only": "features",
+   "No blog needed": "exclusions"
+  },
+  "notes": "Order tracking without accounts is consistent; 'no blog' and embeds are decoys."
+ },
+ {
+  "id": "A-12",
+  "type": "clean",
+  "text": "Portfolio site for a freelance designer. It's a static site with no database. Pages: home, work, about, contact. Include case study pages with image sliders, a dark mode toggle, and a contact form handled by Formspree. Add smooth page transitions and an RSS feed. No user accounts and no ecommerce, obviously. I'll deploy on Netlify myself so just give me the repo. I'll provide the copy and the images. Aim for a Lighthouse performance score above 90.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "case study pages with image sliders",
+   "dark mode toggle",
+   "contact form handled by Formspree",
+   "RSS feed"
+  ],
+  "expectedDecision": {
+   "No user accounts and no ecommerce": "exclusions",
+   "Lighthouse performance score above 90": "acceptance"
+  },
+  "notes": "Static site plus third-party form handler is consistent."
+ },
+ {
+  "id": "A-14",
+  "type": "clean",
+  "text": "A news and opinion site for a Tamil magazine, built on WordPress. It should be in Tamil and English, with a blog section, a newsletter signup using Mailchimp, a comment section moderated by editors, and a staff admin panel so editors can publish articles. Add an events calendar and a podcast page. Social share buttons on every article. No paywall and no ecommerce. Hosting on our existing Bluehost plan. Logo files and the font will be shared by our designer.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "newsletter signup using Mailchimp",
+   "Tamil and English",
+   "staff admin panel",
+   "events calendar"
+  ],
+  "expectedDecision": {
+   "No paywall and no ecommerce": "exclusions",
+   "existing Bluehost plan": "hosting"
+  },
+  "notes": "Email collection, multilingual and admin all wanted; the exclusions are unrelated."
+ },
+ {
+  "id": "A-16",
+  "type": "routing",
+  "text": "Hi, quick brief for my bike repair shop in Nashik. Folks should be able to grab a slot for servicing from the site. I'll hand over the logo and shop photos. It must open quickly on 3G phones, that's non-negotiable. Please put it on our existing GoDaddy plan. Budget is around 50 thousand all-in. Keep the look simple, red and black, and add the shop timings and a map somewhere obvious.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "grab a slot for servicing": "features",
+   "I'll hand over the logo and shop photos": "assets",
+   "must open quickly on 3G phones": "acceptance",
+   "put it on our existing GoDaddy plan": "hosting",
+   "around 50 thousand all-in": "budget"
+  },
+  "notes": "Colloquial phrasing for five different categories."
+ },
+ {
+  "id": "A-18",
+  "type": "routing",
+  "text": "For our diagnostics lab chain we need a site with a page each for our three branches and an About Us with the founder story. Wire the enquiry form to Zoho CRM so leads land there. Please don't build any cart or payment flow, reports are collected in person. Deliver everything as a Next.js repo with a short handover note. Tone: clinical, trustworthy, teal and white.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "a page each for our three branches": "pages",
+   "About Us with the founder story": "pages",
+   "Wire the enquiry form to Zoho CRM": "integrations",
+   "don't build any cart or payment flow": "exclusions",
+   "Deliver everything as a Next.js repo": "deliverable"
+  },
+  "notes": "Pages stated as sentences; integration phrased as 'wire'."
+ },
+ {
+  "id": "A-20",
+  "type": "routing",
+  "text": "We want an app for our tuition centre in Chennai, iOS first and Android later. Parents should get SMS reminders through Twilio before every class. Brand fonts and the style guide PDF are coming from us. No social login please, just phone number OTP. We can't spend more than 1.2 lakh in total, and we'd like a working demo we can show to parents in about two months.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "iOS first and Android later": "platform",
+   "SMS reminders through Twilio": "integrations",
+   "style guide PDF are coming from us": "assets",
+   "No social login please": "exclusions",
+   "can't spend more than 1.2 lakh in total": "budget"
+  },
+  "notes": "Platform ordering and budget ceiling phrased unusually."
+ }
+]

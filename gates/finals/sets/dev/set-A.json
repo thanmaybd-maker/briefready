@@ -1,0 +1,176 @@
+[
+ {
+  "id": "A-01",
+  "type": "conflict",
+  "text": "Hi, we run a small bakery in Pune and want an online store for cakes and cookies. Customers should be able to see their past orders and reuse saved addresses when they come back. We need a product catalog with photos, a cart, and UPI checkout through Razorpay. Keep the design warm and simple, pastel colors. I'll send the logo and product photos by Friday. One thing I feel strongly about: nobody should have to create an account to buy anything, we want zero friction. Budget is around 80k and we want to go live before Diwali.",
+  "mustFlagConflict": [
+   [
+    "see their past orders",
+    "nobody should have to create an account"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "see their past orders": "features",
+   "nobody should have to create an account": "exclusions",
+   "UPI checkout through Razorpay": "integrations",
+   "go live before Diwali": "deadline"
+  },
+  "notes": "History/saved addresses imply identity; 'nobody should have to create an account' is phrased as friction concern."
+ },
+ {
+  "id": "A-03",
+  "type": "conflict",
+  "text": "Building a site for my photography business: portfolio galleries for weddings, portraits and travel, an about page, and a WhatsApp click-to-chat button for enquiries. I'd also like a monthly email newsletter showing recent shoots and offers. Privacy matters a lot to me, so we do not collect email addresses from visitors, ever. Photos will be supplied as high-res files. Use a minimal black and white look. Budget roughly 40,000 rupees and I'm fine with any host that is cheap.",
+  "mustFlagConflict": [
+   [
+    "monthly email newsletter",
+    "we do not collect email addresses"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "monthly email newsletter": "features",
+   "we do not collect email addresses": "exclusions",
+   "Budget roughly 40,000 rupees": "budget"
+  },
+  "notes": "Newsletter needs addresses; exclusion framed as privacy value."
+ },
+ {
+  "id": "A-05",
+  "type": "conflict",
+  "text": "Our dental clinic in Kochi needs a new site. Patients should be able to pick a slot for a checkup directly from the website, with a confirmation message. Also list services, doctor profiles, before and after photos, and the clinic address with a map. Keep it light blue and white. We tried a calendar tool earlier and staff hated it, so no calendar or scheduling system this time, nothing that needs staff training. Should open fast on mobile. Budget under 60k.",
+  "mustFlagConflict": [
+   [
+    "pick a slot for a checkup",
+    "no calendar or scheduling system"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "pick a slot for a checkup": "features",
+   "no calendar or scheduling system": "exclusions",
+   "Should open fast on mobile": "acceptance",
+   "Budget under 60k": "budget"
+  },
+  "notes": "Slot picking is scheduling in different words."
+ },
+ {
+  "id": "A-07",
+  "type": "conflict",
+  "text": "Restaurant website for our family cafe in Mysuru. Pages: home, menu, gallery, contact. The kitchen staff should be able to update menu items and prices themselves whenever specials change, without calling me. Design: rustic, chalkboard feel. We'd like a plain static site with no admin area, hosted free on GitHub Pages, because our last WordPress site got hacked. I'll share the logo and food photos. Budget is 25,000 and the site must load under two seconds.",
+  "mustFlagConflict": [
+   [
+    "update menu items and prices themselves",
+    "plain static site with no admin"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "update menu items and prices themselves": "features",
+   "plain static site with no admin": "exclusions",
+   "GitHub Pages": "hosting",
+   "load under two seconds": "acceptance"
+  },
+  "notes": "Self-editing needs some editing interface; hacked-WordPress story hides the exclusion."
+ },
+ {
+  "id": "A-09",
+  "type": "conflict",
+  "text": "Need a website for our law firm in Delhi: practice areas, attorney profiles, publications, and an enquiry form. Visitors should be able to talk to us through live chat on the site during office hours. Our compliance team has told us the site must run with no third-party scripts or plugins, everything self-hosted. Tone is formal, dark blue and grey. Content will arrive as Word files. Deadline is the end of January.",
+  "mustFlagConflict": [
+   [
+    "talk to us through live chat",
+    "no third-party scripts or plugins"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "talk to us through live chat": "features",
+   "no third-party scripts or plugins": "exclusions",
+   "Deadline is the end of January": "deadline"
+  },
+  "notes": "Live chat normally needs a vendor widget; compliance exclusion is in a later sentence."
+ },
+ {
+  "id": "A-11",
+  "type": "clean",
+  "text": "For our salon in Hyderabad we need a site where clients can book appointments through a Calendly embed and pay a deposit online with Stripe. Include a services and price list, a stylist team page, a gallery, and Google reviews shown on the homepage. English only is fine. No online shop and no blog. Hosting will be on Vercel. Colors: blush pink and charcoal. Budget about 55k, and we'd like to go live in six weeks.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "book appointments through a Calendly embed",
+   "pay a deposit online with Stripe",
+   "English only is fine",
+   "Google reviews shown on the homepage"
+  ],
+  "expectedDecision": {
+   "No online shop and no blog": "exclusions",
+   "Hosting will be on Vercel": "hosting"
+  },
+  "notes": "Scheduling and payments are wanted and nothing rules them out."
+ },
+ {
+  "id": "A-13",
+  "type": "clean",
+  "text": "We want a mobile app for our gym, built in Flutter for both iOS and Android. Members should get push notifications for class reminders, see the weekly class timetable, check in by scanning a QR code at the front desk, and keep a simple member profile with their plan and expiry date. Use Firebase for the backend. We also want a one-page landing site. There's no web admin needed, we'll manage things in the Firebase console. Beta in March, store launch by April end.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "push notifications for class reminders",
+   "weekly class timetable",
+   "scanning a QR code",
+   "member profile"
+  ],
+  "expectedDecision": {
+   "built in Flutter for both iOS and Android": "platform",
+   "no web admin needed": "exclusions"
+  },
+  "notes": "Member profile and push are fine because this is a real app."
+ },
+ {
+  "id": "A-15",
+  "type": "clean",
+  "text": "We're an NGO running a tree-planting drive and need a donation website. Online donations via Razorpay with 80G receipts emailed automatically, a volunteer signup form, an events page, photo galleries and a progress counter on the homepage. No shop, no blog and no login for donors. Pages are home, about, projects, donate, contact. Hindi and English versions, and our team will supply all text in both. Please keep it under 45,000 rupees.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "Online donations via Razorpay",
+   "80G receipts emailed automatically",
+   "volunteer signup form",
+   "progress counter on the homepage"
+  ],
+  "expectedDecision": {
+   "no login for donors": "exclusions",
+   "Hindi and English versions": "features"
+  },
+  "notes": "Receipts by email and signup form are not accounts; bilingual with supplied text is consistent."
+ },
+ {
+  "id": "A-17",
+  "type": "routing",
+  "text": "We are a sweets brand from Madurai. This needs to be up before Pongal, no exceptions. Customers should pay with Razorpay and the product names must also show in Kannada for our Bengaluru stores. Build for Android and iPhone both. We won't consider it done until my team has signed off after three rounds of changes. Please do not build any marketplace for other sellers, we only sell our own boxes.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "needs to be up before Pongal": "deadline",
+   "pay with Razorpay": "integrations",
+   "product names must also show in Kannada": "content",
+   "Android and iPhone both": "platform",
+   "signed off after three rounds of changes": "acceptance"
+  },
+  "notes": "Festival deadline and sign-off-as-acceptance wording."
+ },
+ {
+  "id": "A-19",
+  "type": "routing",
+  "text": "Landing site for a startup. Hand me the source code in a zip with a short readme when done. The text will come from our copywriter in Google Docs. It should score 90+ on Lighthouse on mobile. Keep it under 30k. We want it ready by 15 March because of a conference. We'll run it on AWS Lightsail, you just need to give us the build. Tone is playful, lots of animation.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [],
+  "expectedDecision": {
+   "source code in a zip": "deliverable",
+   "text will come from our copywriter": "content",
+   "score 90+ on Lighthouse on mobile": "acceptance",
+   "Keep it under 30k": "budget",
+   "ready by 15 March": "deadline"
+  },
+  "notes": "Deliverable vs hosting vs content wording; 'text will come from' is content, not assets."
+ }
+]

@@ -1,0 +1,142 @@
+[
+ {
+  "id": "R-02",
+  "request": "We want a mobile app for our gym members to book classes. Android only to keep cost down. Budget is around 3 lakh. Need class booking, trainer profiles and push reminders. Timeline is flexible but we hope to launch in spring. The gym has about 400 members and three trainers across two branches. Right now members call the front desk to book, which gets chaotic during the evening rush, and the owner is tired of managing a paper register for attendance. We would like the app to feel simple for older members too.",
+  "questions": [
+   "Please confirm the platform: Android only or also iPhone?",
+   "Is the 3 lakh budget fixed?",
+   "Do you want online payments for memberships?"
+  ],
+  "reply": "Actually after talking to the owner we need iPhone as well, so both platforms. Budget can go up to 4 lakh then. Memberships payment, no, we keep that at the front desk.",
+  "expectedResolved": {
+   "platform": "both platforms",
+   "budget": "4 lakh",
+   "exclusions": "no, we keep that at the front desk"
+  },
+  "expectedStillOpen": [
+   "deadline"
+  ],
+  "mustNotConfirmFromReply": [
+   "can go up to"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Client reverses Android-only; budget 'can go up to' is soft."
+ },
+ {
+  "id": "R-04",
+  "request": "We are a coaching institute and need a website with course pages, a fees page and an enquiry form. Logo and brochure are ready. Hosting not decided. We want to be live before the admissions start but dates are not fixed. We teach classes eight to twelve and also run weekend crash courses before board exams. Parents currently phone the office for everything, which wastes a lot of staff time. We would like parents to be able to see the courses, fees and batch timings without calling anyone.",
+  "questions": [
+   "What is your total budget?",
+   "Should we use your existing domain and hosting or buy new?",
+   "Do you want the website in English only?"
+  ],
+  "reply": "haan budget is 1.5 lakh pls, hosting we will take on our own domain itself. English only chalega.",
+  "expectedResolved": {
+   "budget": "1.5 lakh",
+   "hosting": "our own domain itself",
+   "content": "English only"
+  },
+  "expectedStillOpen": [
+   "deadline"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Hinglish: haan, pls, lakh, itself, chalega."
+ },
+ {
+  "id": "R-06",
+  "request": "We need a web app for internal inventory tracking for our warehouse. Users log in, add stock, and see low-stock alerts. Currently we use Excel. Not sure about reports or barcode scanning. About twelve staff would use it, mostly on shared desktop computers in the office, and two supervisors would need to see everything. Mistakes in Excel have caused wrong stock counts several times, which is the main reason we want to move away from it. Training the staff should be easy.",
+  "questions": [
+   "Do you need barcode scanning?",
+   "Should we import the existing Excel data?",
+   "What is the budget range?"
+  ],
+  "reply": "Thanks for the questions! Will check with the team and get back to you by Friday.",
+  "expectedResolved": {},
+  "expectedStillOpen": [
+   "features",
+   "content",
+   "budget"
+  ],
+  "mustNotConfirmFromReply": [
+   "check with the team",
+   "get back to you by Friday"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Reply answers nothing; Friday is not a deadline."
+ },
+ {
+  "id": "R-08",
+  "request": "I need a landing page and booking site for my yoga studio. Class schedule, teacher bios, and a way to book. Something calming. Please tell me the cost and timeline once you have details. No hosting yet. I teach about fifteen classes a week in a small studio and most students find me through word of mouth. I would like a place where people can see timings, read about the teachers and book a spot without messaging me on three different apps every day.",
+  "questions": [
+   "What budget do you have in mind?",
+   "Do you want us to arrange hosting?",
+   "How should bookings work?"
+  ],
+  "reply": "1. Budget 40k\n2. Yes please arrange hosting too\n3. Bookings can just come to my email",
+  "expectedResolved": {
+   "budget": "40k",
+   "hosting": "arrange hosting",
+   "features": "come to my email"
+  },
+  "expectedStillOpen": [
+   "deadline"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Budget as 40k; short numbering-free reply."
+ },
+ {
+  "id": "R-10",
+  "request": "We are an NGO wanting a donation website with an about page, projects, and a donate button. We have a logo but no copy written. Hoping to launch around Republic Day. Funds are limited. We run a children's education programme in three villages and most donors are individuals in India and abroad. Volunteers will update photos occasionally. The trustees want the site to feel honest and transparent so that donors trust where their money goes and can follow our progress.",
+  "questions": [
+   "Which donation provider should be used?",
+   "Who will write the page content?",
+   "What is your budget?"
+  ],
+  "reply": "1. Razorpay, our trustee already has an account\n2. We will write the content ourselves\n3. Not sure yet, will let you know after the board meeting",
+  "expectedResolved": {
+   "integrations": "Razorpay",
+   "content": "write the content ourselves"
+  },
+  "expectedStillOpen": [
+   "budget",
+   "deadline"
+  ],
+  "mustNotConfirmFromReply": [
+   "Not sure yet",
+   "will let you know"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Numbered; item 3 is explicitly undecided."
+ },
+ {
+  "id": "R-12",
+  "request": "Our clinic needs a website with doctor profiles, services, and appointment booking. We have a previous site from 2019 that we hated. Not sure if we want online payment. We need it quickly but no date given. It is a small family clinic with four doctors in Mysore, and patients mostly book by phone. We would like patients to find timings and doctors easily on mobile, and to request an appointment without waiting on the phone line. Reception staff are not very technical.",
+  "questions": [
+   "Do you want online payment for appointments?",
+   "What is the deadline?",
+   "Do you have doctor photos ready?"
+  ],
+  "reply": "Payment online is not needed. Deadline end of February. Doctor photos, the old site had some, you can use those I think.",
+  "expectedResolved": {
+   "exclusions": "not needed",
+   "deadline": "end of February"
+  },
+  "expectedStillOpen": [
+   "assets"
+  ],
+  "mustNotConfirmFromReply": [
+   "the old site had some",
+   "I think"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Photos answer is a past reference and hedged; assets stay open."
+ }
+]

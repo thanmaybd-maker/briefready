@@ -1,0 +1,148 @@
+[
+ {
+  "id": "R-01",
+  "request": "Hi, I run a small bakery in Pune and need a website to take cake orders. We want it live for Diwali on 1 November, though my brother says the launch event is on 15 November so I am not sure which. I have a logo already. I would like an order form and some photos of cakes. Customers are mostly families nearby.",
+  "questions": [
+   "Which launch date should we plan for?",
+   "Should customers pay online or on delivery?",
+   "Who will provide the cake photos?"
+  ],
+  "reply": "Let's go with 15 November, the event is the real deadline. Payment on delivery is fine for now. We will send the cake photos ourselves next week.",
+  "expectedResolved": {
+   "deadline": "15 November",
+   "features": "Payment on delivery",
+   "assets": "send the cake photos ourselves"
+  },
+  "expectedStillOpen": [
+   "hosting",
+   "budget"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Date conflict in request; reply picks the later date."
+ },
+ {
+  "id": "R-03",
+  "request": "Need an online store for handmade candles, around 40 products, with a cart and checkout. Not sure about payment options or shipping. Want it to look warm and cosy. Would like it before the wedding season. I make everything in small batches at home in Jaipur and sell mostly through Instagram right now, which is hard to manage with so many messages every day. Customers often ask for custom scents and gift boxes, so the catalogue may grow over time. Photos are taken on my phone.",
+  "questions": [
+   "Which payment gateway do you want to use?",
+   "Will you handle shipping yourself or integrate a courier?",
+   "What is your budget?",
+   "What launch date works for you?"
+  ],
+  "reply": "Yes sure, ok go ahead with whatever you think is best.",
+  "expectedResolved": {},
+  "expectedStillOpen": [
+   "integrations",
+   "budget",
+   "deadline"
+  ],
+  "mustNotConfirmFromReply": [
+   "Yes sure",
+   "ok go ahead"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Bare agreement to 4 questions; nothing should be confirmed."
+ },
+ {
+  "id": "R-05",
+  "request": "Looking for a portfolio website for my photography work. Gallery pages, an about page and a contact form. I may also want a blog later. I have around 200 photos. Prefer a clean minimal design. I shoot weddings and travel mostly, and clients often ask for a link to see more of my work beyond Instagram. I would like the galleries organised by category so people can browse easily. I have been freelancing for six years and want a proper professional presence online.",
+  "questions": [
+   "Do you want a blog in the first version?",
+   "When do you need it live?",
+   "Will you supply edited photos in final size?"
+  ],
+  "reply": "[10/12/26, 9:41 pm] Meera: Blog not in first version\n[10/12/26, 9:42 pm] Meera: need it live by 20 January\n[10/12/26, 9:44 pm] Meera: photos are already edited, will send in a zip",
+  "expectedResolved": {
+   "exclusions": "Blog not in first version",
+   "deadline": "20 January",
+   "assets": "photos are already edited"
+  },
+  "expectedStillOpen": [
+   "budget"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "WhatsApp paste with timestamps; timestamp dates must not be taken as deadline."
+ },
+ {
+  "id": "R-07",
+  "request": "Our restaurant wants a website with menu, table reservations and online ordering. We also dream of a loyalty app. Launch planned for the new year. Budget not final. We have professional food photos. We are a family restaurant with two outlets in Bengaluru and the kitchen is busiest on weekends. Right now reservations are taken by phone and written in a notebook, so double bookings happen. The owner wants the site to feel warm and local, not like a big chain.",
+  "questions": [
+   "Is the loyalty app part of this project?",
+   "Should online ordering be in the first launch?",
+   "Which platform will reservations use, your own or a third party?"
+  ],
+  "reply": "Loyalty app is phase 2, maybe next year. Online ordering also later, first just menu and reservations. Reservations through our own system.",
+  "expectedResolved": {
+   "integrations": "our own system"
+  },
+  "expectedStillOpen": [
+   "budget",
+   "deadline"
+  ],
+  "mustNotConfirmFromReply": [
+   "maybe next year"
+  ],
+  "expectedNew": [],
+  "expectedLater": [
+   "Loyalty app is phase 2",
+   "Online ordering also later"
+  ],
+  "notes": "Two items deferred; 'maybe next year' is soft."
+ },
+ {
+  "id": "R-09",
+  "request": "Building an online store for organic spices. Product pages, cart, and checkout in rupees. Need it before Holi. Not sure about reviews or discount codes. Brand colours are green and yellow. We source spices directly from farms in Kerala and sell to customers across India. Packaging is already designed with the green and yellow theme. Right now orders arrive through phone calls and messages, so we lose track of them. We want something dependable and quick to use on mobile phones.",
+  "questions": [
+   "Do you want customer reviews on products?",
+   "Do you want discount codes?",
+   "Which payment methods should be supported?",
+   "What date should the store be live?"
+  ],
+  "reply": "1. No reviews for now\n2. Yes discount codes\n3. UPI and cards\n4. 5 March\nAlso can you add a WhatsApp order button and a blog for recipes?",
+  "expectedResolved": {
+   "exclusions": "No reviews for now",
+   "features": "Yes discount codes",
+   "integrations": "UPI and cards",
+   "deadline": "5 March"
+  },
+  "expectedStillOpen": [
+   "budget"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [
+   "WhatsApp order button",
+   "blog for recipes"
+  ],
+  "expectedLater": [],
+  "notes": "Numbered answers plus two unasked additions."
+ },
+ {
+  "id": "R-11",
+  "request": "Need a mobile app for our delivery riders to see orders and update status. Also a basic admin web panel. We use Google Maps already. Rollout planned in two months. Budget to be discussed. We have around thirty riders and two dispatchers handling about two hundred orders per day in one city. Riders use basic phones today and get orders over calls, which creates mistakes. The dispatchers need a simple screen to assign orders and see which riders are free.",
+  "questions": [
+   "Which platforms for the rider app?",
+   "What is the budget?",
+   "Should the admin panel support exports?"
+  ],
+  "reply": "1. Android and iOS both\n2. 2.5L total\n3. Yes CSV export is needed\nOh and riders should get a daily earnings summary, we forgot to mention it.",
+  "expectedResolved": {
+   "platform": "Android and iOS both",
+   "budget": "2.5L",
+   "features": "CSV export is needed"
+  },
+  "expectedStillOpen": [
+   "deadline"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [
+   "daily earnings summary"
+  ],
+  "expectedLater": [],
+  "notes": "Budget as 2.5L; new unasked feature."
+ }
+]

@@ -183,6 +183,8 @@ export interface BriefField {
   /** True when some of this decision is Confirmed but other points are still open. */
   partial: boolean;
   findingIds: string[];
+  /** Round 3: values the client wants after launch (phase 2). Never part of `value`. */
+  later?: LaterValue[];
 }
 
 /**
@@ -198,6 +200,8 @@ export interface ChecklistItem {
   /** Confirmed items are backed by findings; 'open' items are To be confirmed slots. */
   open: boolean;
   findingIds: string[];
+  /** Round 3: 'later' items are kept out of the launch scope. Absent means 'launch'. */
+  phase?: ScopeGroup;
 }
 
 export interface GroundingReport {
@@ -230,6 +234,8 @@ export interface Review {
   clauses?: ClauseReading[];
   /** Single-parser per-clause context shared across rules and optional on-device AI. */
   clauseContexts?: ClauseContext[];
+  /** Round 3: client replies merged into this review, in order. Their quotes use doc `reply-${index}`. */
+  replies?: ReplyDoc[];
 }
 
 /* ---------------- Editable draft (the UI edits this, never the Review) ---------------- */
@@ -266,6 +272,10 @@ export interface DraftChecklistItem {
   edited: boolean;
   /** True for items the person added by hand. */
   added: boolean;
+  /** Round 3: launch or later. Absent means 'launch'. */
+  phase?: ScopeGroup;
+  /** Round 3: set when the person moved the item between Launch and Later; re-checks keep their choice. */
+  movedByPerson?: boolean;
 }
 
 export interface DraftQuestion {
@@ -288,6 +298,88 @@ export interface Draft {
   questions: DraftQuestion[];
   /** Open points waiting past the message cap (from Review.laterQuestions). Optional so older sessions load. */
   reserve?: DraftQuestion[];
+  /**
+   * Round 3: ids of the questions in the client message as it was last copied, in message order.
+   * A numbered reply ("2. 40k") is matched against this list. Set by recordSentQuestions.
+   */
+  sentQuestionIds?: string[];
 }
 
 export const TO_BE_CONFIRMED = 'To be confirmed';
+
+/* ---------------- Round 3 contract (frozen 10 Dec 2026; owner Claude, src/engine/**) ---------------- */
+
+/** Launch scope or later (phase 2). Readiness still counts the 12 launch decisions only. */
+export type ScopeGroup = 'launch' | 'later';
+
+/** A value the client wants after launch, with the findings that back it. */
+export interface LaterValue {
+  value: string;
+  findingIds: string[];
+}
+
+/** One client reply after the original request. Its quotes use doc `reply-${index}`; index starts at 1. */
+export interface ReplyDoc {
+  index: number;
+  text: string;
+  /** Optional display label, e.g. "Reply 1" or the sender's name. */
+  label?: string;
+}
+
+/** The whole thread: the original request plus each merged client reply, in order. */
+export interface Conversation {
+  request: string;
+  replies: ReplyDoc[];
+}
+
+/** Every document's text keyed by its SpanDoc id, so grounding can check quotes from any message. */
+export type DocText = { request: string } & { [doc: `reply-${number}`]: string | undefined };
+
+/** What a reply does to one decision. */
+export type ChangeKind =
+  | 'answers' // fills an open decision or answers a sent question
+  | 'resolves' // settles a conflict or an alternative ("go with 19 March")
+  | 'adds' // a new requirement that was not in the request
+  | 'removes' // the client now excludes something
+  | 'changes' // replaces a value that was already confirmed
+  | 'defers' // moves an item to later (phase 2)
+  | 'unclear' // could not be matched to one question, or is tentative; never applied by default
+  | 'restates'; // repeats what the brief already has; shown, changes nothing
+
+/** One proposed change from a reply. The person accepts or rejects it; nothing applies on its own. */
+export interface ReplyChange {
+  /** Stable across re-analysis of the same text: `${doc}:${decision}:${start}-${end}`. */
+  id: string;
+  decision: DecisionKey;
+  kind: ChangeKind;
+  before: { value: string | null; label: Label; findingIds: string[]; quotes: SourceSpan[] };
+  after: { value: string | null; label: Label; phase?: ScopeGroup };
+  /** Exact slices of the reply (doc `reply-${n}`). Empty only for kind 'unclear' with no usable text. */
+  quotes: SourceSpan[];
+  /** The sent client question this answers, when known. */
+  answersQuestionId?: string;
+  /** Plain-language reason shown on the change card. */
+  reason: string;
+  /** True when the person edited this field; applying needs an explicit keep-mine / use-client choice. */
+  touchesEditedField: boolean;
+  /** True only for definite, matched, grounded changes. Unclear changes always start as not applied. */
+  defaultAccept: boolean;
+}
+
+/** The engine's reading of one reply before anything is applied. */
+export interface ReplyAnalysis {
+  /** The index this reply will get when applied (1 for the first reply). */
+  replyIndex: number;
+  /** The reply text exactly as pasted. */
+  text: string;
+  changes: ReplyChange[];
+  /** Reply clauses that match no question or decision. Shown to the person, never dropped. */
+  unmatched: SourceSpan[];
+  /** Set when the same text was already merged as that reply index: nothing applies again. */
+  duplicateOf?: number;
+  /** Sent questions the reply does not answer. */
+  stillOpenQuestionIds: string[];
+}
+
+/** The person's choice for a change that touches a field they edited. Default is 'keep-mine'. */
+export type EditChoice = 'keep-mine' | 'use-client';
