@@ -246,7 +246,19 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 type CardAction = 'keep' | 'drop' | 'answer';
 
-export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Review; dispatch: Dispatch<AppAction> }) {
+export function AskPage({
+  draft,
+  review,
+  dispatch,
+  answeredQuestionIds = [],
+  hasAppliedReplies = false,
+}: {
+  draft: Draft;
+  review: Review;
+  dispatch: Dispatch<AppAction>;
+  answeredQuestionIds?: string[];
+  hasAppliedReplies?: boolean;
+}) {
   // The deck starts with the open questions when the step opens, and also appends custom
   // questions added manually on this page so the person can answer/review or send them immediately.
   const [deck, setDeck] = useState<DraftQuestion[]>(() => openQuestions(draft));
@@ -354,6 +366,17 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
   const options = card ? clientOptions(card, draft) : [];
   const message = clientMessage(draft);
   const toSend = openQuestions(draft).length;
+  const [copiedClientOnce, setCopiedClientOnce] = useState(false);
+  const showReplyPromptCard =
+    copiedClientOnce ||
+    Boolean(draft.sentQuestionIds && draft.sentQuestionIds.length > 0) ||
+    hasAppliedReplies;
+
+  const handleCopyForClient = () => {
+    dispatch({ type: 'RECORD_SENT_QUESTIONS' });
+    setCopiedClientOnce(true);
+    copy('msg', 'client message', message);
+  };
 
   return (
     <section className="step-page pane-sheet ask" aria-labelledby="ask-heading">
@@ -486,7 +509,7 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
       ) : (
         <div className="send">
           <div className="send__actions">
-            <button type="button" className="btn btn--primary btn--with-icons" data-done={copied === 'msg' ? 'true' : undefined} onClick={() => copy('msg', 'client message', message)}>
+            <button type="button" className="btn btn--primary btn--with-icons" data-done={copied === 'msg' ? 'true' : undefined} onClick={handleCopyForClient}>
               <span>{copied === 'msg' ? 'Copied' : 'Copy message for the client'}</span>
               <ExportIconCluster kind="client" />
             </button>
@@ -499,6 +522,43 @@ export function AskPage({ draft, review, dispatch }: { draft: Draft; review: Rev
               <ExportIconCluster kind="prompt" />
             </button>
           </div>
+          {showReplyPromptCard ? (
+            <div className="reply-entry-card" role="region" aria-label="Paste client reply">
+              <div className="reply-entry-card__body">
+                <strong>Client replied? Paste it here</strong>
+                <p className="reply-entry-card__sub">
+                  Paste their WhatsApp or email reply to see every proposed update backed by exact quotes.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
+              >
+                Paste client reply
+              </button>
+            </div>
+          ) : null}
+          {hasAppliedReplies && draft.questions.filter((q) => q.decision !== null || answeredQuestionIds.includes(q.id)).length > 0 ? (
+            <div className="reply-sent-status" role="region" aria-label="Sent question status">
+              <p className="send__label">Sent questions status</p>
+              <ul className="reply-sent-status__list">
+                {draft.questions
+                  .filter((q) => answeredQuestionIds.includes(q.id) || (q.included && q.text.trim()))
+                  .map((q) => {
+                    const isAnswered = answeredQuestionIds.includes(q.id);
+                    return (
+                      <li key={q.id} className="reply-sent-status__row">
+                        <span className="reply-sent-status__text">{q.text}</span>
+                        <span className={`tag ${isAnswered ? 'tag--you' : 'tag--open'}`}>
+                          {isAnswered ? 'Answered' : 'Still open'}
+                        </span>
+                      </li>
+                    );
+                  })}
+              </ul>
+            </div>
+          ) : null}
           <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
           <form className="ask__add-question" onSubmit={handleAddCustomQuestion}>
             <label htmlFor="ask-add-question" className="visually-hidden">Add a custom question for the client</label>

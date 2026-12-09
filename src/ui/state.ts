@@ -10,29 +10,55 @@ import {
   editChecklistItem,
   editField,
   editQuestion,
+  moveChecklistItem,
   moveQuestion,
   rebaseDraft,
+  recordSentQuestions,
   removeChecklistItem,
   removeQuestion,
   resetField,
+  saveReviewAnswer,
   toggleChecklistItem,
   toggleQuestion,
+  undoDecision,
+  type Conversation,
   type DecisionKey,
   type Draft,
+  type EditChoice,
   type Label,
+  type ReplyAnalysis,
   type Review,
-  saveReviewAnswer,
-  undoDecision,
+  type ScopeGroup,
+  type SpanDoc,
 } from '../engine';
 import type { NeuralMemoryProfile } from '../ai/types';
 import { respectsExclusions } from './decide';
-import type { FindingChange, StoredSession } from '../utils/storage';
+import { getReplyEngine, type ReplyEngineApi } from './replyRunner';
+import type { FindingChange, StoredAppliedReply, StoredSession } from '../utils/storage';
 
 export const MAX_REQUEST_CHARS = 50_000;
 
 export interface ReviewedRecord {
   text: string;
   findingChanges: FindingChange[];
+  replyBaseReview?: Review;
+  replyReview?: Review;
+}
+
+export interface ReplyToastState {
+  replyIndex: number;
+  message: string;
+  canUndo: boolean;
+}
+
+export interface ReplyUndoSnapshot {
+  conversation: Conversation;
+  reviewed: ReviewedRecord;
+  draft: Draft;
+  replyChangedDecisions: DecisionKey[];
+  appliedReplies: StoredAppliedReply[];
+  answeredQuestionIds: string[];
+  activeLedgerDoc: SpanDoc;
 }
 
 export interface AiEnhancedRecord {
@@ -92,6 +118,16 @@ export interface AppState {
   aiEnhanced: AiEnhancedRecord | null;
   view: AppView;
   guide: GuideState | null;
+  conversation: Conversation | null;
+  activeLedgerDoc: SpanDoc;
+  replyPanelOpen: boolean;
+  pendingReplyAnalysis: ReplyAnalysis | null;
+  replyUndoSnapshot: ReplyUndoSnapshot | null;
+  replyToast: ReplyToastState | null;
+  replyChangedDecisions: DecisionKey[];
+  appliedReplies: StoredAppliedReply[];
+  answeredQuestionIds: string[];
+  deviceCheckOpen: boolean;
 }
 
 export type AppAction =
@@ -117,6 +153,7 @@ export type AppAction =
   | { type: 'TOGGLE_CHECKLIST'; id: string }
   | { type: 'EDIT_CHECKLIST'; id: string; text: string }
   | { type: 'ADD_CHECKLIST'; text: string }
+  | { type: 'MOVE_CHECKLIST_PHASE'; id: string; to: ScopeGroup }
   | { type: 'CLARIFY_REVIEW_ITEM'; findingId: string; text: string }
   | { type: 'REMOVE_CHECKLIST'; id: string }
   | { type: 'EDIT_QUESTION'; id: string; text: string }
@@ -125,12 +162,28 @@ export type AppAction =
   | { type: 'ADD_QUESTION_OPTION'; id: string; option: string }
   | { type: 'REMOVE_QUESTION'; id: string }
   | { type: 'MOVE_QUESTION'; id: string; delta: -1 | 1 }
+  | { type: 'RECORD_SENT_QUESTIONS' }
+  | { type: 'OPEN_REPLY_PANEL' }
+  | { type: 'CLOSE_REPLY_PANEL' }
+  | { type: 'SET_REPLY_ANALYSIS'; analysis: ReplyAnalysis | null }
+  | {
+      type: 'APPLY_REPLY';
+      analysis: ReplyAnalysis;
+      acceptedIds: string[];
+      choices?: Record<string, EditChoice>;
+      runner?: Partial<ReplyEngineApi>;
+    }
+  | { type: 'UNDO_REPLY' }
+  | { type: 'DISMISS_REPLY_TOAST' }
+  | { type: 'SET_ACTIVE_LEDGER_DOC'; doc: SpanDoc }
+  | { type: 'OPEN_DEVICE_CHECK' }
+  | { type: 'CLOSE_DEVICE_CHECK' }
   | { type: 'SET_COPY_FEEDBACK'; feedback: CopyFeedback }
   | { type: 'DISMISS_COPY_FEEDBACK' }
   | { type: 'REQUEST_CLEAR' }
   | { type: 'CANCEL_CLEAR' }
   | { type: 'CONFIRM_CLEAR' }
-  | { type: 'RESTORE_SESSION'; session: StoredSession }
+  | { type: 'RESTORE_SESSION'; session: StoredSession; runner?: Partial<ReplyEngineApi> }
   | { type: 'SET_STORAGE_OK'; ok: boolean }
   | { type: 'DISMISS_ENGINE_ERROR' }
   | { type: 'APPLY_AI_REVIEW'; record: AiEnhancedRecord }
@@ -150,6 +203,10 @@ export type AppAction =
   | { type: 'GUIDE_BACK' };
 
 const IDLE_COPY: CopyFeedback = { kind: 'idle', targetLabel: '', manualText: '' };
+
+function cloneValue<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
 
 export const INITIAL_STATE: AppState = {
   composerText: '',
@@ -173,6 +230,16 @@ export const INITIAL_STATE: AppState = {
   aiEnhanced: null,
   view: 'review',
   guide: null,
+  conversation: null,
+  activeLedgerDoc: 'request',
+  replyPanelOpen: false,
+  pendingReplyAnalysis: null,
+  replyUndoSnapshot: null,
+  replyToast: null,
+  replyChangedDecisions: [],
+  appliedReplies: [],
+  answeredQuestionIds: [],
+  deviceCheckOpen: false,
 };
 
 /** Questions the guide walks through: every included client question, in the draft's priority order. */
@@ -197,6 +264,7 @@ export function deriveReview(
   aiEnhanced: AiEnhancedRecord | null = null,
 ): Review | null {
   if (!reviewed) return null;
+  if (reviewed.replyReview) return reviewed.replyReview;
   try {
     const base =
       aiEnhanced && aiEnhanced.text === reviewed.text
@@ -237,14 +305,20 @@ function applyChangeAndRebase(
   try {
     const nextChanges = upsertFindingChange(state.reviewed.findingChanges, nextChange);
     const base =
-      state.aiEnhanced && state.aiEnhanced.text === state.reviewed.text
-        ? state.aiEnhanced.review
-        : analyze(state.reviewed.text);
+      state.reviewed.replyBaseReview
+        ? state.reviewed.replyBaseReview
+        : state.aiEnhanced && state.aiEnhanced.text === state.reviewed.text
+          ? state.aiEnhanced.review
+          : analyze(state.reviewed.text);
     const nextReview = applyFindingChanges(base, nextChanges);
     const nextDraft = rebaseDraft(state.draft, nextReview);
     return {
       ...state,
-      reviewed: { text: state.reviewed.text, findingChanges: nextChanges },
+      reviewed: {
+        text: state.reviewed.text,
+        findingChanges: nextChanges,
+        ...(state.reviewed.replyBaseReview ? { replyBaseReview: state.reviewed.replyBaseReview, replyReview: nextReview } : {}),
+      },
       draft: nextDraft,
       copyFeedback: IDLE_COPY,
       engineError: null,
@@ -318,6 +392,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           aiEnhanced: null,
           view: VIEW_AFTER_REVIEW,
           guide: null,
+          conversation: { request: action.text, replies: [] },
+          activeLedgerDoc: 'request',
+          replyPanelOpen: false,
+          pendingReplyAnalysis: null,
+          replyUndoSnapshot: null,
+          replyToast: null,
+          replyChangedDecisions: [],
+          appliedReplies: [],
+          answeredQuestionIds: [],
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Could not analyse the sample request.';
@@ -366,6 +449,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           aiEnhanced: null,
           view: keepEdits ? state.view === 'guide' ? 'review' : state.view : VIEW_AFTER_REVIEW,
           guide: null,
+          conversation: { request: state.composerText, replies: [] },
+          activeLedgerDoc: 'request',
+          replyPanelOpen: false,
+          pendingReplyAnalysis: null,
+          replyUndoSnapshot: null,
+          replyToast: null,
+          replyChangedDecisions: [],
+          appliedReplies: [],
+          answeredQuestionIds: [],
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -483,6 +575,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           aiEnhanced: null,
           view: VIEW_AFTER_REVIEW,
           guide: null,
+          conversation: { request: sliced, replies: [] },
+          activeLedgerDoc: 'request',
+          replyPanelOpen: false,
+          pendingReplyAnalysis: null,
+          replyUndoSnapshot: null,
+          replyToast: null,
+          replyChangedDecisions: [],
+          appliedReplies: [],
+          answeredQuestionIds: [],
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -563,6 +664,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ? updateDraft(state, (d) => addChecklistItem(d, action.text.trim()))
         : state;
 
+    case 'MOVE_CHECKLIST_PHASE':
+      return updateDraft(state, (d) => moveChecklistItem(d, action.id, action.to));
+
     case 'CLARIFY_REVIEW_ITEM': {
       if (!state.draft) return state;
       const existingId = state.reviewChecklistIds[action.findingId];
@@ -622,6 +726,164 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'MOVE_QUESTION':
       return updateDraft(state, (d) => moveQuestion(d, action.id, action.delta));
 
+    case 'RECORD_SENT_QUESTIONS':
+      return state.draft
+        ? {
+            ...state,
+            draft: recordSentQuestions(state.draft),
+          }
+        : state;
+
+    case 'OPEN_REPLY_PANEL':
+      return state.reviewed && state.draft
+        ? {
+            ...state,
+            replyPanelOpen: true,
+            pendingReplyAnalysis: null,
+            copyFeedback: IDLE_COPY,
+          }
+        : state;
+
+    case 'CLOSE_REPLY_PANEL':
+      return {
+        ...state,
+        replyPanelOpen: false,
+        pendingReplyAnalysis: null,
+      };
+
+    case 'SET_REPLY_ANALYSIS':
+      return state.reviewed && state.draft
+        ? {
+            ...state,
+            pendingReplyAnalysis: action.analysis,
+            replyPanelOpen: action.analysis !== null || state.replyPanelOpen,
+          }
+        : state;
+
+    case 'APPLY_REPLY': {
+      if (!state.reviewed || !state.draft) return state;
+      if (action.analysis.duplicateOf !== undefined || !action.analysis.text.trim()) {
+        return state;
+      }
+      const currentConv: Conversation = state.conversation ?? { request: state.reviewed.text, replies: [] };
+      const currentReview = deriveReview(state.reviewed, state.aiEnhanced);
+      if (!currentReview) return state;
+
+      const snapshot: ReplyUndoSnapshot = {
+        conversation: cloneValue(currentConv),
+        reviewed: cloneValue({
+          text: state.reviewed.text,
+          findingChanges: state.reviewed.findingChanges,
+          replyBaseReview: state.reviewed.replyBaseReview ?? currentReview,
+          replyReview: state.reviewed.replyReview ?? currentReview,
+        }),
+        draft: cloneValue(state.draft),
+        replyChangedDecisions: [...state.replyChangedDecisions],
+        appliedReplies: cloneValue(state.appliedReplies),
+        answeredQuestionIds: [...state.answeredQuestionIds],
+        activeLedgerDoc: state.activeLedgerDoc,
+      };
+
+      const choices = action.choices ?? {};
+      const applyFn = action.runner?.applyReply ?? getReplyEngine().applyReply;
+      const result = applyFn(
+        currentConv,
+        currentReview,
+        state.draft,
+        action.analysis,
+        action.acceptedIds,
+        choices,
+      );
+
+      const acceptedSet = new Set(action.acceptedIds);
+      const appliedChanges = action.analysis.changes.filter((c) => {
+        if (!acceptedSet.has(c.id)) return false;
+        if (c.kind === 'restates') return false;
+        if (c.touchesEditedField && (choices[c.id] ?? 'keep-mine') === 'keep-mine') return false;
+        return true;
+      });
+      const newlyChangedDecisions = appliedChanges.map((c) => c.decision);
+      const nextChangedDecisions = [...new Set([...state.replyChangedDecisions, ...newlyChangedDecisions])];
+      const nextAnsweredIds = [
+        ...new Set([
+          ...state.answeredQuestionIds,
+          ...appliedChanges.map((c) => c.answersQuestionId).filter((id): id is string => Boolean(id)),
+        ]),
+      ];
+
+      const record: StoredAppliedReply = {
+        replyIndex: action.analysis.replyIndex,
+        analysis: cloneValue(action.analysis),
+        acceptedIds: [...action.acceptedIds],
+        choices: { ...choices },
+        changedDecisions: [...new Set(newlyChangedDecisions)],
+        summaries: appliedChanges.map((c) => ({
+          id: c.id,
+          decision: c.decision,
+          kind: c.kind,
+          beforeValue: c.before.value,
+          afterValue: c.after.value,
+        })),
+      };
+
+      return {
+        ...state,
+        conversation: result.conversation,
+        reviewed: {
+          ...state.reviewed,
+          replyBaseReview: result.review,
+          replyReview: result.review,
+        },
+        draft: result.draft,
+        replyPanelOpen: false,
+        pendingReplyAnalysis: null,
+        replyUndoSnapshot: snapshot,
+        replyToast: {
+          replyIndex: action.analysis.replyIndex,
+          message: `Brief updated from reply ${action.analysis.replyIndex}`,
+          canUndo: true,
+        },
+        replyChangedDecisions: nextChangedDecisions,
+        appliedReplies: [...state.appliedReplies, record],
+        answeredQuestionIds: nextAnsweredIds,
+        copyFeedback: IDLE_COPY,
+      };
+    }
+
+    case 'UNDO_REPLY': {
+      const snap = state.replyUndoSnapshot;
+      if (!snap) return state;
+      return {
+        ...state,
+        conversation: snap.conversation,
+        reviewed: snap.reviewed,
+        draft: snap.draft,
+        replyChangedDecisions: snap.replyChangedDecisions,
+        appliedReplies: snap.appliedReplies,
+        answeredQuestionIds: snap.answeredQuestionIds,
+        activeLedgerDoc: snap.activeLedgerDoc,
+        replyUndoSnapshot: null,
+        replyToast: {
+          replyIndex: 0,
+          message: 'Reply changes undone',
+          canUndo: false,
+        },
+        copyFeedback: IDLE_COPY,
+      };
+    }
+
+    case 'DISMISS_REPLY_TOAST':
+      return { ...state, replyToast: null };
+
+    case 'SET_ACTIVE_LEDGER_DOC':
+      return { ...state, activeLedgerDoc: action.doc };
+
+    case 'OPEN_DEVICE_CHECK':
+      return { ...state, deviceCheckOpen: true };
+
+    case 'CLOSE_DEVICE_CHECK':
+      return { ...state, deviceCheckOpen: false };
+
     case 'SET_COPY_FEEDBACK':
       return { ...state, copyFeedback: action.feedback };
 
@@ -638,6 +900,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...INITIAL_STATE,
         storageOk: state.storageOk,
+        deviceCheckOpen: state.deviceCheckOpen,
       };
 
     case 'RESTORE_SESSION': {
@@ -650,21 +913,58 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         const hadAiChanges = rulesOnlyChanges.length !== action.session.findingChanges.length;
         const effectiveReview =
           rulesOnlyChanges.length > 0 ? applyFindingChanges(baseReview, rulesOnlyChanges) : baseReview;
+
+        const storedApplied = action.session.appliedReplies ?? [];
+        let conv: Conversation = { request: action.session.request, replies: [] };
+        let rev: Review = effectiveReview;
+        let workingDraft = action.session.draft;
+        const applyFn = action.runner?.applyReply ?? getReplyEngine().applyReply;
+
+        if (storedApplied.length > 0) {
+          for (const entry of storedApplied) {
+            const out = applyFn(conv, rev, workingDraft, entry.analysis, entry.acceptedIds, entry.choices);
+            conv = out.conversation;
+            rev = out.review;
+          }
+        } else if (action.session.conversation && action.session.conversation.replies.length > 0) {
+          conv = action.session.conversation;
+          rev = { ...effectiveReview, replies: conv.replies };
+        }
+
         const restoredDraft = hadAiChanges
-          ? rebaseDraft(action.session.draft, effectiveReview)
-          : action.session.draft;
+          ? rebaseDraft(workingDraft, rev)
+          : workingDraft;
+        const answeredQuestionIds = storedApplied.flatMap((entry) =>
+          entry.analysis.changes
+            .filter(
+              (c) =>
+                entry.acceptedIds.includes(c.id) &&
+                !(c.touchesEditedField && (entry.choices[c.id] ?? 'keep-mine') === 'keep-mine'),
+            )
+            .map((c) => c.answersQuestionId)
+            .filter((id): id is string => Boolean(id)),
+        );
+
         return {
           ...INITIAL_STATE,
           composerText: action.session.request,
           reviewed: {
             text: action.session.request,
             findingChanges: rulesOnlyChanges,
+            ...(storedApplied.length > 0 || conv.replies.length > 0
+              ? { replyBaseReview: rev, replyReview: rev }
+              : {}),
           },
           draft: restoredDraft,
           storageOk: state.storageOk,
           activeTab: state.activeTab,
           // A reload lands where the person was; sessions saved before steps existed open the editor.
           view: action.session.view ?? 'editor',
+          conversation: conv,
+          appliedReplies: storedApplied,
+          replyChangedDecisions: action.session.replyChangedDecisions ?? [],
+          answeredQuestionIds: [...new Set(answeredQuestionIds)],
+          activeLedgerDoc: action.session.activeLedgerDoc ?? 'request',
         };
       } catch {
         return state;

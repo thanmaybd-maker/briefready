@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { SAMPLES, type DecisionKey } from '../engine';
+import { SAMPLES, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
-import { clearSession } from '../utils/storage';
+import { clearSession, loadSession, saveSession, shouldPersistSession } from '../utils/storage';
 import { BriefPanel } from './BriefPanel';
 import { copyText } from '../utils/clipboard';
 import { Composer } from './Composer';
+import { DeviceCheckPanel } from './DeviceCheckPanel';
 import { ExportBar } from './ExportBar';
 import { GuidedReview } from './GuidedReview';
 import { decisionChanges } from './changes';
@@ -14,6 +15,9 @@ import { ProofLedger } from './ProofLedger';
 import { Questions } from './Questions';
 import { ReadinessStrip } from './ReadinessStrip';
 import { ChecklistPanel } from './ChecklistPanel';
+import { ReplyPanel } from './ReplyPanel';
+import { ReplyReview } from './ReplyReview';
+import { getReplyEngine } from './replyRunner';
 import { ResultsTabs, TAB_ORDER } from './ResultsTabs';
 import { appReducer, deriveReview, INITIAL_STATE, isResultStale, type ResultsTab } from './state';
 import { StatusBanners } from './StatusBanners';
@@ -91,16 +95,50 @@ export function App() {
   const localSettled = useLocalAiSettled(localAi, state.reviewed?.text ?? null);
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const prevViewRef = useRef(state.view);
+  const didHydrateRef = useRef(false);
   useEffect(() => {
     if (state.view === 'editor' && prevViewRef.current !== 'editor') draftHeadingRef.current?.focus();
     prevViewRef.current = state.view;
   }, [state.view]);
 
-  // Ordinary browser refresh starts fresh on the blank paste-request first page without replaying
-  // the intro (clears only the transient active brief key, preserving intro-seen and exports).
+  // Restore saved Round 3 multi-reply / Launch-Later session on mount; clear ordinary drafts on refresh.
   useEffect(() => {
-    clearSession();
+    const loaded = loadSession();
+    if (loaded.data && shouldPersistSession(loaded.data.conversation, loaded.data.draft)) {
+      dispatch({ type: 'RESTORE_SESSION', session: loaded.data });
+    } else {
+      clearSession();
+    }
+    didHydrateRef.current = true;
   }, []);
+
+  useEffect(() => {
+    if (!didHydrateRef.current) return;
+    if (state.reviewed && state.draft && shouldPersistSession(state.conversation, state.draft)) {
+      const ok = saveSession({
+        request: state.reviewed.text,
+        draft: state.draft,
+        findingChanges: state.reviewed.findingChanges,
+        view: state.view === 'guide' ? 'review' : state.view,
+        conversation: state.conversation ?? { request: state.reviewed.text, replies: [] },
+        appliedReplies: state.appliedReplies,
+        replyChangedDecisions: state.replyChangedDecisions,
+        activeLedgerDoc: state.activeLedgerDoc,
+      });
+      if (!ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
+    } else {
+      clearSession();
+    }
+  }, [
+    state.activeLedgerDoc,
+    state.appliedReplies,
+    state.conversation,
+    state.draft,
+    state.replyChangedDecisions,
+    state.reviewed,
+    state.storageOk,
+    state.view,
+  ]);
 
   // Ask the browser to confirm before reloading or leaving whenever the user has active work.
   const hasWorkToLose = Boolean(state.reviewed) || state.composerText.trim().length > 0;
@@ -213,6 +251,11 @@ export function App() {
   const handleSelectQuoteFromFindings = (findingId: string, offset: number, originId: string) => {
     setReturnBriefFocusId(originId);
     setMobileOriginalOpen(true);
+    const finding = review?.findings.find((f) => f.id === findingId);
+    const matchingSpan = finding?.spans.find((s) => s.start === offset) ?? finding?.spans[0];
+    if (matchingSpan && matchingSpan.doc !== state.activeLedgerDoc) {
+      dispatch({ type: 'SET_ACTIVE_LEDGER_DOC', doc: matchingSpan.doc });
+    }
     dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
     window.requestAnimationFrame(() => revealLedgerSpan(offset));
   };
@@ -220,8 +263,25 @@ export function App() {
   const handleTraceFromBrief = (findingId: string, returnElId: string) => {
     setReturnBriefFocusId(returnElId);
     setMobileOriginalOpen(true);
+    const finding = review?.findings.find((f) => f.id === findingId);
+    const firstDoc = finding?.spans[0]?.doc;
+    if (firstDoc && firstDoc !== state.activeLedgerDoc) {
+      dispatch({ type: 'SET_ACTIVE_LEDGER_DOC', doc: firstDoc });
+    }
     dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
     window.requestAnimationFrame(() => revealLedgerSpan());
+  };
+
+  const handleCheckReply = (replyText: string) => {
+    if (!review || !state.draft) return;
+    const conv = state.conversation ?? { request: review.request, replies: [] };
+    const analysis: ReplyAnalysis = getReplyEngine().analyzeReply(conv, review, state.draft, replyText);
+    dispatch({ type: 'SET_REPLY_ANALYSIS', analysis });
+  };
+
+  const handleApplyReply = (acceptedIds: string[], choices: Record<string, EditChoice>) => {
+    if (!state.pendingReplyAnalysis) return;
+    dispatch({ type: 'APPLY_REPLY', analysis: state.pendingReplyAnalysis, acceptedIds, choices });
   };
 
   const handleBackFromLedger = (findingId: string) => {
@@ -433,12 +493,39 @@ export function App() {
             <span className="masthead__subtitle">Evidence-first project brief review</span>
           </div>
           <div className="masthead__actions">
-            <AiStatus readiness={readiness} />
+            <AiStatus readiness={readiness} onOpenDeviceCheck={() => dispatch({ type: 'OPEN_DEVICE_CHECK' })} />
           </div>
         </div>
       </header>
 
       <main id="main-workspace" className="container desk">
+        {state.deviceCheckOpen ? (
+          <DeviceCheckPanel onClose={() => dispatch({ type: 'CLOSE_DEVICE_CHECK' })} />
+        ) : null}
+        {state.replyToast ? (
+          <div className="reply-toast" role="status" aria-live="polite">
+            <span className="reply-toast__msg">{state.replyToast.message}</span>
+            <div className="reply-toast__actions">
+              {state.replyToast.canUndo ? (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--small"
+                  onClick={() => dispatch({ type: 'UNDO_REPLY' })}
+                >
+                  Undo
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn--quiet btn--small"
+                aria-label="Dismiss update notice"
+                onClick={() => dispatch({ type: 'DISMISS_REPLY_TOAST' })}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ) : null}
         <StatusBanners
           storageOk={state.storageOk}
           engineError={state.engineError}
@@ -509,6 +596,20 @@ export function App() {
               </div>
             </aside>
           </div>
+        ) : state.pendingReplyAnalysis ? (
+          <ReplyReview
+            requestText={review.request}
+            draft={state.draft}
+            analysis={state.pendingReplyAnalysis}
+            appliedReplies={state.appliedReplies}
+            onApply={handleApplyReply}
+            onCancel={() => dispatch({ type: 'CLOSE_REPLY_PANEL' })}
+          />
+        ) : state.replyPanelOpen ? (
+          <ReplyPanel
+            onCheckReply={handleCheckReply}
+            onCancel={() => dispatch({ type: 'CLOSE_REPLY_PANEL' })}
+          />
         ) : state.view !== 'editor' ? (
           <div className="guided-wrap">
             <GuidedReview
@@ -518,6 +619,9 @@ export function App() {
               guide={state.guide}
               reviewSeq={state.reviewSeq}
               finishedReview={finishedReview}
+              replyChangedDecisions={state.replyChangedDecisions}
+              answeredQuestionIds={state.answeredQuestionIds}
+              hasAppliedReplies={state.appliedReplies.length > 0}
               onDismissFinished={() => setFinishedReview(false)}
               dispatch={dispatch}
               localAi={localAi}
@@ -708,6 +812,7 @@ export function App() {
                   nextQuestion={nextQuestion}
                   includedQuestionsCount={includedQuestionsCount}
                   finishedReview={finishedReview}
+                  replyChangedDecisions={state.replyChangedDecisions}
                   onOpenQuestionsTab={() => handleEditorStep('questions')}
                   onOpenChecklistTab={() => handleEditorStep('checklist')}
                   checklistCount={checklistCount}
@@ -748,6 +853,7 @@ export function App() {
                   onToggleChecklist={(id) => dispatch({ type: 'TOGGLE_CHECKLIST', id })}
                   onEditChecklist={(id, text) => dispatch({ type: 'EDIT_CHECKLIST', id, text })}
                   onAddChecklist={(text) => dispatch({ type: 'ADD_CHECKLIST', text })}
+                  onMoveChecklistPhase={(id, to) => dispatch({ type: 'MOVE_CHECKLIST_PHASE', id, to })}
                   onRemoveChecklist={(id) => dispatch({ type: 'REMOVE_CHECKLIST', id })}
                   onBackToBrief={() => handleEditorStep('brief')}
                   onNextToQuestions={() => handleEditorStep('questions')}
@@ -761,12 +867,16 @@ export function App() {
                   draft={state.draft}
                   review={review}
                   isStale={stale}
+                  answeredQuestionIds={state.answeredQuestionIds}
+                  hasAppliedReplies={state.appliedReplies.length > 0}
                   onEditQuestion={(id, text) => dispatch({ type: 'EDIT_QUESTION', id, text })}
                   onToggleQuestion={(id) => dispatch({ type: 'TOGGLE_QUESTION', id })}
                   onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
                   onRemoveQuestion={(id) => dispatch({ type: 'REMOVE_QUESTION', id })}
                   onMoveQuestion={(id, delta) => dispatch({ type: 'MOVE_QUESTION', id, delta })}
                   onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
+                  onRecordSentQuestions={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
+                  onOpenReplyPanel={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
                   onBackToBrief={() => handleEditorStep('checklist')}
                   onNextToFindings={() => handleEditorStep('findings')}
                 />
@@ -809,6 +919,9 @@ export function App() {
                 onVisitSpan={revealLedgerSpan}
                 mobileExpanded={mobileOriginalOpen}
                 pointingDecision={pointingDecision}
+                conversation={state.conversation}
+                activeDoc={state.activeLedgerDoc}
+                onSelectDoc={(doc) => dispatch({ type: 'SET_ACTIVE_LEDGER_DOC', doc })}
                 onApplyPointedText={handleApplyPointedText}
                 onCancelPointing={() => setPointingDecision(null)}
                 onCloseMobile={() => setMobileOriginalOpen(false)}

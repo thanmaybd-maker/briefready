@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, scopeOf, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
@@ -28,6 +28,9 @@ interface Props {
   guide: GuideState | null;
   reviewSeq: number;
   finishedReview?: boolean;
+  replyChangedDecisions?: DecisionKey[];
+  answeredQuestionIds?: string[];
+  hasAppliedReplies?: boolean;
   onDismissFinished?: () => void;
   dispatch: Dispatch<AppAction>;
   localAi: LocalAiState;
@@ -80,7 +83,7 @@ function checkedSuggestions(review: Review, options: string[], decision: Decisio
 }
 
 
-function CopyButton({ label, text, primary, iconKind }: { label: string; text: () => string; primary?: boolean; iconKind?: ExportIconKind }) {
+function CopyButton({ label, text, primary, iconKind, onCopyClick }: { label: string; text: () => string; primary?: boolean; iconKind?: ExportIconKind; onCopyClick?: () => void }) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const [manualText, setManualText] = useState('');
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -97,6 +100,7 @@ function CopyButton({ label, text, primary, iconKind }: { label: string; text: (
         className={`btn ${primary ? 'btn--primary' : 'btn--secondary'}${iconKind ? ' btn--with-icons' : ''}`}
         data-done={state === 'copied' ? 'true' : undefined}
         onClick={async () => {
+          onCopyClick?.();
           const value = text();
           const result = await copyText(value);
           setManualText(value);
@@ -119,7 +123,17 @@ function CopyButton({ label, text, primary, iconKind }: { label: string; text: (
 export function GuidedReview(props: Props) {
   if (props.view === 'guide' && props.guide) return <GuideStep {...props} guide={props.guide} />;
   if (props.view === 'changes') return <ChangesPage draft={props.draft} review={props.review} dispatch={props.dispatch} />;
-  if (props.view === 'ask') return <AskPage draft={props.draft} review={props.review} dispatch={props.dispatch} />;
+  if (props.view === 'ask') {
+    return (
+      <AskPage
+        draft={props.draft}
+        review={props.review}
+        dispatch={props.dispatch}
+        answeredQuestionIds={props.answeredQuestionIds}
+        hasAppliedReplies={props.hasAppliedReplies}
+      />
+    );
+  }
   return <BriefPage {...props} />;
 }
 
@@ -134,7 +148,19 @@ interface Row {
   custom?: boolean;
 }
 
-function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismissFinished, dispatch, localAi, readiness, settled, onEditRequest }: Props) {
+function BriefPage({
+  review,
+  draft,
+  reviewSeq,
+  finishedReview = false,
+  replyChangedDecisions = [],
+  onDismissFinished,
+  dispatch,
+  localAi,
+  readiness,
+  settled,
+  onEditRequest,
+}: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const finishHeadingRef = useRef<HTMLHeadingElement>(null);
   const cloud = useCloudEnabled();
@@ -219,6 +245,47 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
     if (customRow) rows = [...rows, customRow];
     return { key, field, rows };
   }).filter((x): x is NonNullable<typeof x> => x !== null), [draft, review]);
+
+  const laterByKey = useMemo(() => {
+    const out = new Map<DecisionKey, { value: string; quote?: string }[]>();
+    const findingsById = new Map(review.findings.map((f) => [f.id, f]));
+    const movedToLaunch = new Set(
+      draft.checklist
+        .filter((c) => c.movedByPerson && scopeOf(c) === 'launch')
+        .map((c) => c.text.trim().toLowerCase()),
+    );
+    for (const b of review.brief) {
+      const entries = (b.later ?? [])
+        .filter((l) => !(b.key === 'features' && movedToLaunch.has(l.value.trim().toLowerCase())))
+        .map((l) => ({
+          value: l.value,
+          quote: l.findingIds[0] ? findingsById.get(l.findingIds[0])?.spans[0]?.text : undefined,
+        }));
+      if (entries.length) out.set(b.key, entries);
+    }
+    const existingFeatures = out.get('features') ?? [];
+    const seen = new Set(existingFeatures.map((e) => e.value.trim().toLowerCase()));
+    const reviewChecklistById = new Map((review.checklist ?? []).map((c) => [c.id, c]));
+    for (const c of draft.checklist) {
+      if (c.open || c.kind === 'exclusion' || c.kind === 'responsibility' || c.kind === 'constraint') continue;
+      if (scopeOf(c) !== 'later') continue;
+      const norm = c.text.trim().toLowerCase();
+      if (!norm || seen.has(norm)) continue;
+      seen.add(norm);
+      const fid = reviewChecklistById.get(c.id)?.findingIds[0];
+      existingFeatures.push({
+        value: c.text,
+        quote: fid ? findingsById.get(fid)?.spans[0]?.text : undefined,
+      });
+    }
+    if (existingFeatures.length) out.set('features', existingFeatures);
+    return out;
+  }, [draft.checklist, review.brief, review.checklist, review.findings]);
+
+  const laterOnlyKeys = useMemo(
+    () => ORDER.filter((key) => !decided.some((d) => d.key === key) && (laterByKey.get(key)?.length ?? 0) > 0),
+    [decided, laterByKey],
+  );
 
   const open = draft.questions.filter((q) => q.included && q.text.trim());
   // A suggestion whose quote overlaps something already confirmed repeats it (often with invented detail), so it is not shown.
@@ -495,9 +562,23 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
                           </li>
                         ))}
                       </ul>
+                      {(laterByKey.get(key)?.length ?? 0) > 0 ? (
+                        <div className="brief-later-row">
+                          <span className="brief-later-row__label">Later (phase 2):</span>
+                          <ul className="brief-later-row__list">
+                            {laterByKey.get(key)!.map((l, i) => (
+                              <li key={`${key}-later-${i}`} className="brief-later-row__item">
+                                <span>{l.value}</span>
+                                {l.quote ? <q className="bp-row__quote">{l.quote}</q> : null}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
                       <span className="bp-row__meta">
                         {field.decidedByAi ? <span className="brief-tag brief-tag--ai">{decidedTag(field.decidedBy)}</span> : null}
                         {field.customWording && !rows.some((r) => r.custom) ? <span className="brief-tag brief-tag--custom">Custom wording</span> : null}
+                        {replyChangedDecisions.includes(key) ? <span className="brief-tag brief-tag--reply">From client reply</span> : null}
                         {!field.decidedByAi && field.answeredInReview ? <span className="brief-tag">Your answer</span> : null}
                         {!field.decidedByAi && !field.answeredInReview && !field.customWording && field.edited ? <span className="brief-tag">Edited</span> : null}
                         <details className="why-chosen">
@@ -515,6 +596,24 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
                       </span>
                     </>
                   )}
+                </dd>
+              </div>
+            ))}
+            {laterOnlyKeys.map((key) => (
+              <div className="bp-row" key={`${key}-later-only`}>
+                <dt className="bp-row__label">{TITLE[key]}</dt>
+                <dd className="bp-row__body">
+                  <div className="brief-later-row">
+                    <span className="brief-later-row__label">Later (phase 2):</span>
+                    <ul className="brief-later-row__list">
+                      {laterByKey.get(key)!.map((l, i) => (
+                        <li key={`${key}-lo-${i}`} className="brief-later-row__item">
+                          <span>{l.value}</span>
+                          {l.quote ? <q className="bp-row__quote">{l.quote}</q> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </dd>
               </div>
             ))}
@@ -584,7 +683,12 @@ function BriefPage({ review, draft, reviewSeq, finishedReview = false, onDismiss
               </li>
             ))}
           </ol>
-          <CopyButton label="Copy questions for client" iconKind="client" text={() => clientMessage(draft)} />
+          <CopyButton
+            label="Copy questions for client"
+            iconKind="client"
+            onCopyClick={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
+            text={() => clientMessage(draft)}
+          />
         </section>
       ) : null}
 

@@ -12,12 +12,16 @@ interface QuestionsProps {
   draft: Draft;
   review: Review;
   isStale: boolean;
+  answeredQuestionIds?: string[];
+  hasAppliedReplies?: boolean;
   onEditQuestion: (id: string, text: string) => void;
   onToggleQuestion: (id: string) => void;
   onAddQuestion: (text: string) => void;
   onRemoveQuestion: (id: string) => void;
   onMoveQuestion: (id: string, delta: -1 | 1) => void;
   onCopyFeedback: (feedback: CopyFeedback) => void;
+  onRecordSentQuestions?: () => void;
+  onOpenReplyPanel?: () => void;
   onBackToBrief?: () => void;
   onNextToFindings?: () => void;
 }
@@ -26,12 +30,16 @@ export function Questions({
   draft,
   review,
   isStale,
+  answeredQuestionIds = [],
+  hasAppliedReplies = false,
   onEditQuestion,
   onToggleQuestion,
   onAddQuestion,
   onRemoveQuestion,
   onMoveQuestion,
   onCopyFeedback,
+  onRecordSentQuestions,
+  onOpenReplyPanel,
   onBackToBrief,
   onNextToFindings,
 }: QuestionsProps) {
@@ -39,6 +47,7 @@ export function Questions({
   const quotesById = new Map([...review.questions, ...(review.laterQuestions ?? [])].map((q) => [q.id, q.quotes]));
 
   const handleCopyMessage = async () => {
+    onRecordSentQuestions?.();
     const msg = questionsMessage(draft);
     const res = await copyText(msg);
     if (res === 'copied') {
@@ -74,6 +83,16 @@ export function Questions({
             <span>Copy as message</span>
             <ExportIconCluster kind="client" />
           </button>
+          {onOpenReplyPanel ? (
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={isStale}
+              onClick={onOpenReplyPanel}
+            >
+              Client reply
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -109,6 +128,13 @@ export function Questions({
                     </label>
                     {q.tier ? <span className={`tier-tag tier-tag--${q.tier}`}>{q.tier}</span> : null}
                     <strong>{topicTitle}</strong>
+                    {hasAppliedReplies ? (
+                      answeredQuestionIds.includes(q.id) ? (
+                        <span className="tag-inline tag-inline--reply">Answered</span>
+                      ) : q.included ? (
+                        <span className="tag-inline">Still open</span>
+                      ) : null
+                    ) : null}
                     {q.edited ? <span className="tag-inline tag-inline--edited">Edited by you</span> : null}
                   </div>
 

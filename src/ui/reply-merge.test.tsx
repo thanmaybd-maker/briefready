@@ -1,0 +1,286 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
+import { cleanup, render, screen, within, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { analyze, recordSentQuestions, type Review } from '../engine';
+import { MOCK_REPLY, MOCK_REQUEST, mockReplyScenario } from '../engine/__fixtures__/reply-mock';
+import { App } from './App';
+import { ProofLedger } from './ProofLedger';
+import { ReplyReview } from './ReplyReview';
+import { appReducer, deriveReview, INITIAL_STATE } from './state';
+
+function cloneJson<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
+describe('Improvement 1 — Client reply merge UI & reducer', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    delete window.__briefReadyReplyEngine;
+  });
+
+  it('tracks Keep-my-wording vs Use-clients-answer and Undo restores deep-equal pre-merge state', () => {
+    const scenario = mockReplyScenario();
+    const touchedAnalysis = cloneJson(scenario.analysis);
+    touchedAnalysis.changes[0]!.touchesEditedField = true;
+    const unclearChange = cloneJson(touchedAnalysis.changes[0]!);
+    unclearChange.id = 'reply-1:budget:99-105';
+    unclearChange.decision = 'budget';
+    unclearChange.kind = 'unclear';
+    unclearChange.defaultAccept = false;
+    touchedAnalysis.changes.push(unclearChange);
+
+    let s = appReducer(INITIAL_STATE, { type: 'LOAD_SAMPLE', text: MOCK_REQUEST });
+    s = appReducer(s, { type: 'EDIT_FIELD', key: 'pages', value: 'Custom 6 core pages' });
+    s = appReducer(s, { type: 'RECORD_SENT_QUESTIONS' });
+
+    const preDraft = cloneJson(s.draft!);
+    const preReview = cloneJson(deriveReview(s.reviewed, s.aiEnhanced));
+
+    const runner = {
+      applyReply: (
+        conv: typeof scenario.conversation,
+        rev: Review,
+        dr: typeof scenario.draft,
+        an: typeof touchedAnalysis,
+        accepted: string[],
+        choices: Record<string, 'keep-mine' | 'use-client'> = {},
+      ) => {
+        const nextRev: Review = {
+          ...rev,
+          replies: [...conv.replies, { index: an.replyIndex, text: an.text }],
+        };
+        const nextDraft = {
+          ...dr,
+          fields: dr.fields.map((f) => {
+            if (f.key === 'pages' && accepted.includes(an.changes[0]!.id) && choices[an.changes[0]!.id] === 'use-client') {
+              return { ...f, value: '5 pages' };
+            }
+            if (f.key === 'deadline' && accepted.includes(an.changes[1]!.id)) {
+              return { ...f, value: '20 December 2026' };
+            }
+            return f;
+          }),
+        };
+        return {
+          conversation: { ...conv, replies: [...conv.replies, { index: an.replyIndex, text: an.text }] },
+          review: nextRev,
+          draft: nextDraft,
+        };
+      },
+    };
+
+    // Apply with keep-mine on pages + deadline accepted -> manual edit is NOT overwritten
+    const afterKeep = appReducer(s, {
+      type: 'APPLY_REPLY',
+      analysis: touchedAnalysis,
+      acceptedIds: [touchedAnalysis.changes[0]!.id, touchedAnalysis.changes[1]!.id],
+      choices: { [touchedAnalysis.changes[0]!.id]: 'keep-mine' },
+      runner,
+    });
+
+    expect(afterKeep.draft?.fields.find((f) => f.key === 'pages')?.value).toBe('Custom 6 core pages');
+    expect(afterKeep.draft?.fields.find((f) => f.key === 'deadline')?.value).toBe('20 December 2026');
+    expect(afterKeep.replyChangedDecisions).toContain('deadline');
+    expect(afterKeep.replyChangedDecisions).not.toContain('pages');
+    expect(afterKeep.replyToast?.message).toBe('Brief updated from reply 1');
+
+    // Undo restores exact pre-merge draft and review deep-equally; 2nd undo is a safe no-op
+    const afterUndo = appReducer(afterKeep, { type: 'UNDO_REPLY' });
+    expect(afterUndo.draft).toEqual(preDraft);
+    expect(deriveReview(afterUndo.reviewed, afterUndo.aiEnhanced)).toEqual(preReview);
+    expect(afterUndo.replyToast?.canUndo).toBe(false);
+
+    const afterSecondUndo = appReducer(afterUndo, { type: 'UNDO_REPLY' });
+    expect(afterSecondUndo.draft).toEqual(preDraft);
+  });
+
+  it('ReplyReview renders 3 columns, Keep my wording default, unmatched clauses, and duplicate banner', async () => {
+    const user = userEvent.setup();
+    const scenario = mockReplyScenario();
+    const richAnalysis = cloneJson(scenario.analysis);
+    richAnalysis.changes[0]!.touchesEditedField = true;
+    richAnalysis.changes.push({
+      id: 'reply-1:budget:95-100',
+      decision: 'budget',
+      kind: 'unclear',
+      before: { value: null, label: 'missing', findingIds: [], quotes: [] },
+      after: { value: 'unclear note', label: 'unclear' },
+      quotes: [{ doc: 'reply-1', start: 0, end: 5, text: '1. ye' }],
+      reason: 'Unclear phrasing needs confirmation.',
+      touchesEditedField: false,
+      defaultAccept: false,
+    });
+    richAnalysis.unmatched = [{ doc: 'reply-1', start: 0, end: 19, text: '1. yes 5 pages is fine'.slice(0, 19) }];
+
+    const onApply = vi.fn();
+    render(
+      <ReplyReview
+        requestText={MOCK_REQUEST}
+        draft={scenario.draft}
+        analysis={richAnalysis}
+        appliedReplies={[]}
+        onApply={onApply}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Original request' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Changes' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Client reply 1' })).toBeTruthy();
+
+    expect(screen.getAllByText(/^Answers question/i).length).toBeGreaterThan(0);
+    expect(screen.getByText('Resolves conflict')).toBeTruthy();
+    expect(screen.getByText('Removes')).toBeTruthy();
+    expect(screen.getByText('Moves to later')).toBeTruthy();
+    expect(screen.getByText('Unclear')).toBeTruthy();
+
+    // Unclear defaults to unchecked while defaultAccept=true items start checked
+    const unclearBox = document.getElementById('accept-change-reply-1:budget:95-100') as HTMLInputElement;
+    expect(unclearBox.checked).toBe(false);
+
+    // Edited field defaults to Keep my wording
+    const keepRadio = screen.getByRole('radio', { name: /Keep my wording/i }) as HTMLInputElement;
+    expect(keepRadio.checked).toBe(true);
+
+    // Unmatched clause is visible and never hidden
+    expect(screen.getByText('Not matched to a question')).toBeTruthy();
+
+    // Quote click highlights matching text
+    await user.click(screen.getAllByRole('button', { name: /5 pages is fine/i })[0]!);
+    expect(document.querySelectorAll('#reply-rep-active-span').length).toBeGreaterThan(0);
+
+    // Single-click Apply guard: double click triggers only 1 call
+    const applyBtn = screen.getByRole('button', { name: /Apply 5 changes/i });
+    fireEvent.click(applyBtn);
+    fireEvent.click(applyBtn);
+    expect(onApply).toHaveBeenCalledTimes(1);
+
+    // Duplicate paste renders clean duplicate banner
+    cleanup();
+    render(
+      <ReplyReview
+        requestText={MOCK_REQUEST}
+        draft={scenario.draft}
+        analysis={{
+          replyIndex: 1,
+          text: MOCK_REPLY,
+          changes: [],
+          unmatched: [],
+          duplicateOf: 1,
+          stillOpenQuestionIds: [],
+        }}
+        appliedReplies={[]}
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/This reply is already merged/i)).toBeTruthy();
+  });
+
+  it('ProofLedger switches between Request and Reply 1 chips cleanly', async () => {
+    const user = userEvent.setup();
+    const baseReview = analyze(MOCK_REQUEST);
+    const conv = {
+      request: MOCK_REQUEST,
+      replies: [{ index: 1, text: MOCK_REPLY }],
+    };
+    let doc: 'request' | `reply-${number}` = 'request';
+    const onSelectDoc = vi.fn((next: 'request' | `reply-${number}`) => {
+      doc = next;
+    });
+
+    const { rerender } = render(
+      <ProofLedger
+        review={{ ...baseReview, replies: conv.replies }}
+        selectedFindingId={null}
+        returnToFindingId={null}
+        conversation={conv}
+        activeDoc={doc}
+        onSelectDoc={onSelectDoc}
+        onSelectFinding={vi.fn()}
+        onBackToFinding={vi.fn()}
+      />,
+    );
+
+    const chips = screen.getByRole('group', { name: 'Conversation messages' });
+    await user.click(within(chips).getByRole('button', { name: 'Reply 1' }));
+    expect(onSelectDoc).toHaveBeenCalledWith('reply-1');
+
+    rerender(
+      <ProofLedger
+        review={{ ...baseReview, replies: conv.replies }}
+        selectedFindingId={null}
+        returnToFindingId={null}
+        conversation={conv}
+        activeDoc="reply-1"
+        onSelectDoc={onSelectDoc}
+        onSelectFinding={vi.fn()}
+        onBackToFinding={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Client reply 1' })).toBeTruthy();
+    expect(screen.getByText(/go with 20 dec/)).toBeTruthy();
+  });
+
+  it('App shows Client replied card after Copy message for the client and applies mock reply', async () => {
+    const user = userEvent.setup();
+    const scenario = mockReplyScenario();
+    window.__briefReadyReplyEngine = {
+      analyzeReply: () => scenario.analysis,
+      applyReply: (conv, rev, dr, an, accepted) => {
+        const nextDraft = recordSentQuestions({
+          ...dr,
+          fields: dr.fields.map((f) =>
+            f.key === 'deadline' && accepted.some((id) => id.includes('deadline'))
+              ? { ...f, value: '20 December 2026' }
+              : f,
+          ),
+          questions: dr.questions.filter((q) => q.decision !== 'deadline'),
+        });
+        return {
+          conversation: { ...conv, replies: [...conv.replies, { index: an.replyIndex, text: an.text }] },
+          review: { ...rev, replies: [...conv.replies, { index: an.replyIndex, text: an.text }] },
+          draft: nextDraft,
+        };
+      },
+    };
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    });
+
+    render(<App />);
+    await user.type(screen.getByLabelText('Client request'), 'Build a modern website');
+    await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await user.click(screen.getByRole('button', { name: /Proceed: see what changed/i }));
+    await user.click(screen.getByRole('button', { name: /Proceed: \d+ client question/i }));
+    // Skip cards via "Ask the client" until Ready to send shows up
+    while (screen.queryByRole('button', { name: /Ask the client/i })) {
+      await user.click(screen.getByRole('button', { name: /Ask the client/i }));
+      await new Promise((r) => setTimeout(r, 260));
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Copy message for the client' }));
+    expect(screen.getByText('Client replied? Paste it here')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Paste client reply' }));
+
+    // Empty check reply button starts disabled
+    expect((screen.getByRole('button', { name: 'Check reply' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.type(screen.getByLabelText(/Paste the client's reply/i), MOCK_REPLY);
+    await user.click(screen.getByRole('button', { name: 'Check reply' }));
+
+    expect(screen.getByRole('heading', { name: 'Review changes from Reply 1' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Apply 5 changes/i }));
+
+    expect(screen.getByText('Brief updated from reply 1')).toBeTruthy();
+    // Navigate back to Brief step to confirm From client reply badge
+    const stepper = screen.getByRole('navigation', { name: 'Review steps' });
+    await user.click(within(stepper).getByRole('button', { name: /Brief/i }));
+    expect(screen.getAllByText('From client reply').length).toBeGreaterThan(0);
+  });
+});

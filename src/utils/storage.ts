@@ -1,4 +1,11 @@
-import type { Draft } from '../engine';
+import type {
+  Conversation,
+  DecisionKey,
+  Draft,
+  EditChoice,
+  ReplyAnalysis,
+  SpanDoc,
+} from '../engine';
 
 export const STORAGE_KEY = 'briefready:v1';
 export const SCHEMA_VERSION = 1;
@@ -13,6 +20,23 @@ export interface FindingChange {
 export type StoredView = 'review' | 'changes' | 'ask' | 'editor';
 const STORED_VIEWS: readonly string[] = ['review', 'changes', 'ask', 'editor'];
 
+export interface StoredAppliedReplySummary {
+  id: string;
+  decision: DecisionKey;
+  kind: string;
+  beforeValue: string | null;
+  afterValue: string | null;
+}
+
+export interface StoredAppliedReply {
+  replyIndex: number;
+  analysis: ReplyAnalysis;
+  acceptedIds: string[];
+  choices: Record<string, EditChoice>;
+  changedDecisions: DecisionKey[];
+  summaries: StoredAppliedReplySummary[];
+}
+
 export interface StoredSession {
   v: 1;
   request: string;
@@ -20,6 +44,10 @@ export interface StoredSession {
   findingChanges: FindingChange[];
   savedAt: string;
   view?: StoredView;
+  conversation?: Conversation;
+  appliedReplies?: StoredAppliedReply[];
+  replyChangedDecisions?: DecisionKey[];
+  activeLedgerDoc?: SpanDoc;
 }
 
 export interface LoadResult {
@@ -100,6 +128,41 @@ function isValidFindingChange(val: unknown): val is FindingChange {
   return true;
 }
 
+function isValidConversation(val: unknown): val is Conversation {
+  if (!isRecord(val) || typeof val.request !== 'string' || !Array.isArray(val.replies)) return false;
+  return val.replies.every(
+    (r) =>
+      isRecord(r) &&
+      typeof r.index === 'number' &&
+      Number.isFinite(r.index) &&
+      typeof r.text === 'string',
+  );
+}
+
+function isValidAppliedReply(val: unknown): val is StoredAppliedReply {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.replyIndex === 'number' &&
+    isRecord(val.analysis) &&
+    typeof val.analysis.text === 'string' &&
+    Array.isArray(val.analysis.changes) &&
+    Array.isArray(val.analysis.unmatched) &&
+    Array.isArray(val.acceptedIds) &&
+    isRecord(val.choices) &&
+    Array.isArray(val.changedDecisions) &&
+    Array.isArray(val.summaries)
+  );
+}
+
+export function shouldPersistSession(
+  conversation: Conversation | null | undefined,
+  draft: Draft | null | undefined,
+): boolean {
+  if (conversation && conversation.replies.length > 0) return true;
+  if (draft && draft.checklist.some((c) => Boolean(c.movedByPerson))) return true;
+  return false;
+}
+
 /** Reads and validates the versioned session payload. Never throws. */
 export function loadSession(storage?: Storage): LoadResult {
   const store = storage ?? getDefaultStorage();
@@ -120,6 +183,21 @@ export function loadSession(storage?: Storage): LoadResult {
     ) {
       return { data: null, ok: true };
     }
+    const conversation = isValidConversation(parsed.conversation) ? parsed.conversation : undefined;
+    const appliedReplies =
+      Array.isArray(parsed.appliedReplies) && parsed.appliedReplies.every(isValidAppliedReply)
+        ? parsed.appliedReplies
+        : undefined;
+    const replyChangedDecisions =
+      Array.isArray(parsed.replyChangedDecisions) &&
+      parsed.replyChangedDecisions.every((d) => typeof d === 'string')
+        ? (parsed.replyChangedDecisions as DecisionKey[])
+        : undefined;
+    const activeLedgerDoc =
+      typeof parsed.activeLedgerDoc === 'string' &&
+      (parsed.activeLedgerDoc === 'request' || /^reply-\d+$/.test(parsed.activeLedgerDoc))
+        ? (parsed.activeLedgerDoc as SpanDoc)
+        : undefined;
     return {
       data: {
         v: SCHEMA_VERSION,
@@ -128,6 +206,10 @@ export function loadSession(storage?: Storage): LoadResult {
         findingChanges: parsed.findingChanges,
         savedAt: parsed.savedAt,
         ...(typeof parsed.view === 'string' && STORED_VIEWS.includes(parsed.view) ? { view: parsed.view as StoredView } : {}),
+        ...(conversation ? { conversation } : {}),
+        ...(appliedReplies ? { appliedReplies } : {}),
+        ...(replyChangedDecisions ? { replyChangedDecisions } : {}),
+        ...(activeLedgerDoc ? { activeLedgerDoc } : {}),
       },
       ok: true,
     };
@@ -151,6 +233,10 @@ export function saveSession(
       findingChanges: payload.findingChanges,
       savedAt: new Date().toISOString(),
       ...(payload.view ? { view: payload.view } : {}),
+      ...(payload.conversation ? { conversation: payload.conversation } : {}),
+      ...(payload.appliedReplies ? { appliedReplies: payload.appliedReplies } : {}),
+      ...(payload.replyChangedDecisions ? { replyChangedDecisions: payload.replyChangedDecisions } : {}),
+      ...(payload.activeLedgerDoc ? { activeLedgerDoc: payload.activeLedgerDoc } : {}),
     };
     store.setItem(STORAGE_KEY, JSON.stringify(record));
     return true;

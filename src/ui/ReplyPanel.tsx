@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { MAX_REQUEST_CHARS } from './state';
+
+interface ReplyPanelProps {
+  onCheckReply: (replyText: string) => void;
+  onCancel: () => void;
+}
+
+export function ReplyPanel({ onCheckReply, onCancel }: ReplyPanelProps) {
+  const [text, setText] = useState('');
+  const [attemptedEmpty, setAttemptedEmpty] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onCancel]);
+
+  const trimmed = text.trim();
+  const tooLong = text.length > MAX_REQUEST_CHARS;
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!trimmed) {
+      setAttemptedEmpty(true);
+      inputRef.current?.focus();
+      return;
+    }
+    onCheckReply(tooLong ? text.slice(0, MAX_REQUEST_CHARS) : text);
+  };
+
+  return (
+    <section className="reply-panel pane-sheet" role="dialog" aria-modal="false" aria-labelledby="reply-panel-heading">
+      <header className="reply-panel__head">
+        <div>
+          <h2 id="reply-panel-heading" className="reply-panel__title">Paste client reply</h2>
+          <p className="reply-panel__sub">
+            Works with WhatsApp copies, numbered email answers, or short notes. Nothing changes until you confirm.
+          </p>
+        </div>
+        <button type="button" className="btn btn--quiet" onClick={onCancel}>
+          Cancel
+        </button>
+      </header>
+
+      <form className="reply-panel__form" onSubmit={handleSubmit}>
+        <label htmlFor="reply-paste-input" className="composer__label">
+          Paste the client&apos;s reply — WhatsApp, email or chat
+        </label>
+        <textarea
+          ref={inputRef}
+          id="reply-paste-input"
+          className="field-textarea reply-panel__textarea"
+          dir="auto"
+          rows={6}
+          placeholder="Example:&#10;1. 5 pages is fine&#10;2. Go with 20 Dec, the Instagram date was wrong&#10;3. No card payments, UPI only"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (e.target.value.trim()) setAttemptedEmpty(false);
+          }}
+        />
+        {!trimmed ? (
+          <p className="reply-panel__hint" role={attemptedEmpty ? 'alert' : undefined}>
+            {attemptedEmpty
+              ? 'Paste a non-empty reply before checking.'
+              : 'Paste the client’s message above, then click Check reply.'}
+          </p>
+        ) : null}
+        {tooLong ? (
+          <p className="reply-panel__hint" role="alert">
+            Replies longer than {MAX_REQUEST_CHARS.toLocaleString('en-US')} characters will be checked using the first {MAX_REQUEST_CHARS.toLocaleString('en-US')} characters.
+          </p>
+        ) : null}
+        <div className="reply-panel__actions">
+          <button type="submit" className="btn btn--primary" disabled={!trimmed}>
+            Check reply
+          </button>
+          <button type="button" className="btn btn--quiet" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
