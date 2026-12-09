@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { META, type DecisionKey, type Finding, type Review } from '../engine';
-import { buildLedgerRuns } from '../utils/ledgerRuns';
+import { META, type Conversation, type DecisionKey, type Finding, type Review, type SpanDoc } from '../engine';
+import { buildDocumentRuns, buildLedgerRuns, type DocumentSpanInput } from '../utils/ledgerRuns';
 
 interface ProofLedgerProps {
   review: Review;
@@ -9,6 +9,9 @@ interface ProofLedgerProps {
   returnLabel?: string;
   mobileExpanded?: boolean;
   pointingDecision?: DecisionKey | null;
+  conversation?: Conversation | null;
+  activeDoc?: SpanDoc;
+  onSelectDoc?: (doc: SpanDoc) => void;
   onApplyPointedText?: (decision: DecisionKey, text: string) => void;
   onCancelPointing?: () => void;
   onCloseMobile?: () => void;
@@ -87,6 +90,9 @@ export function ProofLedger({
   returnLabel = 'Back to finding',
   mobileExpanded = false,
   pointingDecision = null,
+  conversation = null,
+  activeDoc = 'request',
+  onSelectDoc,
   onApplyPointedText,
   onCancelPointing,
   onCloseMobile,
@@ -127,10 +133,34 @@ export function ProofLedger({
     };
   }, [pointingDecision]);
 
+  const replies = conversation?.replies ?? review.replies ?? [];
+  const activeReply = activeDoc !== 'request'
+    ? replies.find((r) => `reply-${r.index}` === activeDoc) ?? null
+    : null;
+
   const runs = useMemo(
     () => buildLedgerRuns(review.request, review.findings, review.speakers, review.clauses),
     [review.request, review.findings, review.speakers, review.clauses],
   );
+
+  const replyDocRuns = useMemo(() => {
+    if (!activeReply) return null;
+    const spanInputs: DocumentSpanInput[] = [];
+    for (const f of review.findings) {
+      if (f.dismissed || f.kind === 'missing') continue;
+      for (const sp of f.spans) {
+        if (sp.doc !== activeDoc) continue;
+        spanInputs.push({
+          itemId: f.id,
+          start: sp.start,
+          end: sp.end,
+          label: f.kind === 'conflict' ? 'conflict' : !f.userConfirmed && f.label === 'unclear' ? 'unclear' : 'confirmed',
+          title: `${META[f.decision].title}: ${f.value}`,
+        });
+      }
+    }
+    return buildDocumentRuns(activeReply.text, spanInputs);
+  }, [activeDoc, activeReply, review.findings]);
 
   const findingsById = useMemo(
     () => new Map(review.findings.map((f) => [f.id, f])),
@@ -169,8 +199,34 @@ export function ProofLedger({
       <div className="proof-well">
         <div className={`proof-well__head${returnToFindingId ? ' proof-well__head--tracing' : ''}`}>
           <h2 id="ledger-heading" tabIndex={-1}>
-            Original request
+            {activeReply ? `Client reply ${activeReply.index}` : 'Original request'}
           </h2>
+          {replies.length > 0 && onSelectDoc ? (
+            <div className="proof-doc-chips" role="group" aria-label="Conversation messages">
+              <button
+                type="button"
+                className={`chip-btn${activeDoc === 'request' ? ' chip-btn--active' : ''}`}
+                aria-pressed={activeDoc === 'request'}
+                onClick={() => onSelectDoc('request')}
+              >
+                Request
+              </button>
+              {replies.map((r) => {
+                const docId: SpanDoc = `reply-${r.index}`;
+                return (
+                  <button
+                    key={docId}
+                    type="button"
+                    className={`chip-btn${activeDoc === docId ? ' chip-btn--active' : ''}`}
+                    aria-pressed={activeDoc === docId}
+                    onClick={() => onSelectDoc(docId)}
+                  >
+                    Reply {r.index}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
           <div className="proof-well__legend">
             <span className="legend-swatch">
               <span className="legend-bar legend-bar--confirmed" aria-hidden="true" />
@@ -245,10 +301,54 @@ export function ProofLedger({
         <p
           ref={textRef}
           className="proof-text"
+          dir="auto"
           onMouseUp={handleCapture}
           onKeyUp={handleCapture}
         >
-          {runs.map((run) => {
+          {replyDocRuns
+            ? replyDocRuns.map((run) => {
+                if (run.isSpeaker) {
+                  return (
+                    <span key={run.key} className="ledger-speaker">
+                      {run.text}
+                    </span>
+                  );
+                }
+                if (!run.label || run.itemIds.length === 0) {
+                  return <span key={run.key}>{run.text}</span>;
+                }
+                const targetId = run.itemIds[0]!;
+                const isSelected = Boolean(selectedFindingId && run.itemIds.includes(selectedFindingId));
+                return (
+                  <span
+                    key={run.key}
+                    id={isSelected && !seenSelected ? 'selected-ledger-span' : undefined}
+                    role="button"
+                    tabIndex={0}
+                    className="quote-btn"
+                    aria-label={run.titles.join('; ')}
+                    aria-pressed={isSelected}
+                    data-quote-start={run.start}
+                    data-quote-end={run.end}
+                    onClick={() => onSelectFinding(targetId)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onSelectFinding(targetId);
+                      }
+                    }}
+                  >
+                    <mark
+                      className={`quote-mark quote-mark--${run.label}${
+                        isSelected ? ' quote-mark--active' : ''
+                      }`}
+                    >
+                      {run.text}
+                    </mark>
+                  </span>
+                );
+              })
+            : runs.map((run) => {
             if (run.isSpeaker) {
               return (
                 <span key={run.key} className="ledger-speaker">

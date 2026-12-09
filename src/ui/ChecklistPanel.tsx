@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { TO_BE_CONFIRMED, type Draft, type DraftChecklistItem, type Review } from '../engine';
+import { splitByScope, TO_BE_CONFIRMED, type Draft, type DraftChecklistItem, type Review, type ScopeGroup } from '../engine';
 import { formatConstraintWords } from '../utils/formatters';
 import { EditorStepNav } from './EditorStepNav';
 
@@ -10,6 +10,7 @@ interface ChecklistPanelProps {
   onToggleChecklist: (id: string) => void;
   onEditChecklist: (id: string, text: string) => void;
   onAddChecklist: (text: string) => void;
+  onMoveChecklistPhase?: (id: string, to: ScopeGroup) => void;
   onRemoveChecklist: (id: string) => void;
   /** Step navigation when the checklist is its own Full Editor step. */
   onBackToBrief?: () => void;
@@ -48,6 +49,7 @@ export function ChecklistPanel({
   onToggleChecklist,
   onEditChecklist,
   onAddChecklist,
+  onMoveChecklistPhase,
   onRemoveChecklist,
   onBackToBrief,
   onNextToQuestions,
@@ -56,6 +58,7 @@ export function ChecklistPanel({
 }: ChecklistPanelProps) {
   const [newItemText, setNewItemText] = useState('');
   const deliverableItems = draft.checklist.filter((c) => !c.open && !GROUPED_KINDS.has(c.kind));
+  const { launch: launchDeliverables, later: laterDeliverables } = splitByScope(deliverableItems);
   const responsibilityItems = draft.checklist.filter((c) => !c.open && c.kind === 'responsibility');
   const constraintItems = draft.checklist.filter((c) => !c.open && c.kind === 'constraint');
   const exclusionItems = draft.checklist.filter((c) => c.kind === 'exclusion');
@@ -63,12 +66,13 @@ export function ChecklistPanel({
   const reviewById = new Map((review?.checklist ?? []).map((item) => [item.id, item]));
   const findingsById = new Map((review?.findings ?? []).map((f) => [f.id, f]));
   const summary = [
-    deliverableItems.length ? plural(deliverableItems.length, 'deliverable', 'deliverables') : '',
+    launchDeliverables.length ? plural(launchDeliverables.length, 'launch item', 'launch items') : '',
+    laterDeliverables.length ? plural(laterDeliverables.length, 'phase 2 item', 'phase 2 items') : '',
     responsibilityItems.length ? plural(responsibilityItems.length, 'responsibility', 'responsibilities') : '',
     constraintItems.length ? plural(constraintItems.length, 'limit', 'limits') : '',
     exclusionItems.length ? `${exclusionItems.length} not included` : '',
   ].filter(Boolean);
-  const checkable = [...deliverableItems, ...responsibilityItems, ...constraintItems];
+  const checkable = [...launchDeliverables, ...responsibilityItems, ...constraintItems];
   const doneCount = checkable.filter((c) => c.done).length;
 
   const handleAddSubmit = (e: FormEvent) => {
@@ -79,7 +83,14 @@ export function ChecklistPanel({
   };
 
   /** Edited tag, Reset, Source and the remove cross: the same quiet strip on every row. */
-  const rowActions = (item: DraftChecklistItem, removeName: string, resetName: string, srcBtnId: string, srcLabel: string) => {
+  const rowActions = (
+    item: DraftChecklistItem,
+    removeName: string,
+    resetName: string,
+    srcBtnId: string,
+    srcLabel: string,
+    phaseTarget?: ScopeGroup,
+  ) => {
     const backingId = reviewById.get(item.id)?.findingIds[0];
     return (
       <div className="checklist-row__actions">
@@ -92,6 +103,16 @@ export function ChecklistPanel({
             onClick={() => onEditChecklist(item.id, item.original)}
           >
             Reset
+          </button>
+        ) : null}
+        {phaseTarget && onMoveChecklistPhase ? (
+          <button
+            type="button"
+            className="btn btn--link btn--small"
+            onClick={() => onMoveChecklistPhase(item.id, phaseTarget)}
+          >
+            {phaseTarget === 'later' ? 'Move to later' : 'Move to launch'}
+            <span className="visually-hidden">{` "${item.text}"`}</span>
           </button>
         ) : null}
         {backingId && onTraceFinding ? (
@@ -118,7 +139,7 @@ export function ChecklistPanel({
     );
   };
 
-  const renderCheckableRow = (item: DraftChecklistItem, kindLabel: string) => {
+  const renderCheckableRow = (item: DraftChecklistItem, kindLabel: string, moveTarget?: ScopeGroup) => {
     const backingId = reviewById.get(item.id)?.findingIds[0];
     const backingFinding = backingId ? findingsById.get(backingId) : undefined;
     const constraintNote =
@@ -151,7 +172,7 @@ export function ChecklistPanel({
           />
           {constraintNote ? <span className="checklist-row__note">{constraintNote}</span> : null}
         </div>
-        {rowActions(item, item.text, item.original, `source-chk-${item.id}`, `Source for ${item.text}`)}
+        {rowActions(item, item.text, item.original, `source-chk-${item.id}`, `Source for ${item.text}`, moveTarget)}
       </li>
     );
   };
@@ -186,13 +207,13 @@ export function ChecklistPanel({
 
       <div id="deliverables-group" className="checklist-group">
         <h4 className="checklist-group-title">
-          Deliverables <span className="agate checklist-group-title__count">{deliverableItems.length}</span>
+          Launch scope <span className="agate checklist-group-title__count">{launchDeliverables.length}</span>
         </h4>
-        {deliverableItems.length === 0 ? (
-          <p className="section-intro">{TO_BE_CONFIRMED}: no concrete deliverables confirmed yet.</p>
+        {launchDeliverables.length === 0 ? (
+          <p className="section-intro">{TO_BE_CONFIRMED}: no concrete launch deliverables confirmed yet.</p>
         ) : (
           <ul className="checklist-list" aria-label="Deliverables">
-            {deliverableItems.map((item) => renderCheckableRow(item, 'deliverable'))}
+            {launchDeliverables.map((item) => renderCheckableRow(item, 'deliverable', 'later'))}
           </ul>
         )}
         <form className="add-form" onSubmit={handleAddSubmit}>
@@ -212,6 +233,17 @@ export function ChecklistPanel({
           </button>
         </form>
       </div>
+
+      {laterDeliverables.length > 0 ? (
+        <div id="later-group" className="checklist-group">
+          <h4 className="checklist-group-title">
+            Later (phase 2) <span className="agate checklist-group-title__count">{laterDeliverables.length}</span>
+          </h4>
+          <ul className="checklist-list" aria-label="Later (phase 2)">
+            {laterDeliverables.map((item) => renderCheckableRow(item, 'later item', 'launch'))}
+          </ul>
+        </div>
+      ) : null}
 
       {group('responsibilities-group', 'Responsibilities', responsibilityItems, 'responsibility')}
       {group('constraints-group', 'Limits and checks', constraintItems, 'limit or check')}

@@ -24,7 +24,13 @@ function modelLine(c: LocalModelCheck): string {
 }
 
 /** One line for the masthead, a list behind it. Every row says plainly what works and what does not. */
-export function AiStatus({ readiness }: { readiness: Readiness }) {
+export function AiStatus({
+  readiness,
+  onOpenDeviceCheck,
+}: {
+  readiness: Readiness;
+  onOpenDeviceCheck?: () => void;
+}) {
   const { local, cloud, chrome, refresh } = readiness;
   const checks = local.report?.checks ?? [];
   const localReady = checks.filter((c) => c.state !== 'failed').length;
@@ -99,11 +105,26 @@ export function AiStatus({ readiness }: { readiness: Readiness }) {
           })}
           <li className="ai-status__row ai-status__row--idle"><span>Chrome built-in model</span><span>{chrome === null ? 'Checking…' : chrome ? 'Available' : 'Not downloaded (optional)'}</span></li>
         </ul>
-        {refresh ? (
+        {refresh || onOpenDeviceCheck ? (
           <div className="ai-status__foot">
-            <button type="button" className="btn btn--quiet" onClick={refresh} disabled={checking}>
-              {checking ? 'Checking…' : 'Refresh AI status'}
-            </button>
+            {onOpenDeviceCheck ? (
+              <button
+                type="button"
+                className="btn btn--link"
+                onClick={(e) => {
+                  const details = e.currentTarget.closest('details');
+                  if (details) details.open = false;
+                  onOpenDeviceCheck();
+                }}
+              >
+                Run device check
+              </button>
+            ) : null}
+            {refresh ? (
+              <button type="button" className="btn btn--quiet" onClick={refresh} disabled={checking}>
+                {checking ? 'Checking…' : 'Refresh AI status'}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

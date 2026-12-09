@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { TO_BE_CONFIRMED, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
 import { decidedTag, excludedText } from './decide';
 import { EditorStepNav } from './EditorStepNav';
@@ -12,6 +12,7 @@ interface BriefPanelProps {
   nextQuestion?: DraftQuestion | null;
   includedQuestionsCount?: number;
   finishedReview?: boolean;
+  replyChangedDecisions?: DecisionKey[];
   onOpenQuestionsTab?: () => void;
   /** The forward step: the Checklist tab. */
   onOpenChecklistTab?: () => void;
@@ -32,6 +33,7 @@ export function BriefPanel({
   nextQuestion,
   includedQuestionsCount = 0,
   finishedReview = false,
+  replyChangedDecisions = [],
   onOpenQuestionsTab,
   onOpenChecklistTab,
   checklistCount = 0,
@@ -98,11 +100,54 @@ export function BriefPanel({
   const briefByKey = new Map(review.brief.map((b) => [b.key, b]));
   const partialByKey = new Map(review.brief.map((b) => [b.key, b.partial]));
   const excluded = excludedText(review);
+  const findingsById = new Map(review.findings.map((f) => [f.id, f]));
+  const reviewChecklistById = new Map((review.checklist ?? []).map((c) => [c.id, c]));
+
+  const laterForField = (key: DecisionKey) => {
+    const base = (briefByKey.get(key)?.later ?? []).map((l) => ({
+      value: l.value,
+      findingId: l.findingIds[0],
+      quote: l.findingIds[0] ? findingsById.get(l.findingIds[0])?.spans[0]?.text : undefined,
+    }));
+    if (key !== 'features') return base;
+    const movedBackToLaunch = new Set(
+      draft.checklist
+        .filter((c) => c.movedByPerson && scopeOf(c) === 'launch')
+        .map((c) => c.text.trim().toLowerCase()),
+    );
+    const filtered = base.filter((b) => !movedBackToLaunch.has(b.value.trim().toLowerCase()));
+    const seen = new Set(filtered.map((b) => b.value.trim().toLowerCase()));
+    for (const c of draft.checklist) {
+      if (c.open || c.kind === 'exclusion' || c.kind === 'responsibility' || c.kind === 'constraint') continue;
+      if (scopeOf(c) !== 'later') continue;
+      const norm = c.text.trim().toLowerCase();
+      if (!norm || seen.has(norm)) continue;
+      seen.add(norm);
+      const fid = reviewChecklistById.get(c.id)?.findingIds[0];
+      filtered.push({
+        value: c.text,
+        findingId: fid,
+        quote: fid ? findingsById.get(fid)?.spans[0]?.text : undefined,
+      });
+    }
+    return filtered;
+  };
+
   const activeFields = draft.fields.filter(
-    (f) => f.key === 'deliverable' || (f.value !== null && f.value.trim() !== '') || f.edited || expandedKeys.has(f.key),
+    (f) =>
+      f.key === 'deliverable' ||
+      (f.value !== null && f.value.trim() !== '') ||
+      f.edited ||
+      expandedKeys.has(f.key) ||
+      laterForField(f.key).length > 0,
   );
   const openFields = draft.fields.filter(
-    (f) => f.key !== 'deliverable' && (f.value === null || f.value.trim() === '') && !f.edited && !expandedKeys.has(f.key),
+    (f) =>
+      f.key !== 'deliverable' &&
+      (f.value === null || f.value.trim() === '') &&
+      !f.edited &&
+      !expandedKeys.has(f.key) &&
+      laterForField(f.key).length === 0,
   );
 
   const firstQuestion = nextQuestion ?? draft.questions.find((q) => q.included) ?? null;
@@ -236,6 +281,9 @@ export function BriefPanel({
                     {field.customWording ? (
                       <span className="tag-inline tag-inline--custom">Custom wording</span>
                     ) : null}
+                    {replyChangedDecisions.includes(field.key) ? (
+                      <span className="tag-inline tag-inline--reply">From client reply</span>
+                    ) : null}
                     {field.edited && !field.decidedByAi && !field.customWording ? (
                       <span className="tag-inline tag-inline--edited">Edited by you</span>
                     ) : null}
@@ -297,6 +345,33 @@ export function BriefPanel({
                   Calendar reference: <span className="agate">{dateMeta.inferredIso}</span>
                   {/\b(?:19|20)\d{2}\b/.test(dateMeta.primary) ? '' : ' (year inferred from today)'}
                 </p>
+              ) : null}
+
+              {laterForField(field.key).length > 0 ? (
+                <div className="brief-later-row">
+                  <span className="brief-later-row__label">Later (phase 2):</span>
+                  <ul className="brief-later-row__list">
+                    {laterForField(field.key).map((entry, idx) => (
+                      <li key={`${entry.value}-${idx}`} className="brief-later-row__item">
+                        <span>{entry.value}</span>
+                        {entry.quote ? (
+                          entry.findingId && onTraceFinding ? (
+                            <button
+                              id={`source-later-${field.key}-${idx}`}
+                              type="button"
+                              className="quote-pill-btn"
+                              onClick={() => onTraceFinding(entry.findingId!, `source-later-${field.key}-${idx}`)}
+                            >
+                              “{entry.quote}”
+                            </button>
+                          ) : (
+                            <q className="bp-row__quote">{entry.quote}</q>
+                          )
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ) : null}
 
               {optionsOpenKeys.has(field.key) ? (

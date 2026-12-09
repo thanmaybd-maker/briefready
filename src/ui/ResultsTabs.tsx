@@ -69,12 +69,14 @@ export function ResultsTabs({
           role="tab"
           className="results-tab"
           aria-selected={activeTab === tab}
-          aria-label={counts[tab] ? `${LABELS[tab].full}, ${counts[tab]!.said}` : LABELS[tab].full}
           aria-controls={`panel-${tab}`}
           tabIndex={activeTab === tab ? 0 : -1}
           onClick={() => onSelectTab(tab)}
           onKeyDown={(e) => handleTabKeyDown(e, tab)}
         >
+          <span className="visually-hidden">
+            {counts[tab] ? `${LABELS[tab].full}, ${counts[tab]!.said}` : LABELS[tab].full}
+          </span>
           <span className="results-tab__step" aria-hidden="true">{i + 1}</span>
           <span className="tab-label-full" aria-hidden="true">{LABELS[tab].full}</span>
           <span className="tab-label-short" aria-hidden="true">{LABELS[tab].short}</span>
