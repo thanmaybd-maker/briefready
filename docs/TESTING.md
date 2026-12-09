@@ -16,14 +16,16 @@ npx playwright test --workers=6
 
 ## Test Pyramid (Exact Measured Baseline Counts)
 
-| Layer | Suite / Command | Round 2 (`d8330d8`, Windows) | `finals` (`0b60545`, Contract + `bench.ts`) | Target / Notes |
+| Layer | Suite / Command | Round 2 (`d8330d8`, Windows) | `finals` (`aa1b2b8` UI + `c289f25` Contract) | Target / Notes |
 |---|---|---|---|---|
-| Static safety & Typecheck | `npm run typecheck && npm run check:static` | 0 TS errors · 68 files, 0 violations | 0 TS errors · 72 files, 0 violations | Also `npx tsc -p worker/tsconfig.json --noEmit` |
-| Unit, engine, AI & UI suites | `npm test` (Vitest) | **48 files, 702 tests passed** | **50 files, 731 tests passed** | Includes 70-input labelled set (`99` mandatory items, `0` misses) |
-| Browser E2E (Desktop `1440x900` + Mobile `375x812`) | `npx playwright test --workers=6` | **137 passed, 9 skipped, 0 failed** | *Pending Round 3 UI merge* | Skips are viewport-specific tests running on the other viewport |
-| Production CSP + Hostile + Axe accessibility | `npx playwright test e2e/hostile.spec.ts` | Covered in `workflow.spec.ts` | *Pending L11 (`>=25` cases + axe-core)* | Includes `320px` overflow, offline rules-only journey, & ARIA checks |
-| Blind holdout evaluation (Sets L, R, A) | `gates/finals/score-*.mjs` | Measured in `BASELINE.md` | *Final held-out run scheduled Mon 14 Dec* | Held-out halves remain sealed until final scoring |
-| 10,000-message fuzz sweeps | `node gates/finals/fuzz-merge.mjs --n 10000 --seed 7` | Round 2 engine sweep `0` faults (20k inputs) | *Pending L12 (`I1` + `I2` + `I3` fuzz)* | Must maintain `0` grounding or manual-edit loss faults |
+| Static safety & Typecheck | `npm run typecheck && npm run check:static` | 0 TS errors · 68 files, 0 violations | **0 TS errors · 77 files, 0 violations** | Also `npx tsc -p worker/tsconfig.json --noEmit` (`0` errors) |
+| Unit, engine, AI & UI suites | `npm test` (Vitest) | **48 files, 702 tests passed** | **53 files, 739 tests passed** | Adds `reply-merge`, `launch-later`, `device-check` (`8` tests) + 70-input labelled set (`0` misses) |
+| Browser E2E (Desktop `1440x900` + Mobile `375x812`) | `npx playwright test --workers=6` | **137 passed, 9 skipped, 0 failed** | **149 passed, 9 skipped, 0 failed** | Skips are viewport-scoped tests running on the other viewport |
+| Production CSP + Hostile + Axe accessibility | `npx playwright test e2e/hostile.spec.ts` | Covered in `workflow.spec.ts` | **6 passed, 0 failed (`@axe-core/playwright` 0 violations)** | Checks `320px` overflow (`0`), `>=44x44px` hit boxes, offline/429 rules journey & WCAG AA |
+| Blind holdout evaluation (Sets L, R, A) | `gates/finals/score-*.mjs` | Measured in `BASELINE.md` | *Awaiting engine L3/L5 merges & final scored run* | Held-out halves remain sealed (`SEALS.sha256`) until final scoring |
+| 10,000-message fuzz sweeps | `node gates/finals/fuzz-merge.mjs --n 10000 --seed 7` | Round 2 engine sweep `0` faults (20k inputs) | *Awaiting engine L3/L5 merges (`I1` + `I2` + `I3` fuzz)* | Must maintain `0` grounding or manual-edit loss faults |
+
+Preview deployment (`https://briefready-finals.pages.dev/`): bundle measured after `aa1b2b8` merge — `index-BRylT5ug.js` `721.96 kB` (`220.55 kB` gzip), `Intro-DQon5cmr.js` `641.36 kB` (`169.17 kB` gzip), `worker-DSFZ5orf.js` `666.33 kB`, `index-D19tzQ47.css` `93.54 kB` (`15.17 kB` gzip), `ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm` `26,861.77 kB` (proxied on Pages preview via `_worker.js`).
 
 ---
 
