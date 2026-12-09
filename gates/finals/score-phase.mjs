@@ -2,7 +2,7 @@
 // Run from the repository root:
 //   node gates/finals/score-phase.mjs gates/finals/sets/dev/set-L.json [--verbose]
 //   node gates/finals/score-phase.mjs gates/finals/sets/heldout/set-L.json --totals      (held-out: totals only)
-//   node gates/finals/score-phase.mjs gates/finals/sets/dev/set-L.json --compare r2-baseline
+//   node gates/finals/score-phase.mjs gates/finals/sets/dev/set-L.json --compare d8330d8
 //
 // Per case the set lists verbatim phrases: mustLaunch (needed at launch), mustLater (phase 2 / later),
 // mustExclude (ruled out) and mustNotConfirm (tentative, trap or reference-only mentions).

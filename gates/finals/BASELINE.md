@@ -1,6 +1,6 @@
 # Round 3 baseline — the submitted Round 2 build
 
-Measured 10 Dec 2026, 00:50–01:00 IST, in Claude's cloud workspace (Linux, Node 22) on tag `r2-baseline` = `d8330d8`, before any Round 3 change to the engine's behaviour.
+Measured 10 Dec 2026, 00:50–01:00 IST, in Claude's cloud workspace (Linux, Node 22) on `d8330d8` (local tag `r2-baseline`), before any Round 3 change to the engine's behaviour.
 
 ## Suites (`npm run verify`)
 
@@ -13,7 +13,7 @@ Measured 10 Dec 2026, 00:50–01:00 IST, in Claude's cloud workspace (Linux, Nod
 
 ## Improvement 2 baseline — set L (launch vs later)
 
-`node gates/finals/score-phase.mjs gates/finals/sets/<half>/set-L.json --compare r2-baseline`
+`node gates/finals/score-phase.mjs gates/finals/sets/<half>/set-L.json --compare d8330d8`
 
 Matching: a labelled phrase counts as found when a qualifying finding quotes the same place in the request (span overlap), or its words appear literally in the qualifying text. Literal-only matching was tried first and rejected: it counted normalised but correct values as misses ("Class schedule or timetable" for "class timetable") and missed wrong confirmations ("volunteer signup form — phase 2" confirmed as the launch item "Registration or sign-up form").
 
