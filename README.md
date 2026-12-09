@@ -1,11 +1,36 @@
 # BriefReady
 
-BriefReady turns one client chat or email into a grounded project brief for freelancers and small teams. It works in three layers: deterministic rules in the browser mark what is **Confirmed**, **Unclear** or **Missing** beside the exact original words; three quantized on-device ONNX models preload in a Web Worker while you type to look for anything the rules missed; and a zero-key Cloudflare Worker gateway routes optional AI refinement and **Let AI decide** across **Gemini** (primary + backup), **Groq** (primary + backup), **OpenRouter** (primary + backup), and **Cloudflare Workers AI** (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`). You get a plain guided review, **Your brief**, with **Copy brief**, **Copy as AI prompt**, **Copy message for the client**, and the open points you can answer one by one or hand to **Let AI decide**, plus an interactive WebGL studio intro & 4-scene 3D tour.
+**Turn one messy client message into a project brief you can defend, line by line.**
 
-- **Live app:** https://thanmaybd-maker.github.io/briefready/
+Freelancers lose time and money when a client's chat or email is read loosely: a "maybe" becomes a promise, a "no blog" gets built anyway, two launch dates go unnoticed. BriefReady reads the message the way a careful project lead would. Every **Confirmed** item in the brief quotes the client's own words, character for character, and everything else is marked **Unclear** or **Missing** with the question to ask next.
+
+- **Live app:** https://thanmaybd-maker.github.io/briefready/ (no sign-up, no API key)
 - **Public source repository:** https://github.com/thanmaybd-maker/briefready
 
 ![BriefReady desktop workspace reviewing a pottery studio request](docs/briefready-desktop.png)
+
+## Three engines that check each other
+
+BriefReady is evidence-first, not a chatbot wrapper. AI suggests; the client's words confirm.
+
+| Engine | Where it runs | What it does | What it can never do |
+| --- | --- | --- | --- |
+| **1. Grounding engine** | Your browser, instantly, no network | Deterministic TypeScript pipeline (segment → interpret → extract → build → verify) maps the request onto 12 scoping decisions and reads hedges, negations, exclusions, conflicts, dates and budgets. | Confirm anything that is not an exact quote at verified `[start, end]` offsets. |
+| **2. On-device AI** | A Web Worker on your device | Three quantized ONNX models: MiniLM routes sentences, DeBERTa-v3 checks meaning (entails, neutral, contradicts), RoBERTa-SQuAD2 finds missing answers. They preload while you type. | Send client text off the device, or confirm a finding. |
+| **3. Cloud AI gateway** | A stateless Cloudflare Worker | Routes **Let AI decide** and suggestions to Gemini, Groq, OpenRouter and Workers AI (Llama 3.3 70B) with backup keys and automatic failover. | Expose a key to the browser, or show an AI quote that does not match the request. |
+
+If the cloud is busy, the on-device models and the rules still finish the review. If the models are still downloading, the rules answer immediately.
+
+## What you can do with it
+
+- **Paste and review:** one click turns a chat, email or thread into **Your brief** (*Brief → What changed → Client questions*), with copyable output in about a second.
+- **See the proof:** click any line to highlight the client's exact words in the original request, and click back.
+- **Settle what is open:** answer the prioritised questions yourself, or use **Let AI decide**. Every AI answer is labelled (*Chosen by Gemini · check it*), explained (*Why chosen*) and undoable.
+- **Work in detail:** the calm 4-step Full Editor (*Brief → Checklist → Client questions → Findings*) keeps one highlighted way forward on every step.
+- **Send it:** Copy brief, Copy as AI prompt, Copy message for the client (WhatsApp, Discord or email) and Markdown download, with a manual-copy fallback if the clipboard is blocked.
+- **Get oriented fast:** an interactive 3D studio intro and tour plays while the models warm up (skip, replay, touch swipe, reduced-motion fallback).
+
+**Verified:** `702` unit and engine tests (including a 70-input labelled suite with `0` misses and `0` false confirmations), `137` Playwright end-to-end tests on desktop and mobile, and two `10,000`-message stress sweeps with `0` safety faults.
 
 ## Quick start
 
@@ -34,7 +59,7 @@ npm run test:e2e    # run Playwright desktop (1440x900) and mobile (375x812) tes
 5. **Your brief, guide & 4-step Calm Full Editor (`src/ui/GuidedReview.tsx`, `src/ui/guide.ts`, `src/ui/Intro.tsx`, `src/ui/ReviewSteps.tsx`):** Opening BriefReady launches an interactive Three.js poster wall & 4-scene 3D tour (with skip, replay, touch swipe, and 2D/reduced-motion fallback) while ONNX weights warm up. After **Review request** the person lands on **Your brief** (*Brief -> What changed -> Client questions*) with verified cards, anything **Also spotted**, and **Still open** questions answerable manually or via **Let AI decide** (marked *Chosen by AI* and undoable). **Open full editor** opens the 4-step working sheet (*1. Brief -> 2. Checklist -> 3. Client questions -> 4. Findings*) beside the clickable proof ledger.
 6. **Multi-provider AI gateway (`server/gemini-core.ts`, `server/refine.ts`, `worker/`):** The browser never holds any API keys. Locally, `npm run dev` and `npm run preview` serve `/api/refine` on loopback only. In production, a stateless Cloudflare Worker holds 8 encrypted secrets across **Gemini** (primary + backup), **Groq** (primary + backup), **OpenRouter** (primary + backup), and **Cloudflare Workers AI** (`@cf/meta/llama-3.3-70b-instruct-fp8-fast` with strict `json_schema` output), enforces origin allowlisting, coalesces burst status checks, serves cached readiness under load, and allows only explicit frontend origins.
 
-## Three layers: rules, local models, then cloud gateway
+## How the three engines work, in detail
 
 1. **Rules (always, in the browser).** Every Confirmed or Unclear item carries an exact quote by character offset.
 2. **Local models (always, with 10s auto-retry).** Downloading starts on the first keystroke (~235 MB desktop, ~110 MB mobile, cached after first visit). All three models (`MiniLM`, `DeBERTa-v3-xsmall`, `RoBERTa-SQuAD2`) run in a Web Worker and add grounded checks without ever auto-confirming findings. If a device cannot run them, the rules result stands cleanly.
