@@ -1,0 +1,39 @@
+# Round 3 baseline — the submitted Round 2 build
+
+Measured 10 Dec 2026, 00:50–01:00 IST, in Claude's cloud workspace (Linux, Node 22) on tag `r2-baseline` = `d8330d8`, before any Round 3 change to the engine's behaviour.
+
+## Suites (`npm run verify`)
+
+| Check | Result |
+|---|---|
+| Typecheck (app, node, worker) | 0 errors |
+| Static check | 68 source files, 0 violations |
+| Vitest | 48 files, 702 tests passed |
+| Production build | passed; WASM runtime 26,861.77 kB (6,762.79 kB gzip); AI worker 666.27 kB |
+
+## Improvement 2 baseline — set L (launch vs later)
+
+`node gates/finals/score-phase.mjs gates/finals/sets/<half>/set-L.json --compare r2-baseline`
+
+Matching: a labelled phrase counts as found when a qualifying finding quotes the same place in the request (span overlap), or its words appear literally in the qualifying text. Literal-only matching was tried first and rejected: it counted normalised but correct values as misses ("Class schedule or timetable" for "class timetable") and missed wrong confirmations ("volunteer signup form — phase 2" confirmed as the launch item "Registration or sign-up form").
+
+| Round 2 (`d8330d8`) | Dev half (15 cases) | Held-out half (15 cases, totals only) |
+|---|---:|---:|
+| Launch requirements missed | 23 of 50 | 26 of 49 |
+| Later items shown as launch scope | 8 of 27 | 4 of 31 |
+| Tentative / trap phrases confirmed as launch | 1 of 22 | 2 of 22 |
+| **Unsupported launch confirmations (sum of the two rows above)** | **9** | **6** |
+| Later items shown in a Later list | 0 of 27 (no Later list exists in Round 2) | 0 of 31 |
+| Exclusions missed | 4 of 17 | 1 of 15 |
+| Labelled phrases quoted by no finding | 33 of 77 | 48 of 80 |
+| Grounding failures | 0 | 0 |
+
+Promise to beat (Round 2 form + PDF): fewer unsupported confirmations than Round 2 and no more missed requirements, measured on 30 fresh labelled requests. The held-out half is scored once more, unchanged, on 14 Dec.
+
+## Improvement 1 baseline — set R (client replies)
+
+Round 2 has no way to merge a reply: every reply decision in set R is unresolved by construction (0 of 27 expected resolutions).
+
+## Improvement 3 baseline — set A (implied conflicts, routing, noise)
+
+Scored when `gates/finals/score-ai.mjs` lands (rules-only and rules + on-device AI rows).
