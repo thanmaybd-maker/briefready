@@ -15,6 +15,12 @@ The verified Round 2 build (`5 December 2026`, built strictly inside the Round 2
 
 The implementation carries forward workflow decisions and acceptance cases from Round 1. The archived December 3 prototype is excluded from the judged implementation. The review works in three layers. The first is deterministic rules with exact source spans, run in the browser. The second is the three on-device ONNX models (described below). The third, when the site's gateway is configured, is a multi-provider Cloudflare Worker AI gateway routing with primary/backup failover across **Google Gemini** (`gemini-3.5-flash-lite` and `gemini-flash-lite-latest`), **Groq** (`openai/gpt-oss-120b`), **OpenRouter** (`openrouter/free`), and **Cloudflare Workers AI** (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`), which suggests requirements the rules missed and answers to open questions. All provider keys reside strictly as encrypted Worker secrets (`GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `GROQ_API_KEY`, `GROQ_API_KEY_BACKUP`, `OPENROUTER_API_KEY`, `OPENROUTER_API_KEY_BACKUP`, `CLOUDFLARE_AI_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) — zero secrets reach the browser, and no account is required. Upstream free-tier providers may retain or log submitted prompts per their terms, so avoid pasting confidential secrets. AI suggestions are never auto-saved or auto-confirmed without a person choosing them. The on-device models run on every review: they start downloading public ONNX model files from Hugging Face while the person types, run in a Web Worker, and keep text inside the browser.
 
+## Round 3 implementation (10 Dec 2026 onward, branch `finals`)
+
+- **Claude (`finals-engine`):** Sealed three blind Round 3 evaluation sets in git (`e09c8b0`: Set L `30` launch/later requests, Set R `12` reply sequences, Set A `20` hidden conflict/noise requests), recorded Round 2 baselines (`gates/finals/BASELINE.md`, `cc13edf`, `f1ddeb1`, `0bcca08`), froze the multi-document reply merge & phase contract (`dfb734b`), and built the browser benchmark runner (`src/ai/bench.ts`, `11` tests, `c289f25`).
+- **Gemini / Antigravity + Codex combined run (`finals-ui` & `finals`):** Verified Windows baseline (`702` Vitest / `137` Playwright), configured Cloudflare Pages preview (`https://briefready-finals.pages.dev/` + Worker allowlist deploy), authored `scripts/phone-ram.ps1` and `gates/finals/KNOWN_FAULTS.md`, shipped Round 3 UI workflows (`ReplyPanel`, `ReplyReview`, multi-doc `ProofLedger`, `ChecklistPanel`/`BriefPanel` Launch vs Later views, `DeviceCheckPanel`, conditional `sessionStorage` persistence), added `reply-merge`, `launch-later`, `device-check`, and `25+`-case `hostile` suites (`739` Vitest / `149` Playwright passed), fixed WCAG 2.1 AA contrast & `label-content-name-mismatch` accessibility findings, and updated project docs & final PDF builder skeleton.
+- **Thanmay BD:** Leads the solo entry, runs physical Android benchmark & USB RAM captures, conducts Sunday freelancer sessions, and approves final submission.
+
 ## Direct dependencies in the verified lockfile
 
 | Use | Packages and resolved versions |
@@ -27,7 +33,7 @@ The implementation carries forward workflow decisions and acceptance cases from 
 | Type checking | `typescript` 7.0.2, `@types/node` 26.6.11, `@types/react` 19.3.3, `@types/react-dom` 19.3.0 |
 | Static build | `vite` 8.4.1 and `@vitejs/plugin-react` 6.3.1 |
 | Unit and component tests | `vitest` 5.1.2, `jsdom` 31.0.1, `@testing-library/dom` 10.4.2, `@testing-library/react` 16.3.3, `@testing-library/user-event` 14.6.14 |
-| Browser tests | `@playwright/test` 1.65.2 |
+| Browser tests & accessibility | `@playwright/test` 1.65.2, `@axe-core/playwright` |
 
 ## Model files (downloaded while typing)
 

@@ -4,7 +4,8 @@
 
 Freelancers lose time and money when a client's chat or email is read loosely: a "maybe" becomes a promise, a "no blog" gets built anyway, two launch dates go unnoticed. BriefReady reads the message the way a careful project lead would. Every **Confirmed** item in the brief quotes the client's own words, character for character, and everything else is marked **Unclear** or **Missing** with the question to ask next.
 
-- **Live app:** https://thanmaybd-maker.github.io/briefready/ (no sign-up, no API key)
+- **Live Round 2 release (`main`):** https://thanmaybd-maker.github.io/briefready/ (no sign-up, no API key)
+- **Round 3 preview (`finals`):** https://briefready-finals.pages.dev/ (merged Round 3 UI + multi-provider Cloudflare Worker gateway)
 - **Public source repository:** https://github.com/thanmaybd-maker/briefready
 
 ![BriefReady desktop workspace reviewing a pottery studio request](docs/briefready-desktop.png)
@@ -27,20 +28,47 @@ If the cloud is busy, the on-device models and the rules still finish the review
 - **See the proof:** click any line to highlight the client's exact words in the original request, and click back.
 - **Settle what is open:** answer the prioritised questions yourself, or use **Let AI decide**. Every AI answer is labelled (*Chosen by Gemini · check it*), explained (*Why chosen*) and undoable.
 - **Work in detail:** the calm 4-step Full Editor (*Brief → Checklist → Client questions → Findings*) keeps one highlighted way forward on every step.
+- **Round 3 UI workflows (`finals`):**
+  - **Client reply merge:** paste client replies after copying questions, inspect proposed changes side by side (`Original request` · `Changes` · `Client reply`), protect manual edits (`Keep my wording` / `Use client's answer`), undo cleanly, and block duplicate pastes.
+  - **Launch scope vs Later (phase 2):** separate `Launch scope`, `Later (phase 2)`, and `Not included` items in Checklist & Brief and move deliverables between phases across reload.
+  - **On-device AI device check:** open from AI status (`120–250 MB` Wi-Fi notice), run the 3-request local benchmark across Round 2/Round 3 profiles, and copy `BenchResult` JSON + human summary.
 - **Send it:** Copy brief, Copy as AI prompt, Copy message for the client (WhatsApp, Discord or email) and Markdown download, with a manual-copy fallback if the clipboard is blocked.
 - **Get oriented fast:** an interactive 3D studio intro and tour plays while the models warm up (skip, replay, touch swipe, reduced-motion fallback).
 
-**Verified:** `702` unit and engine tests (including a 70-input labelled suite with `0` misses and `0` false confirmations), `137` Playwright end-to-end tests on desktop and mobile, and two `10,000`-message stress sweeps with `0` safety faults.
+### Feature-to-Test Traceability (Gate C1 · see [docs/TESTING.md](docs/TESTING.md))
 
-## Quick start
+| Capability | Verified Suites & Evidence |
+| --- | --- |
+| 12-decision grounded engine, exclusions, soft wraps, conflicts | `src/engine/__tests__/labelled.test.ts` (`72` tests, `0` misses), `gate2.test.ts`, `engine5/6/7-patterns.test.ts`, `critic-audit.test.ts` |
+| 3-model ONNX local AI & safety/abstention guards | `src/ai/__tests__/local-decide.test.ts`, `stage3-qa.test.ts`, `context-pipeline.test.ts`, `merge.test.ts` |
+| Multi-provider Worker failover (Gemini / Groq / OpenRouter / Cloudflare AI) | `server/gemini-core.test.ts`, `server/ai-chain.test.ts`, `server/worker-gateway.test.ts` |
+| Client reply merge UI, edit preservation, Undo & duplicate blocking | `src/ui/reply-merge.test.tsx`, `e2e/reply-merge.spec.ts` |
+| Launch scope vs Later (phase 2) & 5 export paths | `src/ui/launch-later.test.tsx`, `e2e/launch-later.spec.ts` |
+| Device benchmark contract & Device check UI | `src/ai/__tests__/bench-contract.test.ts` (`11` tests), `src/ui/device-check.test.tsx`, `e2e/device-check.spec.ts` |
+| Hostile journeys (`25+` cases), `320px` overflow, `44px` hit boxes & WCAG AA | `e2e/hostile.spec.ts` (`@axe-core/playwright`, `0` violations) |
+| Full desktop (`1440×900`) & mobile (`375×812`) flows | `e2e/*.spec.ts` (`149 passed, 9 viewport-scoped skips, 0 failed`) |
+
+**Verified (`finals`):** `0` TypeScript errors (`app`, `node`, `worker`), `77` static files checked (`0` violations), **`53` Vitest files / `739` tests passed** (including 70-input labelled set `0` misses / `0` false confirmations), and **`149` Playwright checks passed (`9` viewport-scoped skips, `0` failed)** on desktop and mobile.
+
+## Quick start (proven on Windows)
 
 - **Node.js:** `v24.20.0` (requires Node `>=22`)
 
 ```bash
-npm install
-npm run verify      # typecheck + static safety check + unit/UI tests + production build
-npm run preview     # serve production build locally at http://localhost:4173
+npm ci
+npm run verify                   # typecheck + static safety check + unit/UI tests + production build
+npx playwright test --workers=6  # full desktop (1440x900) and mobile (375x812) E2E + axe WCAG AA suite
+npm run preview                  # serve production build locally at http://localhost:4173
 ```
+
+## Documentation & Round 3 Records
+
+- [Architecture diagram & ADRs](docs/ARCHITECTURE.md)
+- [Test pyramid & blind-set scorers](docs/TESTING.md)
+- [Physical phone benchmarks](docs/PHONE_RESULTS.md)
+- [Freelancer user testing log](docs/USER_TESTING.md)
+- [Known faults inventory](gates/finals/KNOWN_FAULTS.md)
+- [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Development disclosure](DISCLOSURE.md)
 
 Other useful commands:
 
@@ -67,7 +95,7 @@ npm run test:e2e    # run Playwright desktop (1440x900) and mobile (375x812) tes
 
 **What is sent:** Only the current request text and open decision/existing-findings context to BriefReady's stateless HTTPS gateway when cloud refinement runs; rules and ONNX keep text inside the browser. Free-tier upstream providers may log API prompts under their respective terms, so avoid pasting confidential secrets.
 
-**Verification scope:** `702 / 702` Vitest tests (`48` files, including the 70-input labelled suite), `137` Playwright Chromium E2E checks across desktop and mobile (`0` failed), blind holdout sets (`Sets 6-9`), and two `10,000`-message fuzz sweeps (`0` safety faults).
+**Verification scope (`finals`):** `739 / 739` Vitest tests (`53` files, including the 70-input labelled suite), `149` Playwright Chromium E2E checks across desktop and mobile (`9` viewport-scoped skips, `0` failed, `@axe-core/playwright` `0` WCAG AA violations), and two Round 2 `10,000`-message fuzz sweeps (`0` safety faults). Sealed Round 3 engine merges (`L3` reply matching, `L5` phase classification, `L7` implied conflicts) remain pending on `finals-engine`.
 
 **Without a gateway** (for example a plain GitHub Pages build with no `VITE_REFINE_URL`), the app makes no API calls at all and the guided review still works with local example answers.
 
