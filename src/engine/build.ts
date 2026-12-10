@@ -5,7 +5,7 @@
  * on findings and call `buildReview` again without touching any span.
  */
 import type {
-  BriefField, ChecklistItem, ClauseContext, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, DocText, Finding, GroundingReport, Label, Review, SourceSpan,
+  BriefField, ChecklistItem, LaterValue, ClauseContext, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, DocText, Finding, GroundingReport, Label, Review, SourceSpan,
 } from './types';
 import { DECISIONS, DISPLAY_ORDER, META } from './lexicon';
 import { shortName } from './interpret';
@@ -71,10 +71,11 @@ export function buildReview(
   const findings: Finding[] = [...live];
 
   for (const d of DECISIONS) {
-    if (!live.some((f) => f.decision === d.key && !f.dismissed && !isAbstained(f))) {
+    if (!live.some((f) => f.decision === d.key && !f.dismissed && !isAbstained(f) && !isLaterScoped(f))) {
+      const onlyLater = live.some((f) => f.decision === d.key && isLaterScoped(f));
       findings.push({
         id: `${d.key}-missing`, decision: d.key, kind: 'missing', label: 'missing', value: d.title, spans: [],
-        reason: isEmpty ? 'No request yet.' : 'The request does not mention this.', source: 'rules',
+        reason: isEmpty ? 'No request yet.' : onlyLater ? 'Only mentioned for a later phase, so nothing is confirmed for the launch.' : 'The request does not mention this.', source: 'rules',
       });
     }
   }
@@ -102,8 +103,20 @@ function isOn(f: Finding): boolean {
   return !f.dismissed && f.kind !== 'missing' && !isAbstained(f);
 }
 
+/** Decisions whose items can sit in a Later list. */
+const LATER_KEYS: DecisionKey[] = ['deliverable', 'pages', 'features', 'integrations'];
+
+/** A firm finding the client wants after launch: confirmed, but kept out of the launch scope. */
+function isLaterScoped(f: Finding): boolean {
+  if (f.kind === 'missing' || f.kind === 'exclusion' || f.dismissed || isAbstained(f)) return false;
+  if (!LATER_KEYS.includes(f.decision) || f.relation?.phase !== 'later') return false;
+  if (f.userConfirmed) return true;
+  return f.label === 'confirmed' && !hasInvalidConfirmedRelation(f);
+}
+
 function counts(f: Finding): 'confirmed' | 'unclear' | null {
   if (!isOn(f)) return null;
+  if (isLaterScoped(f)) return null;
   if (f.userConfirmed) return 'confirmed';
   return f.label === 'confirmed' ? 'confirmed' : f.label === 'unclear' ? 'unclear' : null;
 }
@@ -133,13 +146,28 @@ function briefField(key: DecisionKey, findings: Finding[], decisions: DecisionSt
   const support = findings.filter((f) => f.decision === key && counts(f) === 'confirmed');
   const status = decisions.find((d) => d.key === key)!;
   const values = unique(support.map(displayValue));
+  const later = laterValues(findings.filter((f) => f.decision === key && isLaterScoped(f)));
   return {
     key,
     title: META[key].title,
     value: values.length ? values.join('; ') : null,
     partial: values.length > 0 && status.label === 'unclear',
     findingIds: support.map((f) => f.id),
+    ...(later.length ? { later } : {}),
   };
+}
+
+/** One entry per distinct value (case-insensitive), with every finding behind it. */
+function laterValues(fs: Finding[]): LaterValue[] {
+  const byKey = new Map<string, LaterValue>();
+  for (const f of fs) {
+    const value = displayValue(f);
+    const k = value.trim().toLowerCase();
+    const have = byKey.get(k);
+    if (have) have.findingIds.push(f.id);
+    else byKey.set(k, { value, findingIds: [f.id] });
+  }
+  return [...byKey.values()];
 }
 
 /* --------------------------------------------------------------- checklist */
@@ -147,13 +175,14 @@ function briefField(key: DecisionKey, findings: Finding[], decisions: DecisionSt
 function buildChecklist(findings: Finding[], decisions: DecisionStatus[]): ChecklistItem[] {
   const out: ChecklistItem[] = [];
   const add = (kind: ChecklistItem['kind'], f: Finding, text: string) =>
-    out.push({ id: `check-${f.id}`, kind, text, open: false, findingIds: [f.id] });
+    out.push({ id: `check-${f.id}`, kind, text, open: false, findingIds: [f.id], ...(isLaterScoped(f) ? { phase: 'later' as const } : {}) });
+  const withLater = (key: DecisionKey) => findings.filter((f) => f.decision === key && (counts(f) === 'confirmed' || isLaterScoped(f)));
 
   const confirmed = (key: DecisionKey) => findings.filter((f) => f.decision === key && counts(f) === 'confirmed');
-  for (const f of confirmed('deliverable')) add('deliverable', f, displayValue(f));
-  for (const f of confirmed('pages')) add('page', f, displayValue(f));
-  for (const f of confirmed('features')) add('feature', f, displayValue(f));
-  for (const f of confirmed('integrations')) add('integration', f, displayValue(f));
+  for (const f of withLater('deliverable')) add('deliverable', f, displayValue(f));
+  for (const f of withLater('pages')) add('page', f, displayValue(f));
+  for (const f of withLater('features')) add('feature', f, displayValue(f));
+  for (const f of withLater('integrations')) add('integration', f, displayValue(f));
   // Who supplies what, and measurable limits, travel with the checklist so they survive copy and export.
   for (const f of findings.filter((x) => x.facet === 'responsibility' && counts(x) === 'confirmed')) add('responsibility', f, displayValue(f));
   for (const f of findings.filter((x) => x.facet === 'constraint' && counts(x) === 'confirmed')) add('constraint', f, displayValue(f));
@@ -171,7 +200,7 @@ function buildChecklist(findings: Finding[], decisions: DecisionStatus[]): Check
 function dedupeChecklist(items: ChecklistItem[]): ChecklistItem[] {
   const seen = new Set<string>();
   return items.filter((i) => {
-    const k = `${i.kind}|${i.text.toLowerCase()}`;
+    const k = `${i.kind}|${i.phase ?? 'launch'}|${i.text.toLowerCase()}`;
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -434,6 +463,10 @@ export function verifyGrounding(docs: string | DocText, findings: Finding[], bri
       })
     ),
   ).length;
+  const laterInvented = brief.some((b) => (b.later ?? []).some((l) => !l.findingIds.length || l.findingIds.some((id) => {
+    const f = byId.get(id);
+    return !f || f.kind === 'missing' || Boolean(f.dismissed) || f.spans.length === 0;
+  })));
   const missingWithSpans = findings.some((f) => f.kind === 'missing' && f.spans.length > 0);
   const nonMissingWithoutSpans = findings.some((f) => f.kind !== 'missing' && f.spans.length === 0 && !f.userConfirmed);
   return {
@@ -441,7 +474,7 @@ export function verifyGrounding(docs: string | DocText, findings: Finding[], bri
     matched,
     invented,
     invalidRelations,
-    ok: matched === checked && invented === 0 && invalidRelations === 0 && !missingWithSpans && !nonMissingWithoutSpans && !duplicateId,
+    ok: matched === checked && invented === 0 && !laterInvented && invalidRelations === 0 && !missingWithSpans && !nonMissingWithoutSpans && !duplicateId,
   };
 }
 

@@ -5,6 +5,7 @@
  */
 import type { Draft, DraftField, Review } from './types';
 import { TO_BE_CONFIRMED } from './types';
+import { laterEntries, scopeOf, type LaterEntry } from './phase';
 
 const LABEL: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclear', missing: 'Missing' };
 
@@ -61,18 +62,34 @@ function taggedValue(f: DraftField, wrap: (s: string) => string, clean: (s: stri
 }
 const singleLine = (s: string) => s.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
 
+/** Later entries grouped by the decision they belong to, in the order the decisions appear in the draft. */
+function laterGroups(draft: Draft, entries: LaterEntry[]): { title: string; values: string[] }[] {
+  const order = draft.fields.map((f) => f.key as string);
+  const keys = [...new Set(entries.map((e) => e.key as string))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  return keys.map((k) => ({
+    title: draft.fields.find((f) => f.key === k)?.title ?? k,
+    values: entries.filter((e) => e.key === k).map((e) => e.value),
+  }));
+}
+
 export function briefMarkdown(draft: Draft, review: Review): string {
   const lines: string[] = [];
   lines.push(`# ${escapeMdInline(draft.title)}`, '');
   lines.push(`_Draft made with BriefReady. Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Check before sending._`, '');
   lines.push('## Original request', '', fence(review.request), '');
   lines.push('## Brief', '');
+  const later = laterEntries(draft, review);
+  if (later.length) lines.push('### Launch scope', '');
   for (const f of draft.fields) {
     const body = taggedValue(f, (s) => `_(${s})_`, escapeMdInline);
     const extra = !f.customWording && !f.decidedByAi && !f.answeredInReview && f.edited ? ' _(edited)_' : '';
     lines.push(`- **${escapeMdInline(f.title)}:** ${body}${extra}`);
   }
-  lines.push('', checklistMarkdown(draft), '', '## Questions for the client', '');
+  if (later.length) {
+    lines.push('', '### Later (phase 2)', '');
+    for (const g of laterGroups(draft, later)) lines.push(`- **${escapeMdInline(g.title)}:** ${g.values.map(escapeMdInline).join('; ')}`);
+  }
+  lines.push('', checklistBody(draft, later, false), '', '## Questions for the client', '');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${escapeMdInline(q.text)}`));
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
@@ -84,13 +101,23 @@ const SIDE_SECTIONS: [string, string, string][] = [
   ['constraint', 'Limits and checks', 'LIMITS AND CHECKS'],
 ];
 
-export function checklistMarkdown(draft: Draft): string {
-  const items = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && c.text.trim());
+export function checklistMarkdown(draft: Draft, review?: Review): string {
+  return checklistBody(draft, laterEntries(draft, review), true);
+}
+
+/** The checklist section. Launch items never include later ones; the later group is printed only when asked. */
+function checklistBody(draft: Draft, later: LaterEntry[], withLater: boolean): string {
+  const items = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && c.text.trim() && scopeOf(c) === 'launch');
   const excl = draft.checklist.filter((c) => c.kind === 'exclusion' && c.text.replace(/^Not included:\s*/, '').trim());
   const open = draft.checklist.filter((c) => c.open && c.text.trim());
   const lines = ['## Deliverables checklist', ''];
+  if (later.length && withLater) lines.push('### Launch scope', '');
   if (!items.length) lines.push(`- [ ] ${TO_BE_CONFIRMED}`);
   for (const c of items) lines.push(`- [${c.done ? 'x' : ' '}] ${escapeMdInline(c.text)}`);
+  if (later.length && withLater) {
+    lines.push('', '### Later (phase 2)');
+    for (const e of later) lines.push(`- [ ] ${escapeMdInline(e.value)}`);
+  }
   for (const [kind, title] of SIDE_SECTIONS) {
     const rows = draft.checklist.filter((c) => c.kind === kind && c.text.trim());
     if (!rows.length) continue;
@@ -110,18 +137,32 @@ export function checklistMarkdown(draft: Draft): string {
 
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Draft - check before sending.`, ''];
-  lines.push('ORIGINAL REQUEST', review.request, '', 'BRIEF');
+  const later = laterEntries(draft, review);
+  lines.push('ORIGINAL REQUEST', review.request, '', later.length ? 'BRIEF - LAUNCH SCOPE' : 'BRIEF');
   for (const f of draft.fields) lines.push(`${f.title}: ${taggedValue(f, (s) => `(${s})`, singleLine)}`);
-  lines.push('', checklistPlainText(draft), '', 'QUESTIONS FOR THE CLIENT');
+  if (later.length) {
+    lines.push('', 'LATER (PHASE 2)');
+    for (const g of laterGroups(draft, later)) lines.push(`${g.title}: ${g.values.map(singleLine).join('; ')}`);
+  }
+  lines.push('', plainChecklist(draft, later, false), '', 'QUESTIONS FOR THE CLIENT');
   draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
   return lines.join('\n').trim() + '\n';
 }
 
-export function checklistPlainText(draft: Draft): string {
+export function checklistPlainText(draft: Draft, review?: Review): string {
+  return plainChecklist(draft, laterEntries(draft, review), true);
+}
+
+function plainChecklist(draft: Draft, later: LaterEntry[], withLater: boolean): string {
   const lines = ['DELIVERABLES CHECKLIST'];
-  const items = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && c.text.trim());
+  const items = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && c.text.trim() && scopeOf(c) === 'launch');
+  if (later.length && withLater) lines.push('LAUNCH SCOPE');
   if (!items.length) lines.push(`[ ] ${TO_BE_CONFIRMED}`);
   for (const c of items) lines.push(`[${c.done ? 'x' : ' '}] ${singleLine(c.text)}`);
+  if (later.length && withLater) {
+    lines.push('LATER (PHASE 2)');
+    for (const e of later) lines.push(`[ ] ${singleLine(e.value)}`);
+  }
   for (const [kind, , heading] of SIDE_SECTIONS) {
     const rows = draft.checklist.filter((c) => c.kind === kind && c.text.trim());
     if (!rows.length) continue;
@@ -146,19 +187,25 @@ export function briefPrompt(draft: Draft, review: Review): string {
   const what = field('deliverable');
   const lines: string[] = [];
   lines.push(`Build ${has(what?.value) ? `a ${singleLine(what!.value!).toLowerCase()}` : 'this project'} for my client. Follow the requirements below exactly.`, '');
-  lines.push('Requirements:');
+  const later = laterEntries(draft, review);
+  lines.push(later.length ? 'Launch scope:' : 'Requirements:');
   for (const f of draft.fields) {
     if (f.key === 'deliverable' || f.key === 'exclusions' || !has(f.value)) continue;
     lines.push(`- ${f.title}: ${singleLine(f.value!)}${f.decidedByAi ? ' (my best guess; keep it easy to change)' : ''}`);
   }
   for (const c of draft.checklist) {
-    if (!c.open && c.kind !== 'exclusion' && (c.added || c.edited) && c.text.trim()) {
+    if (!c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch' && (c.added || c.edited) && c.text.trim()) {
       lines.push(`- Checklist addition: ${singleLine(c.text)}`);
     }
   }
   const out = field('exclusions');
   // "Nothing is ruled out yet" is a decision, but not an instruction to leave anything out.
   if (has(out?.value) && !NOTHING_EXCLUDED_RE.test(out!.value!.trim())) lines.push('', `Do not build: ${singleLine(out!.value!)}.`);
+  if (later.length) {
+    lines.push('', 'Later (phase 2):');
+    for (const g of laterGroups(draft, later)) lines.push(`- ${g.title}: ${g.values.map(singleLine).join('; ')}`);
+    lines.push('', 'Build only the launch scope. Do not build the Later (phase 2) items yet; keep the structure easy to extend for them.');
+  }
   const qs = draft.questions.filter((q) => q.included && q.text.trim());
   const asked = new Set(qs.map((q) => q.decision));
   // Open points: the client questions, then the ranked points still waiting past the message cap. A draft
@@ -179,10 +226,14 @@ export function briefPrompt(draft: Draft, review: Review): string {
  * A message ready to paste into WhatsApp or email. Points an AI (or BriefReady's rules) chose for the client
  * are listed as assumptions to confirm, so a model's guess reaches the client as a proposal, never as settled.
  */
-export function questionsMessage(draft: Draft): string {
+export function questionsMessage(draft: Draft, review?: Review): string {
   const qs = draft.questions.filter((q) => q.included && q.text.trim());
   const assumed = draft.fields.filter((f) => f.decidedByAi && f.value && f.value.trim());
-  if (!qs.length && !assumed.length) return 'Thanks for the details. I have everything I need to prepare a quote.\n';
+  const later = laterEntries(draft, review);
+  const laterLine = `Planned for a later phase (not in the launch): ${later.map((e) => singleLine(e.value)).join('; ')}. Tell me if any of these must be in the launch.`;
+  if (!qs.length && !assumed.length) {
+    return `Thanks for the details. I have everything I need to prepare a quote.\n${later.length ? `\n${laterLine}\n` : ''}`;
+  }
   const lines = [qs.length
     ? 'Hi, thanks for sharing the project details. Before I prepare a quote, could you confirm a few things?'
     : 'Hi, thanks for sharing the project details. Before I prepare a quote, could you check what I have assumed?', ''];
@@ -192,6 +243,7 @@ export function questionsMessage(draft: Draft): string {
     lines.push('I have assumed the following. Tell me if any of it is wrong:');
     for (const f of assumed) lines.push(`- ${f.title}: ${singleLine(f.reviewAnswer ?? f.value!)}`);
   }
+  if (later.length) lines.push('', laterLine);
   lines.push('', 'Thanks!');
   return lines.join('\n') + '\n';
 }
@@ -199,11 +251,12 @@ export function questionsMessage(draft: Draft): string {
 /** Everything: brief, checklist, questions and the evidence table. */
 export function reviewPackMarkdown(draft: Draft, review: Review): string {
   const lines = [briefMarkdown(draft, review).trimEnd(), '', '## Evidence', '', '| Decision | Label | Finding | Client\'s words | Why |', '| --- | --- | --- | --- | --- |'];
+  const laterIds = new Set(laterEntries(draft, review).flatMap((e) => e.findingIds));
   for (const d of review.decisions) {
     const fs = review.findings.filter((f) => f.decision === d.key && !f.dismissed);
     for (const f of fs) {
       const quotes = f.spans.map((s) => `"${escapeMdInline(s.text)}"`).join(' / ') || '-';
-      lines.push(`| ${escapeMdInline(d.title)} | ${LABEL[f.userConfirmed ? 'confirmed' : f.label]} | ${escapeMdInline(f.value)} | ${quotes} | ${escapeMdInline(f.reason)} |`);
+      lines.push(`| ${escapeMdInline(d.title)} | ${LABEL[f.userConfirmed ? 'confirmed' : f.label]}${laterIds.has(f.id) ? ' - Later (phase 2)' : ''} | ${escapeMdInline(f.value)} | ${quotes} | ${escapeMdInline(f.reason)} |`);
     }
   }
   lines.push('', `Grounding: ${review.grounding.matched} of ${review.grounding.checked} quotes match the request exactly; ${review.grounding.invented} brief fields without support.`);
