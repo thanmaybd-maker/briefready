@@ -62,6 +62,12 @@ export function ReplyPanel({ onCheckReply, onCancel }: ReplyPanelProps) {
           rows={6}
           placeholder="Example:&#10;1. 5 pages is fine&#10;2. Go with 20 Dec, the Instagram date was wrong&#10;3. No card payments, UPI only"
           value={text}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && trimmed) {
+              e.preventDefault();
+              onCheckReply(tooLong ? text.slice(0, MAX_REQUEST_CHARS) : text);
+            }
+          }}
           onChange={(e) => {
             setText(e.target.value);
             if (e.target.value.trim()) setAttemptedEmpty(false);

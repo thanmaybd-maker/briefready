@@ -28,6 +28,16 @@ const INLINE_STYLE_RE = /\bstyle=\{\{/;
 const NETWORK_FILES = new Set(['src/ai/cloud.ts']);
 const NETWORK_RULES = new Set(['fetch()']);
 
+// Outbound user-triggered handoff tabs (never fetch/XHR) are isolated in src/utils/handoff.ts.
+const HANDOFF_FILE = 'src/utils/handoff.ts';
+const ALLOWED_HANDOFF_ORIGINS = [
+  'https://chatgpt.com/',
+  'https://claude.ai/',
+  'https://gemini.google.com/',
+  'https://grok.com/',
+  'https://wa.me/',
+];
+
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
@@ -54,6 +64,13 @@ for (const file of files) {
   lines.forEach((line, idx) => {
     for (const rule of FORBIDDEN) {
       if (NETWORK_FILES.has(rel) && NETWORK_RULES.has(rule.name)) continue;
+      if (
+        rel === HANDOFF_FILE &&
+        rule.name === 'external URL' &&
+        ALLOWED_HANDOFF_ORIGINS.some((prefix) => line.includes(prefix))
+      ) {
+        continue;
+      }
       if (rule.re.test(line)) {
         failures.push(`${rel}:${idx + 1}: forbidden ${rule.name}`);
       }

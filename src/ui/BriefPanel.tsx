@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
+import type { StoredAppliedReply } from '../utils/storage';
 import { decidedTag, excludedText } from './decide';
 import { EditorStepNav } from './EditorStepNav';
 import { fieldPresets } from './guide';
+import { ScopeHistory } from './ScopeHistory';
 
 interface BriefPanelProps {
   draft: Draft;
@@ -13,6 +15,7 @@ interface BriefPanelProps {
   includedQuestionsCount?: number;
   finishedReview?: boolean;
   replyChangedDecisions?: DecisionKey[];
+  appliedReplies?: StoredAppliedReply[];
   onOpenQuestionsTab?: () => void;
   /** The forward step: the Checklist tab. */
   onOpenChecklistTab?: () => void;
@@ -34,6 +37,7 @@ export function BriefPanel({
   includedQuestionsCount = 0,
   finishedReview = false,
   replyChangedDecisions = [],
+  appliedReplies = [],
   onOpenQuestionsTab,
   onOpenChecklistTab,
   checklistCount = 0,
@@ -480,6 +484,8 @@ export function BriefPanel({
           </p>
         </section>
       ) : null}
+
+      <ScopeHistory appliedReplies={appliedReplies} draft={draft} />
 
       <div className="brief-calm__extras">
         {moreExportsSlot}

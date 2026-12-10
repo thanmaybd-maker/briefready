@@ -11,6 +11,7 @@ import {
 } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
+import { AiHandoffMenu } from './AiHandoffMenu';
 import { ExportIconCluster, type ExportIconKind } from './ExportIcons';
 import type { CopyFeedback } from './state';
 
@@ -167,6 +168,14 @@ export function ExportBar({
       >
         <SwapLabel idle="Download .md" done="✓ Saved" active={flashKey === 'download'} />
       </button>
+
+      <AiHandoffMenu
+        draft={draft}
+        review={review}
+        disabled={isStale}
+        onStatus={(message) => onCopyFeedback({ kind: 'copied', targetLabel: message, manualText: '' })}
+        onManualCopy={(text) => onCopyFeedback({ kind: 'manual', targetLabel: 'AI prompt', manualText: text })}
+      />
     </div>
   );
 

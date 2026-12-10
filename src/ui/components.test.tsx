@@ -290,7 +290,7 @@ describe('App integration', () => {
     await user.click(confirmButtons[0]!);
     expect(screen.getByText('Confirmed by you')).toBeTruthy();
     // Quote pill remains visible after confirming a hedge finding
-    expect(screen.getByRole('button', { name: /blog later/i })).toBeTruthy();
+    expect(within(document.getElementById('panel-findings')!).getByRole('button', { name: /blog later/i })).toBeTruthy();
 
     // Sample switching with edits prompts confirmation
     await user.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);

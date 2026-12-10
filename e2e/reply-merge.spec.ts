@@ -224,7 +224,7 @@ test.describe('Improvement 1 — Client reply merge end-to-end', () => {
     page.once('dialog', (d) => d.accept());
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
-    await expect(page.getByText('19 December 2026')).toBeVisible();
+    await expect(page.getByText('19 December 2026').first()).toBeVisible();
     await expect(page.getByText('From client reply').first()).toBeVisible();
 
     // ProofLedger conversation chips (Request / Reply 1)

@@ -326,7 +326,7 @@ export function ProofLedger({
                     role="button"
                     tabIndex={0}
                     className="quote-btn"
-                    aria-label={run.titles.join('; ')}
+                    aria-label={`${run.text}: ${run.titles.join('; ')}`}
                     aria-pressed={isSelected}
                     data-quote-start={run.start}
                     data-quote-end={run.end}
@@ -395,7 +395,7 @@ export function ProofLedger({
                 role="button"
                 tabIndex={0}
                 className="quote-btn"
-                aria-label={accessibleQuoteLabel(orderedIds, findingsById)}
+                aria-label={`${run.text}: ${accessibleQuoteLabel(orderedIds, findingsById)}`}
                 aria-pressed={isSelected}
                 data-quote-start={run.start}
                 data-quote-end={run.end}
