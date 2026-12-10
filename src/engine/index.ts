@@ -117,7 +117,7 @@ export function applyFindingChanges(review: Review, changes: { id: string; userC
 export { buildReview, hasInvalidConfirmedRelation, isClarification, MAX_QUESTIONS, verifyGrounding } from './build';
 export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, addCloudItem, addCustomWording, undoDecision, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, addQuestionOption, removeQuestion, moveQuestion, recordSentQuestions, moveChecklistItem } from './draft';
 export { analyzeReply, applyReply, docTexts, replyDocId, sameReplyText, sentQuestionIds } from './reply';
-export { scopeOf, splitByScope } from './phase';
+export { scopeOf, splitByScope, laterEntries, type LaterEntry } from './phase';
 export { briefMarkdown, briefPlainText, briefPrompt, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
 export { highlightSegments, type HighlightSegment } from './partition';
 export { SAMPLES, type Sample } from './samples';
