@@ -1,0 +1,253 @@
+[
+  {
+    "id": "L2-01",
+    "text": "Dear Arjun,\n\nThank you for the proposal for Smile Care Dental. For launch we need a five-page website: home, services, doctors, gallery and contact. Online appointment booking is also required at launch. Patients can pay later at the clinic, so no payment gateway is needed. We do not need a blog. Eventually we want a patient portal for reports, but first the booking system must work well. Maybe later we can add a Tamil version, not sure yet. I will send the doctor photos later this week. Please share the quote soon.\n\nRegards,\nDr. Meena",
+    "mustLaunch": [
+      "five-page website",
+      "Online appointment booking"
+    ],
+    "mustLater": [
+      "Eventually we want a patient portal"
+    ],
+    "mustExclude": [
+      "We do not need a blog",
+      "no payment gateway is needed"
+    ],
+    "mustNotConfirm": [
+      "Maybe later we can add",
+      "pay later at the clinic",
+      "doctor photos later this week"
+    ],
+    "notes": "Traps: product behaviour (pay later at clinic), content timing (photos later this week), hedged later (maybe later Tamil). Sequence: eventually Y but first X."
+  },
+  {
+    "id": "L2-02",
+    "text": "[10/11/26, 9:14 am] Kavya (Studio): Hi, need site for Prana Yoga\n[10/11/26, 9:15 am] Kavya (Studio): Launch me class schedule, teacher bios and WhatsApp enquiry button chahiye\n[10/11/26, 9:16 am] Kavya (Studio): Online class booking with payment we will do next year, once we have more students\n[10/11/26, 9:17 am] Kavya (Studio): No app please, no need of dark mode also\n[10/11/26, 9:19 am] Kavya (Studio): Not sure about a shop for mats, we'll see\n[10/11/26, 9:20 am] Kavya (Studio): Students can save classes for later in a wishlist, like other sites",
+    "mustLaunch": [
+      "class schedule, teacher bios",
+      "WhatsApp enquiry button"
+    ],
+    "mustLater": [
+      "Online class booking with payment"
+    ],
+    "mustExclude": [
+      "No app please",
+      "no need of dark mode"
+    ],
+    "mustNotConfirm": [
+      "Not sure about a shop",
+      "we'll see",
+      "save classes for later"
+    ],
+    "notes": "WhatsApp+Hinglish. Traps: save-for-later product behaviour, tentative shop. Later via next year. Explicit exclusions."
+  },
+  {
+    "id": "L2-03",
+    "text": "Tandoor Box cloud kitchen - site notes\n\nPhase 1:\n- menu page with photos\n- order on WhatsApp button\n- Zomato and Swiggy links\n\nLater:\n- own online ordering with UPI\n- loyalty points\n\nNot needed: table booking, blog\n\nMaybe meal subscription plans if budget allows. Will send final menu PDF later.",
+    "mustLaunch": [
+      "menu page with photos",
+      "order on WhatsApp button",
+      "Zomato and Swiggy links"
+    ],
+    "mustLater": [
+      "own online ordering with UPI",
+      "loyalty points"
+    ],
+    "mustExclude": [
+      "table booking, blog"
+    ],
+    "mustNotConfirm": [
+      "Maybe meal subscription plans",
+      "if budget allows",
+      "send final menu PDF later"
+    ],
+    "notes": "Headings Phase 1 / Later / Not needed carry scope. Traps: tentative subscription, content timing (menu PDF later)."
+  },
+  {
+    "id": "L2-04",
+    "text": "Hello,\n\nWe run a small NGO for girls' education in Pune. Later we would like online donations with 80G receipts, but for now we only need a simple site with our story, programme details and a contact form. A photo gallery is also needed at launch. Volunteer registration form, yes please include. We do not want social media feeds on the site. The old site got its annual report page later on, in 2022. More on Hindi pages later in this email - first please confirm the budget.\n\nThanks,\nSunita",
+    "mustLaunch": [
+      "simple site with our story",
+      "programme details and a contact form",
+      "photo gallery is also needed",
+      "Volunteer registration form"
+    ],
+    "mustLater": [
+      "online donations with 80G receipts"
+    ],
+    "mustExclude": [
+      "do not want social media feeds"
+    ],
+    "mustNotConfirm": [
+      "annual report page later on",
+      "More on Hindi pages later"
+    ],
+    "notes": "Contrast in one sentence (later X but for now Y). Traps: past event (later on, in 2022), reference (more later in this email)."
+  },
+  {
+    "id": "L2-05",
+    "text": "[14/11/26, 7:02 pm] Rohit Sir: bhai tuition centre ka website banana hai\n[14/11/26, 7:03 pm] Rohit Sir: abhi sirf courses list, fee structure aur enquiry form chahiye\n[14/11/26, 7:04 pm] Rohit Sir: student login aur online tests baad mein, once we grow to 200 students\n[14/11/26, 7:05 pm] Rohit Sir: results page bhi launch pe daalna hai\n[14/11/26, 7:06 pm] Rohit Sir: video lectures nahi chahiye, YouTube pe hi rahenge\n[14/11/26, 7:08 pm] Rohit Sir: parents can pay later in cash at the centre",
+    "mustLaunch": [
+      "fee structure aur enquiry form",
+      "results page bhi launch pe"
+    ],
+    "mustLater": [
+      "student login aur online tests",
+      "once we grow to 200 students"
+    ],
+    "mustExclude": [
+      "video lectures nahi chahiye"
+    ],
+    "mustNotConfirm": [
+      "can pay later in cash"
+    ],
+    "notes": "Hinglish. X now, Y once we grow. Trap: pay later (product behaviour). Exclusion in Hinglish."
+  },
+  {
+    "id": "L2-06",
+    "text": "Photographer site - Leena Frames\n\nMust have:\n- portfolio gallery by wedding\n- enquiry form\n- about page\n\nNice to have:\n- client proof login\n- blog with wedding stories\n\nNot required: pricing page (I share price on call)\n\nWill upload the 2026 albums later, after the site is ready. Launch is later this month, 28 Dec.",
+    "mustLaunch": [
+      "portfolio gallery by wedding",
+      "enquiry form",
+      "about page"
+    ],
+    "mustLater": [],
+    "mustExclude": [
+      "Not required: pricing page"
+    ],
+    "mustNotConfirm": [
+      "client proof login",
+      "blog with wedding stories",
+      "upload the 2026 albums later",
+      "Launch is later this month"
+    ],
+    "notes": "Headings Must have / Nice to have. Traps: deadline-ish (launch later this month), content timing (albums later). No firm later items."
+  },
+  {
+    "id": "L2-07",
+    "text": "Dear team,\n\nWe are Gupta Hardware & Sanitary in Jaipur. Please start with a product catalogue website (cement, pipes, paints, tools) with price on request, and add online ordering next year. At launch we also need a Google Maps location and a click-to-call button. We have no plans for a mobile app. I am not sure if we need Hindi pages; let us see after the first month. Dealers can save a product for later in a quote list. The catalogue photos are being shot later; I will mail them when ready.\n\nRegards,\nRajesh Gupta",
+    "mustLaunch": [
+      "product catalogue website",
+      "Google Maps location",
+      "click-to-call button"
+    ],
+    "mustLater": [
+      "add online ordering next year"
+    ],
+    "mustExclude": [
+      "no plans for a mobile app"
+    ],
+    "mustNotConfirm": [
+      "not sure if we need Hindi",
+      "save a product for later",
+      "photos are being shot later"
+    ],
+    "notes": "Start with X and add Y next year. Traps: save for later behaviour, content timing, tentative Hindi."
+  },
+  {
+    "id": "L2-08",
+    "text": "[02/12/26, 11:20 am] Imran (Skyline Travels): Sir website for our agency in Hyderabad\n[02/12/26, 11:21 am] Imran (Skyline Travels): Umrah and Dubai package pages with enquiry form are must for launch\n[02/12/26, 11:23 am] Imran (Skyline Travels): later we'd like online payment, but for now only enquiry form and WhatsApp chat\n[02/12/26, 11:24 am] Imran (Skyline Travels): maybe later a blog on visa tips\n[02/12/26, 11:25 am] Imran (Skyline Travels): hotel booking engine is not needed, we only sell packages\n[02/12/26, 11:27 am] Imran (Skyline Travels): I added the testimonials section later on in the old Facebook page\n[02/12/26, 11:28 am] Imran (Skyline Travels): lets discuss the logo later",
+    "mustLaunch": [
+      "Umrah and Dubai package pages",
+      "only enquiry form and WhatsApp chat"
+    ],
+    "mustLater": [
+      "later we'd like online payment"
+    ],
+    "mustExclude": [
+      "hotel booking engine is not needed"
+    ],
+    "mustNotConfirm": [
+      "maybe later a blog",
+      "testimonials section later on",
+      "discuss the logo later"
+    ],
+    "notes": "Contrast (later Y but for now X). Hedged later (maybe later a blog). Traps: past event, content/discussion timing."
+  },
+  {
+    "id": "L2-09",
+    "text": "Iron Temple Gym - website brief (owner: Vikram)\n\nPhase 1:\n- membership plans and prices page\n- trainer profiles\n- free trial request form\n\nPhase 2 (after launch):\n- member app with workout tracking\n- diet plan store\n\nOut of scope: franchise locator, any chatbot\n\nOther: members can freeze membership later from the front desk, not online. Target go-live no later than 20 January.",
+    "mustLaunch": [
+      "membership plans and prices page",
+      "trainer profiles",
+      "free trial request form"
+    ],
+    "mustLater": [
+      "member app with workout tracking",
+      "diet plan store"
+    ],
+    "mustExclude": [
+      "franchise locator, any chatbot"
+    ],
+    "mustNotConfirm": [
+      "freeze membership later",
+      "no later than 20 January"
+    ],
+    "notes": "Headings Phase 1 / Phase 2 / Out of scope. Traps: deadline (no later than), product behaviour (freeze later)."
+  },
+  {
+    "id": "L2-10",
+    "text": "Hello,\n\nI am the coordinator at Greenfield Public School, Nashik. Eventually we want a parent portal with fee payment and attendance, but first we need the admission pages and a notice board live on the new site. An events calendar is also required for launch. We don't want a student photo directory because of privacy. An alumni section, if time permits. Result PDFs will be uploaded later by the office staff. Please confirm the timeline.\n\nRegards,\nMs. Fernandes",
+    "mustLaunch": [
+      "admission pages and a notice board",
+      "events calendar"
+    ],
+    "mustLater": [
+      "Eventually we want a parent portal"
+    ],
+    "mustExclude": [
+      "don't want a student photo directory"
+    ],
+    "mustNotConfirm": [
+      "An alumni section, if time permits",
+      "Result PDFs will be uploaded later"
+    ],
+    "notes": "Eventually Y but first X. Traps: tentative alumni (if time permits), content timing (PDFs later)."
+  },
+  {
+    "id": "L2-11",
+    "text": "Voice note transcript (Priya, Ethnic Threads boutique, Bengaluru):\n\nSo ya, hi. I want a simple website for my boutique. First launch with the lookbook and a contact page, then the online store after Diwali. Actually, online store is definitely phase 2, for now people will order on WhatsApp. Oh and gift cards, I don't know, maybe, we'll see. No discount popups please, I hate those. My cousin's site has save for later, she says nobody uses it. Shop photos I will send later, ok bye.",
+    "mustLaunch": [
+      "launch with the lookbook",
+      "a contact page",
+      "people will order on WhatsApp"
+    ],
+    "mustLater": [
+      "the online store after Diwali",
+      "online store is definitely phase 2"
+    ],
+    "mustExclude": [
+      "No discount popups please"
+    ],
+    "mustNotConfirm": [
+      "gift cards, I don't know",
+      "maybe, we'll see",
+      "has save for later",
+      "photos I will send later"
+    ],
+    "notes": "Voice-note transcript. Launch with X then Y. Traps: tentative gift cards, reference to other site save for later, content timing."
+  },
+  {
+    "id": "L2-12",
+    "text": "Hi,\n\nStudio Verma Architects, Chandigarh. Here is what we need.\n\nMust have:\n- project portfolio with filters by type\n- team page\n- consultation request form\n\nFor a later phase: 3D walkthrough viewer, client project dashboard.\n\nWe do not need a careers page or a blog. Clients can edit their consultation request later, that is how the current form works. I am not sure about multilingual support; if budget allows we can do it. Our old site had a shop, added later on in 2020, but we are dropping it. Please reply by Friday.",
+    "mustLaunch": [
+      "project portfolio with filters by type",
+      "team page",
+      "consultation request form"
+    ],
+    "mustLater": [
+      "3D walkthrough viewer, client project dashboard"
+    ],
+    "mustExclude": [
+      "do not need a careers page",
+      "we are dropping it"
+    ],
+    "mustNotConfirm": [
+      "if budget allows",
+      "not sure about multilingual support",
+      "edit their consultation request later",
+      "added later on in 2020"
+    ],
+    "notes": "Headings Must have / For a later phase. Traps: product behaviour (edit later), past event (added later on), tentative multilingual."
+  }
+]

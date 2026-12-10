@@ -468,7 +468,10 @@ function inlineVerdict(info: SentenceInfo, text: string, start: number, end: num
     let blocked = false;
     for (let j = 1; j <= k; j++) {
       const sj = segs[j]!;
-      if (sj.hard && j > 1 && /;|\bbut\b|\bhowever\b/i.test(text.slice(segs[j - 1]!.end, sj.start))) { blocked = true; break; }
+      // A contrast ("Eventually an app, but first the website") ends the lead cue's reach at once; a
+      // semicolon only after the first item, so "Phase 2: a shop; a blog" still carries to "a shop".
+      const sep = text.slice(segs[j - 1]!.end, sj.start);
+      if (sj.hard && (/\bbut\b|\bhowever\b|\byet\b/i.test(sep) || (j > 1 && /;/.test(sep)))) { blocked = true; break; }
       if (cues.some((c) => c.start >= sj.start && c.end <= sj.end && c.side !== lead.side)) { blocked = true; break; }
     }
     if (!blocked) return verdict(lead, 'lead');

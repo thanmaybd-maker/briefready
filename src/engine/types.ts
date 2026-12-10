@@ -149,6 +149,12 @@ export interface Finding {
   /** Set by the UI when the person confirms or dismisses a finding. Never changes spans. */
   userConfirmed?: boolean;
   dismissed?: boolean;
+  /**
+   * Round 3: id of the reply finding that settled this one ("go with 15 November" after a conflict). The finding
+   * stays in `review.findings` as history and keeps its quotes, but counts like a dismissed one for decisions,
+   * the brief, the checklist and the questions.
+   */
+  supersededBy?: string;
 }
 
 export type QuestionTier = 'P0' | 'P1' | 'P2';
@@ -364,6 +370,11 @@ export interface ReplyChange {
   touchesEditedField: boolean;
   /** True only for definite, matched, grounded changes. Unclear changes always start as not applied. */
   defaultAccept: boolean;
+  /**
+   * Ids of request findings this change settles when it is accepted (they become `supersededBy` the new finding).
+   * Optional so a hand-made analysis (the UI mock) still compiles; absent means none.
+   */
+  supersedes?: string[];
 }
 
 /** The engine's reading of one reply before anything is applied. */
