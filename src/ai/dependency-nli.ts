@@ -1,0 +1,180 @@
+/**
+ * Round 3 · Improvement 3 — implied conflicts the rule table cannot see (written 11 Dec 2026).
+ *
+ * The rules in `src/engine/dependencies.ts` catch a feature and the clause that rules out what it needs when the
+ * client uses familiar words. Paraphrases slip past them ("let regulars pull up what they bought last month" +
+ * "sign-ups scare our buyers away"). This step asks the on-device models instead:
+ *
+ *   1. MiniLM (already loaded for routing) shortlists, per rule, the clauses closest to a plain sentence for the
+ *      feature ("Customers can see their own past activity on the site") and for the exclusion ("Customers will not
+ *      create accounts or log in").
+ *   2. DeBERTa-v3 NLI checks each shortlisted clause against its sentence; both sides must be entailed.
+ *
+ * The result is only ever a candidate for an Unclear tension with both quotes. It never confirms anything, never
+ * fires for a rule the rules engine already raised or the request already answers, and is bounded to a few NLI pairs
+ * so it stays cheap on a 4 GB phone.
+ */
+import { DEPENDENCIES } from '../engine/dependencies';
+import type { ClauseReading, Review, SourceSpan } from '../engine/types';
+import type { NeuralDependencyCandidate, NliThreeWay } from './types';
+
+/**
+ * Short plain sentences per rule id. `want` sentences must be ENTAILED by the clause asking for the feature; `needs`
+ * sentences state the needed capability positively and must be CONTRADICTED by the ruling-out clause. Measured on
+ * 11 Dec: the q8 DeBERTa-v3-xsmall model handles short positive statements well and negated hypotheses badly ("There
+ * are no customer accounts" scored 0.87 contradiction against "nobody should have to create an account"), so the
+ * exclusion side is tested by contradiction of a positive sentence, never by entailment of a negative one.
+ */
+export const DEPENDENCY_HYPOTHESES: Record<string, { want: string[]; needs: string[] }> = {
+  accounts: { want: ['Customers can look at their previous orders.', 'Customers have a personal page on the site.', 'Customers save their details on the site.'], needs: ['Customers sign up.', 'Customers log in.'] },
+  'email-list': { want: ['Subscribers get emails.', 'People sign up for email updates.'], needs: ['The website collects email addresses.'] },
+  'booking-calendar': { want: ['Customers book appointments online.', 'Customers choose a time slot on the website.'], needs: ['The website has a booking calendar.'] },
+  'self-editing': { want: ['Staff update the website.', 'Staff update the menu.', 'The owner edits the content.'], needs: ['The website has an admin panel.'] },
+  'data-storage': { want: ['People upload files on the website.', 'The website stores submitted forms.'], needs: ['The website has a database.'] },
+  'third-party-script': { want: ['The website has a live chat.', 'The website shows a Google map.', 'The website embeds videos from YouTube.'], needs: ['The website uses third-party services.'] },
+  'analytics-cookies': { want: ['The business tracks website visitors.'], needs: ['The website uses cookies.'] },
+  'online-payments': { want: ['Customers pay online.'], needs: ['The website takes payments.'] },
+  'second-language': { want: ['The website is in two languages.'], needs: ['The website is in two languages.'] },
+  'user-posts': { want: ['Customers post reviews on the website.', 'Visitors write comments.'], needs: ['Someone checks every review before it appears.'] },
+  'push-notifications': { want: ['Users get push notifications.'], needs: ['There is a mobile app.'] },
+  delivery: { want: ['Orders are delivered to customers.'], needs: ['The business delivers orders.'] },
+  'own-domain': { want: ['The business wants email addresses with its own name.'], needs: ['The business buys a domain name.'] },
+  'search-visibility': { want: ['The business wants to rank on Google.'], needs: ['The website is public.'] },
+  'running-costs': { want: ['Customers get automatic text messages.', 'Customers get WhatsApp reminders.'], needs: ['The business pays a monthly fee.'] },
+  'whatsapp-number': { want: ['Visitors can message the business on WhatsApp.'], needs: ['The phone number is shown on the website.'] },
+  'map-address': { want: ['The website shows a map with the location.'], needs: ['The address is shown on the website.'] },
+};
+
+/** Lower bound of MiniLM similarity for a clause to be worth an NLI check. */
+export const DEPENDENCY_SIM_MIN = 0.25;
+/** NLI entailment the wanted clause must reach, and contradiction the ruling-out clause must reach. */
+export const DEPENDENCY_ENTAIL_MIN = 0.85;
+export const DEPENDENCY_CONTRA_MIN = 0.85;
+/** Most NLI pairs spent per review (about 30-60 ms each on a laptop, more on a phone). */
+export const DEPENDENCY_MAX_PAIRS = 24;
+/** Shortlisted clauses per side per rule. */
+const TOP_K = 2;
+
+/** An exclusion is said with a negation or "only"; a clause without one cannot rule anything out. */
+const OUT_CUE_RE = /\b(?:no|not|never|without|nobody|none|nothing|only|don'?t|do\s+not|won'?t|will\s+not|can'?t|cannot|shouldn'?t|should\s+not|avoid|skip|scare|hate|hates|private|hidden|keep\s+(?:it|our|my|the))\b|n't\b/i;
+const MIN_CHARS = 12;
+
+function cosine(a: Float32Array, b: Float32Array): number {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length && i < b.length; i++) {
+    dot += a[i]! * b[i]!;
+    na += a[i]! * a[i]!;
+    nb += b[i]! * b[i]!;
+  }
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+}
+
+const hypCache = new Map<string, Float32Array>();
+
+export interface DependencyNliInputs {
+  review: Review;
+  cleanSpans: Map<number, SourceSpan>;
+  clauseEmbeddings: Map<number, Float32Array>;
+  embed: (texts: string[]) => Promise<Float32Array[]>;
+  score: (pairs: { premise: string; hypothesis: string }[]) => Promise<NliThreeWay[]>;
+  maxPairs?: number;
+}
+
+interface Cand { index: number; sim: number }
+
+function overlap(a: SourceSpan, b: SourceSpan): boolean {
+  return a.start < b.end && b.start < a.end;
+}
+
+/** Implied conflicts found by the on-device models for rules the rules engine did not raise. */
+export async function findDependencyConflicts(inp: DependencyNliInputs): Promise<NeuralDependencyCandidate[]> {
+  const { review } = inp;
+  const text = review.request;
+  const clauses: ClauseReading[] = review.clauses ?? [];
+  if (!text.trim() || clauses.length < 2) return [];
+  const raised = new Set(review.findings.filter((f) => f.kind === 'tension' && f.dependency && !f.dismissed).map((f) => f.dependency!));
+  const rules = DEPENDENCIES.filter((r) => DEPENDENCY_HYPOTHESES[r.id] && !raised.has(r.id) && !(r.unless && r.unless.exec(text)));
+  if (!rules.length) return [];
+
+  const need = [...new Set(rules.flatMap((r) => [...DEPENDENCY_HYPOTHESES[r.id]!.want, ...DEPENDENCY_HYPOTHESES[r.id]!.needs]))].filter((h) => !hypCache.has(h));
+  if (need.length) {
+    const vecs = await inp.embed(need);
+    need.forEach((h, i) => { if (vecs[i]) hypCache.set(h, vecs[i]!); });
+  }
+
+  const wantPool: number[] = [];
+  const outPool: number[] = [];
+  clauses.forEach((c, i) => {
+    const span = inp.cleanSpans.get(i);
+    if (!span || span.text.trim().length < MIN_CHARS || !inp.clauseEmbeddings.get(i)) return;
+    if (c.role === 'request') wantPool.push(i);
+    if (c.role !== 'question' && c.role !== 'tentative' && OUT_CUE_RE.test(span.text)) outPool.push(i);
+  });
+  if (!wantPool.length || !outPool.length) return [];
+
+  const shortlist = (pool: number[], hyps: string[]): Cand[] => {
+    const hvs = hyps.map((h) => hypCache.get(h)).filter((v): v is Float32Array => Boolean(v));
+    if (!hvs.length) return [];
+    return pool
+      .map((index) => ({ index, sim: Math.max(...hvs.map((hv) => cosine(inp.clauseEmbeddings.get(index)!, hv))) }))
+      .filter((c) => c.sim >= DEPENDENCY_SIM_MIN)
+      .sort((a, b) => b.sim - a.sim)
+      .slice(0, TOP_K);
+  };
+
+  const plans = rules
+    .map((rule) => {
+      const h = DEPENDENCY_HYPOTHESES[rule.id]!;
+      const wants = shortlist(wantPool, h.want);
+      const outs = shortlist(outPool, h.needs);
+      return { rule, h, wants, outs, prio: (wants[0]?.sim ?? 0) + (outs[0]?.sim ?? 0) };
+    })
+    .filter((p) => p.wants.length && p.outs.length)
+    .sort((a, b) => b.prio - a.prio);
+
+  const maxPairs = inp.maxPairs ?? DEPENDENCY_MAX_PAIRS;
+  const pairs: { premise: string; hypothesis: string }[] = [];
+  const slots: { plan: number; side: 'want' | 'out'; index: number }[] = [];
+  plans.forEach((p, pi) => {
+    const add = p.wants.length * p.h.want.length + p.outs.length * p.h.needs.length;
+    if (pairs.length + add > maxPairs) return;
+    for (const w of p.wants) for (const h of p.h.want) { pairs.push({ premise: inp.cleanSpans.get(w.index)!.text, hypothesis: h }); slots.push({ plan: pi, side: 'want', index: w.index }); }
+    for (const o of p.outs) for (const h of p.h.needs) { pairs.push({ premise: inp.cleanSpans.get(o.index)!.text, hypothesis: h }); slots.push({ plan: pi, side: 'out', index: o.index }); }
+  });
+  if (!pairs.length) return [];
+  const scores = await inp.score(pairs);
+
+  // Per plan and clause: the best entailment (wanted side) or contradiction (ruling-out side) over its sentences.
+  const best = new Map<number, { wants: Map<number, number>; outs: Map<number, number> }>();
+  slots.forEach((s, k) => {
+    const sc = scores[k];
+    if (!sc) return;
+    const b = best.get(s.plan) ?? { wants: new Map<number, number>(), outs: new Map<number, number>() };
+    const m = s.side === 'want' ? b.wants : b.outs;
+    const v = s.side === 'want' ? sc.entailment : sc.contradiction;
+    m.set(s.index, Math.max(m.get(s.index) ?? 0, v));
+    best.set(s.plan, b);
+  });
+
+  const out: NeuralDependencyCandidate[] = [];
+  for (const [pi, b] of best) {
+    const plan = plans[pi]!;
+    const wants = [...b.wants].filter(([, e]) => e >= DEPENDENCY_ENTAIL_MIN).sort((x, y) => y[1] - x[1]);
+    const outs = [...b.outs].filter(([, c]) => c >= DEPENDENCY_CONTRA_MIN).sort((x, y) => y[1] - x[1]);
+    let found: NeuralDependencyCandidate | null = null;
+    for (const [wi, we] of wants) {
+      for (const [oi, oc] of outs) {
+        const ws = inp.cleanSpans.get(wi)!;
+        const os = inp.cleanSpans.get(oi)!;
+        if (wi === oi || overlap(ws, os)) continue;
+        found = { rule: plan.rule.id, decision: plan.rule.decision, want: ws, out: os, wantEntailment: we, outContradiction: oc };
+        break;
+      }
+      if (found) break;
+    }
+    if (found) out.push(found);
+  }
+  return out;
+}
