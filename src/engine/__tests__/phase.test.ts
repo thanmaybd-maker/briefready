@@ -317,3 +317,27 @@ describe('laterEntries and the draft', () => {
     expect(laterEntries(createDraft(r), r)).toEqual([]);
   });
 });
+
+describe('a contrast ends a later cue: "eventually Y, but first X" keeps X in the launch scope', () => {
+  const cases: [string, string, string, string][] = [
+    ['eventually … but first', 'Eventually we want an app but first the website with a contact page.', 'app', 'website'],
+    ['eventually (after the item) … but first', 'We want a mobile app eventually, but first a website with booking.', 'app', 'website'],
+    ['down the line … however', 'Down the line an online shop; however we need a website with a gallery first.', 'online', 'website'],
+    ['later … but for now', "Later we'd like a blog, but for now only a website with a contact form.", 'blog', 'website'],
+  ];
+  for (const [name, text, laterWord, launchWord] of cases) {
+    it(`"${name}"`, () => {
+      const r = run(text);
+      expect(has(laterOf(r), laterWord)).toBe(true);
+      expect(has(laterOf(r), launchWord)).toBe(false);
+      expect(has(launchItems(r), launchWord)).toBe(true);
+      expect(r.grounding.ok).toBe(true);
+    });
+  }
+
+  it('a semicolon list under a later heading still carries the cue to its first item', () => {
+    const r = run('Need a website with booking.\nPhase 2: a shop; a blog later too.');
+    expect(has(laterOf(r), 'shop')).toBe(true);
+    expect(has(launchItems(r), 'shop')).toBe(false);
+  });
+});
