@@ -1,17 +1,31 @@
 /**
  * Round 3 · Improvement 1 — merging a client's reply into the brief (contract frozen 10 Dec 2026).
  *
- * Owner: Claude (src/engine/**). The UI builds against these signatures.
+ *   analyzeReply  reads a pasted reply line by line and clause by clause and proposes changes, each quoting the
+ *                 reply exactly. Nothing is applied and nothing is guessed: a clause that matches no question or
+ *                 decision is listed as unmatched, never dropped.
+ *   applyReply    applies only the accepted changes. It is pure and deterministic (no clock, no random, inputs never
+ *                 mutated), so the UI can keep the previous triple for Undo and replay saved merges on reload.
  *
- *   analyzeReply  reads a pasted reply and proposes changes, each quoting the reply exactly.
- *   applyReply    applies only the changes the person accepted and keeps their manual edits.
- *
- * Contract stage: analyzeReply already detects a second paste of the same reply and lists every reply
- * line as unmatched (so nothing is ever hidden), but it proposes no changes yet; applyReply records the
- * reply in the conversation and changes nothing else. The matching and applying logic replaces these
- * bodies without changing the signatures.
+ * The AI never creates a Confirmed value here: every finding comes from a rule reading the client's own words.
  */
-import type { Conversation, DocText, Draft, EditChoice, ReplyAnalysis, ReplyDoc, Review, SourceSpan } from './types';
+import { buildReview, hasInvalidConfirmedRelation } from './build';
+import { rebaseDraft } from './draft';
+import { META } from './lexicon';
+import {
+  type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
+  inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, itemAroundCue, leadingAffirm, overlapCount,
+  parseLines, readExclusion, splitFragments, tokens, DELEGATE_RE, LAUNCH_WORDS_RE,
+} from './reply-read';
+import type {
+  ChangeKind, Conversation, DecisionKey, DocText, Draft, EditChoice, Finding, FindingRelation, Label, ReplyAnalysis, ReplyChange,
+  ReplyDoc, Review, SourceSpan,
+} from './types';
+
+export interface ReplyOptions {
+  /** Reference date for day-first dates without a year. Defaults to the current time. */
+  now?: Date;
+}
 
 /** The span document id for reply number `index` (1-based). */
 export function replyDocId(index: number): `reply-${number}` {
@@ -36,61 +50,486 @@ export function docTexts(conv: Conversation): DocText {
   return out;
 }
 
-/** Each non-empty line of the reply as an exact span, trimmed of surrounding spaces. */
-function lineSpans(text: string, index: number): SourceSpan[] {
-  const doc = replyDocId(index);
-  const spans: SourceSpan[] = [];
-  const re = /[^\r\n]+/g;
-  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
-    const raw = m[0];
-    const lead = raw.length - raw.trimStart().length;
-    const body = raw.trim();
-    if (!body) continue;
-    const start = m.index + lead;
-    spans.push({ doc, start, end: start + body.length, text: body });
-  }
-  return spans;
-}
-
 /** Ids of the questions as last sent; falls back to the included questions in draft order. */
 export function sentQuestionIds(draft: Draft): string[] {
   return draft.sentQuestionIds ?? draft.questions.filter((q) => q.included && q.text.trim()).map((q) => q.id);
+}
+
+/* ------------------------------------------------------------------------------------------ reading */
+
+const SINGLE_VALUED: DecisionKey[] = ['deadline', 'budget'];
+
+interface SentQ {
+  id: string;
+  text: string;
+  decision: DecisionKey | null;
+  open: boolean;
+}
+
+type Role = 'value' | 'add' | 'remove' | 'defer' | 'unclear';
+
+interface Cand {
+  decision: DecisionKey;
+  role: Role;
+  value: string;
+  range: Range;
+  relation: FindingRelation;
+  reason: string;
+  qid?: string;
+  /** Words that identify the item, for relating it to findings of the request. */
+  item: string;
+  forLaunchOnly?: boolean;
+  /** Numeric or ISO form of a single value, for spotting "same as before". */
+  scalar?: string;
+}
+
+interface Ctx {
+  text: string;
+  now: Date;
+  qs: SentQ[];
+  review: Review;
+}
+
+function sentQuestions(draft: Draft): SentQ[] {
+  const out: SentQ[] = [];
+  for (const id of sentQuestionIds(draft)) {
+    const q = draft.questions.find((x) => x.id === id) ?? draft.reserve?.find((x) => x.id === id);
+    if (q) out.push({ id, text: q.text, decision: q.decision, open: draft.questions.includes(q) && q.included });
+    else {
+      const m = /^q-([a-z]+)$/.exec(id);
+      const key = m && (m[1]! in META) ? (m[1] as DecisionKey) : null;
+      out.push({ id, text: '', decision: key, open: false });
+    }
+  }
+  return out;
+}
+
+function questionDecision(q: SentQ, prefer: 'stored' | 'text'): DecisionKey | undefined {
+  const inferred = q.text ? inferDecision(q.text) : undefined;
+  return prefer === 'stored' ? (q.decision ?? inferred) : (inferred ?? q.decision ?? undefined);
+}
+
+/** The sent question whose words the clause shares most, when exactly one stands out. */
+function lexicalQuestion(clause: string, qs: SentQ[], min = 2): SentQ | undefined {
+  const ct = tokens(clause);
+  let best: SentQ | undefined;
+  let bestN = 0;
+  let tie = false;
+  for (const q of qs) {
+    const n = overlapCount(ct, tokens(q.text));
+    if (n > bestN) { best = q; bestN = n; tie = false; }
+    else if (n === bestN && n > 0) tie = true;
+  }
+  return bestN >= min && !tie ? best : undefined;
+}
+
+const PROJECT_PRICE: FindingRelation = { polarity: 'include', phase: 'current', monetaryRole: 'project_price' };
+const LAUNCH_DATE: FindingRelation = { polarity: 'include', phase: 'current', milestoneRole: 'launch' };
+const INCLUDE: FindingRelation = { polarity: 'include', phase: 'current' };
+
+const REQUEST_VERB_LEAD = /^(?:(?:and|also|oh|plus|one\s+more\s+thing|btw)\b[\s,:-]*)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:also\s+)?)?(?:(?:please|pls)\s+)?(?:add|include|build|make|create|put|need|needs|want|wants|would\s+like|also\s+need|also\s+want|should\s+(?:also\s+)?(?:get|have)|must\s+have|forgot|let'?s\s+add)\b/i;
+const REQUEST_VERB_ANY = /\b(?:(?:also|please|pls)\s+(?:add|include|need|want)|can\s+you\s+(?:please\s+)?(?:also\s+)?add|(?:we|i)\s+(?:also\s+)?(?:need|want)|(?:should|must|needs?\s+to)\s+(?:also\s+)?(?:get|have|see|be\s+able)|(?:we|i)\s+forgot|add(?:ing)?\s+(?:a|an|the|some)\b|(?:and|also)\s+(?:a|an)\b)/i;
+const SUBJECT_LEAD = /^(?:(?:the\s+)?(?:[\w-]+\s+){0,3}?(?:should|must|can|will|need(?:s)?\s+to|want(?:s)?\s+to)\s+(?:also\s+)?(?:get|have|see|be\s+able\s+to|include|show)\s+)/i;
+const SELF_LEAD = /^(?:(?:we|i)\s+(?:will|'ll|shall|can|would)\s+)/i;
+
+function valueFrom(fr: Fragment): string {
+  let t = cleanPhrase(fr.text).replace(SUBJECT_LEAD, '').replace(SELF_LEAD, '');
+  t = t.replace(/^(?:(?:a|an|the|some)\s+)/i, '').replace(/[.!?]+$/g, '').trim();
+  return capitalise(t || fr.text.trim());
+}
+
+/** Reads one clause into candidates (usually zero or one). `numbered` is the question its line number points at. */
+function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined, ctx: Ctx): Cand[] {
+  const s = fr.text;
+  if (!/[\p{L}\p{N}]/u.test(s) || isGreeting(s)) return [];
+  const range: Range = { start: fr.start, end: fr.end };
+  const hedge = findHedge(s);
+  const solo = ctx.qs.filter((q) => q.open);
+  let bound: SentQ | undefined = numbered;
+  let how: 'numbered' | 'lexical' | 'sole' | undefined = numbered ? 'numbered' : undefined;
+  const bareYes = isBareYes(s);
+  const delegating = DELEGATE_RE.test(s);
+  if (/^(?:(?:oh|and|so)\s+)?(?:we|i)\s+forgot\b/i.test(s)) return [];
+  if (!bound && !bareYes) {
+    const lex = lexicalQuestion(cleanPhrase(s), ctx.qs);
+    if (lex) { bound = lex; how = 'lexical'; }
+  }
+  if (!bound && solo.length === 1) { bound = solo[0]; how = 'sole'; }
+  const qDecision = bound ? questionDecision(bound, how === 'lexical' ? 'text' : 'stored') : undefined;
+  const want = line.labelDecision ?? qDecision;
+  const weak = bound ? undefined : lexicalQuestion(cleanPhrase(s), ctx.qs, 1);
+  const qidFor = (d: DecisionKey, lenient: boolean): string | undefined => {
+    if (!bound) return lenient ? weak?.id : undefined;
+    if (how === 'numbered' || (qDecision === d) || (lenient && how === 'lexical')) return bound.id;
+    return undefined;
+  };
+  const tentative = (c: Cand): Cand => (hedge && c.role !== 'remove' ? { ...c, role: 'unclear', reason: `Tentative wording ("${hedge.text}"), so it is shown but not applied.` } : c);
+
+  // A yes or no with no subject of its own takes it from the question it answers.
+  if (bareYes || isBareNo(s) || (leadingAffirm(s) && delegating)) {
+    if (!bound || how === 'sole' && ctx.qs.length > 1 || delegating) return [];
+    if (how === 'lexical') return [];
+    const d = qDecision;
+    const subject = bound.text ? engineItems(bound.text, ctx.now).find((i) => i.kind !== 'exclusion') : undefined;
+    if (!d || !subject) return [];
+    const no = isBareNo(s);
+    const value = capitalise(cleanPhrase(subject.text));
+    return [{
+      decision: no ? 'exclusions' : subject.decision, role: no ? 'remove' : 'value', value, range, item: value,
+      relation: no ? { polarity: 'exclude', phase: 'current' } : INCLUDE, qid: bound.id,
+      reason: `${no ? 'No' : 'Yes'} to "${bound.text}".`, forLaunchOnly: false,
+    }];
+  }
+  if (delegating && !/\d/.test(s)) return [];
+
+  // Money
+  const money = findMoney(s).find((m) => m.role === 'project_price' || want === 'budget' || /^\s*$/.test(s.replace(m.text, '').replace(/[\s.,!:-]|(?:total|only|approx|about|around|budget|is|of|rs|inr)\b/gi, '')));
+  if (money && !(money.role === 'turnover' || money.role === 'installment' || money.role === 'operating_cost')) {
+    const approx = isApproximateMoney(s) || money.isRange;
+    const c: Cand = {
+      decision: 'budget', role: approx ? 'unclear' : 'value', value: money.text, range, item: 'budget', relation: PROJECT_PRICE,
+      reason: approx ? `"${money.text}" is a cap or a range, not a fixed budget.` : `The client states ${money.text} as the budget.`,
+      qid: qidFor('budget', false), scalar: String(money.amount),
+    };
+    return [tentative(c)];
+  }
+
+  // Dates
+  const date = findDates(s, ctx.now)[0];
+  if (date) {
+    if (isHandoffClause(s) || /\b(?:photos?|images?|logos?|copy|content|text|footage|videos?)\b/i.test(s) && !LAUNCH_WORDS_RE.test(s)) {
+      const d: DecisionKey = /\b(?:photos?|images?|logos?|footage|videos?|brand)\b/i.test(s) ? 'assets' : 'content';
+      return [tentative({ decision: d, role: 'value', value: valueFrom(fr), range, item: tokens(s).join(' '), relation: INCLUDE, reason: 'The client says when they will hand this over.', qid: qidFor(d, true) })];
+    }
+    if (want === 'deadline' || LAUNCH_WORDS_RE.test(s) || tokens(s.replace(date.text, '')).length <= 1) {
+      const firm = date.certainDay && !date.isRange && !date.isRelativeOffset;
+      const c: Cand = {
+        decision: 'deadline', role: firm ? 'value' : 'unclear', value: firm ? `${date.text} (${date.iso})` : date.text, range, item: 'deadline', relation: LAUNCH_DATE,
+        reason: firm ? `The client gives ${date.text} as the launch date.` : `"${date.text}" is not one exact date.`, qid: qidFor('deadline', false), scalar: date.iso,
+      };
+      return [tentative(c)];
+    }
+  }
+
+  // Exclusions
+  const ex = readExclusion(s);
+  const exObj = ex && ex.object.text.trim();
+  if (ex && exObj && !/^(?:now|yet|sure|really|exactly|today|that|this|it|so|much|problem|worries?)$/i.test(exObj) && !/^(?:we|i|it|there|they|you|that|this)\b/i.test(exObj) && tokens(exObj).length > 0) {
+    const value = capitalise(exObj);
+    return [{
+      decision: 'exclusions', role: 'remove', value, range, item: tokens(exObj).join(' '), relation: { polarity: 'exclude', phase: 'current' },
+      reason: ex.forLaunchOnly ? `The client leaves "${value}" out of the first version.` : `The client does not want "${value}".`, qid: qidFor('exclusions', true), forLaunchOnly: ex.forLaunchOnly,
+    }];
+  }
+
+  // Later
+  const later = findLaterCue(s);
+  if (later && !later.conditional && !later.timing) {
+    const around = itemAroundCue(s, later);
+    const items = engineItems(around || s, ctx.now).filter((i) => i.kind !== 'exclusion');
+    const eng = items[0];
+    const item = capitalise(cleanPhrase(eng && around ? around : around || (bound?.text ? (engineItems(bound.text, ctx.now)[0]?.text ?? '') : '')));
+    if (item && /[\p{L}]/u.test(item)) {
+      const d: DecisionKey = eng && ['deliverable', 'pages', 'features', 'integrations'].includes(eng.decision) ? eng.decision
+        : qDecision && ['deliverable', 'pages', 'features', 'integrations'].includes(qDecision) ? qDecision : 'features';
+      const c: Cand = {
+        decision: d, role: 'defer', value: item, range, item: tokens(item).join(' '), relation: { polarity: 'include', phase: 'later' },
+        reason: `The client moves "${item}" to a later phase.`, qid: qidFor(d, true),
+      };
+      return [tentative(c)];
+    }
+  }
+
+  // Generic: an item the client names, from the engine's own vocabulary
+  const addCue = REQUEST_VERB_LEAD.test(s) || REQUEST_VERB_ANY.test(s);
+  const items = engineItems(s, ctx.now).filter((i) => i.kind !== 'exclusion' && i.decision !== 'exclusions');
+  if (addCue && !(bound && how === 'numbered')) {
+    const pieces = splitList(fr);
+    const out: Cand[] = [];
+    for (const p of pieces) {
+      const ei = engineItems(p.text, ctx.now)[0];
+      const d: DecisionKey = ei && ei.decision !== 'exclusions' ? ei.decision : 'features';
+      const value = valueFrom(p);
+      if (!/[\p{L}]/u.test(value) || tokens(value).length === 0) continue;
+      out.push(tentative({ decision: d, role: 'add', value, range: { start: p.start, end: p.end }, item: tokens(value).join(' '), relation: INCLUDE, reason: `The client asks for "${value}", which the request did not mention.` }));
+    }
+    if (out.length) return out;
+  }
+  const d: DecisionKey | undefined = line.labelDecision ?? (bound ? qDecision : undefined) ?? items[0]?.decision;
+  const useD = how === 'numbered' && qDecision && items[0] && items[0].decision !== qDecision && coversMost(items[0], s) ? items[0].decision : d;
+  if (!useD || useD === 'deadline' || useD === 'budget') return [];
+  if (!bound && !items.length && !line.labelDecision) return [];
+  const value = valueFrom(fr);
+  if (tokens(value).length === 0) return [];
+  return [tentative({
+    decision: useD, role: 'value', value, range, item: tokens(value).join(' '), relation: INCLUDE, reason: bound ? `The client answers "${bound.text || META[useD].title}".` : `The client states ${META[useD].title.toLowerCase()}.`,
+    qid: bound && (how === 'numbered' || how === 'sole' || qDecision === useD || how === 'lexical') ? bound.id : undefined,
+  })];
+}
+
+function coversMost(item: { start: number; end: number }, s: string): boolean {
+  return (item.end - item.start) >= 0.5 * cleanPhrase(s).length;
+}
+
+function splitList(fr: Fragment): Fragment[] {
+  const out: Fragment[] = [];
+  const re = /\s+and\s+(?=(?:a|an|the|some|more)\s)|\s*,\s*(?:and\s+)?(?=(?:a|an|the|some|more)\s)/gi;
+  let from = 0;
+  for (const m of fr.text.matchAll(re)) {
+    const piece = fr.text.slice(from, m.index);
+    if (piece.trim()) out.push({ start: fr.start + from, end: fr.start + from + piece.trimEnd().length, text: piece.trimEnd() });
+    from = m.index + m[0].length;
+  }
+  const last = fr.text.slice(from);
+  if (last.trim()) out.push({ start: fr.start + from, end: fr.start + from + last.trimEnd().length, text: last.trimEnd() });
+  return out.length ? out : [fr];
+}
+
+/* ------------------------------------------------------------------------------------- relating */
+
+function findingTokens(f: Finding): string[] {
+  return tokens(`${f.value} ${f.spans.map((s) => s.text).join(' ')}`);
+}
+
+function liveFindings(review: Review, decision?: DecisionKey): Finding[] {
+  return review.findings.filter((f) => f.kind !== 'missing' && !f.dismissed && !f.supersededBy && (!decision || f.decision === decision));
+}
+
+function related(c: Cand, f: Finding): boolean {
+  return overlapCount(tokens(c.item), findingTokens(f)) >= 1;
+}
+
+function isConfirmedFinding(f: Finding): boolean {
+  return f.userConfirmed === true || (f.label === 'confirmed' && !hasInvalidConfirmedRelation(f));
+}
+
+function decisionLabel(review: Review, d: DecisionKey): Label {
+  return review.decisions.find((x) => x.key === d)?.label ?? 'missing';
+}
+
+function sameScalar(f: Finding, c: Cand): boolean {
+  if (!c.scalar) return false;
+  if (c.decision === 'deadline') return f.value.includes(`(${c.scalar})`) || f.value.includes(c.scalar);
+  const digits = (v: string) => findMoney(v)[0]?.amount;
+  return digits(f.value) !== undefined && digits(f.value) === Number(c.scalar);
+}
+
+interface Resolved { kind: ChangeKind; supersedes: string[] }
+
+function resolveKind(c: Cand, review: Review): Resolved {
+  const mine = liveFindings(review, c.decision);
+  const ids = (fs: Finding[]) => fs.map((f) => f.id);
+  if (c.role === 'unclear') return { kind: 'unclear', supersedes: [] };
+  if (c.role === 'remove') {
+    const hit = liveFindings(review).filter((f) => f.decision !== 'exclusions' && !f.isExclusion && f.kind !== 'exclusion' && related(c, f)
+      && !(c.forLaunchOnly && f.relation?.phase === 'later'));
+    return { kind: 'removes', supersedes: ids(hit) };
+  }
+  if (c.role === 'defer') {
+    const hit = liveFindings(review, c.decision).filter((f) => f.relation?.phase !== 'later' && related(c, f));
+    return { kind: 'defers', supersedes: ids(hit) };
+  }
+  if (SINGLE_VALUED.includes(c.decision)) {
+    if (!mine.length) return { kind: 'answers', supersedes: [] };
+    if (mine.some((f) => f.kind === 'conflict' || f.kind === 'alternative' || f.kind === 'tension' || f.kind === 'hedge' || f.kind === 'vague' || f.label === 'unclear')) {
+      return { kind: 'resolves', supersedes: ids(mine) };
+    }
+    if (mine.some((f) => isConfirmedFinding(f) && sameScalar(f, c))) return { kind: 'restates', supersedes: [] };
+    return { kind: 'changes', supersedes: ids(mine) };
+  }
+  const rel = mine.filter((f) => related(c, f));
+  const unclearRel = rel.filter((f) => !isConfirmedFinding(f));
+  if (unclearRel.length) return { kind: 'answers', supersedes: ids(unclearRel) };
+  const ct = tokens(c.item);
+  const confirmedRel = rel.filter(isConfirmedFinding);
+  if (!c.qid && c.role !== 'add' || c.role === 'add') {
+    const all = liveFindings(review).filter((f) => isConfirmedFinding(f) && related(c, f));
+    const union = new Set(all.flatMap(findingTokens));
+    if (all.length && ct.length > 0 && ct.every((t) => union.has(t))) return { kind: 'restates', supersedes: [] };
+  }
+  if (confirmedRel.some((f) => { const ft = findingTokens(f); return ct.length > 0 && ct.every((t) => ft.includes(t)); })) return { kind: 'restates', supersedes: [] };
+  if (c.role === 'add') return confirmedRel.length ? { kind: 'changes', supersedes: ids(confirmedRel) } : { kind: 'adds', supersedes: [] };
+  if (c.qid) return confirmedRel.length ? { kind: 'changes', supersedes: ids(confirmedRel) } : { kind: 'answers', supersedes: [] };
+  if (decisionLabel(review, c.decision) === 'missing') return { kind: 'answers', supersedes: [] };
+  return confirmedRel.length ? { kind: 'changes', supersedes: ids(confirmedRel) } : { kind: 'adds', supersedes: [] };
+}
+
+function toFinding(doc: SourceSpan['doc'], ch: ReplyChange, relation: FindingRelation): Finding {
+  const start = ch.quotes[0]?.start ?? 0;
+  const unclear = ch.kind === 'unclear';
+  const exclusion = ch.kind === 'removes';
+  return {
+    id: `${doc}-${ch.decision}-${exclusion ? 'exclusion' : unclear ? 'hedge' : 'item'}-${start}`,
+    decision: ch.decision,
+    kind: exclusion ? 'exclusion' : unclear ? 'hedge' : 'item',
+    label: unclear ? 'unclear' : 'confirmed',
+    value: ch.after.value ?? '',
+    spans: ch.quotes,
+    reason: ch.reason,
+    source: 'rules',
+    ...(exclusion ? { isExclusion: true } : {}),
+    relation,
+  };
+}
+
+/* ---------------------------------------------------------------------------------------- analyze */
+
+function spanOf(doc: SourceSpan['doc'], text: string, r: Range): SourceSpan {
+  return { doc, start: r.start, end: r.end, text: text.slice(r.start, r.end) };
+}
+
+/** Findings' quotes that back what the brief says about a decision now (request or earlier replies). */
+function beforeOf(review: Review, draft: Draft, d: DecisionKey): ReplyChange['before'] {
+  const field = draft.fields.find((f) => f.key === d);
+  const status = review.decisions.find((x) => x.key === d);
+  const fs = liveFindings(review, d);
+  return {
+    value: field?.value ?? null,
+    label: status?.label ?? 'missing',
+    findingIds: fs.map((f) => f.id),
+    quotes: fs.flatMap((f) => f.spans).slice(0, 4),
+  };
 }
 
 /**
  * Reads a reply against the current conversation, review and draft, and proposes changes.
  * Nothing is applied here.
  */
-export function analyzeReply(conv: Conversation, _review: Review, draft: Draft, replyText: string): ReplyAnalysis {
+export function analyzeReply(conv: Conversation, review: Review, draft: Draft, replyText: string, opts: ReplyOptions = {}): ReplyAnalysis {
   const duplicate = conv.replies.find((r) => sameReplyText(r.text, replyText));
   if (duplicate) {
     return { replyIndex: duplicate.index, text: replyText, changes: [], unmatched: [], duplicateOf: duplicate.index, stillOpenQuestionIds: [] };
   }
   const replyIndex = conv.replies.length + 1;
-  return {
-    replyIndex,
-    text: replyText,
-    changes: [],
-    unmatched: lineSpans(replyText, replyIndex),
-    stillOpenQuestionIds: sentQuestionIds(draft),
-  };
+  const doc = replyDocId(replyIndex);
+  const now = opts.now ?? new Date();
+  const qs = sentQuestions(draft);
+  const ctx: Ctx = { text: replyText, now, qs, review };
+  const changes: ReplyChange[] = [];
+  const unmatched: SourceSpan[] = [];
+  const usedIds = new Set<string>();
+
+  for (const line of parseLines(replyText)) {
+    const numbered = line.number !== undefined ? qs[line.number - 1] : undefined;
+    const frags = line.bodyStart < line.end ? splitFragments(replyText, line.bodyStart, line.end) : [];
+    if (!frags.length) {
+      unmatched.push(spanOf(doc, replyText, { start: line.start, end: line.end }));
+      continue;
+    }
+    const lineCands: { cand: Cand; frag: Fragment }[] = [];
+    let pending: Fragment | null = null;
+    for (const fr of frags) {
+      const cands = readFragment(fr, line, numbered, ctx);
+      if (cands.length) { for (const cand of cands) lineCands.push({ cand, frag: fr }); pending = null; continue; }
+      pending = fr;
+      unmatched.push(spanOf(doc, replyText, fr));
+    }
+    void pending;
+    // One change per decision and quote; two readings of the same decision on one line merge into the first.
+    for (const { cand } of lineCands) {
+      if (!cand.qid && cand.role === 'value') {
+        const same = qs.filter((x) => x.open && (x.text ? inferDecision(x.text) : undefined) === cand.decision || x.open && x.decision === cand.decision);
+        if (same.length === 1) cand.qid = same[0]!.id;
+      }
+      const { kind, supersedes } = resolveKind(cand, review);
+      const relation = relationFor({ decision: cand.decision, kind: cand.role === 'remove' ? 'removes' : cand.role === 'defer' ? 'defers' : 'answers', after: { value: cand.value } } as ReplyChange);
+      const quote = spanOf(doc, replyText, cand.range);
+      let id = `${doc}:${cand.decision}:${cand.range.start}-${cand.range.end}`;
+      for (let n = 2; usedIds.has(id); n++) id = `${doc}:${cand.decision}:${cand.range.start}-${cand.range.end}#${n}`;
+      usedIds.add(id);
+      const field = draft.fields.find((f) => f.key === cand.decision);
+      const touches = Boolean(field && (field.edited || field.answeredInReview || field.decidedByAi));
+      const unclear = kind === 'unclear';
+      const after: ReplyChange['after'] = {
+        value: cand.value,
+        label: unclear ? 'unclear' : 'confirmed',
+        ...(kind === 'defers' ? { phase: 'later' as const } : {}),
+      };
+      let change: ReplyChange = {
+        id, decision: cand.decision, kind, before: beforeOf(review, draft, cand.decision), after, quotes: [quote],
+        ...(cand.qid ? { answersQuestionId: cand.qid } : {}), reason: cand.reason, touchesEditedField: touches,
+        defaultAccept: !unclear && kind !== 'restates', ...(supersedes.length ? { supersedes } : {}),
+      };
+      // A confirmed change the engine would refuse (wrong role, missing payment evidence) is shown, not applied.
+      if (!unclear && kind !== 'restates' && hasInvalidConfirmedRelation(toFinding(doc, change, relation))) {
+        change = { ...change, kind: 'unclear', after: { ...after, label: 'unclear' }, defaultAccept: false, supersedes: undefined, reason: `${cand.reason} The role of this value is not clear enough to confirm.` };
+        delete change.supersedes;
+      }
+      if (cand.qid && !change.answersQuestionId) change.answersQuestionId = cand.qid;
+      changes.push(change);
+    }
+  }
+  const answered = new Set(changes.filter((c) => c.kind !== 'unclear' && c.answersQuestionId).map((c) => c.answersQuestionId!));
+  const stillOpenQuestionIds = qs.filter((q) => q.open && !answered.has(q.id)).map((q) => q.id);
+  return { replyIndex, text: replyText, changes, unmatched, stillOpenQuestionIds };
 }
+
+/** The relation a change's finding carries, derived from the change alone so a saved merge replays identically. */
+function relationFor(ch: ReplyChange): FindingRelation {
+  if (ch.decision === 'deadline') return LAUNCH_DATE;
+  if (ch.decision === 'budget') return PROJECT_PRICE;
+  if (ch.kind === 'removes') return { polarity: 'exclude', phase: 'current' };
+  if (ch.kind === 'defers') return { polarity: 'include', phase: 'later' };
+  const base: FindingRelation = INCLUDE;
+  return /\b(?:payments?|checkout|gateway|upi|cards?)\b/i.test(ch.after.value ?? '') && ch.decision === 'features' ? { ...base, userPaymentEvidence: true } : base;
+}
+
+/* ----------------------------------------------------------------------------------------- apply */
 
 /**
  * Applies the accepted changes (by id) and returns the new conversation, review and draft.
  * A duplicate reply changes nothing. Changes that touch a field the person edited follow `choices`
- * (default 'keep-mine'). The caller keeps the previous triple for Undo.
+ * (default 'keep-mine'). The caller keeps the previous triple for Undo. Pure: nothing passed in is mutated.
  */
 export function applyReply(
   conv: Conversation,
   review: Review,
   draft: Draft,
   analysis: ReplyAnalysis,
-  _accepted: string[],
-  _choices: Record<string, EditChoice> = {},
+  accepted: string[],
+  choices: Record<string, EditChoice> = {},
 ): { conversation: Conversation; review: Review; draft: Draft } {
   if (analysis.duplicateOf !== undefined || !analysis.text.trim()) return { conversation: conv, review, draft };
+  if (conv.replies.some((r) => r.index === analysis.replyIndex || sameReplyText(r.text, analysis.text))) return { conversation: conv, review, draft };
+  const doc = replyDocId(analysis.replyIndex);
   const reply: ReplyDoc = { index: analysis.replyIndex, text: analysis.text };
   const conversation: Conversation = { ...conv, replies: [...conv.replies, reply] };
-  return { conversation, review: { ...review, replies: conversation.replies }, draft };
+  const wanted = new Set(accepted);
+  const taken = analysis.changes.filter((c) => wanted.has(c.id) && c.quotes.length > 0
+    && c.quotes.every((q) => q.doc === doc && analysis.text.slice(q.start, q.end) === q.text));
+
+  const created: Finding[] = [];
+  const supersede = new Map<string, string>();
+  const applied: { change: ReplyChange; finding: Finding | null }[] = [];
+  for (const ch of taken) {
+    if (ch.kind === 'restates') { applied.push({ change: ch, finding: null }); continue; }
+    const finding = toFinding(doc, ch, relationFor(ch));
+    if (created.some((f) => f.id === finding.id)) continue;
+    created.push(finding);
+    applied.push({ change: ch, finding });
+    if (ch.kind !== 'unclear') for (const id of ch.supersedes ?? []) if (!supersede.has(id)) supersede.set(id, finding.id);
+  }
+  const base = review.findings.filter((f) => f.kind !== 'missing').map((f) => (supersede.has(f.id) && !f.supersededBy ? { ...f, supersededBy: supersede.get(f.id)! } : f));
+  const merged = buildReview(review.request, [...base, ...created], review.speakers, review.clauses, review.clauseContexts, conversation.replies);
+  let next = rebaseDraft(draft, merged);
+
+  // Edited fields keep the person's wording unless they chose the client's.
+  const fields = next.fields.map((f) => {
+    let out = f;
+    for (const { change, finding } of applied) {
+      if (change.decision !== f.key || !finding || change.kind === 'unclear') continue;
+      const old = draft.fields.find((x) => x.key === f.key);
+      const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi));
+      if (touched && (choices[change.id] ?? 'keep-mine') === 'use-client') {
+        const brief = merged.brief.find((b) => b.key === f.key)?.value ?? change.after.value;
+        out = { key: f.key, title: f.title, value: brief, original: f.original, edited: false };
+      }
+    }
+    return out;
+  });
+  // Questions the reply answered leave the message; a person-written one is switched off, not deleted.
+  const answeredIds = new Set(applied.filter((a) => a.change.kind !== 'unclear' && a.change.answersQuestionId).map((a) => a.change.answersQuestionId!));
+  const questions = next.questions.map((q) => (answeredIds.has(q.id) && q.added ? { ...q, included: false } : q));
+  next = { ...next, fields, questions };
+  return { conversation, review: merged, draft: next };
 }

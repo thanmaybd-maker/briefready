@@ -106,14 +106,18 @@ describe('reply contract', () => {
     expect(sameReplyText('', '')).toBe(false);
     expect(sameReplyText('yes', 'no')).toBe(false);
   });
-  it('lists every reply line as an exact unmatched quote until matching lands, and never hides a line', () => {
+  it('shows every reply line as a change quote or an exact unmatched quote, and never hides a line', () => {
     const r = analyze(REQUEST, { now: NOW });
     const text = '  1. yes\r\n\r\n2. go with 20 December  \nthanks!';
-    const a = analyzeReply(conv0, r, createDraft(r), text);
+    const a = analyzeReply(conv0, r, createDraft(r), text, { now: NOW });
     expect(a.replyIndex).toBe(1);
-    expect(a.unmatched.map((s) => s.text)).toEqual(['1. yes', '2. go with 20 December', 'thanks!']);
-    for (const s of a.unmatched) expect(text.slice(s.start, s.end)).toBe(s.text);
-    expect(a.unmatched.every((s) => s.doc === 'reply-1')).toBe(true);
+    const spans = [...a.changes.flatMap((c) => c.quotes), ...a.unmatched];
+    for (const s of spans) expect(text.slice(s.start, s.end)).toBe(s.text);
+    expect(spans.every((s) => s.doc === 'reply-1')).toBe(true);
+    for (const line of ['1. yes', '2. go with 20 December', 'thanks!']) {
+      const at = text.indexOf(line);
+      expect(spans.some((s) => s.start < at + line.length && s.end > at)).toBe(true);
+    }
   });
   it('a second paste of the same reply is a duplicate and applies nothing', () => {
     const r = analyze(REQUEST, { now: NOW });

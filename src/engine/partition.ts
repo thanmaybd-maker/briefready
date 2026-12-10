@@ -16,7 +16,7 @@ export interface HighlightSegment {
 
 export function highlightSegments(request: string, findings: Finding[]): HighlightSegment[] {
   const marks = findings
-    .filter((f) => !f.dismissed && f.kind !== 'missing')
+    .filter((f) => !f.dismissed && !f.supersededBy && f.kind !== 'missing')
     .flatMap((f) => f.spans.filter((s) => s.doc === 'request').map((s) => ({ s, f })));
   const cuts = new Set<number>([0, request.length]);
   for (const { s } of marks) {

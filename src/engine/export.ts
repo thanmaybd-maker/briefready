@@ -256,7 +256,7 @@ export function reviewPackMarkdown(draft: Draft, review: Review): string {
     const fs = review.findings.filter((f) => f.decision === d.key && !f.dismissed);
     for (const f of fs) {
       const quotes = f.spans.map((s) => `"${escapeMdInline(s.text)}"`).join(' / ') || '-';
-      lines.push(`| ${escapeMdInline(d.title)} | ${LABEL[f.userConfirmed ? 'confirmed' : f.label]}${laterIds.has(f.id) ? ' - Later (phase 2)' : ''} | ${escapeMdInline(f.value)} | ${quotes} | ${escapeMdInline(f.reason)} |`);
+      lines.push(`| ${escapeMdInline(d.title)} | ${LABEL[f.userConfirmed ? 'confirmed' : f.label]}${f.supersededBy ? ' - settled by a later reply' : laterIds.has(f.id) ? ' - Later (phase 2)' : ''} | ${escapeMdInline(f.value)} | ${quotes} | ${escapeMdInline(f.reason)} |`);
     }
   }
   lines.push('', `Grounding: ${review.grounding.matched} of ${review.grounding.checked} quotes match the request exactly; ${review.grounding.invented} brief fields without support.`);

@@ -5,7 +5,7 @@
  * on findings and call `buildReview` again without touching any span.
  */
 import type {
-  BriefField, ChecklistItem, LaterValue, ClauseContext, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, DocText, Finding, GroundingReport, Label, Review, SourceSpan,
+  BriefField, ChecklistItem, LaterValue, ClauseContext, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, DocText, Finding, GroundingReport, Label, ReplyDoc, Review, SourceSpan,
 } from './types';
 import { DECISIONS, DISPLAY_ORDER, META } from './lexicon';
 import { shortName } from './interpret';
@@ -26,9 +26,14 @@ function isAbstained(f: Finding): boolean {
   return Boolean(f.abstainedCategory && !f.userConfirmed);
 }
 
+/** A finding the person dismissed, or a later reply settled: it stays as history but no longer counts. */
+function isRetired(f: Finding): boolean {
+  return Boolean(f.dismissed || f.supersededBy);
+}
+
 /** True when a finding marked `confirmed` violates typed FindingRelation invariants. */
 export function hasInvalidConfirmedRelation(f: Finding): boolean {
-  if (f.kind === 'missing' || f.dismissed || f.userConfirmed) return false;
+  if (f.kind === 'missing' || isRetired(f) || f.userConfirmed) return false;
   if (f.label !== 'confirmed') return false;
   if (f.abstainedCategory) return true;
   if (f.relation?.phase === 'historical' || f.relation?.ambiguous) return true;
@@ -65,13 +70,14 @@ export function buildReview(
   speakers: SourceSpan[] = [],
   clauses?: ClauseReading[],
   clauseContexts?: ClauseContext[],
+  replies?: ReplyDoc[],
 ): Review {
   const isEmpty = !request.trim();
   const live = validateRelationsUpstream(extracted.filter((f) => f.kind !== 'missing'));
   const findings: Finding[] = [...live];
 
   for (const d of DECISIONS) {
-    if (!live.some((f) => f.decision === d.key && !f.dismissed && !isAbstained(f) && !isLaterScoped(f))) {
+    if (!live.some((f) => f.decision === d.key && !isRetired(f) && !isAbstained(f) && !isLaterScoped(f))) {
       const onlyLater = live.some((f) => f.decision === d.key && isLaterScoped(f));
       findings.push({
         id: `${d.key}-missing`, decision: d.key, kind: 'missing', label: 'missing', value: d.title, spans: [],
@@ -87,20 +93,23 @@ export function buildReview(
   const ranked = isEmpty ? [] : buildQuestions(findings, decisions);
   const questions = ranked.slice(0, MAX_QUESTIONS);
   const laterQuestions = ranked.slice(MAX_QUESTIONS);
-  const grounding = verifyGrounding(request, findings, brief);
+  const docs: DocText = { request };
+  for (const r of replies ?? []) docs[`reply-${r.index}`] = r.text;
+  const grounding = verifyGrounding(docs, findings, brief);
 
   return {
     request, isEmpty, findings, decisions, readiness: { confirmed, total: 12 }, brief, checklist, questions, grounding, speakers,
     ...(laterQuestions.length ? { laterQuestions } : {}),
     ...(clauses ? { clauses } : {}),
     ...(clauseContexts ? { clauseContexts } : {}),
+    ...(replies?.length ? { replies } : {}),
   };
 }
 
 /* --------------------------------------------------------------- decisions */
 
 function isOn(f: Finding): boolean {
-  return !f.dismissed && f.kind !== 'missing' && !isAbstained(f);
+  return !isRetired(f) && f.kind !== 'missing' && !isAbstained(f);
 }
 
 /** Decisions whose items can sit in a Later list. */
@@ -108,7 +117,7 @@ const LATER_KEYS: DecisionKey[] = ['deliverable', 'pages', 'features', 'integrat
 
 /** A firm finding the client wants after launch: confirmed, but kept out of the launch scope. */
 function isLaterScoped(f: Finding): boolean {
-  if (f.kind === 'missing' || f.kind === 'exclusion' || f.dismissed || isAbstained(f)) return false;
+  if (f.kind === 'missing' || f.kind === 'exclusion' || isRetired(f) || isAbstained(f)) return false;
   if (!LATER_KEYS.includes(f.decision) || f.relation?.phase !== 'later') return false;
   if (f.userConfirmed) return true;
   return f.label === 'confirmed' && !hasInvalidConfirmedRelation(f);
@@ -338,8 +347,8 @@ function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): Clien
   // A clause the rules already confirmed part of is understood ("rotate as I scroll" inside "Make the hero
   // vase rotate as I scroll, like their Three.js intro"), so asking what it applies to repeats it.
   const confirmedSpans = findings.filter((f) => counts(f) === 'confirmed').flatMap((f) => f.spans);
-  const placed = (f: Finding) => f.spans.some((sp) => confirmedSpans.some((c) => c.start < sp.end && c.end > sp.start));
-  const abstained = findings.filter((f) => !f.dismissed && isAbstained(f) && !placed(f));
+  const placed = (f: Finding) => f.spans.some((sp) => confirmedSpans.some((c) => c.doc === sp.doc && c.start < sp.end && c.end > sp.start));
+  const abstained = findings.filter((f) => !isRetired(f) && isAbstained(f) && !placed(f));
   for (const f of abstained) {
     const quotes = f.spans.map((s) => s.text);
     const qText = abstainedQuestionFor(f, quotes);
@@ -459,13 +468,13 @@ export function verifyGrounding(docs: string | DocText, findings: Finding[], bri
       b.findingIds.length === 0 ||
       b.findingIds.some((id) => {
         const f = byId.get(id);
-        return !f || f.kind === 'missing' || Boolean(f.dismissed);
+        return !f || f.kind === 'missing' || isRetired(f);
       })
     ),
   ).length;
   const laterInvented = brief.some((b) => (b.later ?? []).some((l) => !l.findingIds.length || l.findingIds.some((id) => {
     const f = byId.get(id);
-    return !f || f.kind === 'missing' || Boolean(f.dismissed) || f.spans.length === 0;
+    return !f || f.kind === 'missing' || isRetired(f) || f.spans.length === 0;
   })));
   const missingWithSpans = findings.some((f) => f.kind === 'missing' && f.spans.length > 0);
   const nonMissingWithoutSpans = findings.some((f) => f.kind !== 'missing' && f.spans.length === 0 && !f.userConfirmed);
