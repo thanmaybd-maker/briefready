@@ -1,4 +1,4 @@
-import { scopeOf, TO_BE_CONFIRMED, type Draft, type Review } from '../engine';
+import { laterEntries, scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type Review } from '../engine';
 import type { StoredAppliedReply } from '../utils/storage';
 
 interface PrintScopeSheetProps {
@@ -11,12 +11,17 @@ export function PrintScopeSheet({ draft, review, appliedReplies }: PrintScopeShe
   const confirmedFields = draft.fields.filter(
     (f) => f.value && f.value.trim() && f.value.trim() !== TO_BE_CONFIRMED,
   );
-  const briefByKey = new Map(review.brief.map((b) => [b.key, b]));
+  const later = laterEntries(draft, review);
+  const laterByKey = new Map<DecisionKey, string[]>();
+  for (const entry of later) {
+    const existing = laterByKey.get(entry.key) ?? [];
+    existing.push(entry.value);
+    laterByKey.set(entry.key, existing);
+  }
   const openFields = draft.fields.filter(
     (f) => !f.value || !f.value.trim() || f.value.trim() === TO_BE_CONFIRMED,
   );
   const launchItems = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch');
-  const laterItems = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'later');
   const excludedItems = draft.checklist.filter((c) => c.kind === 'exclusion' && c.text.trim());
   const movedItems = draft.checklist.filter((c) => c.movedByPerson && !c.open && c.kind !== 'exclusion');
   const openQuestions = draft.questions.filter((q) => q.included && q.text.trim());
@@ -46,9 +51,9 @@ export function PrintScopeSheet({ draft, review, appliedReplies }: PrintScopeShe
                   <dt>{f.title}</dt>
                   <dd>
                     <span>{f.value}</span>
-                    {briefByKey.get(f.key)?.later?.length ? (
+                    {laterByKey.get(f.key)?.length ? (
                       <span className="print-sheet__later">
-                        {' '}· Later (Phase 2): {briefByKey.get(f.key)!.later!.map((item) => item.value).join('; ')}
+                        {' '}· Later (Phase 2): {laterByKey.get(f.key)!.join('; ')}
                       </span>
                     ) : null}
                   </dd>
@@ -64,11 +69,11 @@ export function PrintScopeSheet({ draft, review, appliedReplies }: PrintScopeShe
           <ul className="print-sheet__list">
             {launchItems.length === 0 ? <li>{TO_BE_CONFIRMED}</li> : launchItems.map((c) => <li key={c.id}>{c.text}</li>)}
           </ul>
-          {laterItems.length > 0 ? (
+          {later.length > 0 ? (
             <>
-              <p className="print-sheet__subhead">Later · Phase 2 ({laterItems.length})</p>
+              <p className="print-sheet__subhead">Later · Phase 2 ({later.length})</p>
               <ul className="print-sheet__list">
-                {laterItems.map((c) => <li key={c.id}>{c.text}</li>)}
+                {later.map((entry, idx) => <li key={`${entry.key}-${idx}`}>{entry.value}</li>)}
               </ul>
             </>
           ) : null}

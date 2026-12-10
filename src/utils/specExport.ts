@@ -1,4 +1,4 @@
-import { scopeOf, TO_BE_CONFIRMED, type Draft, type Review } from '../engine';
+import { laterEntries, scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type Review } from '../engine';
 
 function singleLine(text: string): string {
   return text.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -24,7 +24,13 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
 
   lines.push('## Confirmed Launch Scope (Build First)');
   const settled = draft.fields.filter((f) => f.value && f.value.trim() && f.value.trim() !== TO_BE_CONFIRMED);
-  const briefByKey = new Map(review.brief.map((b) => [b.key, b]));
+  const later = laterEntries(draft, review);
+  const laterByKey = new Map<DecisionKey, string[]>();
+  for (const entry of later) {
+    const existing = laterByKey.get(entry.key) ?? [];
+    existing.push(entry.value);
+    laterByKey.set(entry.key, existing);
+  }
   if (settled.length === 0) {
     lines.push('- No confirmed launch fields yet — confirm scope with the client before building.');
   } else {
@@ -35,16 +41,15 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
           ? ' (edited)'
           : '';
       lines.push(`- **${singleLine(f.title)}:** ${singleLine(f.value!)}${origin}`);
-      const laterEntries = briefByKey.get(f.key)?.later;
-      if (laterEntries?.length) {
-        lines.push(`  - Later (Phase 2): ${laterEntries.map((item) => singleLine(item.value)).join('; ')}`);
+      const fieldLater = laterByKey.get(f.key);
+      if (fieldLater?.length) {
+        lines.push(`  - Later (Phase 2): ${fieldLater.map((item) => singleLine(item)).join('; ')}`);
       }
     }
   }
   lines.push('');
 
   const launchItems = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch');
-  const laterItems = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'later');
   const excludedItems = draft.checklist.filter((c) => c.kind === 'exclusion' && c.text.trim());
 
   lines.push('## Launch Deliverables Checklist');
@@ -57,10 +62,10 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   }
   lines.push('');
 
-  if (laterItems.length > 0) {
+  if (later.length > 0) {
     lines.push('## Phase 2 / Later (Do Not Build for Launch)');
-    for (const c of laterItems) {
-      lines.push(`- [ ] ${singleLine(c.text)}`);
+    for (const entry of later) {
+      lines.push(`- [ ] ${singleLine(entry.value)}`);
     }
     lines.push('');
   }
