@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, scopeOf, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, laterEntries, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
@@ -247,40 +247,15 @@ function BriefPage({
   }).filter((x): x is NonNullable<typeof x> => x !== null), [draft, review]);
 
   const laterByKey = useMemo(() => {
+    // One canonical later list (engine `laterEntries`), so this view, the Brief and every export agree.
     const out = new Map<DecisionKey, { value: string; quote?: string }[]>();
     const findingsById = new Map(review.findings.map((f) => [f.id, f]));
-    const movedToLaunch = new Set(
-      draft.checklist
-        .filter((c) => c.movedByPerson && scopeOf(c) === 'launch')
-        .map((c) => c.text.trim().toLowerCase()),
-    );
-    for (const b of review.brief) {
-      const entries = (b.later ?? [])
-        .filter((l) => !(b.key === 'features' && movedToLaunch.has(l.value.trim().toLowerCase())))
-        .map((l) => ({
-          value: l.value,
-          quote: l.findingIds[0] ? findingsById.get(l.findingIds[0])?.spans[0]?.text : undefined,
-        }));
-      if (entries.length) out.set(b.key, entries);
+    for (const l of laterEntries(draft, review)) {
+      const quote = l.findingIds[0] ? findingsById.get(l.findingIds[0])?.spans[0]?.text : undefined;
+      out.set(l.key, [...(out.get(l.key) ?? []), { value: l.value, quote }]);
     }
-    const existingFeatures = out.get('features') ?? [];
-    const seen = new Set(existingFeatures.map((e) => e.value.trim().toLowerCase()));
-    const reviewChecklistById = new Map((review.checklist ?? []).map((c) => [c.id, c]));
-    for (const c of draft.checklist) {
-      if (c.open || c.kind === 'exclusion' || c.kind === 'responsibility' || c.kind === 'constraint') continue;
-      if (scopeOf(c) !== 'later') continue;
-      const norm = c.text.trim().toLowerCase();
-      if (!norm || seen.has(norm)) continue;
-      seen.add(norm);
-      const fid = reviewChecklistById.get(c.id)?.findingIds[0];
-      existingFeatures.push({
-        value: c.text,
-        quote: fid ? findingsById.get(fid)?.spans[0]?.text : undefined,
-      });
-    }
-    if (existingFeatures.length) out.set('features', existingFeatures);
     return out;
-  }, [draft.checklist, review.brief, review.checklist, review.findings]);
+  }, [draft, review]);
 
   const laterOnlyKeys = useMemo(
     () => ORDER.filter((key) => !decided.some((d) => d.key === key) && (laterByKey.get(key)?.length ?? 0) > 0),
