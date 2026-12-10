@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { laterEntries, TO_BE_CONFIRMED, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
 import type { StoredAppliedReply } from '../utils/storage';
 import { decidedTag, excludedText } from './decide';
@@ -105,37 +105,17 @@ export function BriefPanel({
   const partialByKey = new Map(review.brief.map((b) => [b.key, b.partial]));
   const excluded = excludedText(review);
   const findingsById = new Map(review.findings.map((f) => [f.id, f]));
-  const reviewChecklistById = new Map((review.checklist ?? []).map((c) => [c.id, c]));
-
-  const laterForField = (key: DecisionKey) => {
-    const base = (briefByKey.get(key)?.later ?? []).map((l) => ({
-      value: l.value,
-      findingId: l.findingIds[0],
-      quote: l.findingIds[0] ? findingsById.get(l.findingIds[0])?.spans[0]?.text : undefined,
-    }));
-    if (key !== 'features') return base;
-    const movedBackToLaunch = new Set(
-      draft.checklist
-        .filter((c) => c.movedByPerson && scopeOf(c) === 'launch')
-        .map((c) => c.text.trim().toLowerCase()),
-    );
-    const filtered = base.filter((b) => !movedBackToLaunch.has(b.value.trim().toLowerCase()));
-    const seen = new Set(filtered.map((b) => b.value.trim().toLowerCase()));
-    for (const c of draft.checklist) {
-      if (c.open || c.kind === 'exclusion' || c.kind === 'responsibility' || c.kind === 'constraint') continue;
-      if (scopeOf(c) !== 'later') continue;
-      const norm = c.text.trim().toLowerCase();
-      if (!norm || seen.has(norm)) continue;
-      seen.add(norm);
-      const fid = reviewChecklistById.get(c.id)?.findingIds[0];
-      filtered.push({
-        value: c.text,
-        findingId: fid,
-        quote: fid ? findingsById.get(fid)?.spans[0]?.text : undefined,
-      });
-    }
-    return filtered;
-  };
+  // One canonical later list (engine `laterEntries`): the review's later values, minus anything the
+  // person moved back to launch, plus checklist items moved to later, each filed under its own decision.
+  const laterAll = laterEntries(draft, review);
+  const laterForField = (key: DecisionKey) =>
+    laterAll
+      .filter((l) => l.key === key)
+      .map((l) => ({
+        value: l.value,
+        findingId: l.findingIds[0],
+        quote: l.findingIds[0] ? findingsById.get(l.findingIds[0])?.spans[0]?.text : undefined,
+      }));
 
   const activeFields = draft.fields.filter(
     (f) =>
