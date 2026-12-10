@@ -12,6 +12,7 @@ All dates reflect actual commit timestamps following the Round 2 submission (`d8
 ### Improvement 2 — Launch Scope vs Later Phases
 - Frozen `ScopeGroup` (`launch | later`), `ChecklistItem.phase`, `movedByPerson`, `BriefField.later`, `moveChecklistItem`, and `src/engine/phase.ts` (`scopeOf`, `splitByScope`). *(Claude, `dfb734b`)*
 - Shipped Launch vs Later UI (`finals-ui` `aa1b2b8` merged into `finals`): separated `Launch scope`, `Later (phase 2)`, and `Not included` sections in `ChecklistPanel`, `Move to later` / `Move to launch` controls persisting across reload, `Later (phase 2)` sub-rows with quote trace in `BriefPanel`, separated export verification, `launch-later.test.tsx`, and `e2e/launch-later.spec.ts`.
+- Merged Launch vs Later classification engine (`finals-engine` `8be4ccb`): `src/engine/scope.ts`, `phase.ts`, `extract.ts`, `build.ts`, and `export.ts` separating launch vs later across exports (`phase.test.ts` 70 tests, `export-phase.test.ts` 28 tests; Set L Dev `laterFound` `24/27`, `laterInLaunch` `1`, `unsupportedConfirmations` `1`, `groundingFailures` `0`). *(Claude, `8be4ccb`)*
 
 ### Improvement 3 — Sharper On-Device AI & Physical Phone Proof
 - Built real `runBenchmark` device harness and `benchSummary` (`src/ai/bench.ts`, 11 unit tests) measuring cache downloads, cold/warm loads, 3 fixed requests, Chrome heap, and SHA-256 `outputHash`. *(Claude, `c289f25`)*
@@ -21,6 +22,8 @@ All dates reflect actual commit timestamps following the Round 2 submission (`d8
 ### Reliability, Tooling & Documentation
 - Fixed WCAG 2.1 AA contrast & `label-content-name-mismatch` issues found by `@axe-core/playwright` (`ResultsTabs` + `ChecklistPanel` `visually-hidden` labels, `.opening-example__question-label` contrast, `.results-tab` positioning) — `0` Axe violations across Landing, Simple View, and all 4 Full Editor tabs (`e2e/hostile.spec.ts`).
 - Verified `53` Vitest files / `739` tests, `77` static files `0` violations, Worker `tsc` clean, and `149` Playwright E2E passes (`9` viewport-scoped skips, `0` failed) on merged `finals`.
+- Shipped Phase B workflow & export suite (`finals-ui` `8ddbe12`, `d515887` merged into `finals`): `AiHandoffMenu` (ChatGPT, Claude, Gemini, Grok + `SPEC.md` download via `src/utils/specExport.ts`), direct `WhatsApp` / `Email` question links (`src/utils/handoff.ts`), `@media print` `PrintScopeSheet`, `ScopeHistory`, `ErrorBoundary` raw request copy & reset, `React.lazy` splitting for `ReplyReview` & `DeviceCheckPanel`, PWA `public/manifest.webmanifest` (`GET` `share_target`), `ProofLedger` WCAG 2.5.3 fix, `forged-workflows.test.tsx` (`6` tests), and `e2e/forged-workflows.spec.ts`.
+- Re-verified `56` Vitest files / `843` tests, `83` static files `0` violations, Worker `tsc` clean, and `151` Playwright E2E passes (`9` viewport-scoped skips, `0` failed) on merged `finals`.
 - Configured Cloudflare Pages preview (`https://briefready-finals.pages.dev` via `scripts/deploy-pages-preview.mjs` + Worker allowlist deploy `ea414389`) while keeping `main` stable on GitHub Pages.
 - Published `gates/finals/KNOWN_FAULTS.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/PHONE_RESULTS.md`, `docs/USER_TESTING.md`, and `ROADMAP.md`.
 

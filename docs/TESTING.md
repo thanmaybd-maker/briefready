@@ -16,16 +16,16 @@ npx playwright test --workers=6
 
 ## Test Pyramid (Exact Measured Baseline Counts)
 
-| Layer | Suite / Command | Round 2 (`d8330d8`, Windows) | `finals` (`aa1b2b8` UI + `c289f25` Contract) | Target / Notes |
+| Layer | Suite / Command | Round 2 (`d8330d8`, Windows) | `finals` (`d515887` UI + `8be4ccb` L5 Engine) | Target / Notes |
 |---|---|---|---|---|
-| Static safety & Typecheck | `npm run typecheck && npm run check:static` | 0 TS errors · 68 files, 0 violations | **0 TS errors · 77 files, 0 violations** | Also `npx tsc -p worker/tsconfig.json --noEmit` (`0` errors) |
-| Unit, engine, AI & UI suites | `npm test` (Vitest) | **48 files, 702 tests passed** | **53 files, 739 tests passed** | Adds `reply-merge`, `launch-later`, `device-check` (`8` tests) + 70-input labelled set (`0` misses) |
-| Browser E2E (Desktop `1440x900` + Mobile `375x812`) | `npx playwright test --workers=6` | **137 passed, 9 skipped, 0 failed** | **149 passed, 9 skipped, 0 failed** | Skips are viewport-scoped tests running on the other viewport |
+| Static safety & Typecheck | `npm run typecheck && npm run check:static` | 0 TS errors · 68 files, 0 violations | **0 TS errors · 83 files, 0 violations** | Also `npx tsc -p worker/tsconfig.json --noEmit` (`0` errors); `handoff.ts` narrow navigation allowlist |
+| Unit, engine, AI & UI suites | `npm test` (Vitest) | **48 files, 702 tests passed** | **56 files, 843 tests passed** | Adds `phase.test.ts` (`70`), `export-phase.test.ts` (`28`), `forged-workflows.test.tsx` (`6`), `reply-merge`, `launch-later`, `device-check` (`8`) + 70-input labelled set (`0` misses) |
+| Browser E2E (Desktop `1440x900` + Mobile `375x812`) | `npx playwright test --workers=6` | **137 passed, 9 skipped, 0 failed** | **151 passed, 9 skipped, 0 failed** | Adds `forged-workflows.spec.ts`; skips are viewport-scoped tests running on the other viewport |
 | Production CSP + Hostile + Axe accessibility | `npx playwright test e2e/hostile.spec.ts` | Covered in `workflow.spec.ts` | **6 passed, 0 failed (`25+` hostile cases, `@axe-core/playwright` 0 violations)** | Checks `320px` overflow (`0`), `>=44x44px` hit boxes, offline/429 rules journey, corrupt storage & WCAG AA |
-| Blind holdout evaluation (Sets L, R, A) | `gates/finals/score-*.mjs` | Measured in `BASELINE.md` | *Awaiting engine L3/L5 merges & final scored run* | Held-out halves remain sealed (`SEALS.sha256`) until final scoring |
-| 10,000-message fuzz sweeps | `node gates/finals/fuzz-merge.mjs --n 10000 --seed 7` | Round 2 engine sweep `0` faults (20k inputs) | *Awaiting engine L3/L5 merges (`I1` + `I2` + `I3` fuzz)* | Must maintain `0` grounding or manual-edit loss faults |
+| Blind holdout evaluation (Sets L, R, A) | `gates/finals/score-*.mjs` | Measured in `BASELINE.md` | **Set L Dev (`6f506f7`):** `laterFound` `24/27`, `laterInLaunch` `1`, `unsupportedConfirmations` `1` (down from `9`), `wronglyConfirmed` `0`, `groundingFailures` `0` | `L3`/`L7` awaiting `finals-engine` merges; held-out halves remain sealed (`SEALS.sha256`) until final scoring |
+| 10,000-message fuzz sweeps | `node gates/finals/fuzz-merge.mjs --n 10000 --seed 7` | Round 2 engine sweep `0` faults (20k inputs) | *Awaiting engine L3/L7 merges (`I1` + `I2` + `I3` fuzz)* | Must maintain `0` grounding or manual-edit loss faults |
 
-Preview deployment (`https://briefready-finals.pages.dev/`): bundle measured after `aa1b2b8` merge — `index-BRylT5ug.js` `721.96 kB` (`220.55 kB` gzip), `Intro-DQon5cmr.js` `641.36 kB` (`169.17 kB` gzip), `worker-DSFZ5orf.js` `666.33 kB`, `index-D19tzQ47.css` `93.54 kB` (`15.17 kB` gzip), `ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm` `26,861.77 kB` (proxied on Pages preview via `_worker.js`).
+Preview deployment (`https://briefready-finals.pages.dev/`): bundle measured after `d515887` + `8be4ccb` merge — `index-Qy6GeBIz.js` `739.45 kB`, `Intro-srmHem7O.js` `641.37 kB`, lazy chunks `DeviceCheckPanel-_ashG2Qj.js` `13.35 kB` & `ReplyReview-5Ww-YMYl.js` `12.33 kB`, `worker-DQl8XaMJ.js` `670.24 kB`, `index-yVBszHa4.css` `96.90 kB`, `ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm` `26,861.77 kB` (proxied on Pages preview via `_worker.js`).
 
 ---
 
