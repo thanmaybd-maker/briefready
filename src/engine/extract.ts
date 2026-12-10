@@ -13,6 +13,7 @@ import {
   PAGE_COUNT_RE, PAGE_NAMES, PAGE_RANGE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
   REVISION_CUE_RE, SPEED_CONTEXT_RE, STATEMENT_PATTERNS, VAGUE_TERMS, toNumber,
 } from './lexicon';
+import { buildScopeIndex, hasRealHedge, isLaterTrap, scopedPieces, scopeFor, type ScopeIndex } from './scope';
 import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, type Structure } from './segment';
 import { buildClauseContexts, finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
 
@@ -161,6 +162,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   const asides = [...request.matchAll(ASIDE_RE)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
   const hedges = [...matches(request, HEDGE_RE), ...matches(request, ATTRIBUTED_ALL_RE)]
     .filter((h) => !asides.some((a) => h.start >= a.start && h.end <= a.end))
+    .filter((h) => !isLaterTrap(request, h.start, h.end))
     .sort((a, b) => a.start - b.start);
   const negPre = matches(request, NEGATION_PRE_RE);
   for (const cl of st.clauses) {
@@ -171,9 +173,21 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   const negPost = matches(request, NEGATION_POST_RE);
   const negColonPost = matches(request, NEGATION_COLON_POST_RE);
 
+  const scopeIdx = buildScopeIndex(st);
   const findings: Finding[] = [];
   const itemFindings: { f: Finding; c: Candidate; clause: Range }[] = [];
 
+  // The quote for a scoped item reaches its cue only when no other item sits between them, so a list
+  // ("a shop, a blog and a chatbot in phase 2") keeps one finding per item instead of one swallowing the rest.
+  const cueSpan = (cue: { start: number; end: number } | null, c: { start: number; end: number }) => {
+    if (!cue) return { start: c.start, end: c.end };
+    const lo = Math.min(cue.start, c.start);
+    const hi = Math.max(cue.end, c.end);
+    const clauseOf = rangeAt(st.clauses, c.start);
+    if (!clauseOf || cue.start < clauseOf.start || cue.end > clauseOf.end) return { start: c.start, end: c.end };
+    const other = cands.some((o) => o !== c && o.kind === 'item' && SCOPED_KEYS.has(o.decision) && o.start >= lo && o.end <= hi);
+    return other ? { start: c.start, end: c.end } : union(cue, c);
+  };
   for (const c of cands) {
     const clauseIdx = st.clauses.findIndex((cl) => c.start >= cl.start && c.start < cl.end);
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
@@ -314,7 +328,8 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
 
     // "Shop: later", "Blog: maybe" — an answer after a label colon qualifies the item before it.
     const colonHedge = colonAnswerAfter(request, c, clause, COLON_HEDGE_RE);
-    if (c.kind === 'item' && colonHedge) {
+    const colonDeferOnly = false;
+    if (c.kind === 'item' && colonHedge && !colonDeferOnly) {
       const deferred = DEFER_RE.test(request.slice(colonHedge.start, colonHedge.end));
       const f = make(request, c.decision, 'hedge', 'unclear', c.value, [union(colonHedge, c)],
         deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.');
@@ -346,6 +361,35 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
         const f = make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }],
           'Mentioned as past or competitor context, not requested.');
         f.relation = { subject: c.value, polarity: 'unclear', phase: 'historical', ambiguous: true };
+        findings.push(f);
+        continue;
+      }
+    }
+
+    // Round 3: the client's own scope words. A firm "phase 2" / "after launch" / heading makes a confirmed item
+    // that is kept out of the launch scope; doubt about the item itself ("maybe later") stays a question.
+    if (c.kind === 'item' && SCOPED_KEYS.has(c.decision)) {
+      const v = scopeFor(scopeIdx, st, c.start, c.end, { decision: c.decision });
+      if (v && v.past) {
+        const f = make(request, c.decision, 'item', 'unclear', c.value, [{ start: c.start, end: c.end }],
+          'Described as something that already happened, not asked for now.');
+        f.relation = { subject: c.value, polarity: 'unclear', phase: 'historical', ambiguous: true };
+        findings.push(f);
+        continue;
+      }
+      if (v && (v.side === 'tentative' || (v.side === 'later' && (v.hedged || isQuestion)))) {
+        let sp = cueSpan(v.cue, c);
+        if (hedge) sp = union(sp, hedge);
+        const f = make(request, c.decision, 'hedge', 'unclear', c.value, [sp],
+          v.side === 'tentative' ? 'Listed under a tentative heading, so confirm whether it is needed.' : 'Mentioned for later but stated tentatively: ask whether it belongs in the launch or later.');
+        f.relation = { subject: c.value, polarity: 'unclear', phase: 'unknown', ambiguous: true };
+        findings.push(f);
+        continue;
+      }
+      if (v && v.side === 'later') {
+        const sp = cueSpan(v.cue, c);
+        const f = tag(make(request, c.decision, 'item', c.label ?? 'confirmed', c.value, [sp], 'The client asked for this, but for a later phase, so it is kept out of the launch scope.'), c);
+        f.relation = { ...(c.relation ?? {}), ...(clauseCtx?.speakerName ? { actor: clauseCtx.speakerName } : {}), subject: c.value, polarity: 'include', phase: 'later' };
         findings.push(f);
         continue;
       }
@@ -386,7 +430,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     const nextCl = ci >= 0 ? st.clauses[ci + 1] : undefined;
     if (!nextCl) continue;
     const sameSentence = st.sentences.some((s) => s.start <= cl.start && nextCl.end <= s.end);
-    if (sameSentence && (HEDGE_ONE.test(request.slice(nextCl.start, nextCl.end)) || ATTRIBUTED_RE.test(request.slice(nextCl.start, nextCl.end)))) {
+    if (sameSentence && (hasRealHedge(request.slice(nextCl.start, nextCl.end), HEDGE_RE) || ATTRIBUTED_RE.test(request.slice(nextCl.start, nextCl.end)))) {
       f.label = 'unclear';
       f.reason = 'Excluded for now, but mentioned as possible later — confirm launch scope.';
       f.relation = { ...(f.relation ?? { polarity: 'exclude', phase: 'current' }), ambiguous: true };
@@ -397,6 +441,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   out = resolveIncludeExclude(request, st, out);
   out = resolveConflicts(request, st, out);
   out = addTensions(request, st, out, cands);
+  out = [...out, ...synthesizeScoped(request, st, scopeIdx, out)];
   out = dedupe(out);
   return { findings: out, speakers, clauses: finalRoles(pre, cands), clauseContexts };
 }
@@ -1832,10 +1877,49 @@ function dedupe(findings: Finding[]): Finding[] {
     // "online store" is the deliverable; its word "store" is not a second feature.
     if (s0 && f.decision === 'features' && deliverables.some((d) => d.spans.some((x) => x.start <= s0.start && s0.end <= x.end))) continue;
     if (hasRedesign && f.decision === 'deliverable' && f.value === 'Website' && f.kind === 'item') continue;
-    const k = `${f.decision}|${f.kind}|${f.label}|${f.value.toLowerCase()}`;
+    const k = `${f.decision}|${f.kind}|${f.label}|${f.relation?.phase === 'later' ? 'later' : 'now'}|${f.value.toLowerCase()}`;
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(f);
+  }
+  return out;
+}
+
+
+/** Decisions whose items can sit in a Later list. */
+const SCOPED_KEYS = new Set<DecisionKey>(['deliverable', 'pages', 'features', 'integrations']);
+
+function pieceDecision(t: string): DecisionKey {
+  if (/\b(?:sync|integration|integrate|api)\s*$/i.test(t) || /\b(?:sync|integration|api)\b/i.test(t)) return 'integrations';
+  if (/\b(?:pages?|section)\s*$/i.test(t)) return 'pages';
+  if (/\b(?:app|application|website|portal)\s*$/i.test(t)) return 'deliverable';
+  return 'features';
+}
+
+/**
+ * Items the lexicon has no word for, taken from lists a heading or a cue governs ("Phase 2:\n* Loyalty points",
+ * "Forecasting module can come once we grow"). Each is quoted exactly; pieces another finding already covers are skipped.
+ */
+function synthesizeScoped(request: string, st: Structure, idx: ScopeIndex, findings: Finding[]): Finding[] {
+  const taken = findings.filter((f) => f.kind !== 'missing').flatMap((f) => f.spans);
+  const out: Finding[] = [];
+  const pieces = scopedPieces(idx, st);
+  for (const p of pieces) {
+    if (p.side === 'tentative' || p.hedged) continue;
+    if (taken.some((t) => t.start < p.end && t.end > p.start)) continue;
+    const r = { start: p.start, end: p.end };
+    const text = request.slice(r.start, r.end);
+    const decision = pieceDecision(text);
+    const bare = text.replace(/^(?:an?|the|some|our|my)\s+(?=\S)/i, '');
+    const value = bare.charAt(0).toUpperCase() + bare.slice(1);
+    let sp = p.cue && p.via !== 'section' && p.via !== 'label' && Math.abs(p.cue.start - r.end) < 40 && p.cue.start >= r.end ? union(p.cue, r) : r;
+    // The quote reaches the cue only over words no other finding or piece already quotes.
+    if (sp !== r && (taken.some((t) => t.start < sp.end && t.end > sp.start) || pieces.some((o) => o !== p && o.start >= r.end && o.end <= sp.end))) sp = r;
+    const later = p.side === 'later';
+    const f = make(request, decision, 'item', 'confirmed', value, [sp], later ? 'The client asked for this, but for a later phase, so it is kept out of the launch scope.' : 'Listed for the launch.');
+    f.relation = { subject: value, polarity: 'include', phase: later ? 'later' : 'current' };
+    out.push(f);
+    taken.push(...f.spans);
   }
   return out;
 }

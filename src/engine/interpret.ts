@@ -27,10 +27,11 @@ import type {
   ClauseContext, ClauseReading, ClauseRole, Constraint, DecisionKey, FindingFacet, FindingRelation, Label, ScopePhase, SourceSpan,
 } from './types';
 import {
-  ATTRIBUTED_RE, TRAILING_DOUBT_RE, CURRENT_STATE_RE, DEFER_RE, HEDGE_RE, NEGATION_POST_RE, NEGATION_PRE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
+  ATTRIBUTED_RE, TRAILING_DOUBT_RE, CURRENT_STATE_RE, HEDGE_RE, NEGATION_POST_RE, NEGATION_PRE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
   REQUEST_VERB_RE,
 } from './lexicon';
 import { detectFieldLabel, trimRange, type Range, type Structure } from './segment';
+import { buildScopeIndex, hasLaterCue, hasRealHedge, scopeFor } from './scope';
 
 export type CandKind = 'item' | 'pagecount' | 'pagerange' | 'pagename' | 'date' | 'money' | 'statement' | 'vague' | 'review';
 
@@ -57,7 +58,6 @@ export interface Candidate {
 /* ------------------------------------------------------------------ cues */
 
 const once = (re: RegExp) => new RegExp(re.source, re.flags.replace('g', ''));
-const HEDGE_ONE = once(HEDGE_RE);
 const NEG_PRE_ALL = new RegExp(NEGATION_PRE_RE.source, 'gi');
 const NEG_POST_ONE = once(NEGATION_POST_RE);
 
@@ -326,7 +326,7 @@ export function preliminaryRoles(st: Structure): Preliminary[] {
     let role: ClauseRole | null = null;
     if (isQuestion) role = 'question';
     else if (isExclusion(t)) role = 'exclusion';
-    else if (HEDGE_ONE.test(t.replace(ASIDE_IN_CLAUSE_RE, '')) || ATTRIBUTED_RE.test(t)) role = 'tentative';
+    else if (hasRealHedge(t.replace(ASIDE_IN_CLAUSE_RE, ''), HEDGE_RE) || ATTRIBUTED_RE.test(t)) role = 'tentative';
     else if (isContext(t)) role = 'context';
     return { ...r, text: t, role, isQuestion };
   }).map((p, i, all) => {
@@ -428,7 +428,7 @@ function safeTrimRange(text: string, raw: Range): Range {
 
 function detectPhaseCue(t: string): ScopePhase {
   if (CURRENT_PHASE_RE.test(t)) return 'current';
-  if (DEFER_RE.test(t)) return 'later';
+  if (hasLaterCue(t)) return 'later';
   const activeTask =
     TASK_START_RE.test(t) ||
     /\b(?:clean|dedupe|de-dupe|deduplicate|merge|standardi[sz]e|format|convert|fix|sort|normali[sz]e)\b/i.test(t);
@@ -579,6 +579,7 @@ export function buildClauseContexts(st: Structure, pre: Preliminary[], cands?: C
   let activeSpeaker: { span: SourceSpan; name: string } | null = null;
   let sawAnyClause = false;
   const seenSpeakerSentences = new Set<number>();
+  const scopeIdx = buildScopeIndex(st);
 
   for (let i = 0; i < st.clauses.length; i++) {
     const rawClause = st.clauses[i]!;
@@ -609,7 +610,12 @@ export function buildClauseContexts(st: Structure, pre: Preliminary[], cands?: C
         : cleanSpan;
 
     const fieldLabel = detectFieldLabel(cleanSpan.text);
-    const phaseCue = detectPhaseCue(cleanSpan.text);
+    let phaseCue = detectPhaseCue(cleanSpan.text);
+    if (phaseCue === 'unknown') {
+      const sv = scopeFor(scopeIdx, st, cleanRange.start, cleanRange.end);
+      if (sv && sv.side === 'later' && !sv.past && !sv.hedged) phaseCue = 'later';
+      else if (sv && sv.side === 'launch') phaseCue = 'current';
+    }
     const scopeCues = collectScopeCues(cleanSpan.text);
     const needsContext = clauseNeedsContext(cleanSpan.text);
 

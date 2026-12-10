@@ -49,6 +49,7 @@ export const FIELD_LABELS = new Set([
   'integration', 'integrations', 'copy', 'photos', 'images', 'assets', 'launch', 'delivery', 'maintenance',
   'support', 'admin', 'dashboard', 'checkout', 'cart', 'app', 'mobile', 'android', 'ios', 'theme', 'colours',
   'colors', 'fonts', 'style', 'must', 'nice', 'later', 'extras', 'optional', 'mvp',
+  'maybe', 'tbd', 'tbc', 'future', 'wishlist', 'stretch', 'v1', 'v2', 'perhaps', 'eventually', 'backlog',
   'turnover', 'revenue', 'sales', 'income', 'profit', 'valuation', 'funding', 'rent', 'salary', 'expenses',
   'billing', 'invoicing', 'invoice', 'deposit', 'advance', 'installment', 'instalment', 'terms', 'format',
   'export', 'audience', 'users', 'browser', 'browsers', 'devices', 'security', 'privacy', 'compliance', 'region', 'currency',
