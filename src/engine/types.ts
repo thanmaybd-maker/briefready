@@ -155,6 +155,8 @@ export interface Finding {
    * the brief, the checklist and the questions.
    */
   supersededBy?: string;
+  /** Round 3: id of the dependency rule behind an implied-conflict tension (src/engine/dependencies.ts). */
+  dependency?: string;
 }
 
 export type QuestionTier = 'P0' | 'P1' | 'P2';

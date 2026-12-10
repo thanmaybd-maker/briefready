@@ -1,0 +1,315 @@
+/**
+ * Round 3 · Improvement 3 — implied conflicts between features (written 11 Dec 2026).
+ *
+ * A wanted feature can need something the request rules out somewhere else: "customers see their past orders" needs
+ * accounts, and "nobody should have to create an account" rules accounts out. Neither clause is wrong on its own, so
+ * the engine confirms neither side of the gap. It raises one Unclear tension that quotes both clauses and asks one
+ * question.
+ *
+ * Each rule has three parts: `want` finds a clause that asks for the feature, `rulesOut` finds a clause that excludes
+ * what the feature needs, and `unless` finds an answer already given anywhere in the request (a magic link, a hosted
+ * form service) that closes the gap. This table generalises the Round 2 "personal dashboard + no login" rule.
+ */
+import type { Preliminary } from './interpret';
+import { phraseAround, rangeAt, trimRange, type Range, type Structure } from './segment';
+import type { ClauseContext, DecisionKey, Finding } from './types';
+
+export interface DependencyRule {
+  id: string;
+  /** Short name of the gap, used as the finding's value. */
+  title: string;
+  /** Decision the open point is filed under. */
+  decision: DecisionKey;
+  /** What the wanted feature needs, in a few plain words (used in the finding's value). */
+  needs: string;
+  want: RegExp;
+  rulesOut: RegExp;
+  unless?: RegExp;
+  /** The one question for the client, quoting the wanted clause and the ruling-out clause. */
+  ask: (want: string, out: string) => string;
+}
+
+const LANGS = String.raw`(?:hindi|kannada|tamil|telugu|marathi|bengali|bangla|gujarati|malayalam|punjabi|urdu|odia|oriya|assamese|konkani|tulu|arabic|french|german|spanish|portuguese|japanese|chinese|mandarin|russian|italian|korean|nepali|sinhala)`;
+const NO_VERB = String.raw`(?:don'?t|do\s+not|won'?t|will\s+not|never|cannot|can'?t|shouldn'?t|should\s+not|mustn'?t|must\s+not)`;
+const STATIC_SITE = String.raw`(?:(?:plain|pure|simple|basic|just\s+a|fully|purely|completely|only\s+a)\s+)?static\s+(?:site|website|html|pages?)|(?:purely|fully|completely|only)\s+static\b|(?:just|only|plain|pure)\s+html(?:\s+(?:and|&)\s+css)?|hand-?coded\s+html|github\s+pages`;
+
+const re = (src: string) => new RegExp(src, 'i');
+
+export const DEPENDENCIES: DependencyRule[] = [
+  {
+    id: 'accounts',
+    title: 'Personal data without accounts',
+    decision: 'features',
+    needs: 'customer accounts or a login',
+    want: re(String.raw`\b(?:(?:see|view|check|track|access|manage|download)\s+(?:all\s+)?(?:their|your|his|her)\s+(?:own\s+)?(?:past\s+|previous\s+|old\s+)?(?:orders?|order\s+history|purchases?|bookings?|appointments?|progress|results?|marks|grades|attendance|invoices?|receipts?|subscriptions?|applications?|fees?|certificates?|courses?)|(?:past|previous)\s+orders|(?:order|purchase|booking)\s+history|saved\s+(?:addresses|address|cards?|details|carts?|items|preferences|favou?rites)|reuse\s+(?:their\s+|saved\s+)(?:\w+\s+)?(?:addresses|address|details|cards?)|wish\s?lists?|(?:personal|individual|member(?:s'?)?|customer|client|student|patient|user|parent|private)\s+(?:\w+\s+)?(?:dashboard|portal|account|area|zone|profile|space)|my\s+account\s+(?:page|area|section)|(?:members|subscribers|students|paying\s+customers|enrolled\s+students)[\s-]+only\s+(?:content|videos?|area|section|downloads?|courses?|pages?)|(?:loyalty|reward)\s+points)`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:user\s+|customer\s+|member\s+)?(?:login|log-?ins?|logins|sign[\s-]?ins?|sign[\s-]?ups?|signups|registrations?|accounts?|passwords?|user\s+accounts)\b|without\s+(?:a\s+|an\s+|any\s+)?(?:login|logging\s+in|log-?in|sign(?:ing)?[\s-]?(?:in|up)|accounts?|registration|registering|passwords?)\b|(?:nobody|no\s+one|no-one)\s+(?:should|must|will|has\s+to|needs?\s+to|wants?\s+to)\s+(?:have\s+to\s+|need\s+to\s+)?(?:create|make|open|register|sign\s+up|log\s*in|remember)|${NO_VERB}\s+(?:want\s+to\s+|wish\s+to\s+)?(?:make|force|ask|require|expect|want)\s+(?:\w+\s+){0,2}?(?:to\s+)?(?:create|make|open|register|sign\s+up|log\s*in)|(?:customers|users|visitors|people|guests|buyers|patients|students|parents|donors|members)\s+${NO_VERB}\s+(?:have\s+to\s+|need\s+to\s+|want\s+to\s+)?(?:create|make|open|register|sign\s+up|log\s*in)|(?:hate|hates)\s+(?:creating|making|having)\s+(?:an?\s+)?(?:accounts?|logins?|passwords?)|login[\s-]free|account[\s-]free|guest\s+checkout\s+only)`),
+    unless: re(String.raw`\b(?:magic\s+link|private\s+link|access\s+link|login\s+link|e-?mailed\s+link|link\s+(?:by|via|over|on)\s+(?:e-?mail|sms|whatsapp)|unique\s+(?:link|url)|shareable\s+link|one[\s-]time\s+(?:link|code|pin|password)|otp|passcode|access\s+code|sso|oauth|(?:order|booking|reference|tracking)\s+(?:number|id|code)\s+(?:and|\+|with)\s+(?:their\s+)?(?:phone|mobile|e-?mail)|(?:look\s*up|lookup|find|check)\s+(?:their\s+|an?\s+|the\s+)?(?:orders?|bookings?)\s+(?:by|with|using)\s+(?:their\s+)?(?:phone|mobile|e-?mail|order\s+(?:number|id))|tracking\s+link|(?:members?|customers?|users?|students?|patients?|parents?|clients?)\s+(?:can\s+|will\s+|must\s+|should\s+|need\s+to\s+)?(?:log\s*in|sign\s*in)\b|log\s*in\s+(?:only\s+)?for\s+(?:members?|customers?|students?|patients?|clients?))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Customers usually need an account to come back to their own orders and details. How should they access them without one: simple accounts, or a private (magic) link sent by email or WhatsApp?`,
+  },
+  {
+    id: 'email-list',
+    title: 'Newsletter without collecting emails',
+    decision: 'features',
+    needs: 'the email addresses of people who sign up',
+    want: re(String.raw`\b(?:(?:e-?mail\s+)?newsletters?|mailing\s+lists?|e-?mail\s+(?:updates|alerts|offers|campaigns?|marketing|digests?|subscriptions?|subscribers|blasts?|list)|(?:subscribe|sign\s*up|signup)\s+(?:for|to)\s+(?:our\s+|the\s+)?(?:updates|offers|news|newsletter|e-?mails?|mailing\s+list)|(?:send|e-?mail)\s+(?:them|customers|subscribers|visitors|members|people|users|our\s+customers)\s+(?:(?:our|the|regular|weekly|monthly|special)\s+)?(?:offers|updates|news|newsletters?|promotions?|deals|coupons?)|abandoned[\s-]cart\s+e-?mails?|drip\s+e-?mails?)`),
+    rulesOut: re(String.raw`\b(?:${NO_VERB}\s+(?:want\s+to\s+)?(?:collect|store|ask\s+for|keep|take|save|capture|gather|request|hold)\s+(?:a[n]y\s+)?(?:\w+\s+)?(?:e-?mails?|e-?mail\s+(?:addresses|ids?)|personal\s+(?:data|information|details|info)|contact\s+details|customer\s+data|user\s+data|visitor\s+data)|no\s+(?:e-?mail\s+(?:collection|capture|signups?|sign-ups?|lists?|addresses|ids?)|personal\s+data|data\s+collection|collecting\s+(?:e-?mails?|data))|without\s+(?:collecting|asking\s+for|storing)\s+(?:a[n]y\s+)?(?:e-?mails?|e-?mail\s+addresses|personal\s+(?:data|information|details)))`),
+    unless: re(String.raw`\b(?:opt[\s-]?in|except\s+(?:for\s+)?(?:the\s+)?newsletter|only\s+(?:for|from)\s+(?:people|those|subscribers)\s+who\s+(?:sign\s+up|subscribe|opt\s+in))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". A newsletter needs the email addresses of the people who sign up. Is an opt-in signup that stores only those addresses fine, or should updates go out another way (for example a WhatsApp channel)?`,
+  },
+  {
+    id: 'booking-calendar',
+    title: 'Online booking without a booking calendar',
+    decision: 'features',
+    needs: 'a booking calendar',
+    want: re(String.raw`\b(?:(?:book|schedule|reserve|pick|choose|select)\s+(?:an?\s+|their\s+|the\s+|a\s+free\s+)?(?:\w+\s+)?(?:appointments?|slots?|time\s?slots?|tables?|sessions?|classes|consultations?|demos?|visits?|check-?ups?|rooms?|seats?|tours?|test\s+drives?)|(?:online|appointment|table|slot|class|room)\s+(?:bookings?|reservations?|scheduling)|book\s+online|available\s+(?:slots|times|dates)|reservations?\s+(?:system|form|online)|booking\s+(?:system|calendar|form|engine|widget|page))`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:online\s+)?(?:calendars?|scheduling|booking|bookings|appointments?|reservations?)(?:\s+(?:system|tool|software|app|widget|feature|module|calendar|engine|page|form)s?)?\b|${NO_VERB}\s+(?:want|need|use|have|take)\s+(?:a\s+|an\s+|any\s+)?(?:online\s+)?(?:calendars?|scheduling|booking|appointment|reservation)s?(?:\s+(?:system|tool|software|app|widget|feature))?|without\s+(?:a\s+|an\s+|any\s+)?(?:calendar|scheduling|booking)\b|(?:bookings?|appointments?|reservations?)\s+(?:only\s+)?(?:by|via|over|through|on)\s+(?:phone|call|calls|walk-?in)(?:\s+only)?|walk-?ins?\s+only|call\s+(?:us\s+)?to\s+book)`),
+    unless: re(String.raw`\b(?:calendly|cal\.com|setmore|acuity|simplybook|zoho\s+bookings|square\s+appointments)`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Letting people pick a slot online needs some kind of booking calendar behind it. Should we add a simple booking form with nothing for staff to learn, or keep bookings by phone or WhatsApp only?`,
+  },
+  {
+    id: 'self-editing',
+    title: 'Self-editing without an editor',
+    decision: 'features',
+    needs: 'an editor or CMS',
+    want: re(String.raw`\b(?:(?:staff|team|employees|teachers|owner|manager|admins?|we|i|they|(?:the|our|my)\s+(?:\w+\s+)?(?:staff|team|owner|manager|employees))\s+(?:(?:should|must|will|need\s+to|want\s+to|would\s+like\s+to)\s+)?(?:be\s+able\s+to|can)\s+(?:update|edit|change|add|manage|upload|post|publish|remove|maintain)\s+(?:the\s+|our\s+|new\s+|their\s+)?(?:\w+\s+){0,2}?(?:menus?|prices?|products?|content|text|pages?|blog\s+posts?|posts|photos|images|listings?|events?|news|notices?|courses?|jobs?|properties|offers|specials|items|stock|inventory|schedules?|timetables?|galler(?:y|ies)|announcements?)|(?:update|edit|change|manage|add)\s+(?:the\s+|our\s+|new\s+)?(?:\w+\s+){0,3}?(?:menus?|prices?|products?|content|text|pages?|posts|photos|images|listings?|events?|news|items|specials|offers|it|everything)\s+(?:\w+\s+){0,2}?(?:ourselves|themselves|myself|on\s+(?:our|their|my)\s+own)|without\s+(?:calling|asking|contacting|needing|paying)\s+(?:me|us|you|a\s+developer|developers|the\s+developer)|self[\s-]editable|easy\s+(?:for\s+(?:us|me|them)\s+)?to\s+(?:update|edit)|content\s+management)`),
+    rulesOut: re(String.raw`\b(?:${STATIC_SITE}|no\s+(?:admin(?:\s+(?:panel|area|section|login|dashboard|backend))?|cms|back-?\s?end|database|server(?:-side)?|dynamic\s+(?:pages|content))\b|without\s+(?:a\s+|an\s+|any\s+)?(?:admin(?:\s+(?:panel|area))?|cms|back-?\s?end|database|server)\b)`),
+    unless: re(String.raw`\b(?:decap|netlify\s+cms|tina\s?cms|sanity|contentful|strapi|storyblok|prismic|headless\s+cms|google\s+sheets?|airtable|notion|firebase\s+console|(?:edit|update|manage)\s+(?:it\s+|things\s+|them\s+|everything\s+)?(?:in|via|through|from)\s+(?:a\s+|the\s+)?(?:google\s+sheet|spreadsheet|console|github)|(?:send|e-?mail|whatsapp)\s+(?:you|us|the\s+developer)\s+(?:the\s+)?(?:changes|updates|new\s+prices))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Changing content yourselves needs some kind of editor, and a plain static site has none. Is a simple editor that keeps the site static fine (for example a Google Sheet or a headless CMS), or will every change come to us?`,
+  },
+  {
+    id: 'data-storage',
+    title: 'Stored data without a database',
+    decision: 'features',
+    needs: 'somewhere to store data',
+    want: re(String.raw`\b(?:(?:track|manage|update)\s+(?:the\s+|our\s+)?(?:stock|inventory)|stock\s+(?:levels?|counts?|tracking|management)|inventory\s+(?:tracking|management)|(?:save|store|keep|collect)\s+(?:all\s+)?(?:the\s+)?(?:customer|user|form|order|booking|enquiry|inquiry|registration|student|patient|member|donor|volunteer|applicant)s?'?\s+(?:details|data|records|submissions|entries|info|information|responses)|(?:admin|staff|we|i|the\s+owner)\s+(?:can\s+|should\s+|must\s+|want\s+to\s+|need\s+to\s+)?(?:be\s+able\s+to\s+)?(?:see|view|download|export|access)\s+(?:all\s+)?(?:the\s+)?(?:orders|bookings|registrations|submissions|enquiries|inquiries|entries|applications|responses|sign-?ups)|export\s+(?:all\s+)?(?:the\s+)?(?:orders|registrations|bookings|submissions|data|entries|responses)\s+(?:to|as|into)\s+(?:csv|excel|a\s+spreadsheet)|real[\s-]time\s+(?:stock|availability|inventory)|leaderboards?|(?:customers|users|students|applicants|candidates|patients|members|visitors)\s+(?:can\s+|should\s+|must\s+|will\s+)?(?:be\s+able\s+to\s+)?(?:upload|attach)\s+(?:their\s+)?(?:files?|photos?|images?|documents?|resumes?|cvs?|prescriptions?|reports?|designs?|artwork|videos?)|file\s+uploads?)`),
+    rulesOut: re(String.raw`\b(?:${STATIC_SITE}|no\s+(?:cms|back-?\s?end|database|db|server(?:-side)?(?:\s+code)?)\b|without\s+(?:a\s+|an\s+|any\s+)?(?:back-?\s?end|database|server)\b)`),
+    unless: re(String.raw`\b(?:google\s+(?:sheets?|forms?)|airtable|firebase|supabase|formspree|netlify\s+forms|getform|tally|typeform|jotform|zoho\s+forms|(?:forms?|submissions?|entries)\s+(?:go|are\s+sent|get\s+sent|are\s+e-?mailed)\s+(?:to|into)\s+(?:an?\s+|our\s+|my\s+)?(?:e-?mail|inbox|sheet|spreadsheet))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". This needs somewhere to keep the data, and a static site has no database. Is a hosted form or sheet service fine (for example Google Sheets or Formspree), or should it wait for a later phase?`,
+  },
+  {
+    id: 'third-party-script',
+    title: 'Third-party feature with no third-party scripts',
+    decision: 'integrations',
+    needs: 'a third-party script or service',
+    want: re(String.raw`\b(?:live\s+chat|chat\s+(?:widget|bubble|box|window)|chat\s?bots?|tawk(?:\.to)?|intercom|crisp|zendesk|freshchat|tidio|google\s+maps?|embedded\s+(?:google\s+)?map|maps?\s+embed|calendly|(?:instagram|insta|facebook|youtube|tiktok|linkedin)\s+(?:feed|embed|widget)|embed(?:ded)?\s+(?:our\s+)?(?:youtube|instagram|vimeo)\s+(?:videos?|posts?|reels?|feed)|re-?captcha|google\s+reviews?\s+(?:widget|feed|embed)|disqus|social\s+(?:login|sign[\s-]?in)|(?:log|sign)\s*in\s+with\s+(?:google|facebook|apple|gmail)|google\s+translate\s+widget)`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:third[\s-]?party|external|outside)\s+(?:scripts?|plugins?|services?|tools?|trackers?|code|widgets?|embeds?|dependencies|javascript|js|apis?|content|calls|anything)|(?:everything|all\s+(?:of\s+it|code|assets|scripts))\s+(?:must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+)?self[\s-]?hosted|(?:fully|completely|100%)\s+self[\s-]?hosted|without\s+(?:a[n]y\s+)?(?:external|third[\s-]?party)\s+(?:requests|connections|dependencies|scripts?|plugins?|services?)|(?:must|should|has\s+to|needs?\s+to)\s+(?:run|work|load)\s+(?:with\s+no|without)\s+(?:a[n]y\s+)?(?:third[\s-]?party|external)|${NO_VERB}\s+(?:load|use|allow|include|embed|want)\s+(?:a[n]y\s+)?(?:third[\s-]?party|external|outside)\s+(?:scripts?|code|services?|plugins?|tools?|widgets?|anything))`),
+    unless: re(String.raw`\b(?:self[\s-]?hosted\s+(?:live\s+)?(?:chat|maps?|comments|captcha)|chatwoot|openstreetmap|leaflet)`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". That feature normally loads a script from another company's servers. Is a self-hosted version acceptable, or should it be left out of the launch?`,
+  },
+  {
+    id: 'analytics-cookies',
+    title: 'Analytics without cookies or tracking',
+    decision: 'integrations',
+    needs: 'cookies or a tracking script',
+    want: re(String.raw`\b(?:(?:google|web|site|visitor|traffic|website)\s+analytics|analytics\s+(?:dashboard|tracking|to\s+(?:see|track|know|measure))|track\s+(?:how\s+many\s+)?(?:visitors|traffic|visits|clicks|conversions|where\s+(?:visitors|customers|people)\s+come\s+from)|visitor\s+(?:stats|statistics|counts?|tracking)|conversion\s+tracking|(?:facebook|meta|google\s+ads|linkedin|tiktok)\s+(?:pixel|tag)|heat\s?maps?|retargeting|remarketing|hotjar)`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:cookies|cookie\s+banners?|tracking|trackers|tracking\s+(?:scripts?|pixels?|cookies)|analytics|data\s+tracking)\b|cookie[\s-]?(?:free|less)\b|${NO_VERB}\s+(?:want\s+to\s+)?(?:track\s+(?:visitors|users|people|anyone)|use\s+cookies|set\s+cookies|store\s+cookies)|${NO_VERB}\s+want\s+(?:a[n]y\s+)?(?:cookies|tracking|trackers)|without\s+(?:a[n]y\s+)?(?:cookies|tracking)\b)`),
+    unless: re(String.raw`\b(?:plausible|fathom|umami|simple\s+analytics|cookie[\s-]?(?:free|less)\s+analytics|server[\s-]?(?:side\s+)?(?:logs?|analytics)|privacy[\s-]friendly\s+analytics|matomo)`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Visitor tracking normally needs cookies or a tracking script. Is cookie-free analytics fine (for example Plausible), or should analytics be left out?`,
+  },
+  {
+    id: 'online-payments',
+    title: 'Online payment without a payment gateway',
+    decision: 'features',
+    needs: 'a payment gateway',
+    want: re(String.raw`\b(?:(?:pay|paying|payments?)\s+(?:\w+\s+){0,3}?online|online\s+(?:payments?|donations?|checkout)|accept\s+(?:card|upi|online|credit\s+card|debit\s+card)\s+payments?|(?:pay|paying)\s+(?:\w+\s+){0,3}?(?:by|with|via|using|through)\s+(?:card|cards|upi|stripe|razorpay|paypal|gpay|google\s+pay|phonepe|paytm|net\s?banking)|stripe|razorpay|paypal|paytm|instamojo|cashfree|ccavenue|payu|payment\s+gateway|(?:pay|collect|take)\s+(?:a\s+)?(?:deposit|advance|booking\s+fee)\s+online|checkout)`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:online\s+)?(?:payments?|payment\s+(?:gateway|integration|processing)|gateways?|card\s+payments?|checkout|transactions)\b(?!\s+(?:fees?|charges?))|(?:cash|cod|cash\s+on\s+delivery|bank\s+transfers?)\s+only|only\s+(?:cash|cod|cash\s+on\s+delivery|bank\s+transfers?|offline\s+payments?)|(?:${NO_VERB}|not)\s+(?:want\s+to\s+)?(?:take|accept|collect|handle|process|want|need)\s+(?:a[n]y\s+)?(?:online\s+|card\s+|digital\s+)?payments?|payments?\s+(?:will\s+be\s+|are\s+|happen\s+)?(?:only\s+)?(?:offline|in\s+person|in-store|at\s+the\s+(?:store|shop|clinic|counter|venue))|not\s+taking\s+(?:a[n]y\s+)?(?:online\s+)?payments)`),
+    unless: re(String.raw`\b(?:upi\s+qr|qr\s+code|scan\s+(?:and|&)\s+pay|payment\s+link)`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Taking payment on the site needs a payment gateway. Should customers pay online at launch, or only offline (cash, UPI QR code or bank transfer)?`,
+  },
+  {
+    id: 'second-language',
+    title: 'Second language with single-language content',
+    decision: 'content',
+    needs: 'text in each language',
+    want: re(String.raw`\b(?:${LANGS}\s+(?:and|&|\+)\s+(?:english|${LANGS})|english\s+(?:and|&|\+)\s+${LANGS}|(?:two|2|three|3|multiple|several|both)\s+languages|bi-?lingual|multi-?lingual|multi-?language|(?:must|should|will|to|can)\s+(?:also\s+)?(?:show|appear|be\s+shown|be\s+available|be\s+displayed|read)\s+in\s+${LANGS}|language\s+(?:switcher|toggle|selector)|translat(?:e|ed|ions?)\s+(?:into|to|in)\s+${LANGS}|${LANGS}\s+(?:version|translation))`),
+    rulesOut: re(String.raw`\b(?:english[\s-]only|only\s+(?:in\s+)?english|(?:just|only)\s+english|single[\s-]language|one\s+language\s+only|no\s+(?:translations?|other\s+languages|regional\s+languages|multilingual|multi-?language|language\s+(?:switcher|toggle|options?))\b|${NO_VERB}\s+(?:need|want|have|provide|write|supply|afford|do)\s+(?:a[n]y\s+)?(?:translations?|other\s+languages|(?:the\s+)?${LANGS}\s+(?:text|version|content|copy))|(?:text|content|copy)\s+(?:will\s+be\s+|is\s+)?(?:only\s+)?in\s+english\s+only)`),
+    unless: re(String.raw`\b(?:google\s+translate|auto[\s-]?translat|machine\s+translat)`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". A second language needs its own text and a way to switch between them. Is the second language needed at launch, and who will write or check that text?`,
+  },
+  {
+    id: 'user-posts',
+    title: 'Visitor posts without accounts or moderation',
+    decision: 'features',
+    needs: 'accounts or someone to approve posts',
+    want: re(String.raw`\b(?:(?:customers?|users?|clients?|guests?|students?|patients?|visitors?|buyers?|members?|parents?|people|anyone)\s+(?:can\s+|should\s+|must\s+|will\s+|could\s+)?(?:be\s+able\s+to\s+)?(?:leave|write|post|submit|add|give|share)\s+(?:a\s+|an\s+|their\s+|own\s+)?(?:reviews?|ratings?|comments?|feedback|testimonials?|stories|questions)|(?:customer|product|user)\s+reviews?\s+(?:and|&)\s+ratings?|ratings?\s+(?:and|&)\s+reviews?|comment\s+(?:section|box)|comments\s+on\s+(?:the\s+)?(?:posts|articles|blogs?|recipes)|(?:community|discussion)\s+(?:forum|board)|user[\s-]generated)`),
+    rulesOut: re(String.raw`\b(?:(?:no|without)\s+(?:time|one|staff|anyone|bandwidth|capacity)\s+to\s+(?:moderate|approve|check|monitor|manage)|${NO_VERB}\s+(?:have\s+time\s+to\s+)?(?:moderate|approve|monitor|police)\s+(?:a[n]y\s+)?(?:the\s+)?(?:comments|reviews|posts|content|anything|submissions)|no\s+moderation|nobody\s+(?:will\s+|can\s+)?(?:moderate|approve|monitor)|no\s+(?:user[\s-]generated\s+content|ugc)\b|(?:no|without)\s+(?:logins?|accounts?|sign[\s-]?ups?|registrations?)\b)`),
+    unless: re(String.raw`\b(?:(?:we|i|staff|admin|the\s+owner)\s+(?:will|'ll|can|must|should)\s+(?:approve|moderate|check|review)\s+(?:them|reviews|comments|posts|each)|(?:approved|moderated|checked)\s+(?:by\s+(?:us|me|staff|admin)|before\s+(?:they\s+)?(?:go\s+live|appear|show))|(?:show|display|pull|embed|import)\s+(?:our\s+)?(?:google|zomato|justdial|practo|tripadvisor|facebook|trustpilot)\s+reviews|verified\s+(?:buyers?|purchases?))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". If anyone can post reviews or comments, someone has to check them, or people need accounts. Who will approve posts before they appear, or should reviews come from Google instead?`,
+  },
+  {
+    id: 'push-notifications',
+    title: 'Push notifications without an app',
+    decision: 'platform',
+    needs: 'an app or browser notification permission',
+    want: re(String.raw`\b(?:push\s+(?:notifications?|alerts?|messages?)|(?:app|mobile)\s+notifications?|notif(?:y|ications?)\s+(?:\w+\s+){0,3}?on\s+(?:their|the|your)\s+(?:phones?|mobiles?)|(?:alerts?|reminders?)\s+(?:sent\s+)?(?:to|on)\s+(?:their|the)\s+(?:phones?|mobiles?|lock\s?screens?))`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:mobile\s+|native\s+|android\s+|ios\s+|separate\s+)?apps?\b|not\s+(?:an?\s+)?(?:mobile\s+|native\s+)?app\b|${NO_VERB}\s+(?:need|want|build|make)\s+(?:an?\s+)?(?:mobile\s+|native\s+|android\s+|ios\s+)?apps?\b|(?:website|web)[\s-]+only\b|(?:just|only)\s+a\s+(?:simple\s+)?(?:website|web\s?site)\b|no\s+(?:play|app)\s+store)`),
+    unless: re(String.raw`\b(?:web\s+push|browser\s+notifications?|pwa|progressive\s+web\s+app|installable|whatsapp\s+(?:notifications?|reminders?|alerts?|messages?)|sms\s+(?:notifications?|reminders?|alerts?)|e-?mail\s+(?:notifications?|reminders?|alerts?))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Push notifications usually come from an app. A website can send them only after the visitor allows browser notifications, and they are less reliable on iPhones. Are browser notifications or WhatsApp/SMS reminders enough, or do you need an app?`,
+  },
+  {
+    id: 'delivery',
+    title: 'Delivery with pickup only',
+    decision: 'features',
+    needs: 'delivery or shipping',
+    want: re(String.raw`\b(?:(?:ship|shipping|deliver|delivery|deliveries)\s+(?:all\s+)?(?:across|all\s+over|throughout)\s+(?:india|the\s+country|the\s+state|the\s+world)|(?:nationwide|pan[\s-]india|all[\s-]india|international|worldwide)\s+(?:shipping|delivery|deliveries|orders)|home\s+delivery|doorstep\s+delivery|courier\s+(?:charges?|partners?|integration|rates?)|(?:cash|pay)\s+on\s+delivery|\bcod\b|(?:track|tracking)\s+(?:their\s+|the\s+)?(?:shipments?|deliver(?:y|ies)|parcels?|couriers?)|deliver\s+(?:it\s+|them\s+|orders\s+)?to\s+(?:their|your|the\s+customer'?s?)\s+(?:door|home|address))`),
+    rulesOut: re(String.raw`\b(?:(?:pick[\s-]?up|collection|take[\s-]?away|in[\s-]store\s+pick[\s-]?up|self[\s-]pick[\s-]?up)\s+only|only\s+(?:pick[\s-]?up|collection|take[\s-]?away|in[\s-]store)|no\s+(?:home\s+)?(?:delivery|deliveries|shipping|couriers?)\b|${NO_VERB}\s+(?:do\s+)?(?:ship|deliver|do\s+(?:home\s+)?deliver(?:y|ies)))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". That needs delivery or shipping to the customer. Do you deliver or ship, or is it pickup only for now?`,
+  },
+  {
+    id: 'own-domain',
+    title: 'Domain email without a domain',
+    decision: 'hosting',
+    needs: 'your own domain',
+    want: re(String.raw`\b(?:(?:business|professional|company|custom|branded|official)\s+e-?mails?(?:\s+(?:addresses|ids?|accounts?))?|e-?mail\s+(?:ids?|addresses|accounts?)\s+(?:on|with|for|using)\s+(?:our|the|my)\s+(?:own\s+)?domain|(?:info|contact|hello|sales|support)@[\w.-]+)`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:custom\s+|own\s+|separate\s+|new\s+)?domain(?:\s+name)?\b|${NO_VERB}\s+(?:want\s+to\s+|going\s+to\s+)?(?:buy|purchase|pay\s+for|need|get)\s+(?:a\s+|our\s+own\s+|any\s+)?(?:custom\s+)?domain|without\s+(?:a\s+|our\s+own\s+)?(?:custom\s+)?domain|free\s+sub-?domain|sub-?domain\s+(?:is\s+)?(?:fine|ok|okay|enough))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Addresses like info@yourbrand need your own domain. Should we buy a domain, or use free email addresses for now?`,
+  },
+  {
+    id: 'search-visibility',
+    title: 'Search visibility on a private site',
+    decision: 'features',
+    needs: 'public pages search engines can index',
+    want: re(String.raw`\b(?:seo|search\s+engine\s+optimi[sz]ation|(?:rank|show\s+up|appear|be\s+found|come\s+up)\s+(?:high(?:er)?\s+|first\s+|on\s+top\s+)?(?:on|in)\s+google|google\s+(?:search\s+)?(?:ranking|visibility)|(?:customers|people|patients|clients)\s+(?:can\s+|should\s+)?find\s+us\s+(?:on|through|via)\s+google)`),
+    rulesOut: re(String.raw`\b(?:(?:private|hidden|unlisted|password[\s-]protected|invite[\s-]only)\s+(?:site|website|page|portal)|(?:not|never)\s+(?:be\s+)?(?:public|indexed|searchable|on\s+google)\b|no\s+(?:indexing|search\s+engines?)\b|${NO_VERB}\s+(?:want\s+)?(?:google|search\s+engines?)\s+(?:to\s+)?(?:index|find|show|list|crawl)|noindex|internal\s+use\s+only)`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Showing up on Google needs public pages that search engines can index. Which pages should be public, and which should stay private?`,
+  },
+  {
+    id: 'running-costs',
+    title: 'Paid messaging with no running costs',
+    decision: 'features',
+    needs: 'a small running cost per message or month',
+    want: re(String.raw`\b(?:sms\s+(?:alerts?|notifications?|reminders?|otps?|confirmations?|updates)|send\s+(?:an?\s+)?(?:sms|text\s+messages?|otps?)|otp\s+(?:login|verification|sign[\s-]?in)|whatsapp\s+(?:api|business\s+api|automated\s+messages?|notifications?|reminders?|alerts?|confirmations?)|automated\s+whatsapp|twilio|msg91|textlocal|gupshup|interakt|wati)`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:monthly|recurring|running|ongoing|subscription|annual|yearly|hidden)\s+(?:costs?|fees?|charges?|bills?|expenses?)|(?:zero|no)\s+(?:running|maintenance)\s+costs?|(?:must|should|has\s+to)\s+(?:be\s+)?(?:completely\s+|totally\s+|100%\s+)?free\s+(?:to\s+run|forever)|${NO_VERB}\s+(?:want\s+to\s+)?(?:pay|afford|spend)\s+(?:a[n]ything\s+|any\s+money\s+|for\s+)?(?:every\s+month|monthly|recurring|per\s+month|a\s+month|subscriptions?)|one[\s-]time\s+(?:cost|payment|fee)\s+only|nothing\s+recurring|no\s+subscriptions?\b)`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". SMS and automated WhatsApp messages are charged per message by the provider, so there will be a small running cost. Is that acceptable, or should reminders go by email instead?`,
+  },
+  {
+    id: 'whatsapp-number',
+    title: 'WhatsApp button without a public number',
+    decision: 'integrations',
+    needs: 'a phone number visible to visitors',
+    want: re(String.raw`\b(?:whatsapp\s+(?:button|chat|link|order(?:ing)?\s+button|click[\s-]to[\s-]chat|us\s+button|floating\s+button|icon)|click[\s-]to[\s-](?:chat|whatsapp)|(?:order|book|enquire|chat|message)\s+(?:us\s+)?(?:via|on|through|over)\s+whatsapp|wa\.me)`),
+    rulesOut: re(String.raw`\b(?:${NO_VERB}\s+(?:want\s+to\s+)?(?:show|share|publish|display|list|reveal|give\s+out|put)\s+(?:our|my|the|any)\s+(?:personal\s+|own\s+|mobile\s+|contact\s+)?(?:phone\s+)?(?:numbers?|mobile|phone)|no\s+(?:phone|mobile|contact)\s+numbers?\b|without\s+(?:a\s+|any\s+)?(?:phone|mobile|contact)\s+numbers?\b|(?:phone|mobile)\s+(?:number\s+)?(?:must|should)\s+(?:stay|be|remain)\s+(?:private|hidden|secret)|keep\s+(?:our|my)\s+(?:phone\s+|mobile\s+)?numbers?\s+(?:private|hidden|off\s+the\s+site))`),
+    unless: re(String.raw`\b(?:whatsapp\s+business\s+(?:number|account)|(?:separate|second|new|business|office)\s+(?:whatsapp\s+)?(?:number|sim))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". A WhatsApp button shows the number it opens a chat with. Should we use a separate business number, or a contact form instead?`,
+  },
+  {
+    id: 'map-address',
+    title: 'Map with a private address',
+    decision: 'features',
+    needs: 'your address on a map',
+    want: re(String.raw`\b(?:(?:google\s+)?maps?\s+(?:with\s+)?(?:directions|location|pin)|(?:show|mark|pin)\s+(?:our|the|my)\s+(?:location|address|shop|store|clinic|studio)\s+on\s+(?:a|the)\s+map|location\s+map|locate\s+us|directions\s+to\s+(?:our|the|my)\s+(?:shop|store|clinic|office|place|home|kitchen|studio)|store\s+locator)`),
+    rulesOut: re(String.raw`\b(?:${NO_VERB}\s+(?:want\s+to\s+)?(?:show|share|publish|display|list|reveal|put)\s+(?:our|my|the)\s+(?:home\s+|exact\s+|full\s+)?(?:address|location)|(?:home|exact|full|our|my)\s+(?:address|location)\s+(?:must|should)\s+(?:stay|be|remain)\s+(?:private|hidden|secret)|no\s+(?:address|location)\s+(?:on\s+the\s+(?:site|website)|shown|public|listed)|keep\s+(?:our|my|the)\s+(?:home\s+)?(?:address|location)\s+(?:private|hidden|off\s+the\s+site))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". A map with directions shows where you are. Should the map show only the area without an exact pin, or should we leave it out?`,
+  },
+];
+
+/** A clause or the phrase around a match, so a quote stays readable. */
+function quoteRange(st: Structure, text: string, clause: Range, m: Range): Range {
+  const c = trimRange(text, clause);
+  if (c.end - c.start <= 140) return c;
+  const p = trimRange(text, phraseAround(st, clause, m.start, m.end));
+  return p.end - p.start >= m.end - m.start ? p : m;
+}
+
+const WANT_NEGATED_RE = /\b(?:no|not|never|without|don'?t|do\s+not|won'?t|will\s+not|skip|avoid|neither|nor|instead\s+of|rather\s+than|except|other\s+than)\b[^,;:.!?]*$/i;
+
+interface Hit { clause: Range; match: Range; quote: Range }
+
+function roleAt(roles: Preliminary[], pos: number): Preliminary | undefined {
+  return roles.find((p) => p.start <= pos && pos < Math.max(p.end, p.start + 1));
+}
+
+function contextAt(st: Structure, contexts: ClauseContext[], pos: number): ClauseContext | undefined {
+  const i = st.clauses.findIndex((c) => c.start <= pos && pos < c.end);
+  return i >= 0 ? contexts[i] : undefined;
+}
+
+/** Every place a rule's regex matches, one per clause, in reading order. */
+function hits(st: Structure, text: string, rx: RegExp): Hit[] {
+  const out: Hit[] = [];
+  const seen = new Set<number>();
+  for (const s of st.sentences) {
+    const body = text.slice(s.start, s.end);
+    const g = new RegExp(rx.source, 'gi');
+    for (const m of body.matchAll(g)) {
+      if (!m[0].trim()) continue;
+      const start = s.start + m.index;
+      const match = { start, end: start + m[0].length };
+      const clause = rangeAt(st.clauses, start) ?? s;
+      if (seen.has(clause.start)) continue;
+      seen.add(clause.start);
+      out.push({ clause, match, quote: quoteRange(st, text, clause, match) });
+    }
+  }
+  return out;
+}
+
+function overlaps(a: Range, b: Range): boolean {
+  return a.start < b.end && b.start < a.end;
+}
+
+/**
+ * Implied conflicts in a request: for every rule whose wanted feature and ruling-out clause both appear (and no answer
+ * is already given), one Unclear tension quoting both. Wanted clauses must be plain requests (not negated, tentative,
+ * a question, context or for a later phase); ruling-out clauses must not be a question, tentative or about the past.
+ */
+export function dependencyTensions(text: string, st: Structure, roles: Preliminary[], contexts: ClauseContext[], findings: Finding[]): Finding[] {
+  const out: Finding[] = [];
+  const taken: [Range, Range][] = [];
+  const existing = findings.filter((f) => !f.dismissed && (f.kind === 'conflict' || f.kind === 'tension') && f.spans.length >= 2);
+  for (const rule of DEPENDENCIES) {
+    if (rule.unless && rule.unless.exec(text)) continue;
+    const wants = hits(st, text, rule.want).filter((h) => {
+      const role = roleAt(roles, h.match.start);
+      if (role && role.role !== null) return false;
+      const ctx = contextAt(st, contexts, h.match.start);
+      if (ctx && (ctx.phaseCue === 'later' || ctx.phaseCue === 'historical')) return false;
+      return !WANT_NEGATED_RE.test(text.slice(h.clause.start, h.match.start));
+    });
+    if (!wants.length) continue;
+    const outs = hits(st, text, rule.rulesOut).filter((h) => {
+      const role = roleAt(roles, h.match.start);
+      if (role && (role.role === 'question' || role.role === 'tentative')) return false;
+      const ctx = contextAt(st, contexts, h.match.start);
+      return !(ctx && ctx.phaseCue === 'historical');
+    });
+    if (!outs.length) continue;
+    let pair: [Hit, Hit] | null = null;
+    for (const w of wants) {
+      const o = outs.find((x) => !overlaps(x.match, w.match));
+      if (o) { pair = [w, o]; break; }
+    }
+    if (!pair) continue;
+    let [w, o] = pair;
+    // Same clause: quote the two matches themselves so the quotes do not overlap.
+    if (overlaps(w.quote, o.quote)) {
+      w = { ...w, quote: w.match };
+      o = { ...o, quote: o.match };
+      if (overlaps(w.quote, o.quote)) continue;
+    }
+    if (taken.some(([a, b]) => overlaps(a, w.quote) && overlaps(b, o.quote))) continue;
+    if (existing.some((f) => f.spans.some((s) => overlaps(s, w.quote)) && f.spans.some((s) => overlaps(s, o.quote)))) continue;
+    taken.push([w.quote, o.quote]);
+    const spans = [w.quote, o.quote].map((r) => ({ doc: 'request' as const, start: r.start, end: r.end, text: text.slice(r.start, r.end) }));
+    out.push({
+      id: `${rule.decision}-tension-${w.quote.start}-${rule.id}`,
+      decision: rule.decision,
+      kind: 'tension',
+      label: 'unclear',
+      value: rule.title,
+      spans,
+      reason: `This needs ${rule.needs}, but another part of the request rules that out.`,
+      source: 'rules',
+      dependency: rule.id,
+      relation: { subject: rule.title, polarity: 'unclear', phase: 'current', ambiguous: true },
+    });
+  }
+  return out;
+}
+
+/** The question for a dependency tension, or undefined for any other finding. */
+export function dependencyQuestion(f: Finding, quotes: string[]): string | undefined {
+  if (f.kind !== 'tension' || !f.dependency || quotes.length < 2) return undefined;
+  const rule = DEPENDENCIES.find((r) => r.id === f.dependency);
+  return rule?.ask(quotes[0]!, quotes[1]!);
+}

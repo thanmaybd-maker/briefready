@@ -8,6 +8,7 @@ import type {
   BriefField, ChecklistItem, LaterValue, ClauseContext, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, DocText, Finding, GroundingReport, Label, ReplyDoc, Review, SourceSpan,
 } from './types';
 import { DECISIONS, DISPLAY_ORDER, META } from './lexicon';
+import { dependencyQuestion } from './dependencies';
 import { shortName } from './interpret';
 
 /** The client message stays short; further open points wait in reserve and move up as these are settled. */
@@ -403,6 +404,10 @@ function questionFor(f: Finding, quotes: string[]): string {
       return `You mentioned ${list}. Which one is correct?`;
     }
     case 'tension':
+      if (f.dependency) {
+        const dq = dependencyQuestion(f, quotes);
+        if (dq) return dq;
+      }
       if (f.decision === 'deadline') return `You wrote "${quotes[0]}" and "${quotes[1]}". When will the text be ready, and is the launch date fixed?`;
       if (/how users access/i.test(f.reason)) {
         return `You wrote "${quotes[0]}" and "${quotes[1]}". How should users access this without a login (for example via a private link or magic link)?`;

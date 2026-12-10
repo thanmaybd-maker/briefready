@@ -16,6 +16,7 @@ import {
 import { buildScopeIndex, hasRealHedge, isLaterTrap, scopedPieces, scopeFor, type ScopeIndex } from './scope';
 import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, type Structure } from './segment';
 import { buildClauseContexts, finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
+import { dependencyTensions } from './dependencies';
 
 const ACCEPTANCE_RE = new RegExp(STATEMENT_PATTERNS.find((p) => p.decision === 'acceptance')!.re.source, 'i');
 const HEDGE_ONE = new RegExp(HEDGE_RE.source, 'i');
@@ -441,6 +442,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   out = resolveIncludeExclude(request, st, out);
   out = resolveConflicts(request, st, out);
   out = addTensions(request, st, out, cands);
+  out = [...out, ...dependencyTensions(request, st, pre, clauseContexts, out)];
   out = [...out, ...synthesizeScoped(request, st, scopeIdx, out)];
   out = dedupe(out);
   return { findings: out, speakers, clauses: finalRoles(pre, cands), clauseContexts };
@@ -1781,38 +1783,7 @@ function addTensions(request: string, st: Structure, findings: Finding[], cands:
       [{ start: speed.spans[0]!.start, end: speed.spans[0]!.end }, { start: notReady.spans[0]!.start, end: notReady.spans[0]!.end }],
       'The request is urgent, but the content it depends on is not ready.'));
   }
-  // Access-method dependency tension: personal/member dashboard or private portal + excluded login without an alternative access mechanism.
-  const personalDash = findings.find((f) => {
-    if (f.label !== 'confirmed' || f.kind === 'exclusion' || !f.spans[0]) return false;
-    const cl = rangeAt(st.clauses, f.spans[0].start);
-    const clText = cl ? request.slice(cl.start, cl.end) : f.value;
-    if (f.decision === 'features' && /\bdashboard\b/i.test(f.value)) {
-      return /\b(?:personal|member|student|customer|client|private|individual|user)\b/i.test(clText);
-    }
-    if ((f.decision === 'deliverable' || f.decision === 'features') && /\bportal\b/i.test(f.spans[0].text)) {
-      return /\b(?:private|personal|member|student|patient|client|customer|pet's\s+private)\b/i.test(clText);
-    }
-    return false;
-  });
-  const noLogin = findings.find(
-    (f) => f.kind === 'exclusion' && f.label === 'confirmed' && /login|accounts/i.test(f.value) && f.spans[0],
-  );
-  const hasAltAccess = /\b(?:magic\s+link|private\s+link|access\s+link|unique\s+(?:link|url)|shareable\s+link|one[- ]time\s+(?:link|code|pin)|passcode|access\s+code|otp|token|sso|oauth|email\s+link)\b/i.test(request);
-  if (personalDash && noLogin && !hasAltAccess) {
-    const dashClause = trimRange(request, rangeAt(st.clauses, personalDash.spans[0]!.start) ?? { start: personalDash.spans[0]!.start, end: personalDash.spans[0]!.end });
-    const loginClause = trimRange(request, rangeAt(st.clauses, noLogin.spans[0]!.start) ?? { start: noLogin.spans[0]!.start, end: noLogin.spans[0]!.end });
-    const dep = make(
-      request,
-      'features',
-      'tension',
-      'unclear',
-      `${personalDash.value} without login`,
-      [dashClause, loginClause],
-      'A personal dashboard is requested while user login is excluded; confirm how users access it (for example via private or magic links).',
-    );
-    dep.relation = { subject: personalDash.value, polarity: 'unclear', phase: 'current', ambiguous: true };
-    out.push(dep);
-  }
+  // The Round 2 "personal dashboard + no login" rule now lives in the dependency table (dependencies.ts, rule 'accounts').
   return out;
 }
 
