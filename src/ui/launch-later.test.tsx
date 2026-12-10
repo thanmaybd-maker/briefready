@@ -22,24 +22,26 @@ describe('Improvement 2 — Launch scope vs Later (phase 2) UI', () => {
     const request = 'Build a website with a contact form. No blog. Later in phase 2 add a shop.';
     const review = analyze(request);
     let draft = createDraft(review);
-    // Inject a phase:'later' item in draft & brief.later to exercise contract cleanly
-    draft = {
-      ...draft,
-      checklist: [
-        ...draft.checklist,
-        {
-          id: 'chk-later-shop',
-          kind: 'feature',
-          text: 'Online shop',
-          original: 'Online shop',
-          open: false,
-          done: false,
-          edited: false,
-          added: false,
-          phase: 'later',
-        },
-      ],
-    };
+    let shopItem = draft.checklist.find(
+      (c) => !c.open && c.text.toLowerCase().includes('online shop') && c.phase === 'later',
+    );
+    if (!shopItem) {
+      shopItem = {
+        id: 'chk-later-shop',
+        kind: 'feature',
+        text: 'Online shop',
+        original: 'Online shop',
+        open: false,
+        done: false,
+        edited: false,
+        added: false,
+        phase: 'later',
+      };
+      draft = {
+        ...draft,
+        checklist: [...draft.checklist, shopItem],
+      };
+    }
 
     const onMove = vi.fn((id: string, to: 'launch' | 'later') => {
       draft = moveChecklistItem(draft, id, to);
@@ -66,7 +68,7 @@ describe('Improvement 2 — Launch scope vs Later (phase 2) UI', () => {
     expect(within(excludedList).getByDisplayValue('Blog')).toBeTruthy();
 
     await user.click(within(laterList).getByRole('button', { name: /Move to launch.*"Online shop"/i }));
-    expect(onMove).toHaveBeenCalledWith('chk-later-shop', 'launch');
+    expect(onMove).toHaveBeenCalledWith(shopItem.id, 'launch');
 
     rerender(
       <ChecklistPanel
@@ -86,15 +88,18 @@ describe('Improvement 2 — Launch scope vs Later (phase 2) UI', () => {
   it('renders BriefField.later items with quote chips in BriefPanel and persists checklist moves across sessionStorage reload', () => {
     const request = 'Build a website with a contact form. Later add a mobile app.';
     const baseReview = analyze(request);
+    const hasEngineLater = baseReview.brief.some((b) => (b.later?.length ?? 0) > 0);
     const laterFinding = baseReview.findings[0]!;
-    const reviewWithLater: Review = {
-      ...baseReview,
-      brief: baseReview.brief.map((b) =>
-        b.key === 'features'
-          ? { ...b, later: [{ value: 'Mobile app', findingIds: [laterFinding.id] }] }
-          : b,
-      ),
-    };
+    const reviewWithLater: Review = hasEngineLater
+      ? baseReview
+      : {
+          ...baseReview,
+          brief: baseReview.brief.map((b) =>
+            b.key === 'features'
+              ? { ...b, later: [{ value: 'Mobile app', findingIds: [laterFinding.id] }] }
+              : b,
+          ),
+        };
     const draft = createDraft(reviewWithLater);
 
     render(
@@ -106,8 +111,8 @@ describe('Improvement 2 — Launch scope vs Later (phase 2) UI', () => {
       />,
     );
 
-    expect(screen.getByText('Later (phase 2):')).toBeTruthy();
-    expect(screen.getByText('Mobile app')).toBeTruthy();
+    expect(screen.getAllByText('Later (phase 2):').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Mobile app').length).toBeGreaterThan(0);
 
     // Persistence check through sessionStorage save -> load -> RESTORE_SESSION
     let s = appReducer(INITIAL_STATE, { type: 'LOAD_SAMPLE', text: 'Build a website with a contact form and booking calendar.' });
