@@ -34,6 +34,35 @@ function hedgeReason(hedgeText: string, fallback: string): string {
  * the sentence also doubts it ("… but nothing is decided"); "The board wants a fee page" is the client's
  * organisation asking, so it stands.
  */
+/**
+ * "Live for Diwali on 1 November, though my brother says the launch event is on 15 November so I am not sure which":
+ * a sentence that names two or more calendar dates for the launch and says the client does not know which is right.
+ * Every date in it is a candidate for the deadline, so an event-style lead ("the launch event is on") must not hide
+ * one of them; the dates then meet in the ordinary conflict check. One date, or no doubt, reads as before.
+ */
+const WHICH_DOUBT_RE = /\b(?:(?:not\s+(?:so\s+|really\s+|quite\s+)?(?:sure|certain)|unsure|undecided|confused|(?:do\s+not|don['’]?t)\s+know|(?:can['’]?t|cannot)\s+(?:decide|tell))\s*(?:about\s+(?:the\s+)?)?(?:which|what|when)?\s*(?:one|ones|date|dates|day|is|are|of\b|to\s+pick|[.,!?;)]|$)|which\s+(?:one|date)\s+(?:is|it\s+is)\s+(?:right|correct|real|true)|either\s+(?:one|date|could|may|might|of\s+(?:them|these|the\s+(?:two|dates)))|one\s+of\s+(?:these|the)\s+(?:two\s+)?dates)/i;
+const DATE_CHOICE_LAUNCH_RE = /\b(?:live|launch(?:ed|ing)?|go[- ]?live|deadline|ready|deliver(?:y|ed)?|release|open(?:ing)?|up\s+and\s+running)\b/i;
+
+function isDoubtedDateChoice(st: Structure, at: number): boolean {
+  const i = st.sentences.findIndex((s) => at >= s.start && at < s.end);
+  if (i < 0) return false;
+  const textOf = (k: number) => (st.sentences[k] ? st.text.slice(st.sentences[k]!.start, st.sentences[k]!.end) : '');
+  const own = textOf(i);
+  const next = textOf(i + 1);
+  // The doubt sits in the sentence with the dates, or in the next one when that one says "which one"/"either".
+  const doubted = WHICH_DOUBT_RE.test(own) || (/\b(?:which|either)\b/i.test(next) && WHICH_DOUBT_RE.test(next));
+  if (!doubted) return false;
+  const window = [textOf(i - 1), own, next];
+  if (!window.some((t) => DATE_CHOICE_LAUNCH_RE.test(t))) return false;
+  const days = new Set<string>();
+  for (const t of window) {
+    for (const d of chrono.en.GB.parse(t, new Date(2026, 0, 1), { forwardDate: true })) {
+      if (d.start.isCertain('day') && d.start.isCertain('month')) days.add(`${d.start.get('month')}-${d.start.get('day')}`);
+    }
+  }
+  return days.size >= 2;
+}
+
 function thirdPartyLead(st: Structure, clause: Range, c: Candidate): Range | null {
   // "The board says | we should add a blog": the reporting clause can be split off just before the item's.
   const sentenceOf = st.sentences.find((s) => s.start <= clause.start && s.end >= clause.end);
@@ -700,7 +729,8 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       isDeliverableOpen = DELIVERABLE_OPEN_LEAD_RE.test(segment);
       // "The launch party is on 9 April" names an event called a launch party, not the launch itself.
       const milestoneText = segment.replace(/\blaunch\s+(?:party|event|celebration|function|dinner|night|show)\b/gi, '');
-      if ((EVENT_DATE_LEAD_RE.test(segment) || FESTIVAL_DATE_LEAD_RE.test(segment)) && !LAUNCH_MILESTONE_RE.test(milestoneText) && !isDeliverableOpen) continue;
+      if ((EVENT_DATE_LEAD_RE.test(segment) || FESTIVAL_DATE_LEAD_RE.test(segment)) && !LAUNCH_MILESTONE_RE.test(milestoneText) && !isDeliverableOpen
+        && !isDoubtedDateChoice(st, r.index)) continue;
     }
     const nearby = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 20));
     const isDuration = isRelativeOffset || /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate) || /^within\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:days?|weeks?|months?)\b/i.test(rawDate);
@@ -1645,8 +1675,16 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
           continue;
         }
       }
-      const spans = parts.flatMap((f) => f.spans);
-      const value = parts.map((f) => f.spans[0]!.text).join(' or ');
+      // A date inside a long hedged quote ("my brother says the launch event is on 15 November so I am not sure") is quoted by the date alone.
+      const quoted = (f: Finding) => {
+        const date = decision === 'deadline' && f.kind === 'hedge' ? f.value.replace(/\s*\(\d{4}-\d{2}(?:-\d{2})?\)$/, '') : '';
+        return f.spans.map((sp) => {
+          const at = date && date !== f.value ? sp.text.indexOf(date) : -1;
+          return at >= 0 ? { start: sp.start + at, end: sp.start + at + date.length, text: date } : sp;
+        });
+      };
+      const spans = parts.flatMap(quoted);
+      const value = parts.map((f) => quoted(f)[0]!.text).join(' or ');
       const reason = decision === 'deadline'
         ? 'The request gives two different dates.'
         : decision === 'pages'
