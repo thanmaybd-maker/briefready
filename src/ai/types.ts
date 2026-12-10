@@ -154,6 +154,20 @@ export interface NeuralConflictCandidate {
   entailment?: number;
 }
 
+/** Round 3: an implied conflict the on-device models found for a dependency rule (src/ai/dependency-nli.ts). */
+export interface NeuralDependencyCandidate {
+  /** Rule id in src/engine/dependencies.ts. */
+  rule: string;
+  decision: DecisionKey;
+  /** The clause asking for the feature. */
+  want: SourceSpan;
+  /** The clause ruling out what the feature needs. */
+  out: SourceSpan;
+  wantEntailment: number;
+  /** Contradiction of the needed capability by the ruling-out clause. */
+  outContradiction: number;
+}
+
 export interface NeuralSpanExtraction {
   decision: DecisionKey;
   span: SourceSpan;
@@ -177,13 +191,15 @@ export interface NeuralBundle {
   exclusions: NeuralExclusionCandidate[];
   rescues: NeuralRescueCandidate[];
   conflicts: NeuralConflictCandidate[];
+  /** Round 3: implied conflicts from the dependency NLI check. Absent in bundles made before 11 Dec. */
+  dependencies?: NeuralDependencyCandidate[];
   extractions: NeuralSpanExtraction[];
   timingsMs: NeuralTimingsMs;
   memoryProfile: NeuralMemoryProfile;
 }
 
 export interface MergeTraceEntry {
-  stage: 'demotion' | 'conflict' | 'exclusion' | 'qa' | 'rescue' | 'route';
+  stage: 'demotion' | 'conflict' | 'dependency' | 'exclusion' | 'qa' | 'rescue' | 'route';
   clauseIndex?: number;
   findingId?: string;
   spanText?: string;

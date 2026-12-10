@@ -8,6 +8,7 @@
  *                on constrained mobile devices (<= 4 GB RAM) to stay well below
  *                mobile browser tab memory ceilings without dispose/reload thrashing.
  */
+import { findDependencyConflicts } from './dependency-nli';
 import type { ClauseContext, Review } from '../engine/types';
 import { mergeNeuralIntoReviewWithTrace } from './merge';
 import { cosineSim, Stage1Router } from './stage1-router';
@@ -195,6 +196,17 @@ export class NeuralEnsemblePipeline {
       clauseContexts: contexts,
     });
 
+    // Stage 2b: implied conflicts the rule table cannot see (MiniLM shortlist + DeBERTa entailment, at most 16 pairs).
+    const tDep = performance.now();
+    const dependencies = await findDependencyConflicts({
+      review: baseReview,
+      cleanSpans: s1.cleanSpans,
+      clauseEmbeddings: s1.clauseEmbeddings,
+      embed: (texts) => this.router.embedTexts(texts),
+      score: (pairs) => this.nli.scorePairs(pairs),
+    });
+    const depMs = Math.round(performance.now() - tDep);
+
     // Stage 3: RoBERTa SQuAD 2.0 exact-span extractor (125.3 MB q8) — run in 'warm' profile.
     const s3: Stage3Output =
       this.config.memoryProfile === 'warm'
@@ -208,8 +220,9 @@ export class NeuralEnsemblePipeline {
       exclusions: s2.exclusions,
       rescues: s2.rescues,
       conflicts: s2.conflicts,
+      dependencies,
       extractions: s3.extractions,
-      timingsMs: { router: s1.elapsedMs, nli: s2.elapsedMs, qa: s3.elapsedMs, total },
+      timingsMs: { router: s1.elapsedMs, nli: s2.elapsedMs + depMs, qa: s3.elapsedMs, total },
       memoryProfile: this.config.memoryProfile,
     };
 

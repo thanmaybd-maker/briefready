@@ -236,7 +236,7 @@ describe('Deliverable 2: top-2 routing and category abstention', () => {
     expect(r.decision).not.toBe('budget');
   });
 
-  it('merge propagates abstainedCategory and candidateDecisions and keeps the decision label untouched', () => {
+  it('Round 3: a close call is filed under its best decision ("Filed under X — check"), keeps candidateDecisions and leaves the decision label untouched', () => {
     const text = 'We need a booking website. Members reserve up to three tools at once.';
     const base = analyze(text, { now: NOW });
     const s = span(text, 'Members reserve up to three tools at once');
@@ -256,10 +256,14 @@ describe('Deliverable 2: top-2 routing and category abstention', () => {
       ],
     });
     const f = merged.findings.find((x) => x.source === 'ai');
-    expect(f?.abstainedCategory).toBe(true);
+    expect(f?.abstainedCategory).toBeUndefined();
+    expect(f?.tentativeFiling).toBe(true);
+    expect(f?.decision).toBe('pages');
+    expect(f?.reason).toMatch(/^Filed under .+ — check\./);
     expect(f?.candidateDecisions).toEqual(['pages', 'features']);
     expect(merged.decisions.find((d) => d.key === 'pages')?.label).toBe(base.decisions.find((d) => d.key === 'pages')?.label);
-    expect(merged.questions.some((q) => q.id === `q-unassigned-${f?.id}`)).toBe(true);
+    const q = merged.questions.find((x) => x.id === `q-unassigned-${f?.id}`);
+    expect(q?.text).toMatch(/I filed this under .+\. Is that right/);
     assertAiSafetyInvariants(base, merged);
   });
 
@@ -271,7 +275,7 @@ describe('Deliverable 2: top-2 routing and category abstention', () => {
     expect(merged.clauseContexts).toEqual(base.clauseContexts);
   });
 
-  it('ranks unassigned AI clarifications below rules P0 and rules Unclear but above generic Missing', () => {
+  it('ranks close-call AI filings below rules P0 and rules Unclear but above generic Missing', () => {
     const text = 'We need a website with a modern look. Members reserve up to three tools at once.';
     const base = analyze(text, { now: NOW });
     const s = span(text, 'Members reserve up to three tools at once');

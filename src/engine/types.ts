@@ -144,6 +144,12 @@ export interface Finding {
   relation?: FindingRelation;
   /** True when the classifier abstained from assigning a definite category. */
   abstainedCategory?: boolean;
+  /**
+   * Round 3: the on-device AI filed this under `decision` as a close call ("Filed under X — check"). It is shown under
+   * that decision but, like an abstained finding, does not change the decision's status; the client question asks the
+   * person to confirm the filing. `candidateDecisions` names the runner-up.
+   */
+  tentativeFiling?: boolean;
   /** Top candidate decisions considered when abstaining or routing. */
   candidateDecisions?: DecisionKey[];
   /** Set by the UI when the person confirms or dismisses a finding. Never changes spans. */
