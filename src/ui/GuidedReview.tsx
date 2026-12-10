@@ -5,11 +5,14 @@ import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
 import { prefersReducedMotion } from '../utils/motion';
+import type { StoredAppliedReply } from '../utils/storage';
+import { AiHandoffMenu } from './AiHandoffMenu';
 import { betterHomeFor, fieldPresets, fitsClient, isContradictingExclusion, localSuggestions, PLACEHOLDER_RE } from './guide';
 import { decidable, decidedTag, decideOpenPoints, excludedText, respectsExclusions, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
 import { clientMessage } from './changes';
 import { ExportIconCluster, type ExportIconKind } from './ExportIcons';
 import { AskPage, ChangesPage, Stepper } from './ReviewSteps';
+import { ScopeHistory } from './ScopeHistory';
 import type { AppAction, GuideState } from './state';
 import type { LocalAiState } from './useLocalAi';
 import type { Readiness } from './useReadiness';
@@ -31,6 +34,8 @@ interface Props {
   replyChangedDecisions?: DecisionKey[];
   answeredQuestionIds?: string[];
   hasAppliedReplies?: boolean;
+  appliedReplies?: StoredAppliedReply[];
+  onPrintScope?: () => void;
   onDismissFinished?: () => void;
   dispatch: Dispatch<AppAction>;
   localAi: LocalAiState;
@@ -122,7 +127,16 @@ function CopyButton({ label, text, primary, iconKind, onCopyClick }: { label: st
 
 export function GuidedReview(props: Props) {
   if (props.view === 'guide' && props.guide) return <GuideStep {...props} guide={props.guide} />;
-  if (props.view === 'changes') return <ChangesPage draft={props.draft} review={props.review} dispatch={props.dispatch} />;
+  if (props.view === 'changes') {
+    return (
+      <ChangesPage
+        draft={props.draft}
+        review={props.review}
+        appliedReplies={props.appliedReplies}
+        dispatch={props.dispatch}
+      />
+    );
+  }
   if (props.view === 'ask') {
     return (
       <AskPage
@@ -131,6 +145,7 @@ export function GuidedReview(props: Props) {
         dispatch={props.dispatch}
         answeredQuestionIds={props.answeredQuestionIds}
         hasAppliedReplies={props.hasAppliedReplies}
+        onPrintScope={props.onPrintScope}
       />
     );
   }
@@ -154,6 +169,8 @@ function BriefPage({
   reviewSeq,
   finishedReview = false,
   replyChangedDecisions = [],
+  appliedReplies = [],
+  onPrintScope,
   onDismissFinished,
   dispatch,
   localAi,
@@ -379,6 +396,17 @@ function BriefPage({
         <div className="brief-page__actions">
           <CopyButton primary label="Copy brief" iconKind="brief" text={() => briefPlainText(draft, review)} />
           <CopyButton label="Copy as AI prompt" iconKind="prompt" text={() => briefPrompt(draft, review)} />
+          <AiHandoffMenu draft={draft} review={review} />
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => {
+              if (onPrintScope) onPrintScope();
+              else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+            }}
+          >
+            Print / Save PDF
+          </button>
         </div>
       </header>
 
@@ -683,19 +711,39 @@ function BriefPage({
               </li>
             ))}
           </ol>
-          <CopyButton
-            label="Copy questions for client"
-            iconKind="client"
-            onCopyClick={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
-            text={() => clientMessage(draft)}
-          />
+          <div className="brief-page__open-actions">
+            <CopyButton
+              label="Copy questions for client"
+              iconKind="client"
+              onCopyClick={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
+              text={() => clientMessage(draft)}
+            />
+            <button
+              type="button"
+              className="btn btn--secondary"
+              onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
+            >
+              Paste client reply
+            </button>
+          </div>
         </section>
       ) : null}
+
+      <ScopeHistory appliedReplies={appliedReplies} draft={draft} />
 
       <footer className="brief-page__foot">
         <button type="button" className="btn btn--primary brief-page__proceed" disabled={decidingAll} onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}>
           Proceed: see what changed <span aria-hidden="true">→</span>
         </button>
+        {open.length === 0 ? (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
+          >
+            Paste client reply
+          </button>
+        ) : null}
         <button type="button" className="btn btn--quiet" onClick={onEditRequest}>Edit request</button>
         <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
         <details className="brief-page__source">

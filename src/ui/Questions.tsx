@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { META, questionsMessage, type Draft, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
+import { buildEmailUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { withViewTransition } from '../utils/motion';
 import { EditorStepNav } from './EditorStepNav';
 import { ExportIconCluster } from './ExportIcons';
@@ -57,6 +58,29 @@ export function Questions({
     }
   };
 
+  const handleSendVia = async (channel: 'whatsapp' | 'email') => {
+    onRecordSentQuestions?.();
+    const msg = questionsMessage(draft);
+    const res = await copyText(msg);
+    const target =
+      channel === 'whatsapp'
+        ? buildWhatsAppUrl(msg)
+        : buildEmailUrl(`Questions about ${draft.title || 'your project brief'}`, msg);
+    openExternalHandoff(target.url);
+    const label = channel === 'whatsapp' ? 'WhatsApp' : 'Email';
+    if (res === 'copied') {
+      onCopyFeedback({
+        kind: 'copied',
+        targetLabel: target.truncated
+          ? `Questions copied (short preview opened in ${label})`
+          : `Questions copied — opening ${label}`,
+        manualText: '',
+      });
+    } else {
+      onCopyFeedback({ kind: 'manual', targetLabel: `Client questions (${label})`, manualText: msg });
+    }
+  };
+
   const handleAddSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!newQuestion.trim()) return;
@@ -82,6 +106,22 @@ export function Questions({
           >
             <span>Copy as message</span>
             <ExportIconCluster kind="client" />
+          </button>
+          <button
+            type="button"
+            className="btn btn--quiet"
+            disabled={isStale}
+            onClick={() => void handleSendVia('whatsapp')}
+          >
+            WhatsApp
+          </button>
+          <button
+            type="button"
+            className="btn btn--quiet"
+            disabled={isStale}
+            onClick={() => void handleSendVia('email')}
+          >
+            Email
           </button>
           {onOpenReplyPanel ? (
             <button

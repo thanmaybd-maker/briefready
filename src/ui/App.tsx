@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { SAMPLES, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
@@ -6,17 +7,16 @@ import { clearSession, loadSession, saveSession, shouldPersistSession } from '..
 import { BriefPanel } from './BriefPanel';
 import { copyText } from '../utils/clipboard';
 import { Composer } from './Composer';
-import { DeviceCheckPanel } from './DeviceCheckPanel';
 import { ExportBar } from './ExportBar';
 import { GuidedReview } from './GuidedReview';
 import { decisionChanges } from './changes';
 import { Findings } from './Findings';
+import { PrintScopeSheet } from './PrintScopeSheet';
 import { ProofLedger } from './ProofLedger';
 import { Questions } from './Questions';
 import { ReadinessStrip } from './ReadinessStrip';
 import { ChecklistPanel } from './ChecklistPanel';
 import { ReplyPanel } from './ReplyPanel';
-import { ReplyReview } from './ReplyReview';
 import { getReplyEngine } from './replyRunner';
 import { ResultsTabs, TAB_ORDER } from './ResultsTabs';
 import { appReducer, deriveReview, INITIAL_STATE, isResultStale, type ResultsTab } from './state';
@@ -25,6 +25,13 @@ import { useLocalAi, useLocalAiSettled } from './useLocalAi';
 import { useReadiness } from './useReadiness';
 import { AiStatus } from './AiStatus';
 import { markIntroSeen, REPLAY_INTRO_EVENT } from '../intro/show';
+
+const DeviceCheckPanel = lazy(() =>
+  import('./DeviceCheckPanel').then((m) => ({ default: m.DeviceCheckPanel })),
+);
+const ReplyReview = lazy(() =>
+  import('./ReplyReview').then((m) => ({ default: m.ReplyReview })),
+);
 
 function revealLedgerSpan(offset?: number): void {
   if (typeof document === 'undefined') return;
@@ -89,6 +96,7 @@ export function App() {
   const [showAllReviewItems, setShowAllReviewItems] = useState(false);
   const [finishedReview, setFinishedReview] = useState(false);
   const [finishOpenSeq, setFinishOpenSeq] = useState(0);
+  const [printSheetActive, setPrintSheetActive] = useState(false);
   // Local models are part of every review: they preload while typing and refine each result.
   const localAi = useLocalAi({ composerText: state.composerText, reviewed: state.reviewed, aiEnhanced: state.aiEnhanced, dispatch });
   const readiness = useReadiness();
@@ -102,12 +110,31 @@ export function App() {
   }, [state.view]);
 
   // Restore saved Round 3 multi-reply / Launch-Later session on mount; clear ordinary drafts on refresh.
+  // Also prefill composerText when launched via Android PWA Web Share Target (?text=...&title=...).
   useEffect(() => {
     const loaded = loadSession();
     if (loaded.data && shouldPersistSession(loaded.data.conversation, loaded.data.draft)) {
       dispatch({ type: 'RESTORE_SESSION', session: loaded.data });
     } else {
       clearSession();
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        const sharedText = url.searchParams.get('text')?.trim() ?? '';
+        const sharedTitle = url.searchParams.get('title')?.trim() ?? '';
+        const combined = [sharedTitle, sharedText].filter(Boolean).join('\n\n').trim();
+        if (combined && !(loaded.data && shouldPersistSession(loaded.data.conversation, loaded.data.draft))) {
+          dispatch({ type: 'SET_COMPOSER', text: combined });
+        }
+        if (url.searchParams.has('text') || url.searchParams.has('title')) {
+          url.searchParams.delete('text');
+          url.searchParams.delete('title');
+          window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+        }
+      } catch {
+        // Ignore URL parsing issues in constrained hosts.
+      }
     }
     didHydrateRef.current = true;
   }, []);
@@ -151,6 +178,25 @@ export function App() {
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [hasWorkToLose]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onBeforePrint = () => setPrintSheetActive(true);
+    const onAfterPrint = () => setPrintSheetActive(false);
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, []);
+
+  const handlePrintScope = () => {
+    flushSync(() => setPrintSheetActive(true));
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+    }
+  };
 
   const hasReviewed = Boolean(state.reviewed);
   useEffect(() => {
@@ -500,7 +546,9 @@ export function App() {
 
       <main id="main-workspace" className="container desk">
         {state.deviceCheckOpen ? (
-          <DeviceCheckPanel onClose={() => dispatch({ type: 'CLOSE_DEVICE_CHECK' })} />
+          <Suspense fallback={<div className="pane-sheet" role="status">Loading device check…</div>}>
+            <DeviceCheckPanel onClose={() => dispatch({ type: 'CLOSE_DEVICE_CHECK' })} />
+          </Suspense>
         ) : null}
         {state.replyToast ? (
           <div className="reply-toast" role="status" aria-live="polite">
@@ -597,14 +645,16 @@ export function App() {
             </aside>
           </div>
         ) : state.pendingReplyAnalysis ? (
-          <ReplyReview
-            requestText={review.request}
-            draft={state.draft}
-            analysis={state.pendingReplyAnalysis}
-            appliedReplies={state.appliedReplies}
-            onApply={handleApplyReply}
-            onCancel={() => dispatch({ type: 'CLOSE_REPLY_PANEL' })}
-          />
+          <Suspense fallback={<div className="pane-sheet" role="status">Loading reply review…</div>}>
+            <ReplyReview
+              requestText={review.request}
+              draft={state.draft}
+              analysis={state.pendingReplyAnalysis}
+              appliedReplies={state.appliedReplies}
+              onApply={handleApplyReply}
+              onCancel={() => dispatch({ type: 'CLOSE_REPLY_PANEL' })}
+            />
+          </Suspense>
         ) : state.replyPanelOpen ? (
           <ReplyPanel
             onCheckReply={handleCheckReply}
@@ -622,6 +672,8 @@ export function App() {
               replyChangedDecisions={state.replyChangedDecisions}
               answeredQuestionIds={state.answeredQuestionIds}
               hasAppliedReplies={state.appliedReplies.length > 0}
+              appliedReplies={state.appliedReplies}
+              onPrintScope={handlePrintScope}
               onDismissFinished={() => setFinishedReview(false)}
               dispatch={dispatch}
               localAi={localAi}
@@ -813,6 +865,7 @@ export function App() {
                   includedQuestionsCount={includedQuestionsCount}
                   finishedReview={finishedReview}
                   replyChangedDecisions={state.replyChangedDecisions}
+                  appliedReplies={state.appliedReplies}
                   onOpenQuestionsTab={() => handleEditorStep('questions')}
                   onOpenChecklistTab={() => handleEditorStep('checklist')}
                   checklistCount={checklistCount}
@@ -941,6 +994,22 @@ export function App() {
                 >
                   {showComposer ? 'Hide request editor' : 'Edit request'}
                 </button>
+                <button
+                  type="button"
+                  className="btn btn--quiet"
+                  disabled={stale}
+                  onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
+                >
+                  Merge reply
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--quiet"
+                  disabled={stale}
+                  onClick={handlePrintScope}
+                >
+                  Print / Save PDF
+                </button>
               </div>
 
               {showComposer ? composerNode : null}
@@ -948,6 +1017,10 @@ export function App() {
           </div>
         )}
       </main>
+
+      {printSheetActive && review && state.draft ? (
+        <PrintScopeSheet draft={state.draft} review={review} appliedReplies={state.appliedReplies} />
+      ) : null}
 
       <footer className="colophon">
         <div className="container colophon__inner">

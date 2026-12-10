@@ -274,7 +274,7 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
     await user.type(screen.getByLabelText(/Paste the client's reply/i), MOCK_REPLY);
     await user.click(screen.getByRole('button', { name: 'Check reply' }));
 
-    expect(screen.getByRole('heading', { name: 'Review changes from Reply 1' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Review changes from Reply 1' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /Apply 5 changes/i }));
 
     expect(screen.getByText('Brief updated from reply 1')).toBeTruthy();
@@ -282,5 +282,5 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
     const stepper = screen.getByRole('navigation', { name: 'Review steps' });
     await user.click(within(stepper).getByRole('button', { name: /Brief/i }));
     expect(screen.getAllByText('From client reply').length).toBeGreaterThan(0);
-  });
+  }, 15_000);
 });

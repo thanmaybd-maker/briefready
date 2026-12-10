@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
 import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
+import { buildEmailUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { prefersReducedMotion } from '../utils/motion';
+import type { StoredAppliedReply } from '../utils/storage';
+import { AiHandoffMenu } from './AiHandoffMenu';
 import { clientMessage, clientOptions, decisionChanges, openQuestions, settledCount, updatedRequestLines, updatedRequestText } from './changes';
 import { ExportIconCluster } from './ExportIcons';
+import { ScopeHistory } from './ScopeHistory';
 import type { AppAction, ReviewStep } from './state';
 import { explainDecisionChoice } from './whyChosen';
 
@@ -112,7 +116,17 @@ const NOW_TAG: Record<string, string> = { client: 'tag--client', ai: 'tag--ai', 
 
 /* ---------- Step 2: what changed ---------- */
 
-export function ChangesPage({ draft, review, dispatch }: { draft: Draft; review: Review; dispatch: Dispatch<AppAction> }) {
+export function ChangesPage({
+  draft,
+  review,
+  appliedReplies = [],
+  dispatch,
+}: {
+  draft: Draft;
+  review: Review;
+  appliedReplies?: StoredAppliedReply[];
+  dispatch: Dispatch<AppAction>;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => headingRef.current?.focus({ preventScroll: false }), []);
   const changes = decisionChanges(draft, review);
@@ -229,6 +243,8 @@ export function ChangesPage({ draft, review, dispatch }: { draft: Draft; review:
         </ol>
       </section>
 
+      <ScopeHistory appliedReplies={appliedReplies} draft={draft} />
+
       <footer className="step-page__foot">
         <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'GO_STEP', step: 'review' })}>Back to brief</button>
         <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
@@ -252,12 +268,14 @@ export function AskPage({
   dispatch,
   answeredQuestionIds = [],
   hasAppliedReplies = false,
+  onPrintScope,
 }: {
   draft: Draft;
   review: Review;
   dispatch: Dispatch<AppAction>;
   answeredQuestionIds?: string[];
   hasAppliedReplies?: boolean;
+  onPrintScope?: () => void;
 }) {
   // The deck starts with the open questions when the step opens, and also appends custom
   // questions added manually on this page so the person can answer/review or send them immediately.
@@ -376,6 +394,17 @@ export function AskPage({
     dispatch({ type: 'RECORD_SENT_QUESTIONS' });
     setCopiedClientOnce(true);
     copy('msg', 'client message', message);
+  };
+
+  const handleSendVia = (channel: 'whatsapp' | 'email') => {
+    dispatch({ type: 'RECORD_SENT_QUESTIONS' });
+    setCopiedClientOnce(true);
+    const target =
+      channel === 'whatsapp'
+        ? buildWhatsAppUrl(message)
+        : buildEmailUrl(`Questions about ${draft.title || 'your project brief'}`, message);
+    openExternalHandoff(target.url);
+    copy('msg', channel === 'whatsapp' ? 'WhatsApp client message' : 'Email client message', message);
   };
 
   return (
@@ -513,6 +542,12 @@ export function AskPage({
               <span>{copied === 'msg' ? 'Copied' : 'Copy message for the client'}</span>
               <ExportIconCluster kind="client" />
             </button>
+            <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('whatsapp')}>
+              WhatsApp
+            </button>
+            <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('email')}>
+              Email
+            </button>
             <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', 'brief', briefPlainText(draft, review))}>
               <span>{copied === 'brief' ? 'Copied' : 'Copy brief'}</span>
               <ExportIconCluster kind="brief" />
@@ -520,6 +555,21 @@ export function AskPage({
             <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}>
               <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
               <ExportIconCluster kind="prompt" />
+            </button>
+            <AiHandoffMenu
+              draft={draft}
+              review={review}
+              onStatus={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}
+            />
+            <button
+              type="button"
+              className="btn btn--quiet"
+              onClick={() => {
+                if (onPrintScope) onPrintScope();
+                else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+              }}
+            >
+              Print / Save PDF
             </button>
           </div>
           {showReplyPromptCard ? (

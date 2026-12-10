@@ -247,9 +247,21 @@ export function ReplyReview({
     );
   }
 
-  const acceptedIds = analysis.changes
-    .filter((c) => c.kind !== 'restates' && accepted[c.id])
+  const selectableChanges = analysis.changes.filter((c) => c.kind !== 'restates');
+  const acceptedIds = selectableChanges
+    .filter((c) => accepted[c.id])
     .map((c) => c.id);
+  const allSelectableChecked =
+    selectableChanges.length >= 2 && acceptedIds.length === selectableChanges.length;
+
+  const handleToggleAll = () => {
+    const nextVal = !allSelectableChecked;
+    setAccepted((prev) => {
+      const next = { ...prev };
+      for (const c of selectableChanges) next[c.id] = nextVal;
+      return next;
+    });
+  };
 
   const handleApplyClick = () => {
     if (applyingRef.current || acceptedIds.length === 0) return;
@@ -361,7 +373,18 @@ export function ReplyReview({
           </section>
 
           <section className="reply-review__col reply-review__col--changes" aria-labelledby="reply-changes-heading">
-            <h3 id="reply-changes-heading" className="reply-col__title">Changes</h3>
+            <div className="reply-col__head">
+              <h3 id="reply-changes-heading" className="reply-col__title">Changes</h3>
+              {selectableChanges.length >= 2 ? (
+                <button
+                  type="button"
+                  className="btn btn--link btn--small"
+                  onClick={handleToggleAll}
+                >
+                  {allSelectableChecked ? 'Clear all' : 'Select all'}
+                </button>
+              ) : null}
+            </div>
             {analysis.changes.length === 0 ? (
               <p className="reply-empty-note">
                 No automatic decision updates matched this reply. Review any unmatched client lines below.
