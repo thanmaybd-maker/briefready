@@ -162,4 +162,28 @@ test.describe('B7 — Complete unaided judge path at 1440px and 375px', () => {
     await page.getByRole('tab', { name: /Findings|What was found/i }).click();
     await auditScreen(page, testInfo, '12-editor-findings', false);
   });
+
+  test('Optional B11: surfaces implied conflicts on Your brief with both quotes and clear Findings tags', async ({
+    page,
+  }, testInfo) => {
+    await page.goto('/');
+    await page
+      .getByLabel('Client request')
+      .fill('Build a store where customers can see their past orders, but nobody should have to create an account or log in.');
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+    const conflictsSection = page.locator('.brief-conflicts');
+    await expect(page.getByRole('heading', { name: 'Conflicts to resolve' })).toBeVisible();
+    await expect(conflictsSection.getByText('Implied conflict')).toBeVisible();
+    await expect(conflictsSection).toContainText(/see their past orders/i);
+    await expect(conflictsSection).toContainText(/create an account/i);
+    await auditScreen(page, testInfo, '13-conflicts-brief', true);
+
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+    await page.getByRole('tab', { name: /Findings|What was found/i }).click();
+    const findingsSection = page.locator('#findings-section');
+    await expect(findingsSection.getByText('Implied conflict')).toBeVisible();
+    await auditScreen(page, testInfo, '14-conflicts-findings', false);
+  });
 });

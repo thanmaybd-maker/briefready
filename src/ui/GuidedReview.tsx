@@ -449,6 +449,18 @@ function BriefPage({
 
   const engineStack = useMemo(() => summarizeEngineStack(review, readiness), [review, readiness]);
   const localChecked = readiness?.local.state === 'done' || localAi.phase === 'done' || review.findings.some((f) => f.source === 'ai');
+  const conflicts = useMemo(
+    () =>
+      review.findings.filter(
+        (f) =>
+          !f.dismissed &&
+          !f.userConfirmed &&
+          !f.supersededBy &&
+          f.label === 'unclear' &&
+          (f.kind === 'tension' || f.kind === 'conflict'),
+      ),
+    [review.findings],
+  );
 
   return (
     <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
@@ -780,6 +792,67 @@ function BriefPage({
                 </span>
               </li>
             ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {conflicts.length ? (
+        <section className="brief-block brief-conflicts" aria-labelledby="conflicts-heading">
+          <h3 id="conflicts-heading" className="brief-block__title">Conflicts to resolve</h3>
+          <ul className="conflict-list">
+            {conflicts.map((f) => {
+              const rqIds = review.questions
+                .filter((rq) => rq.decision === f.decision && f.spans.some((sp) => rq.quotes.includes(sp.text)))
+                .map((rq) => rq.id);
+              const matchQ =
+                open.find((q) => rqIds.includes(q.id))
+                ?? open.find((q) => f.spans.some((sp) => sp.text.length >= 4 && q.text.includes(sp.text)))
+                ?? open.find((q) => q.decision === f.decision);
+
+              return (
+                <li key={f.id} className="conflict-card">
+                  <div className="conflict-card__head">
+                    <strong className="conflict-card__title">{f.value}</strong>
+                    <div className="conflict-card__badges">
+                      <span className="tag-inline tag-inline--conflict">
+                        {f.kind === 'tension' ? 'Implied conflict' : 'Conflict'}
+                      </span>
+                      {f.source === 'ai' ? <span className="tag-inline">On-device AI</span> : null}
+                    </div>
+                  </div>
+                  {f.reason ? <p className="conflict-card__reason">{f.reason}</p> : null}
+                  {f.spans.length > 0 ? (
+                    <div className="conflict-card__quotes">
+                      {f.spans.map((sp, i) => (
+                        <q key={`${f.id}-q-${i}`} className="bp-row__quote">{sp.text}</q>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="conflict-card__actions">
+                    {matchQ ? (
+                      <button
+                        type="button"
+                        className="btn btn--link btn--small"
+                        onClick={() => dispatch({ type: 'OPEN_GUIDE', at: matchQ.id })}
+                      >
+                        Answer<span className="visually-hidden"> conflict: {f.value}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn--link btn--small"
+                        onClick={() => {
+                          setCustomDraft('');
+                          setEditing({ key: f.decision, text: draft.fields.find((x) => x.key === f.decision)?.value ?? '' });
+                        }}
+                      >
+                        Edit<span className="visually-hidden"> {TITLE[f.decision]}</span>
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}

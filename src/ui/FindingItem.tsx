@@ -84,7 +84,13 @@ export function FindingItem({
   );
   const displayReason = f.kind === 'missing' ? missingCopy : formatFindingReason(f);
   const hasSecondaryTags = Boolean(
-    f.userConfirmed || f.source === 'ai' || (f.kind === 'review' && !f.userConfirmed) || f.isExclusion,
+    f.userConfirmed ||
+      f.source === 'ai' ||
+      (f.kind === 'review' && !f.userConfirmed) ||
+      f.isExclusion ||
+      f.kind === 'tension' ||
+      f.kind === 'conflict' ||
+      f.tentativeFiling,
   );
   const showBadgeRow = !hideStatusBadge || hasSecondaryTags;
 
@@ -102,6 +108,9 @@ export function FindingItem({
               <span>{LABEL_WORD[eff]}</span>
             </span>
           ) : null}
+          {f.kind === 'tension' ? <span className="tag-inline tag-inline--conflict">Implied conflict</span> : null}
+          {f.kind === 'conflict' ? <span className="tag-inline tag-inline--conflict">Conflict</span> : null}
+          {f.tentativeFiling ? <span className="tag-inline">Check section</span> : null}
           {f.userConfirmed ? <span className="tag-inline tag-inline--edited">Confirmed by you</span> : null}
           {f.source === 'ai' ? <span className="tag-inline">On-device AI</span> : null}
           {f.kind === 'review' && !f.userConfirmed ? <span className="tag-inline">Needs your review</span> : null}

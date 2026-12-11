@@ -8,6 +8,7 @@ import type { CloudAddition } from '../ai/cloud';
 import { loadSession, saveSession } from '../utils/storage';
 import { clientMessage, updatedRequestText } from './changes';
 import { GuidedReview } from './GuidedReview';
+import { FindingItem } from './FindingItem';
 import { appReducer, deriveReview, INITIAL_STATE } from './state';
 import type { LocalAiState } from './useLocalAi';
 
@@ -161,5 +162,110 @@ describe('cloud Add provenance', () => {
     expect(questionsMessage(restored.draft!)).toContain('- Core features: Browsable print archive');
     expect(clientMessage(restored.draft!)).toContain('I have assumed the following.');
     expect(clientMessage(restored.draft!)).toContain('- Core features: Browsable print archive');
+  });
+});
+
+describe('Optional B11 — Implied conflict visibility on BriefPage and Findings', () => {
+  it('surfaces implied conflicts with both quotes and Answer action on BriefPage, and stays quiet on clean requests', async () => {
+    const user = userEvent.setup();
+    const conflictReq =
+      'Build an online store where customers can see their past orders. Nobody should have to create an account or log in.';
+    const review = analyze(conflictReq);
+    const draft = createDraft(review);
+    const dispatch = vi.fn();
+
+    render(
+      <GuidedReview
+        view="review"
+        review={review}
+        draft={draft}
+        guide={null}
+        reviewSeq={1}
+        dispatch={dispatch}
+        localAi={DONE}
+        settled
+        onEditRequest={() => undefined}
+      />,
+    );
+
+    const conflictsHeading = screen.getByRole('heading', { name: 'Conflicts to resolve' });
+    const block = conflictsHeading.closest('section')!;
+    expect(within(block).getByText('Implied conflict')).toBeTruthy();
+    expect(within(block).getByText(/see their past orders/i)).toBeTruthy();
+    expect(within(block).getByText(/create an account/i)).toBeTruthy();
+
+    await user.click(within(block).getByRole('button', { name: /^Answer/i }));
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'OPEN_GUIDE' }));
+
+    cleanup();
+    const cleanReview = analyze('Build a website with a contact form.');
+    const cleanDraft = createDraft(cleanReview);
+    render(
+      <GuidedReview
+        view="review"
+        review={cleanReview}
+        draft={cleanDraft}
+        guide={null}
+        reviewSeq={2}
+        dispatch={vi.fn()}
+        localAi={DONE}
+        settled
+        onEditRequest={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole('heading', { name: 'Conflicts to resolve' })).toBeNull();
+  });
+
+  it('renders Implied conflict and Check section tags in FindingItem', () => {
+    const tensionFinding = {
+      id: 'features-tension-1',
+      decision: 'features' as const,
+      kind: 'tension' as const,
+      label: 'unclear' as const,
+      value: 'Personal data without accounts',
+      spans: [
+        { doc: 'request' as const, start: 0, end: 11, text: 'past orders' },
+        { doc: 'request' as const, start: 15, end: 23, text: 'no login' },
+      ],
+      reason: 'Needs customer accounts, but login is ruled out.',
+      source: 'rules' as const,
+    };
+    const tentativeAiFinding = {
+      id: 'ai-tentative-1',
+      decision: 'hosting' as const,
+      kind: 'item' as const,
+      label: 'unclear' as const,
+      value: 'Filed under Hosting and domain — check',
+      spans: [{ doc: 'request' as const, start: 0, end: 14, text: 'annual renewal' }],
+      reason: 'Close call by on-device AI.',
+      source: 'ai' as const,
+      tentativeFiling: true,
+    };
+
+    render(
+      <ul>
+        <FindingItem
+          finding={tensionFinding}
+          isSelected={false}
+          onSelectQuote={vi.fn()}
+          onConfirmFinding={vi.fn()}
+          onDismissFinding={vi.fn()}
+          onUndoFinding={vi.fn()}
+          onEditInBrief={vi.fn()}
+        />
+        <FindingItem
+          finding={tentativeAiFinding}
+          isSelected={false}
+          onSelectQuote={vi.fn()}
+          onConfirmFinding={vi.fn()}
+          onDismissFinding={vi.fn()}
+          onUndoFinding={vi.fn()}
+          onEditInBrief={vi.fn()}
+        />
+      </ul>,
+    );
+
+    expect(screen.getByText('Implied conflict')).toBeTruthy();
+    expect(screen.getByText('Check section')).toBeTruthy();
   });
 });
