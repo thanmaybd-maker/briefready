@@ -543,6 +543,8 @@ const TRAIL_JUNK_RE = /(?:\s+(?:later|na|yaar|bhai|hai|hain|please|pls|too|also|
 const STOP_START_RE = /^(?:will|would|can|could|should|shall|is|are|was|were|be|been|do|does|did|have|has|had|it|this|that|these|those|they|we|i|you|he|she|there|here|when|if|so|as|not|no|nothing|everything|something|anything|everyone|nobody|someone|what|which|who|how|why|where|let|lets|please|thanks?|thank|hi|hello|dear|regards|warm|best|sure|yes|yeah|okay|ok|hope|sorry|actually|however|also)\b/i;
 const BLOCK_PIECE_RE = /\b(?:budget|price|prices|pricing|cost|costs|payment\s+terms?|invoice|deadline|date|dates|timeline|delivery|call|meeting|email|e-?mail|message|photos?|pictures?|images?|logo|logos|content|text|copy|wording|domain|hosting|colours?|colors?|fonts?|brand|branding|feedback|approval|sign-?off|revisions?|rounds?|quote|quotation|estimate|proposal|contract|advance|deposit|decision|answer|reply|details?|thoughts?|time|week|weeks|month|months|year|years|today|tonight|tomorrow|launch|go-?live|version|phase|scope|work|project|site|website|idea|ideas|thing|things|stuff|rest|others?|more|lot|bit)\b/i;
 const NOUNISH_RE = /[A-Za-z]{3,}/;
+/** "dekh lenge" (we'll see), "soch ke batayenge": a Hinglish verb phrase is never an item (critic audit C5). */
+const HINGLISH_VERB_PIECE_RE = /^(?:dekh|soch|sochte|dekhte|decide|baat)\b|\b(?:lenge|lunga|lungi|denge|dunga|dungi|karenge|karunga|karungi|dekhenge|sochenge|batayenge|bataunga|hoga|hogi|honge)\s*$/i;
 
 /** Cleans a candidate phrase down to the client's noun phrase; returns null when nothing item-like is left. */
 export function cleanPiece(text: string, r: Range): Range | null {
@@ -562,7 +564,7 @@ export function cleanPiece(text: string, r: Range): Range | null {
   if (end <= start) return null;
   const words = s.split(/\s+/).filter(Boolean);
   if (!words.length || words.length > 7) return null;
-  if (!NOUNISH_RE.test(s) || STOP_START_RE.test(s) || BLOCK_PIECE_RE.test(s)) return null;
+  if (!NOUNISH_RE.test(s) || STOP_START_RE.test(s) || BLOCK_PIECE_RE.test(s) || HINGLISH_VERB_PIECE_RE.test(s)) return null;
   if (/[?]/.test(s)) return null;
   return { start, end };
 }

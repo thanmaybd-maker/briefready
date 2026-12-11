@@ -1629,7 +1629,8 @@ function readHinglishRequest(text: string, p: Preliminary, here: Candidate[]): C
 }
 
 const EXCL_STOP_RE = /\s+(?:in this version|for now|at (?:this|the) (?:stage|moment)|this time|right now|now|please|pls|plz|thx|bro|ok|okay|because|since|as|they|it|we|i|needed|required|necessary|wanted|at all|either|in it|on it|thanks?|from (?:the )?scope|nahi|nahin)\b|[,;.(]/i;
-const EXCL_FILLER = new Set(['any', 'the', 'a', 'an', 'our', 'my', 'online', 'of', 'kind', 'sort', 'type', 'extra', 'other']);
+const HINGLISH_WANT_RE = /\b(?:chahiye|chaiye|chahie|zaroori|zaruri|jaruri|bana\s+do|banao|banana\s+hai|banwana\s+hai)\b/i;
+const EXCL_FILLER = new Set(['any', 'the', 'a', 'an', 'our', 'my', 'online', 'of', 'kind', 'sort', 'type', 'extra', 'other', 'koi', 'kisi', 'bhi', 'ya', 'aur']);
 
 /**
  * Splits the object of an exclusion into its items. A part the lexicon only half-names
@@ -1673,7 +1674,7 @@ function readExclusionObject(text: string, o: Range, items: Candidate[], add: Ca
   if (o.end - o.start > 400) return;
   const objStart = o.start;
   const obj = text.slice(o.start, o.end).replace(/\s+(?:is|are|will be)\s*$/i, '');
-  const sepRe = /\s*(?:,|\bor\b|\band\b|\bnor\b|\/)\s*/gi;
+  const sepRe = /\s*(?:,|\bor\b|\band\b|\bnor\b|\bya\b|\baur\b|\/)\s*/gi;
   const ranges: Range[] = [];
   let cursor = 0;
   for (const m of obj.matchAll(sepRe)) {
@@ -1688,12 +1689,14 @@ function readExclusionObject(text: string, o: Range, items: Candidate[], add: Ca
   ranges.push({ start: objStart + cursor, end: objStart + obj.length });
   for (const raw of ranges) {
     let r = trimRange(text, raw);
-    const lead = /^(?:(?:(?:please|pls|kindly)\s+)?keep\s+|(?:the|any|a|an|our|my|extra|other)\s+)+/i.exec(text.slice(r.start, r.end));
+    const lead = /^(?:(?:(?:please|pls|kindly)\s+)?keep\s+|(?:the|any|a|an|our|my|extra|other|koi|kisi|bhi)\s+)+/i.exec(text.slice(r.start, r.end));
     if (lead) r = { start: r.start + lead[0].length, end: r.end };
     const trail = /\s+(?:abhi|bilkul|for now|right now|currently|at this stage|yet)\s*$/i.exec(text.slice(r.start, r.end));
     if (trail) r = { start: r.start, end: r.end - trail[0].length };
     const part = text.slice(r.start, r.end);
     if (!part || PRONOUN_OBJ_RE.test(part) || part.split(/\s+/).length > 5 || /^\d/.test(part)) continue;
+    // "Website chahiye, blog aur shop nahi chahiye": the part before the comma is a request, not something ruled out.
+    if (HINGLISH_WANT_RE.test(part)) continue;
     const inside = items.filter((c) => c.start < r.end && c.end > r.start);
     if (inside.length) {
       const extra = part.toLowerCase().split(/\s+/).filter((w) => !EXCL_FILLER.has(w) && !inside.some((c) => text.slice(c.start, c.end).toLowerCase().includes(w)));
@@ -1723,7 +1726,7 @@ function readIdea(text: string, p: Preliminary): Candidate | null {
   const hr = HINGLISH_REQ_RE.exec(p.text);
   if (hr?.groups?.obj && !/\b(?:nahi|nahin|nai|nhi|mat|hona|hone|karna|karne|tak)\s*$/i.test(hr.groups.obj)) {
     const obj = hr.groups.obj
-      .replace(/^(?:.*?\b(?:bol\s+rah[aei]\s+(?:tha|thi|the|hai|hain)|bola\s+tha|boli\s+thi|keh\s+rah[aei]\s+(?:tha|thi|the|hai|hain)|kaha\s+tha|suggest\s+kiya)\s*(?:ki\s+)?)/i, '')
+      .replace(/^(?:.*?\b(?:bol\s+rah[aei]\s+(?:tha|thi|the|hai|hain)|bola\s+tha|boli\s+thi|keh\s+rah[aei]\s+(?:tha|thi|the|hai|hain)|kaha\s+tha|suggest\s+kiya|ne\s+(?:bola|boli|kaha|kahaa|bataya|batayi|(?:suggest|recommend)\s+(?:kiya|kiyaa|kari)))\s*(?:ki\s+)?)/i, '')
       .replace(/^(?:(?:shayad|maybe|perhaps|possibly)\s+)+/i, '')
       .replace(HINGLISH_LEAD_RE, '')
       .trim();

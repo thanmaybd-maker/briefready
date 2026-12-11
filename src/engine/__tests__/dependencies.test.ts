@@ -284,3 +284,32 @@ describe('what a dependency tension never does', () => {
     for (const s of f.spans) expect(t.slice(s.start, s.end)).toBe(s.text);
   });
 });
+
+describe('implied conflicts, critic audit C7', () => {
+  it('static HTML with zero admin panel or CMS, while staff log in and update prices themselves', () => {
+    const text = 'Need a static HTML website only with zero admin panel or CMS. Our staff must be able to log in and update daily gold rates and product prices themselves every morning.';
+    const r = run(text);
+    const t = tensions(r, 'self-editing');
+    expect(t.length).toBe(1);
+    expect(t[0]!.spans.map((s) => s.text).join(' | ')).toMatch(/gold rates/);
+    expect(verifyGrounding(text, r.findings, r.brief).ok).toBe(true);
+  });
+
+  it('patients see past visits without signing up, in one sentence', () => {
+    const text = 'Need a website for my dental clinic. Budget 50k or maybe 80k? Launch on 10 Jan or 25 Jan. Also patients should see past visits without signing up. No blog.';
+    const r = run(text);
+    const t = tensions(r, 'accounts');
+    expect(t.length).toBe(1);
+    expect(t[0]!.spans.map((s) => s.text).join(' | ')).toMatch(/past visits.*\|.*signing up|signing up.*\|.*past visits/);
+    expect(verifyGrounding(text, r.findings, r.brief).ok).toBe(true);
+  });
+
+  it.each([
+    ['past visits behind a login', 'Patients should see their past visits after they log in. No blog.', 'accounts'],
+    ['a redesign is not self-editing', 'We want to update our old website. A plain static site is fine.', 'self-editing'],
+    ['changes sent to the developer', 'Static HTML site only. We will update prices ourselves by emailing you the new prices every week.', 'self-editing'],
+    ['an old site that had no login', 'Our old site had no login and patients could not see past visits. Now patients should see past visits after logging in.', 'accounts'],
+  ])('stays quiet: %s', (_label, text, id) => {
+    expect(tensions(run(text), id)).toEqual([]);
+  });
+});
