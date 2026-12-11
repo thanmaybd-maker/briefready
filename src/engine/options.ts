@@ -57,6 +57,11 @@ const STYLE_WORD = /\b(?:modern|clean|minimal\w*|sleek|simple|premium|luxur\w*|e
 const ASSETS_STYLE = ['Clean and minimal, lots of white space', 'Bold and colourful', 'I will send 2–3 sites I like'];
 const ASSETS_SOURCE = ['I will send my logo, photos and colours', 'Please create the logo and photos', 'Use stock images for now'];
 
+/** A question about one item's place in the scope: at launch, later, or not at all; needed or not; include or drop. */
+export function isItemQuestion(text: string): boolean {
+  return PHASE_Q_RE.test(text) || NEEDED_OR_NOT_RE.test(text) || INCLUDE_OR_DROP_RE.test(text);
+}
+
 /** The client's own alternatives quoted in "You wrote "A" and "B". Which one should I go with?", at most three. */
 function quotedAlternatives(text: string): string[] {
   const out: string[] = [];

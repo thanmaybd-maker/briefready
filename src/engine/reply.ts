@@ -19,7 +19,7 @@ import {
   leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
   CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE,
 } from './reply-read';
-import { replyMeaning, sameReply } from './options';
+import { isItemQuestion, replyMeaning, sameReply } from './options';
 import type {
   ChangeKind, Conversation, DecisionKey, DocText, Draft, EditChoice, Finding, FindingRelation, Label, ReplyAnalysis, ReplyChange,
   ReplyDoc, Review, SourceSpan,
@@ -328,6 +328,26 @@ function answerToQuestion(bound: SentQ, no: boolean, range: Range, ctx: Ctx): Ca
   };
 }
 
+/** "No fixed date yet", "no hard deadline", "no fixed budget": the date or amount is still open; nothing is ruled out. */
+const NO_FIXED_RE = /\b(?:no|not\s+an?y?|without\s+(?:a|any))\s+(?:(?:fixed|hard|firm|strict|set|exact|specific|particular|final|definite|real)\s+)?(date|deadline|time\s*line|time\s*frame|launch\s+date|due\s+date|budget|amount|figure|rush|hurry)\b/i;
+/** "Quote first please", "send me a quote first": the client wants the freelancer's price first. A quote form is a feature. */
+const QUOTE_FIRST_RE = /\b(?:quote|quotation|estimate)\b(?!\s*(?:request|form|button|page|feature|calculator|tool|section))[^.?!\n]{0,20}?\bfirst\b|\bfirst\b[^.?!\n]{0,25}?\b(?:quote|quotation|estimate)\b(?!\s*(?:request|form|button|page|feature|calculator|tool|section))|\b(?:send|share|give|tell)\s+(?:me|us)\s+(?:a|an|your|the)?\s*(?:quote|quotation|estimate)\b(?!\s*(?:request|form|button|page|feature|calculator|tool|section))/i;
+/** "Needed at launch for sure", "yes we need it": yes to the item the question names. */
+const NEED_YES_RE = /^(?:(?:yes|yeah|yep|ya|haan|ok(?:ay)?|sure)[\s,!.-]+)?(?:(?:we|i)\s+)?(?:(?:definitely|really|surely|do|will)\s+)?(?:need(?:ed)?|want(?:ed)?|required|must(?:\s+have)?|keep|include)(?:\s+(?:it|that|this|them|one))?(?:\s+(?:at|for|from|in|by)\s+(?:the\s+)?(?:launch|start|day\s+one|first\s+version|v1|mvp))?(?:[\s,]+(?:for\s+sure|definitely|please|pls|too|also|as\s+well|surely))*[\s.!]*$/i;
+/** "We don't need it", "no need", "skip it": no to the item the question names. */
+const NEED_NO_RE = /^(?:(?:no|nope|nah)[\s,!.-]+)?(?:(?:we|i)\s+)?(?:(?:don['’]?t|do\s+not|doesn['’]?t|won['’]?t|will\s+not)\s+(?:really\s+)?(?:need|want)(?:\s+(?:it|that|this|them|one))?|not\s+(?:needed|required|necessary)|no\s+need(?:\s+for\s+(?:it|that|this))?|skip\s+(?:it|that|this)|drop\s+(?:it|that|this)|leave\s+(?:it|that|this)\s+out)(?:[\s,]+(?:at\s+all|please|pls|thanks?|thank\s+you))*[\s.!]*$/i;
+/** Words that name no item: "after launch please" defers the item the question names, not "Please". */
+const FILLER_ITEM_RE = /^(?:(?:please|pls|plz|kindly|thanks?|thank\s+you|ok(?:ay)?|sure|also|too|then|now|soon|later|yes|yeah|no|it|that|this|them)\b[\s,.!]*)+$/i;
+
+/** A yes or no to a question about one item ("Is this needed at launch, later, or not at all?"), valued with that item. */
+function itemAnswer(q: SentQ, no: boolean, range: Range, ctx: Ctx): Cand | null {
+  const it = askedItemOf(q, ctx);
+  if (!it) return answerToQuestion(q, no, range, ctx);
+  return no
+    ? { decision: 'exclusions', role: 'remove', value: it.value, range, item: it.value, relation: { polarity: 'exclude', phase: 'current' }, qid: q.id, reason: `No to "${q.text}".`, forLaunchOnly: false, own: true }
+    : { decision: it.decision, role: 'value', value: it.value, range, item: it.value, relation: INCLUDE, qid: q.id, reason: `Yes to "${q.text}".`, forLaunchOnly: false, own: true };
+}
+
 /** Reads one clause into candidates (usually zero or one). `numbered` is the question its line number points at. */
 function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined, ctx: Ctx): Cand[] {
   const s = fr.text;
@@ -361,10 +381,35 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   if (bareYes || isBareNo(s) || (leadingAffirm(s) && delegating)) {
     if (!bound || how === 'sole' && ctx.qs.length > 1 || delegating) return [];
     if (how === 'lexical') return [];
-    const one = answerToQuestion(bound, isBareNo(s), range, ctx);
+    const one = isItemQuestion(bound.text) ? itemAnswer(bound, isBareNo(s), range, ctx) : answerToQuestion(bound, isBareNo(s), range, ctx);
     return one ? [one] : [];
   }
   if (delegating && !/\d/.test(s)) return [];
+  // "No fixed date yet", "no hard deadline": nothing is ruled out; the date or amount stays open.
+  const noFixed = NO_FIXED_RE.exec(s);
+  if (noFixed && !findDates(s, ctx.now).length && !findMoney(s).length) {
+    const d: DecisionKey = /budget|amount|figure/i.test(noFixed[1]!) ? 'budget' : 'deadline';
+    return [{
+      decision: d, role: 'unclear', value: capitalise(cleanPhrase(s)), range, item: tokens(s).join(' '), relation: d === 'budget' ? PROJECT_PRICE : LAUNCH_DATE,
+      reason: d === 'budget' ? 'No fixed amount yet, so the budget stays open.' : 'No fixed date yet, so the deadline stays open.', qid: qidFor(d, true), own: true,
+    }];
+  }
+  // "Quote first please": the client wants your price before naming theirs; the budget stays open.
+  if (QUOTE_FIRST_RE.test(s) && !findMoney(s).length) {
+    return [{
+      decision: 'budget', role: 'unclear', value: capitalise(cleanPhrase(s)), range, item: tokens(s).join(' '), relation: PROJECT_PRICE,
+      reason: 'The client wants your quote first, so the budget stays open.', qid: qidFor('budget', true), own: true,
+    }];
+  }
+  // "We don't need it", "needed at launch for sure": a yes or no about the item an item question names.
+  if (bound && how !== 'lexical' && !(how === 'sole' && ctx.qs.length > 1) && isItemQuestion(bound.text)) {
+    const t = s.trim();
+    const no = NEED_NO_RE.test(t);
+    if (no || NEED_YES_RE.test(t)) {
+      const one = itemAnswer(bound, no, range, ctx);
+      if (one) return [tentative(one)];
+    }
+  }
 
   // A pick by position among the options the sent question offered ("the second date", "pehla wala", "option 2").
   if (!findDates(s, ctx.now).length && !findMoney(s).length) {
@@ -502,7 +547,8 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     // "4. Not now" to "Do you want a wishlist?": the deferred thing is the item the question names, not the question.
     const asked = bound?.text ? engineItems(bound.text, ctx.now).filter((i) => i.kind !== 'exclusion') : [];
     const askedItem = asked.find((i) => ['features', 'pages', 'integrations'].includes(i.decision)) ?? asked[0];
-    const item = capitalise(cleanPhrase(eng && around ? around : around || (askedItem ? askedItem.value : '')).replace(/^(?:a|an|the)\s+(?=\S)/i, ''));
+    const aroundItem = around && !FILLER_ITEM_RE.test(cleanPhrase(around)) ? around : '';
+    const item = capitalise(cleanPhrase(eng && aroundItem ? aroundItem : aroundItem || (askedItem ? askedItem.value : '')).replace(/^(?:a|an|the)\s+(?=\S)/i, ''));
     if (item && /[\p{L}]/u.test(item)) {
       const d: DecisionKey = eng && ['deliverable', 'pages', 'features', 'integrations'].includes(eng.decision) ? eng.decision
         : qDecision && ['deliverable', 'pages', 'features', 'integrations'].includes(qDecision) ? qDecision : 'features';
@@ -788,7 +834,7 @@ function cleanSentOptions(raw: unknown): Record<string, string[]> | undefined {
 }
 
 /** The item a sent question asks about ("You wrote "Maybe a blog"..." asks about the blog), with its decision. */
-function askedItem(q: SentQ, ctx: Ctx, exclusionToo = false): { decision: DecisionKey; value: string } | null {
+function askedItemOf(q: SentQ, ctx: Ctx, exclusionToo = false): { decision: DecisionKey; value: string } | null {
   if (!q.text) return null;
   const found = engineItems(q.text, ctx.now).filter((i) => exclusionToo || i.kind !== 'exclusion');
   const pick = found.find((i) => ['features', 'pages', 'integrations'].includes(i.decision)) ?? found.find((i) => i.decision !== 'deliverable') ?? found[0];
@@ -816,7 +862,7 @@ function pickCands(p: Pick, ctx: Ctx): Cand[] {
     case 'launch':
     case 'later':
     case 'not-needed': {
-      const it = askedItem(p.q, ctx);
+      const it = askedItemOf(p.q, ctx);
       if (!it) return unclear('The question names no item, so it is shown but not applied.');
       if (meaning === 'not-needed') {
         return [{ ...base, decision: 'exclusions', role: 'remove', value: it.value, item: it.value, relation: { polarity: 'exclude', phase: 'current' }, reason: `${head} "${it.value}" is not needed, so it is ruled out.` }];
@@ -827,7 +873,7 @@ function pickCands(p: Pick, ctx: Ctx): Cand[] {
       return [{ ...base, decision: it.decision, role: 'value', value: it.value, item: it.value, relation: INCLUDE, reason: `${head} "${it.value}" is needed at launch.`, forLaunchOnly: false }];
     }
     case 'keep-out': {
-      const it = askedItem(p.q, ctx, true);
+      const it = askedItemOf(p.q, ctx, true);
       return it
         ? [{ ...base, decision: 'exclusions', role: 'remove', value: it.value, item: it.value, relation: { polarity: 'exclude', phase: 'current' }, reason: `${head} "${it.value}" stays out of scope.` }]
         : unclear('The question names no item, so it is shown but not applied.');
@@ -979,6 +1025,14 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         }
       }
     }
+    // "Later, after launch please": two clauses that make the same change to the same item are one change.
+    const seenChange = new Set<string>();
+    lineCands = lineCands.filter(({ cand }) => {
+      const key = `${cand.decision}|${cand.role}|${cand.qid ?? ''}|${cand.value.trim().toLowerCase()}`;
+      if (seenChange.has(key)) return false;
+      seenChange.add(key);
+      return true;
+    });
     // One change per decision and quote; two readings of the same decision on one line merge into the first.
     for (const { cand } of lineCands) {
       if (!cand.qid && cand.role === 'value') {
