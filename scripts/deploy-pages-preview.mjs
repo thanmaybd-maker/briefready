@@ -25,6 +25,10 @@ const fallbackWasm = 'https://thanmaybd-maker.github.io/briefready/assets/ort-wa
 // The proxy serves the pinned file for any runtime name, so this build's runtime must be that exact file (the name
 // carries a content hash). After a dependency upgrade, publish the new runtime on GitHub Pages and update the pin.
 const pinned = fallbackWasm.split('/').pop();
+if (wasmFiles.length !== 1) {
+  console.error(`Expected exactly one ONNX runtime file (${pinned}) in dist/assets, found ${wasmFiles.length}. Not deploying.`);
+  process.exit(1);
+}
 const mismatched = wasmFiles.filter((f) => f !== pinned);
 if (mismatched.length) {
   console.error(`This build's ONNX runtime (${mismatched.join(', ')}) is not the pinned ${pinned}; the preview would load a mismatched runtime. Not deploying.`);
@@ -49,11 +53,16 @@ export default {
     if (/^\\/assets\\/ort-wasm-simd-threaded\\.asyncify-.*\\.wasm$/.test(url.pathname)) {
       const upstream = await fetch('${fallbackWasm}', {
         method: request.method === 'HEAD' ? 'HEAD' : 'GET',
-        cf: { cacheEverything: true, cacheTtl: 86400 },
+        // Only a good copy is cached at the edge; a failed fetch is never cached.
+        cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 86400, '300-599': 0 } },
       });
       const headers = new Headers(upstream.headers);
-      headers.set('Content-Type', 'application/wasm');
-      headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      if (upstream.ok) {
+        headers.set('Content-Type', 'application/wasm');
+        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        headers.set('Cache-Control', 'no-store');
+      }
       headers.set('Cross-Origin-Resource-Policy', 'same-origin');
       return isolate(new Response(request.method === 'HEAD' ? null : upstream.body, {
         status: upstream.status,
