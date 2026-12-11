@@ -1,6 +1,6 @@
 # Round 3 known faults
 
-Status on 12 Dec 2026, 00:50 IST, commit `0025756` (branch `finals`). Every row was re-checked against the code, a test run or a result file, not assumed. Faults that cannot be fixed inside the window are declared in the README's known limitations and the final PDF.
+Status on 12 Dec 2026, 05:15 IST: engine rows at `fff5ef8` (branch `finals-engine`), interface rows at `826d613` (branch `finals-ui`); both merge into `finals` at the Sat 10:00 merge point. Every row was re-checked against the code, a test run or a result file, not assumed. Faults that cannot be fixed inside the window are declared in the README's known limitations and the final PDF.
 
 | id | Fault | Still reproduces? (how checked) | Owner | Fix or declare |
 |---|---|---|---|---|
@@ -22,11 +22,23 @@ Status on 12 Dec 2026, 00:50 IST, commit `0025756` (branch `finals`). Every row 
 | KF-16 | Round 3 gates not yet all checked | **yes**: 26 of 44 gates checked in the team's ledger | All | in progress |
 | KF-17 | Reply merge misses | **yes**: held-out set R first run, 5 of 13 expected answers missed or filed under the wrong decision | Claude | list A2 to A4 in the window; roadmap M1 |
 | KF-18 | Launch vs later misses | **yes**: held-out set L first run, 20 of 49 launch requirements missed, 13 of 31 later items not listed, 3 of 22 trap phrases shown as launch (Round 2: 2) | Claude | list A5 in the window |
-| KF-19 | Brief readiness shows 100% while client questions are still open | **yes** (judge pass, 11 Dec) | Antigravity or Codex | list B1 |
-| KF-20 | After a merge there is no way back to the remaining question cards | **yes** (judge pass, 11 Dec) | Antigravity or Codex | list B2 |
-| KF-21 | A "Moves to later" change card reads "Before: Menu; Online cake orders - After: Blog" | **yes** (judge pass, 11 Dec) | Antigravity or Codex | list B3 |
+| KF-19 | Brief readiness shows 100% while client questions are still open | **no**: fixed in `bf90854` (B1) with a test | Antigravity | fixed |
+| KF-20 | After a merge there is no way back to the remaining question cards | **no**: fixed in `1603df3` (B2) with a test | Antigravity | fixed |
+| KF-21 | A "Moves to later" change card reads "Before: Menu; Online cake orders - After: Blog" | **no**: fixed in `f93ee24` (B3) with a test | Antigravity | fixed |
 | KF-22 | A picked "Online payments" under an integrations question shows as Unclear | **yes** (judge pass, 11 Dec): the payment-evidence rule only counts the features decision | Claude | list A2 |
-| KF-23 | Mobile: the "Answered" badge sits right while "Still open" wraps below | **yes** (judge pass, 11 Dec) | Antigravity or Codex | list B5 |
-| KF-24 | Only some browser specs fail on a console error; the favicon filter in `e2e/workflow.spec.ts` lacks the same-origin check `e2e/smoke.spec.ts` has | **yes** (judge pass, 11 Dec) | Antigravity or Codex | list B4 |
+| KF-23 | Mobile: the "Answered" badge sits right while "Still open" wraps below | **no**: fixed in `9a52bb1` (B5) | Antigravity | fixed |
+| KF-24 | Only some browser specs fail on a console error; the favicon filter in `e2e/workflow.spec.ts` lacks the same-origin check `e2e/smoke.spec.ts` has | **no**: one shared guard in every spec since `e53fdf7` (B4) | Antigravity | fixed |
+| KF-25 | Critic audit C1: a lettered reply ("1A") is not read when the sent message was recorded without its options, and the example reply returned nothing then | **partly, by design**: since `fe046c1` the example reply types the option's words when there is no record; reading a letter without a record stays off (ADR-3), because the message's options can differ from the presets (ruled-out items are dropped, custom choices added) | Claude | declared; the interface always records the options it showed |
+| KF-26 | Critic audit C2: WhatsApp export lines (`<Media omitted>`, "This message was deleted", the encryption banner) and bidi marks became requirements | **no**: fixed in `26e6052`; `src/engine/__tests__/chat-notices.test.ts` | Claude | fixed |
+| KF-27 | Critic audit C3: a date followed by a chat timestamp on the next line was misread; "go live" became a feature | **no**: fixed in `26e6052` | Claude | fixed |
+| KF-28 | Critic audit C4: "we never want X, even in phase 2" listed X as later; "Hindi version" and qualified "Phase 2 ...:" lists missed | **no**: fixed in `678a79f`; `src/engine/__tests__/never-phase.test.ts` | Claude | fixed |
+| KF-29 | Critic audit C5: Hinglish negation confirmed the opposite ("koi login ya account nahi hona chahiye" confirmed login); "cousin ne bola" and "dekh lenge" were confirmed | **no**: fixed in `a887526`; `src/engine/__tests__/hinglish-safety.test.ts` | Claude | fixed; wider Hinglish coverage is roadmap M3 |
+| KF-30 | Critic audit C6: numbered reply lines were applied as the literal answer to their question even when they said something else | **no**: fixed in `be3d35c`; `src/engine/__tests__/reply-numbered-mismatch.test.ts` | Claude | fixed |
+| KF-31 | Critic audit C7: implied conflicts missed for "static HTML, zero admin panel or CMS" against staff updating prices, and "see past visits without signing up" | **no**: fixed in `a887526`; `src/engine/__tests__/dependencies.test.ts` | Claude | fixed |
+| KF-32 | Critic audit C8: the example reply invented a third date for a "Which date is the real deadline?" question | **no**: fixed in `fe046c1` | Claude | fixed |
+| KF-33 | Critic audit C9: the preview deploy could cache a failed runtime fetch for a year | **no**: fixed in `8db1c0e` | Claude | fixed |
+| KF-34 | Critic audit C10: a logo question quoting "clean" got style options; curly quotes hid the client's alternatives | **no**: fixed in `fe046c1` | Claude | fixed |
+| KF-35 | Critic audit C11: Device check showed 0 bytes cached when the browser hid file sizes; check-docs failed on Windows | **no**: fixed in `fff5ef8` and `ab51fe6`; Round 2 and Round 3 settings choosing the same model profile is by design (the comparison isolates the thread count) | Claude | fixed |
+| KF-36 | "No login or account needed" lists two exclusions, "User login and accounts" and "Account" (same thing, said twice) | **yes**, cosmetic; found while checking KF-29 | Claude | open |
 
 "List A" and "list B" are the team's work lists: A for Claude, B shared by Antigravity and Codex.

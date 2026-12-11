@@ -9,6 +9,8 @@ Every feature below is in the live Round 3 build (https://briefready-finals.page
 - The request is mapped onto 12 scoping decisions: deliverable, pages, features, integrations, content, assets, platform, hosting, deadline, budget, acceptance and exclusions.
 - Each decision is **Confirmed** (the client said it plainly), **Unclear** (hedged, conflicting, conditional, someone else's idea) or **Missing**.
 - Every Confirmed or Unclear item quotes the client's exact words at checked character offsets; nothing is confirmed without a quote.
+- WhatsApp export lines that are not the client's words ("This message was deleted", media placeholders, the encryption banner, missed calls, edited markers) are ignored, and chat timestamps never change a date **(R3, 12 Dec; `src/engine/__tests__/chat-notices.test.ts`)**.
+- Hinglish is read safely: negation after the item ("koi login nahi hona chahiye", "blog ki zaroorat nahi") rules it out, someone else's idea ("cousin ne bola") and "dekh lenge" stay Unclear, and "abhi fix nahi" leaves a budget open **(R3, 12 Dec; `src/engine/__tests__/hinglish-safety.test.ts`)**.
 - The reader handles hedges ("maybe", "if possible"), negations and exclusions ("no blog"), conflicts (two deadlines), dates (day-first, named occasions such as "before Diwali"), budgets (₹, Rs, lakh, k), lists, soft line wraps, CRLF, emoji and invisible characters.
 - Pastes up to 50,000 characters are reviewed in one pass; longer pastes ask to trim.
 
@@ -54,6 +56,7 @@ Tests: `src/ui/changes.test.ts`, `src/engine/__tests__/reply-letters.test.ts`, `
 - The reply becomes a list of proposed changes: answers, additions, removals, moves to later, corrections and Unclear items, each quoting the reply exactly.
 - Reads numbered answers, lettered picks ("1A, 2C", "3) b", "Q1: B", "3A 45k"), option words copied back, free text, chat exports, yes/no to the question's item ("we don't need it"), and Hinglish phrases ("baad mein dekhenge").
 - Hedges, conditions, other people's ideas, pending items ("logo not sent yet") and "quote first" are shown but not applied.
+- A numbered answer closes its question only when it answers it: a line about something else, or one that only agrees ("Sab theek hai, go ahead"), is shown as Unclear and the question stays open; "add a blog too, and skip UPI" becomes two scope changes; asking for something the request ruled out is shown as a change of that decision **(R3, 12 Dec; `src/engine/__tests__/reply-numbered-mismatch.test.ts`)**.
 - Side-by-side review: Original request, Changes, Client reply, with the quote highlighted in both texts; on a phone each text opens in turn.
 - Accept or reject each change; Unclear changes start unticked; nothing applies without a click.
 - Hand-edited fields are kept unless you choose **Use client's answer** (**Keep my wording** is the default).
