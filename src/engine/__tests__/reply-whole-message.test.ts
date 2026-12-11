@@ -74,3 +74,23 @@ describe('"yes to all" (A3)', () => {
     expect(a.stillOpenQuestionIds?.length ?? sent.length).toBe(sent.length);
   });
 });
+
+describe('a bare yes or no to a question that lists several examples (A3)', () => {
+  it('"Yes" to "Which pages ... (for example Home, About, Services, Contact)?" never confirms "Home"', () => {
+    const { a, sent } = read(YOGA, '2. Yes');
+    expect(sent[1]!.decision).toBe('pages');
+    expect(a.changes.filter((c) => c.defaultAccept)).toEqual([]);
+    expect(a.changes.some((c) => c.answersQuestionId === sent[1]!.id)).toBe(false);
+  });
+
+  it.each(['Yes', 'No'])('"%s" to "... such as payments, WhatsApp, maps or a booking tool?" picks none of them', (word) => {
+    const { a, sent } = read(BAKERY, `2. ${word}`);
+    expect(sent[1]!.decision).toBe('integrations');
+    expect(a.changes.filter((c) => c.defaultAccept)).toEqual([]);
+  });
+
+  it('"Yes" to a question about one item still answers it', () => {
+    const { a, sent } = read(YOGA, '1. Yes');
+    expect(a.changes.some((c) => c.answersQuestionId === sent[0]!.id && c.defaultAccept && /blog/i.test(c.after.value ?? ''))).toBe(true);
+  });
+});

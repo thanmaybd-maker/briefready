@@ -335,6 +335,17 @@ function answerToQuestion(bound: SentQ, no: boolean, range: Range, ctx: Ctx): Ca
   // The thing asked about, not the site it goes on: "Should the site include a blog?" is about the blog.
   const subject = items.find((i) => i.decision === d && i.decision !== 'deliverable') ?? items.find((i) => i.decision !== 'deliverable') ?? items[0];
   if (!d || !subject) return null;
+  // "Which pages do you need (for example Home, About, Services, Contact)?", "... such as payments, WhatsApp, maps or a
+  // booking tool?": a bare yes or no does not say which of the examples, so nothing is applied and the question stays
+  // open. Only a question about one item ("Should the site include a blog?") is answered by yes or no.
+  const ask = (/[^.?!]*\?\s*$/.exec(bound.text ?? '')?.[0] ?? bound.text ?? '').trim();
+  const examples = new Set(items.filter((i) => i.decision === subject.decision).map((i) => cleanPhrase(i.text).toLowerCase()));
+  if (examples.size >= 2 || /^(?:which|what|who|whom|how|when|where)\b/i.test(ask)) {
+    return {
+      decision: d, role: 'unclear', value: no ? 'No' : 'Yes', range, item: '', relation: INCLUDE,
+      reason: `"${no ? 'No' : 'Yes'}" does not say which of the examples in "${bound.text}", so nothing is applied and the question stays open.`,
+    };
+  }
   const value = capitalise(cleanPhrase(subject.text));
   return {
     decision: no ? 'exclusions' : subject.decision, role: no ? 'remove' : 'value', value, range, item: value,
