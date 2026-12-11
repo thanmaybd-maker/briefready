@@ -17,7 +17,7 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
   test('numbered answers update the brief, close those questions, and a duplicate paste applies nothing', async ({
     page,
     context,
-  }) => {
+  }, testInfo) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
 
@@ -50,8 +50,30 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
     await expect(review.getByText('45k is final').first()).toBeVisible();
     await expect(review.getByText(/WhatsApp chat button/).first()).toBeVisible();
 
+    // I1.d with real engine: quote is highlighted in both original request and client reply.
+    const budgetCard = page.locator('.reply-change-card', { hasText: 'Budget' });
+    if (testInfo.project.name === 'desktop') {
+      await budgetCard.getByRole('button', { name: /in request/i }).first().click();
+      await expect(page.locator('.reply-review__col--request mark.quote-mark--active')).toContainText(/40-50k/i);
+      await expect(page.locator('.reply-review__col--reply mark.quote-mark--active')).toContainText(/45k is final/i);
+    } else {
+      await budgetCard.getByRole('button', { name: 'Show in request' }).click();
+      await expect(page.locator('.reply-mobile-sheet mark.quote-mark--active')).toContainText(/40-50k/i);
+      await page.getByRole('button', { name: 'Back to changes' }).click();
+      await budgetCard.getByRole('button', { name: 'Show in reply' }).click();
+      await expect(page.locator('.reply-mobile-sheet mark.quote-mark--active')).toContainText(/45k is final/i);
+      await page.getByRole('button', { name: 'Back to changes' }).click();
+    }
+
     await page.getByRole('button', { name: /Apply \d+ changes?/i }).click();
     await expect(page.getByText('Brief updated from reply 1')).toBeVisible();
+
+    // I1.b: Sent questions status shows Answered for date & budget and Still open for the blog question.
+    const sentStatus = page.getByRole('region', { name: 'Sent question status' });
+    await expect(sentStatus).toBeVisible();
+    await expect(sentStatus.locator('.reply-sent-status__row', { hasText: /Christmas|exact date/i })).toContainText('Answered');
+    await expect(sentStatus.locator('.reply-sent-status__row', { hasText: /budget/i })).toContainText('Answered');
+    await expect(sentStatus.locator('.reply-sent-status__row', { hasText: /blog/i })).toContainText('Still open');
 
     // The brief now carries the answers.
     await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
@@ -74,10 +96,78 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
     expect(next).not.toMatch(/maximum budget/i);
     expect(next).toMatch(/blog/i);
 
+    // Full Editor Questions tab also displays Answered for answered sent questions and Still open for open ones.
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+    await page.getByRole('tab', { name: /Client questions/i }).click();
+    const editorAnswered = page.getByRole('region', { name: 'Answered client questions' });
+    await expect(editorAnswered).toBeVisible();
+    await expect(editorAnswered.locator('.reply-sent-status__row', { hasText: /Deadline/i })).toContainText('Answered');
+    await expect(editorAnswered.locator('.reply-sent-status__row', { hasText: /Budget/i })).toContainText('Answered');
+    await expect(page.locator('#questions-section .question-row', { hasText: 'Still open' }).first()).toBeVisible();
+
     // Pasting the same reply again changes nothing.
-    await page.getByRole('button', { name: 'Paste client reply' }).click();
+    await page.getByRole('button', { name: 'Client reply' }).click();
     await page.getByLabel(/Paste the client's reply/i).fill(reply);
     await page.getByRole('button', { name: 'Check reply' }).click();
     await expect(page.getByText(/This reply is already merged/i)).toBeVisible();
+  });
+
+  test('I1.e: cancel applies nothing, unclear changes start unticked, and unticked changes stay out of the brief', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+
+    await page.getByLabel('Client request').fill(REQUEST);
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
+    await page.getByRole('button', { name: /^Proceed: \d+ client question/ }).click();
+    while (await page.getByRole('button', { name: /Ask the client/i }).isVisible().catch(() => false)) {
+      await page.getByRole('button', { name: /Ask the client/i }).click();
+      await page.waitForTimeout(260);
+    }
+
+    await page.getByRole('button', { name: 'Copy message for the client' }).click();
+    const sent = await page.evaluate(() => navigator.clipboard.readText());
+    const nDate = numberOf(sent, /date|go live|launch/i);
+    const nBudget = numberOf(sent, /budget/i);
+    const reply = `${nDate}. 20 Dec please\n${nBudget}. maybe 45k, not sure yet`;
+
+    await page.getByRole('button', { name: 'Paste client reply' }).click();
+    await page.getByLabel(/Paste the client's reply/i).fill(reply);
+    await page.getByRole('button', { name: 'Check reply' }).click();
+    await expect(page.getByRole('heading', { name: 'Review changes from Reply 1' })).toBeVisible();
+
+    // Definite answer starts checked; hedged/unclear answer starts unticked.
+    const deadlineCard = page.locator('.reply-change-card', { hasText: 'Deadline' });
+    const unclearCard = page.locator('.reply-change-card--unclear');
+    await expect(deadlineCard.locator('input[type="checkbox"]')).toBeChecked();
+    await expect(unclearCard).toBeVisible();
+    await expect(unclearCard.locator('.reply-kind-chip')).toHaveText('Unclear');
+    await expect(unclearCard.locator('input[type="checkbox"]')).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Apply 1 change', exact: true })).toBeVisible();
+
+    // Nothing applies without clicking Apply: Cancel leaves the brief untouched.
+    await page.getByRole('button', { name: 'Cancel' }).first().click();
+    await expect(page.getByText('Brief updated from reply 1')).toHaveCount(0);
+    await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
+    await page.getByRole('button', { name: 'Copy brief' }).click();
+    const beforeBrief = await page.evaluate(() => navigator.clipboard.readText());
+    expect(beforeBrief).not.toContain('20 Dec');
+    expect(beforeBrief).not.toContain('45k');
+
+    // Re-check and apply only the 1 ticked definite change: the unticked Unclear budget stays open.
+    await page.getByRole('button', { name: 'Paste client reply' }).click();
+    await page.getByLabel(/Paste the client's reply/i).fill(reply);
+    await page.getByRole('button', { name: 'Check reply' }).click();
+    await expect(page.locator('.reply-change-card--unclear input[type="checkbox"]')).not.toBeChecked();
+    await page.getByRole('button', { name: 'Apply 1 change', exact: true }).click();
+    await expect(page.getByText('Brief updated from reply 1')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Copy brief' }).click();
+    const afterBrief = await page.evaluate(() => navigator.clipboard.readText());
+    expect(afterBrief).toContain('20 Dec');
+    expect(afterBrief).not.toContain('45k');
   });
 });

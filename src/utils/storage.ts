@@ -28,6 +28,12 @@ export interface StoredAppliedReplySummary {
   afterValue: string | null;
 }
 
+export interface StoredAnsweredQuestion {
+  id: string;
+  text: string;
+  decision: DecisionKey | null;
+}
+
 export interface StoredAppliedReply {
   replyIndex: number;
   analysis: ReplyAnalysis;
@@ -35,6 +41,7 @@ export interface StoredAppliedReply {
   choices: Record<string, EditChoice>;
   changedDecisions: DecisionKey[];
   summaries: StoredAppliedReplySummary[];
+  answeredQuestions?: StoredAnsweredQuestion[];
 }
 
 export interface StoredSession {
@@ -139,6 +146,15 @@ function isValidConversation(val: unknown): val is Conversation {
   );
 }
 
+function isValidAnsweredQuestion(val: unknown): val is StoredAnsweredQuestion {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.id === 'string' &&
+    typeof val.text === 'string' &&
+    (val.decision === null || typeof val.decision === 'string')
+  );
+}
+
 function isValidAppliedReply(val: unknown): val is StoredAppliedReply {
   if (!isRecord(val)) return false;
   return (
@@ -150,7 +166,9 @@ function isValidAppliedReply(val: unknown): val is StoredAppliedReply {
     Array.isArray(val.acceptedIds) &&
     isRecord(val.choices) &&
     Array.isArray(val.changedDecisions) &&
-    Array.isArray(val.summaries)
+    Array.isArray(val.summaries) &&
+    (val.answeredQuestions === undefined ||
+      (Array.isArray(val.answeredQuestions) && val.answeredQuestions.every(isValidAnsweredQuestion)))
   );
 }
 

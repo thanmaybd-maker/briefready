@@ -3,7 +3,7 @@ import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Revie
 import { copyText } from '../utils/clipboard';
 import { buildEmailUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { prefersReducedMotion } from '../utils/motion';
-import type { StoredAppliedReply } from '../utils/storage';
+import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
 import { AiHandoffMenu } from './AiHandoffMenu';
 import { clientMessage, clientOptions, decisionChanges, openQuestions, settledCount, updatedRequestLines, updatedRequestText } from './changes';
 import { ExportIconCluster } from './ExportIcons';
@@ -267,6 +267,7 @@ export function AskPage({
   review,
   dispatch,
   answeredQuestionIds = [],
+  answeredQuestions = [],
   hasAppliedReplies = false,
   onPrintScope,
 }: {
@@ -274,6 +275,7 @@ export function AskPage({
   review: Review;
   dispatch: Dispatch<AppAction>;
   answeredQuestionIds?: string[];
+  answeredQuestions?: StoredAnsweredQuestion[];
   hasAppliedReplies?: boolean;
   onPrintScope?: () => void;
 }) {
@@ -281,7 +283,7 @@ export function AskPage({
   // questions added manually on this page so the person can answer/review or send them immediately.
   const [deck, setDeck] = useState<DraftQuestion[]>(() => openQuestions(draft));
   const [settledAtStart] = useState(() => settledCount(draft));
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => (hasAppliedReplies ? openQuestions(draft).length : 0));
   const [log, setLog] = useState<{ id: string; action: CardAction; key: DraftQuestion['decision'] }[]>([]);
   const [answering, setAnswering] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -313,7 +315,8 @@ export function AskPage({
   const card = rawCard ? (draft.questions.find((q) => q.id === rawCard.id) ?? rawCard) : undefined;
   // Readiness: decisions in play (settled when the step opened, plus every card) that are now handled.
   const inPlay = settledAtStart + deck.length;
-  const score = inPlay ? Math.round(((settledAtStart + log.length) / inPlay) * 100) : 100;
+  const handledCount = hasAppliedReplies ? Math.max(log.length, deck.length) : log.length;
+  const score = inPlay ? Math.round(((settledAtStart + handledCount) / inPlay) * 100) : 100;
   let streak = 0;
   for (let i = log.length - 1; i >= 0 && log[i]!.action !== 'drop'; i--) streak++;
 
@@ -389,6 +392,31 @@ export function AskPage({
     copiedClientOnce ||
     Boolean(draft.sentQuestionIds && draft.sentQuestionIds.length > 0) ||
     hasAppliedReplies;
+
+  const sentStatusRows = useMemo(() => {
+    if (!hasAppliedReplies) return [];
+    const byId = new Map<string, { id: string; text: string; answered: boolean }>();
+    for (const q of answeredQuestions) {
+      if (q.text.trim()) byId.set(q.id, { id: q.id, text: q.text, answered: true });
+    }
+    for (const q of draft.questions) {
+      if (answeredQuestionIds.includes(q.id) && q.text.trim()) {
+        byId.set(q.id, { id: q.id, text: q.text, answered: true });
+      } else if (q.included && q.text.trim() && !byId.has(q.id)) {
+        byId.set(q.id, { id: q.id, text: q.text, answered: false });
+      }
+    }
+    const ordered: { id: string; text: string; answered: boolean }[] = [];
+    for (const id of draft.sentQuestionIds ?? []) {
+      const hit = byId.get(id);
+      if (hit) {
+        ordered.push(hit);
+        byId.delete(id);
+      }
+    }
+    for (const rest of byId.values()) ordered.push(rest);
+    return ordered;
+  }, [hasAppliedReplies, answeredQuestions, answeredQuestionIds, draft.questions, draft.sentQuestionIds]);
 
   const handleCopyForClient = () => {
     dispatch({ type: 'RECORD_SENT_QUESTIONS' });
@@ -589,23 +617,18 @@ export function AskPage({
               </button>
             </div>
           ) : null}
-          {hasAppliedReplies && draft.questions.filter((q) => q.decision !== null || answeredQuestionIds.includes(q.id)).length > 0 ? (
+          {hasAppliedReplies && sentStatusRows.length > 0 ? (
             <div className="reply-sent-status" role="region" aria-label="Sent question status">
               <p className="send__label">Sent questions status</p>
               <ul className="reply-sent-status__list">
-                {draft.questions
-                  .filter((q) => answeredQuestionIds.includes(q.id) || (q.included && q.text.trim()))
-                  .map((q) => {
-                    const isAnswered = answeredQuestionIds.includes(q.id);
-                    return (
-                      <li key={q.id} className="reply-sent-status__row">
-                        <span className="reply-sent-status__text">{q.text}</span>
-                        <span className={`tag ${isAnswered ? 'tag--you' : 'tag--open'}`}>
-                          {isAnswered ? 'Answered' : 'Still open'}
-                        </span>
-                      </li>
-                    );
-                  })}
+                {sentStatusRows.map((q) => (
+                  <li key={q.id} className="reply-sent-status__row">
+                    <span className="reply-sent-status__text">{q.text}</span>
+                    <span className={`tag ${q.answered ? 'tag--you' : 'tag--open'}`}>
+                      {q.answered ? 'Answered' : 'Still open'}
+                    </span>
+                  </li>
+                ))}
               </ul>
             </div>
           ) : null}

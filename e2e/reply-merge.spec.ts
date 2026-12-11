@@ -198,9 +198,19 @@ test.describe('Improvement 1 — Client reply merge end-to-end', () => {
       expect(reqBox && chBox && repBox).toBeTruthy();
       expect(reqBox!.x).toBeLessThan(chBox!.x);
       expect(chBox!.x).toBeLessThan(repBox!.x);
+
+      // I1.d: clicking the deadline quote highlights the matching verbatim quote in BOTH columns
+      await page.getByRole('button', { name: /19 Dec.*in request/i }).click();
+      await expect(page.locator('.reply-review__col--request mark.quote-mark--active')).toContainText('19 Dec');
+      await expect(page.locator('.reply-review__col--reply mark.quote-mark--active')).toContainText('Go with 19 Dec for launch');
     } else {
-      await page.getByRole('button', { name: 'Show in reply' }).first().click();
-      await expect(page.getByRole('button', { name: 'Back to changes' })).toBeVisible();
+      const deadlineCard = page.locator('.reply-change-card', { hasText: 'Deadline' });
+      await deadlineCard.getByRole('button', { name: 'Show in request' }).click();
+      await expect(page.locator('.reply-mobile-sheet mark.quote-mark--active')).toContainText('19 Dec');
+      await page.getByRole('button', { name: 'Back to changes' }).click();
+
+      await deadlineCard.getByRole('button', { name: 'Show in reply' }).click();
+      await expect(page.locator('.reply-mobile-sheet mark.quote-mark--active')).toContainText('Go with 19 Dec for launch');
       await page.getByRole('button', { name: 'Back to changes' }).click();
     }
 
@@ -209,6 +219,12 @@ test.describe('Improvement 1 — Client reply merge end-to-end', () => {
 
     await page.getByRole('button', { name: /Apply 2 changes/i }).click();
     await expect(page.getByText('Brief updated from reply 1')).toBeVisible();
+
+    // I1.b: Sent questions status shows Answered for the resolved deadline question and Still open for remaining ones
+    const sentStatus = page.getByRole('region', { name: 'Sent question status' });
+    await expect(sentStatus).toBeVisible();
+    await expect(sentStatus.locator('.reply-sent-status__row', { hasText: /date|launch/i })).toContainText('Answered');
+    await expect(sentStatus.locator('.reply-sent-status__row', { hasText: 'Still open' }).first()).toBeVisible();
 
     // Return to Brief step in Simple View so Copy brief & resolved fields are visible
     await page.locator('.stepper__btn', { hasText: 'Brief' }).click();

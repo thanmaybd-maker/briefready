@@ -5,7 +5,7 @@ import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
 import { prefersReducedMotion } from '../utils/motion';
-import type { StoredAppliedReply } from '../utils/storage';
+import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
 import { AiHandoffMenu } from './AiHandoffMenu';
 import { betterHomeFor, fieldPresets, fitsClient, isContradictingExclusion, localSuggestions, PLACEHOLDER_RE } from './guide';
 import { decidable, decidedTag, decideOpenPoints, excludedText, respectsExclusions, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
@@ -33,6 +33,7 @@ interface Props {
   finishedReview?: boolean;
   replyChangedDecisions?: DecisionKey[];
   answeredQuestionIds?: string[];
+  answeredQuestions?: StoredAnsweredQuestion[];
   hasAppliedReplies?: boolean;
   appliedReplies?: StoredAppliedReply[];
   onPrintScope?: () => void;
@@ -144,6 +145,7 @@ export function GuidedReview(props: Props) {
         review={props.review}
         dispatch={props.dispatch}
         answeredQuestionIds={props.answeredQuestionIds}
+        answeredQuestions={props.answeredQuestions}
         hasAppliedReplies={props.hasAppliedReplies}
         onPrintScope={props.onPrintScope}
       />

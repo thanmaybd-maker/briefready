@@ -2,7 +2,7 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { cleanup, render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { analyze, recordSentQuestions, type Review } from '../engine';
+import { analyze, analyzeReply, createDraft, recordSentQuestions, type Review } from '../engine';
 import { MOCK_REPLY, MOCK_REQUEST, mockReplyScenario } from '../engine/__fixtures__/reply-mock';
 import { App } from './App';
 import { ProofLedger } from './ProofLedger';
@@ -150,7 +150,16 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
     // Unmatched clause is visible and never hidden
     expect(screen.getByText('Not matched to a question')).toBeTruthy();
 
-    // Quote click highlights matching text
+    // Quote click highlights matching text in BOTH Original request and Client reply columns (I1.d)
+    const deadlineCard = document.getElementById(`reply-change-${richAnalysis.changes[1]!.id}`)!;
+    const reqQuoteBtn = within(deadlineCard).getAllByRole('button', { name: /\(in request\)/i })[0]!;
+    await user.click(reqQuoteBtn);
+    const reqCol = document.querySelector('.reply-review__col--request')!;
+    const repCol = document.querySelector('.reply-review__col--reply')!;
+    expect(reqCol.querySelectorAll('mark.quote-mark--active').length).toBeGreaterThan(0);
+    expect(repCol.querySelectorAll('mark.quote-mark--active').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('#reply-req-active-span').length).toBeGreaterThan(0);
+
     await user.click(screen.getAllByRole('button', { name: /5 pages is fine/i })[0]!);
     expect(document.querySelectorAll('#reply-rep-active-span').length).toBeGreaterThan(0);
 
@@ -278,9 +287,55 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
     await user.click(screen.getByRole('button', { name: /Apply 5 changes/i }));
 
     expect(screen.getByText('Brief updated from reply 1')).toBeTruthy();
+    // I1.b: Sent questions status shows Answered for answered sent questions and Still open for remaining ones
+    const sentStatus = screen.getByRole('region', { name: 'Sent question status' });
+    expect(within(sentStatus).getAllByText('Answered').length).toBeGreaterThan(0);
+    expect(within(sentStatus).getAllByText('Still open').length).toBeGreaterThan(0);
+
     // Navigate back to Brief step to confirm From client reply badge
     const stepper = screen.getByRole('navigation', { name: 'Review steps' });
     await user.click(within(stepper).getByRole('button', { name: /Brief/i }));
     expect(screen.getAllByText('From client reply').length).toBeGreaterThan(0);
   }, 15_000);
+
+  it('I1.e with real analyzeReply: hedged reply line starts unticked in ReplyReview and stays excluded from Apply', () => {
+    const req =
+      'Hi, we run a bakery in Pune. Need a website with menu and contact page. Budget around 40-50k. Launch before Christmas if possible.';
+    const rev = analyze(req);
+    const dr = recordSentQuestions(createDraft(rev));
+    const dateQ = dr.questions.find((q) => q.decision === 'deadline');
+    const budgetQ = dr.questions.find((q) => q.decision === 'budget');
+    const ids = dr.sentQuestionIds ?? [];
+    const nDate = dateQ ? ids.indexOf(dateQ.id) + 1 : 1;
+    const nBudget = budgetQ ? ids.indexOf(budgetQ.id) + 1 : 2;
+    const reply = `${nDate}. 20 Dec please\n${nBudget}. maybe 45k, not sure yet`;
+    const analysis = analyzeReply({ request: req, replies: [] }, rev, dr, reply);
+
+    const unclear = analysis.changes.find((c) => c.kind === 'unclear');
+    const confirmed = analysis.changes.find((c) => c.kind !== 'unclear' && c.defaultAccept);
+    expect(unclear).toBeTruthy();
+    expect(confirmed).toBeTruthy();
+
+    const onApply = vi.fn();
+    render(
+      <ReplyReview
+        requestText={req}
+        draft={dr}
+        analysis={analysis}
+        appliedReplies={[]}
+        onApply={onApply}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const unclearBox = document.getElementById(`accept-change-${unclear!.id}`) as HTMLInputElement;
+    const confirmedBox = document.getElementById(`accept-change-${confirmed!.id}`) as HTMLInputElement;
+    expect(unclearBox.checked).toBe(false);
+    expect(confirmedBox.checked).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /Apply 1 change/i }));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect(onApply.mock.calls[0]![0]).toEqual([confirmed!.id]);
+    expect(onApply.mock.calls[0]![0]).not.toContain(unclear!.id);
+  });
 });

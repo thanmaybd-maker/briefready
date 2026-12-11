@@ -66,6 +66,10 @@ test.describe('BriefReady end-to-end judge workflow', () => {
         readinessChecks.push(r.url());
         return;
       }
+      // Chrome fetches the tab icon asynchronously on some builds; ignore bodiless same-origin favicon GETs.
+      if (r.resourceType() === 'other' && r.url().endsWith('/favicon.svg') && r.method() === 'GET' && r.postData() === null) {
+        return;
+      }
       if (trackInteraction && r.resourceType() !== 'font') {
         interactionRequests.push(`${r.resourceType()}:${r.url()}`);
       }

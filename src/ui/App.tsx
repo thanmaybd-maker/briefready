@@ -671,6 +671,7 @@ export function App() {
               finishedReview={finishedReview}
               replyChangedDecisions={state.replyChangedDecisions}
               answeredQuestionIds={state.answeredQuestionIds}
+              answeredQuestions={state.answeredQuestions}
               hasAppliedReplies={state.appliedReplies.length > 0}
               appliedReplies={state.appliedReplies}
               onPrintScope={handlePrintScope}
@@ -921,6 +922,7 @@ export function App() {
                   review={review}
                   isStale={stale}
                   answeredQuestionIds={state.answeredQuestionIds}
+                  answeredQuestions={state.answeredQuestions}
                   hasAppliedReplies={state.appliedReplies.length > 0}
                   onEditQuestion={(id, text) => dispatch({ type: 'EDIT_QUESTION', id, text })}
                   onToggleQuestion={(id) => dispatch({ type: 'TOGGLE_QUESTION', id })}

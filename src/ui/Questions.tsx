@@ -3,6 +3,7 @@ import { META, questionsMessage, type Draft, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { buildEmailUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { withViewTransition } from '../utils/motion';
+import type { StoredAnsweredQuestion } from '../utils/storage';
 import { EditorStepNav } from './EditorStepNav';
 import { ExportIconCluster } from './ExportIcons';
 import type { CopyFeedback } from './state';
@@ -14,6 +15,7 @@ interface QuestionsProps {
   review: Review;
   isStale: boolean;
   answeredQuestionIds?: string[];
+  answeredQuestions?: StoredAnsweredQuestion[];
   hasAppliedReplies?: boolean;
   onEditQuestion: (id: string, text: string) => void;
   onToggleQuestion: (id: string) => void;
@@ -32,6 +34,7 @@ export function Questions({
   review,
   isStale,
   answeredQuestionIds = [],
+  answeredQuestions = [],
   hasAppliedReplies = false,
   onEditQuestion,
   onToggleQuestion,
@@ -89,6 +92,9 @@ export function Questions({
   };
 
   const includedCount = draft.questions.filter((q) => q.included).length;
+  const answeredOnlyRows = hasAppliedReplies
+    ? answeredQuestions.filter((q) => q.text.trim() && !draft.questions.some((dq) => dq.id === q.id))
+    : [];
 
   return (
     <section id="questions-section" className="result-section" aria-labelledby="questions-heading">
@@ -139,6 +145,22 @@ export function Questions({
       <p className="section-intro">
         Ordered by scope and delivery impact so the client can reply directly in chat or email.
       </p>
+
+      {answeredOnlyRows.length > 0 ? (
+        <div className="reply-sent-status" role="region" aria-label="Answered client questions">
+          <p className="send__label">Answered by client reply</p>
+          <ul className="reply-sent-status__list">
+            {answeredOnlyRows.map((q) => (
+              <li key={q.id} className="reply-sent-status__row">
+                <span className="reply-sent-status__text">
+                  <strong>{q.decision ? META[q.decision].title : 'Sent question'}:</strong> {q.text}
+                </span>
+                <span className="tag-inline tag-inline--reply">Answered</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {draft.questions.length === 0 ? (
         <p className="section-intro">All 12 decisions are settled. No follow-up questions needed.</p>

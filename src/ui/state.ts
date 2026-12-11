@@ -34,7 +34,7 @@ import {
 import type { NeuralMemoryProfile } from '../ai/types';
 import { respectsExclusions } from './decide';
 import { getReplyEngine, type ReplyEngineApi } from './replyRunner';
-import type { FindingChange, StoredAppliedReply, StoredSession } from '../utils/storage';
+import type { FindingChange, StoredAnsweredQuestion, StoredAppliedReply, StoredSession } from '../utils/storage';
 
 export const MAX_REQUEST_CHARS = 50_000;
 
@@ -58,6 +58,7 @@ export interface ReplyUndoSnapshot {
   replyChangedDecisions: DecisionKey[];
   appliedReplies: StoredAppliedReply[];
   answeredQuestionIds: string[];
+  answeredQuestions: StoredAnsweredQuestion[];
   activeLedgerDoc: SpanDoc;
 }
 
@@ -127,6 +128,7 @@ export interface AppState {
   replyChangedDecisions: DecisionKey[];
   appliedReplies: StoredAppliedReply[];
   answeredQuestionIds: string[];
+  answeredQuestions: StoredAnsweredQuestion[];
   deviceCheckOpen: boolean;
 }
 
@@ -239,6 +241,7 @@ export const INITIAL_STATE: AppState = {
   replyChangedDecisions: [],
   appliedReplies: [],
   answeredQuestionIds: [],
+  answeredQuestions: [],
   deviceCheckOpen: false,
 };
 
@@ -401,6 +404,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           replyChangedDecisions: [],
           appliedReplies: [],
           answeredQuestionIds: [],
+          answeredQuestions: [],
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Could not analyse the sample request.';
@@ -458,6 +462,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           replyChangedDecisions: [],
           appliedReplies: [],
           answeredQuestionIds: [],
+          answeredQuestions: [],
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -584,6 +589,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           replyChangedDecisions: [],
           appliedReplies: [],
           answeredQuestionIds: [],
+          answeredQuestions: [],
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'BriefReady could not analyse that text.';
@@ -781,6 +787,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         replyChangedDecisions: [...state.replyChangedDecisions],
         appliedReplies: cloneValue(state.appliedReplies),
         answeredQuestionIds: [...state.answeredQuestionIds],
+        answeredQuestions: cloneValue(state.answeredQuestions),
         activeLedgerDoc: state.activeLedgerDoc,
       };
 
@@ -804,10 +811,52 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       });
       const newlyChangedDecisions = appliedChanges.map((c) => c.decision);
       const nextChangedDecisions = [...new Set([...state.replyChangedDecisions, ...newlyChangedDecisions])];
+      const explicitAnsweredIds = new Set(
+        appliedChanges
+          .filter((c) => c.kind !== 'unclear')
+          .map((c) => c.answersQuestionId)
+          .filter((id): id is string => Boolean(id)),
+      );
+      const resolvedDecisions = new Set(
+        appliedChanges
+          .filter((c) => c.kind !== 'unclear' && c.kind !== 'restates' && c.kind !== 'defers')
+          .map((c) => c.decision),
+      );
+      const remainingOpenIds = new Set(
+        result.draft.questions.filter((q) => q.included && q.text.trim()).map((q) => q.id),
+      );
+      const preQuestionsById = new Map(state.draft.questions.map((q) => [q.id, q]));
+      const orderedPreQuestions = [
+        ...(state.draft.sentQuestionIds ?? [])
+          .map((id) => preQuestionsById.get(id))
+          .filter((q): q is NonNullable<typeof q> => Boolean(q)),
+        ...state.draft.questions.filter((q) => !(state.draft!.sentQuestionIds ?? []).includes(q.id)),
+      ];
+      const newlyAnsweredQuestions: StoredAnsweredQuestion[] = [];
+      const seenAnswered = new Set<string>();
+      for (const q of orderedPreQuestions) {
+        if (!q.text.trim() || seenAnswered.has(q.id)) continue;
+        const answeredById = explicitAnsweredIds.has(q.id);
+        const answeredByDecision =
+          q.included && q.decision !== null && resolvedDecisions.has(q.decision) && !remainingOpenIds.has(q.id);
+        if (answeredById || answeredByDecision) {
+          seenAnswered.add(q.id);
+          newlyAnsweredQuestions.push({ id: q.id, text: q.text, decision: q.decision });
+        }
+      }
+      const nextAnsweredQuestions: StoredAnsweredQuestion[] = [...state.answeredQuestions];
+      const existingAnsweredIds = new Set(nextAnsweredQuestions.map((q) => q.id));
+      for (const q of newlyAnsweredQuestions) {
+        if (!existingAnsweredIds.has(q.id)) {
+          existingAnsweredIds.add(q.id);
+          nextAnsweredQuestions.push(q);
+        }
+      }
       const nextAnsweredIds = [
         ...new Set([
           ...state.answeredQuestionIds,
-          ...appliedChanges.map((c) => c.answersQuestionId).filter((id): id is string => Boolean(id)),
+          ...explicitAnsweredIds,
+          ...newlyAnsweredQuestions.map((q) => q.id),
         ]),
       ];
 
@@ -824,6 +873,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           beforeValue: c.before.value,
           afterValue: c.after.value,
         })),
+        answeredQuestions: newlyAnsweredQuestions,
       };
 
       return {
@@ -846,6 +896,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         replyChangedDecisions: nextChangedDecisions,
         appliedReplies: [...state.appliedReplies, record],
         answeredQuestionIds: nextAnsweredIds,
+        answeredQuestions: nextAnsweredQuestions,
         copyFeedback: IDLE_COPY,
       };
     }
@@ -861,6 +912,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         replyChangedDecisions: snap.replyChangedDecisions,
         appliedReplies: snap.appliedReplies,
         answeredQuestionIds: snap.answeredQuestionIds,
+        answeredQuestions: snap.answeredQuestions,
         activeLedgerDoc: snap.activeLedgerDoc,
         replyUndoSnapshot: null,
         replyToast: {
@@ -934,16 +986,30 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         const restoredDraft = hadAiChanges
           ? rebaseDraft(workingDraft, rev)
           : workingDraft;
-        const answeredQuestionIds = storedApplied.flatMap((entry) =>
-          entry.analysis.changes
-            .filter(
-              (c) =>
-                entry.acceptedIds.includes(c.id) &&
-                !(c.touchesEditedField && (entry.choices[c.id] ?? 'keep-mine') === 'keep-mine'),
-            )
-            .map((c) => c.answersQuestionId)
-            .filter((id): id is string => Boolean(id)),
-        );
+        const restoredAnsweredQuestions: StoredAnsweredQuestion[] = [];
+        const restoredSeen = new Set<string>();
+        for (const entry of storedApplied) {
+          for (const q of entry.answeredQuestions ?? []) {
+            if (!restoredSeen.has(q.id)) {
+              restoredSeen.add(q.id);
+              restoredAnsweredQuestions.push(q);
+            }
+          }
+        }
+        const answeredQuestionIds = [
+          ...storedApplied.flatMap((entry) =>
+            entry.analysis.changes
+              .filter(
+                (c) =>
+                  c.kind !== 'unclear' &&
+                  entry.acceptedIds.includes(c.id) &&
+                  !(c.touchesEditedField && (entry.choices[c.id] ?? 'keep-mine') === 'keep-mine'),
+              )
+              .map((c) => c.answersQuestionId)
+              .filter((id): id is string => Boolean(id)),
+          ),
+          ...restoredAnsweredQuestions.map((q) => q.id),
+        ];
 
         return {
           ...INITIAL_STATE,
@@ -964,6 +1030,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           appliedReplies: storedApplied,
           replyChangedDecisions: action.session.replyChangedDecisions ?? [],
           answeredQuestionIds: [...new Set(answeredQuestionIds)],
+          answeredQuestions: restoredAnsweredQuestions,
           activeLedgerDoc: action.session.activeLedgerDoc ?? 'request',
         };
       } catch {

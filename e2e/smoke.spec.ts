@@ -14,8 +14,10 @@ test('loads under CSP with no console errors and sends no request text across fu
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-  const requests: { url: string; method: string; postData: string | null }[] = [];
-  page.on('request', (r) => requests.push({ url: r.url(), method: r.method(), postData: r.postData() }));
+  const requests: { url: string; method: string; postData: string | null; resourceType: string }[] = [];
+  page.on('request', (r) =>
+    requests.push({ url: r.url(), method: r.method(), postData: r.postData(), resourceType: r.resourceType() }),
+  );
 
   const composer = page.getByLabel('Client request');
   await composer.fill('Build a website for our pottery studio. Include a workshop calendar. No online payments. Launch by 12 March.');
@@ -34,8 +36,17 @@ test('loads under CSP with no console errors and sends no request text across fu
   // run), no request text may leave the tab: no POST, nothing cross-origin.
   const availabilityChecks = requests.filter((r) => r.url === `${origin}/api/refine` && r.method === 'GET' && r.postData === null);
   const readinessChecks = requests.filter((r) => r.url === `${origin}/api/refine?check=1` && r.method === 'GET' && r.postData === null);
+  // Chrome fetches the tab icon asynchronously on some builds; ignore bodiless same-origin favicon GETs.
+  const faviconChecks = requests.filter(
+    (r) =>
+      r.resourceType === 'other' &&
+      r.url.startsWith(`${origin}/`) &&
+      r.url.endsWith('/favicon.svg') &&
+      r.method === 'GET' &&
+      r.postData === null,
+  );
   const nonFontOrExternal = requests.filter(
-    (r) => !availabilityChecks.includes(r) && !readinessChecks.includes(r) &&
+    (r) => !availabilityChecks.includes(r) && !readinessChecks.includes(r) && !faviconChecks.includes(r) &&
       (!r.url.startsWith(`${origin}/assets/`) || !/\.woff2?$/i.test(r.url) || r.method !== 'GET' || r.postData !== null),
   );
   expect(errors).toEqual([]);

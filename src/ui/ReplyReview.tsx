@@ -473,14 +473,16 @@ export function ReplyReview({
                           <button
                             type="button"
                             className="btn btn--link btn--small"
-                            onClick={() =>
+                            onClick={() => {
+                              setActiveChangeId(c.id);
+                              setActiveDoc({ doc: 'reply', start: repQuote.start, end: repQuote.end });
                               setMobileDocView({
                                 doc: 'reply',
                                 changeId: c.id,
                                 start: repQuote.start,
                                 end: repQuote.end,
-                              })
-                            }
+                              });
+                            }}
                           >
                             Show in reply
                           </button>
@@ -489,14 +491,16 @@ export function ReplyReview({
                           <button
                             type="button"
                             className="btn btn--link btn--small"
-                            onClick={() =>
+                            onClick={() => {
+                              setActiveChangeId(c.id);
+                              setActiveDoc({ doc: 'request', start: reqQuote.start, end: reqQuote.end });
                               setMobileDocView({
                                 doc: 'request',
                                 changeId: c.id,
                                 start: reqQuote.start,
                                 end: reqQuote.end,
-                              })
-                            }
+                              });
+                            }}
                           >
                             Show in request
                           </button>
