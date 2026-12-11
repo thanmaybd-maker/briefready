@@ -160,6 +160,34 @@ interface PerformanceMemory {
   memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number };
 }
 
+/** What navigator.storage.estimate() gives: total site usage, and in Chrome the bytes Cache Storage holds. */
+export interface StorageEstimateLike { usage?: number; usageDetails?: { caches?: number } }
+
+function sizeOf(h: Headers | undefined): number {
+  const n = Number(h?.get('content-length') ?? h?.get('x-linked-size') ?? '');
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Bytes held by the cached model files: each file's content-length, or Hugging Face's x-linked-size. When a file
+ * shows neither, the browser's own count is used (Chrome's Cache Storage figure, else the site's total usage), never
+ * less than the sizes that could be read; null only when nothing is known (critic audit C11).
+ */
+export function cachedSize(files: (Headers | undefined)[], estimate?: StorageEstimateLike): number | null {
+  if (!files.length) return 0;
+  let total = 0;
+  let hidden = 0;
+  for (const h of files) {
+    const n = sizeOf(h);
+    if (n) total += n;
+    else hidden++;
+  }
+  if (!hidden) return total;
+  const browser = estimate?.usageDetails?.caches ?? estimate?.usage;
+  if (typeof browser === 'number' && Number.isFinite(browser) && browser > 0) return Math.max(total, browser);
+  return total > 0 ? total : null;
+}
+
 /** The real browser dependencies. */
 export function browserBenchDeps(): BenchDeps {
   return {
@@ -177,17 +205,18 @@ export function browserBenchDeps(): BenchDeps {
     cacheBytes: async () => {
       if (typeof caches === 'undefined' || !(await caches.has(MODEL_CACHE))) return typeof caches === 'undefined' ? null : 0;
       const cache = await caches.open(MODEL_CACHE);
-      let total = 0;
-      let seen = 0;
-      for (const req of await cache.keys()) {
-        const res = await cache.match(req);
-        const len = Number(res?.headers.get('content-length') ?? '');
-        if (Number.isFinite(len) && len > 0) {
-          total += len;
-          seen++;
+      const headers: (Headers | undefined)[] = [];
+      for (const req of await cache.keys()) headers.push((await cache.match(req))?.headers);
+      const hidden = headers.some((x) => !sizeOf(x));
+      let estimate: StorageEstimateLike | undefined;
+      if (hidden) {
+        try {
+          estimate = (await (navigator as Navigator & { storage?: { estimate?: () => Promise<StorageEstimateLike> } }).storage?.estimate?.()) ?? undefined;
+        } catch {
+          estimate = undefined; // No estimate: the sizes that could be read still count (cachedSize).
         }
       }
-      return seen > 0 ? total : null;
+      return cachedSize(headers, estimate);
     },
     device: () => {
       const nav = (typeof navigator === 'undefined' ? {} : navigator) as Partial<Navigator> & NavigatorExtras;
