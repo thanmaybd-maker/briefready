@@ -7,6 +7,7 @@
  * classifier (extract.ts), handoff wording (interpret.ts), chrono day-first dates and the item lexicon
  * through `analyze` (the rules engine itself) on the clause.
  */
+import { originalRange, visible } from './invisible';
 import * as chrono from 'chrono-node';
 import { analyze } from './analyze';
 import { classifyMonetaryRole } from './extract';
@@ -158,6 +159,8 @@ export function splitFragments(text: string, from: number, to: number): Fragment
     }
   }
   for (const m of body.matchAll(/\s+(?=(?:but|however)\s)/gi)) cuts.push(m.index);
+  // "Budget sixty thousand — sorry, seventy", "55k—no wait, 65k": the words taken back end before the correction.
+  for (const m of body.matchAll(/\s*[—–]\s*(?=(?:no\s*,?\s*wait|wait\s*,?\s*no|sorry|i\s+mean|scratch\s+that|correction|make\s+(?:it|that)|actually)\b)|\s+-+\s*(?=(?:no\s*,?\s*wait|sorry|i\s+mean|scratch\s+that|actually)\b)|(?<=\w)-(?=(?:no\s*,?\s*wait|sorry|i\s+mean)\b)|\s+(?=(?:no\s*,?\s*wait|wait\s*,?\s*no|scratch\s+that)\b)/gi)) if (m.index > 0) cuts.push(m.index);
   for (const m of body.matchAll(/\s+(?=(?:and|also|so)\s+(?:we|i|they|it|our|my|please|let|can)\b)/gi)) cuts.push(m.index);
   // "yes to reviews and no to the newsletter": a second answer opens with its own yes or no and a preposition.
   for (const m of body.matchAll(/\s+(?=(?:and\s+|but\s+|also\s+)?(?:yes|yeah|yep|no|nope|nah)\s+(?:to|for|about)\s)/gi)) if (m.index > 0) cuts.push(m.index);
@@ -298,12 +301,29 @@ export interface Hedge extends Range {
 
 /** The first doubtful phrase in a clause (offsets are inside `s`). */
 export function findHedge(s: string): Hedge | null {
-  const m = TENTATIVE_RE.exec(s);
+  // "may\u200Bbe" reads as "maybe" to the client: match on the visible text, quote the original (tester report).
+  const v = visible(s);
+  const m = TENTATIVE_RE.exec(v.text);
   if (!m) return null;
   // "up to you" and "at most" before a non-amount are not doubt about the answer.
-  if (/^up\s+to$/i.test(m[0]) && /^\s+you\b/i.test(s.slice(m.index + m[0].length))) return null;
-  return { start: m.index, end: m.index + m[0].length, text: m[0] };
+  if (/^up\s+to$/i.test(m[0]) && /^\s+you\b/i.test(v.text.slice(m.index + m[0].length))) return null;
+  const r = originalRange(v, m.index, m.index + m[0].length);
+  return { start: r.start, end: r.end, text: s.slice(r.start, r.end) };
 }
+
+/**
+ * "Logo hasn't been sent yet", "still being designed", "yet to buy the domain", "abhi tak book nahi hua", "logo abhi
+ * baaki hai": the thing is not ready or not done, so the reply reports a status, not an answer (cross-model read-back).
+ */
+export const PENDING_RE = /\b(?:(?:(?:has|have|had|is|are|was|were)\s*n['’]?t|(?:has|have|is|are|was|were)\s+not|not)\s+(?:yet\s+)?(?:been\s+)?(?:sent|shared|given|finali[sz]ed|approved|received|decided|booked|bought|purchased|registered|made|done|ready|clicked|shot|written|delivered|designed|created|uploaded|confirmed|sorted|arranged|completed|prepared)\b|still\s+(?:being\s+[a-z]+|in\s+progress|pending|waiting|sketching|working\s+on|checking|deciding|finali[sz]ing|thinking|designing|writing|editing|preparing|shooting|figuring|making|drafting|discussing)\b|(?:is|are)\s+(?:still\s+)?pending\b|yet\s+to\s+(?:be\s+)?[a-z]+|abhi(?:\s+tak)?\b[^.!?;,]{0,30}?\b(?:nahi|nahin|nai)\b|baaki\s+(?:hai|he|h)\b|pending\s+(?:hai|he|h)\b)/i;
+
+/** "we can think about it after Diwali", "we'll look into it in phase 3", "dekhenge": a later item only to be considered. */
+export const CONSIDER_LATER_RE = /\b(?:(?:we|i|you)\s*(?:can|could|may|might|will|shall|'ll|’ll)\s+(?:also\s+|then\s+|maybe\s+)?(?:look\s+(?:at|into)|think\s+(?:about|of|over)|consider|re-?visit|discuss|explore|see|check|review|decide|talk\s+about|evaluate)|will\s+see|(?:dekh|soch)\s*(?:lenge|enge)|dekhenge|sochenge|baat\s+karenge)\b/i;
+
+/** "sharing them on Drive today", "will send the menu PDF tomorrow": the date is when material arrives, not the launch. */
+export const HANDOVER_RE = /\b(?:shar(?:e|es|ed|ing)|send(?:s|ing)?|sent|upload(?:s|ed|ing)?|giv(?:e|es|ing)|hand(?:s|ing)?\s+(?:it\s+|them\s+)?over|drop(?:s|ping)?\s+(?:it|them|off)|e-?mail(?:s|ed|ing)?|whatsapp(?:ed|ing)?|forward(?:s|ed|ing)?|bhej\w*)\b(?!\s+(?:me|us)\b)/i;
+/** Words that tie a date to the launch even inside a hand-over sentence. */
+export const STRICT_LAUNCH_RE = /\b(?:launch(?:ed|ing)?|go[- ]?live|live|deadline|due|release[ds]?|site\s+(?:open|opens|ready))\b/i;
 
 /** A cap or approximate amount: "up to 50k", "around 40k", "can go up to 1.5L". Not "budget is 40k". */
 export function isApproximateMoney(s: string): boolean {
@@ -651,7 +671,7 @@ export function engineItems(clause: string, now: Date): EngineItem[] {
 
 /* --------------------------------------------------------------------------------------- phrases */
 
-const LEAD_FILLER_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|yes|yeah|yep|yup|ya|haan|sure|please|pls|can\s+you|could\s+you|would\s+you|will\s+you|we\s+(?:want|need|would\s+like|also\s+need|also\s+want)|i\s+(?:want|need|would\s+like)|let'?s|add|include|have|go\s+with|going\s+with|with|just|only|one\s+more\s+thing|forgot\s+to\s+(?:say|mention)|forgot|by\s+the\s+way|another\s+thing|also\s+add|and\s+also)\b[\s,:.-]*)+/i;
+const LEAD_FILLER_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|yes|yeah|yep|yup|ya|haan|sure|please|pls|(?:do\s+)?you\s+(?:want|need)|would\s+you\s+like|(?:should|shall|do)\s+we\s+(?:add|have|include|need)|can\s+you|could\s+you|would\s+you|will\s+you|we\s+(?:want|need|would\s+like|also\s+need|also\s+want)|i\s+(?:want|need|would\s+like)|let'?s|add|include|have|go\s+with|going\s+with|with|just|only|one\s+more\s+thing|forgot\s+to\s+(?:say|mention)|forgot|by\s+the\s+way|another\s+thing|also\s+add|and\s+also)\b[\s,:.-]*)+/i;
 const TRAIL_FILLER_RE = /(?:\s*[,.;!?]+|\s+(?:(?:is|are|will\s+be|would\s+be)\s+(?:fine|ok|okay|good|great|needed|required|necessary|enough|sufficient|perfect|alright|all\s+right)|for\s+now|at\s+launch|please|pls|thanks|thank\s+you|too|also|as\s+well|both|only\s+for\s+now|we\s+forgot\s+to\s+mention\s+it|right\s+now|as\s+of\s+now|in\s+the\s+first\s+(?:version|release|launch)|to\s+start\s+with|initially))+\s*$/i;
 
 /** The client's own words for what they want, without the yes/please/is-fine wrapping. */

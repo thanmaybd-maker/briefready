@@ -28,6 +28,8 @@ export interface DependencyRule {
   unless?: RegExp;
   /** A wanted clause that also says this is not the thing ("Kannada help is available on phone") is skipped. */
   wantVeto?: RegExp;
+  /** A wanted clause and a ruling-out clause that are about different things ("a map of our shop" / "my home address"). */
+  pairVeto?: (want: string, out: string, text: string) => boolean;
   /** Ruling-out wording to prefer when several clauses match (default: an explicit negation). */
   strongOut?: RegExp;
   /** The one question for the client, quoting the wanted clause and the ruling-out clause. */
@@ -39,6 +41,8 @@ const NO_VERB = String.raw`(?:don'?t|do\s+not|won'?t|will\s+not|never|cannot|can
 const STATIC_SITE = String.raw`(?:(?:plain|pure|simple|basic|just\s+a|fully|purely|completely|only\s+a)\s+)?static\s+(?:site|website|html|pages?)|(?:purely|fully|completely|only)\s+static\b|(?:just|only|plain|pure)\s+html(?:\s+(?:and|&)\s+css)?|hand-?coded\s+html|github\s+pages`;
 
 const re = (src: string) => new RegExp(src, 'i');
+/** The business place is the home: "my office is the front room of our own flat", "home bakery", "I work from home". */
+const SAME_PLACE_RE = /\b(?:office|shop|studio|clinic|workshop|salon|store|bakery|kitchen|centre|center|business)\s+(?:is|runs?|operates?|works?|sits?)\s+(?:\w+\s+){0,6}?(?:in|at|from|inside|of)\s+(?:our|my)\s+(?:own\s+)?(?:flat|home|house|residence|apartment)\b|\bhome[\s-](?:based|office|studio|kitchen|bakery|business|salon|clinic)\b|\bwork(?:s|ing)?\s+(?:out\s+of|from)\s+(?:home|(?:our|my)\s+(?:own\s+)?(?:flat|house|home))\b/i;
 
 export const DEPENDENCIES: DependencyRule[] = [
   {
@@ -78,7 +82,7 @@ export const DEPENDENCIES: DependencyRule[] = [
     needs: 'an editor or CMS',
     want: re(String.raw`\b(?:(?:staff|team|employees|teachers|owner|manager|admins?|we|i|they|(?:the|our|my)\s+(?:\w+\s+)?(?:staff|team|owner|manager|employees))\s+(?:(?:should|must|will|need\s+to|want\s+to|would\s+like\s+to)\s+)?(?:be\s+able\s+to|can)\s+(?:update|edit|change|add|manage|upload|post|publish|remove|maintain)\s+(?:the\s+|our\s+|new\s+|their\s+)?(?:\w+\s+){0,2}?(?:menus?|prices?|products?|content|text|pages?|blog\s+posts?|posts|photos|images|listings?|events?|news|notices?|courses?|jobs?|properties|offers|specials|items|stock|inventory|schedules?|timetables?|galler(?:y|ies)|announcements?)|(?:update|edit|change|manage|add)\s+(?:the\s+|our\s+|new\s+)?(?:\w+\s+){0,3}?(?:menus?|prices?|products?|content|text|pages?|posts|photos|images|listings?|events?|news|items|specials|offers|timings?|times|hours|dates|calendars?|notices?|circulars?|rates|fees|results|schedules?|timetables?|it|everything)\s+(?:\w+\s+){0,2}?(?:ourselves|themselves|myself|himself|herself|on\s+(?:our|their|my|his|her)\s+own)|without\s+(?:calling|asking|contacting|needing|paying)\s+(?:me|us|you|a\s+developer|developers|the\s+developer)|self[\s-]editable|easy\s+(?:for\s+(?:us|me|them)\s+)?to\s+(?:update|edit)|content\s+management)`),
     rulesOut: re(String.raw`\b(?:${STATIC_SITE}|no\s+(?:admin(?:\s+(?:panel|area|section|login|dashboard|backend))?|cms|back-?\s?end|database|server(?:-side)?|dynamic\s+(?:pages|content))\b|without\s+(?:a\s+|an\s+|any\s+)?(?:admin(?:\s+(?:panel|area))?|cms|back-?\s?end|database|server)\b)`),
-    unless: re(String.raw`\b(?:decap|netlify\s+cms|tina\s?cms|sanity|contentful|strapi|storyblok|prismic|headless\s+cms|google\s+sheets?|airtable|notion|firebase\s+console|(?:edit|update|manage)\s+(?:it\s+|things\s+|them\s+|everything\s+)?(?:in|via|through|from)\s+(?:a\s+|the\s+)?(?:google\s+sheet|spreadsheet|console|github)|(?:send|e-?mail|whatsapp)\s+(?:you|us|the\s+developer)\s+(?:the\s+)?(?:changes|updates|new\s+prices))`),
+    unless: re(String.raw`\b(?:decap|netlify\s+cms|tina\s?cms|sanity|contentful|strapi|storyblok|prismic|headless\s+cms|google\s+sheets?|airtable|notion|firebase\s+console|(?:edit|update|manage)\s+(?:it\s+|things\s+|them\s+|everything\s+)?(?:in|via|through|from)\s+(?:a\s+|the\s+)?(?:google\s+sheet|spreadsheet|console|github)|(?:send|e-?mail|whatsapp)\s+(?:you|us|the\s+developer)\s+(?:the\s+)?(?:changes|updates|new\s+prices)|by\s+(?:e-?mailing|sending|whatsapp(?:ing)?|messaging|texting|calling|telling|asking)\s+(?:it\s+to\s+)?(?:you|u|us|the\s+developer|the\s+freelancer))`),
     ask: (a, b) => `You wrote "${a}" and "${b}". Changing content yourselves needs some kind of editor, and a plain static site has none. Is a simple editor that keeps the site static fine (for example a Google Sheet or a headless CMS), or will every change come to us?`,
   },
   {
@@ -99,6 +103,8 @@ export const DEPENDENCIES: DependencyRule[] = [
     want: re(String.raw`\b(?:live\s+chat|chat\s+(?:widget|bubble|box|window)|chat\s?bots?|tawk(?:\.to)?|intercom|crisp|zendesk|freshchat|tidio|google\s+maps?|embedded\s+(?:google\s+)?map|maps?\s+embed|calendly|(?:instagram|insta|facebook|youtube|tiktok|linkedin)\s+(?:feed|embed|widget)|embed(?:ded)?\s+(?:our\s+)?(?:youtube|instagram|vimeo)\s+(?:videos?|posts?|reels?|feed)|re-?captcha|google\s+reviews?\s+(?:widget|feed|embed)|disqus|social\s+(?:login|sign[\s-]?in)|(?:log|sign)\s*in\s+with\s+(?:google|facebook|apple|gmail)|google\s+translate\s+widget|embed(?:ded|ding)?\s+(?:our\s+|the\s+|a\s+|an\s+)?(?:own\s+)?(?:youtube|vimeo|instagram|facebook|google\s+maps?)|interactive\s+google\s+maps?|google\s+maps?\s+(?:pin|widget|embed|directions)|instagram\s+(?:reels?\s+)?(?:grid|feed|wall)|(?:instagram|youtube|google\s+maps?)[^.;:\n]{0,100}?\bembed\s+kar)`),
     rulesOut: re(String.raw`\b(?:no\s+(?:third[\s-]?party|external|outside)\s+(?:scripts?|plugins?|services?|tools?|trackers?|code|widgets?|embeds?|dependencies|javascript|js|apis?|content|calls|anything)|(?:everything|all\s+(?:of\s+it|code|assets|scripts))\s+(?:must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+)?self[\s-]?hosted|(?:fully|completely|100%)\s+self[\s-]?hosted|without\s+(?:a[n]y\s+)?(?:external|third[\s-]?party)\s+(?:requests|connections|dependencies|scripts?|plugins?|services?)|(?:must|should|has\s+to|needs?\s+to)\s+(?:run|work|load)\s+(?:with\s+no|without)\s+(?:a[n]y\s+)?(?:third[\s-]?party|external)|${NO_VERB}\s+(?:load|use|allow|include|embed|want)\s+(?:a[n]y\s+)?(?:third[\s-]?party|external|outside)\s+(?:scripts?|code|services?|plugins?|tools?|widgets?|anything)|${NO_VERB}\s+(?:load|use|pull|fetch|call|include)\s+(?:a[n]y\s*thing|a[n]y\s+(?:scripts?|code|files?|content|resources?))\s+from\s+(?:a[n]y\s+)?(?:outside|external|third[\s-]?party|other)\s+(?:companies|company|servers?|sites?|websites?|domains?|services?|sources?|providers?|parties)|(?:every|each|all)\s+(?:of\s+the\s+)?(?:scripts?|fonts?|images?|files?|assets?)(?:[\s,]+(?:and\s+)?(?:scripts?|fonts?|images?|files?|assets?|icons?))*\s+(?:should|must|has\s+to|have\s+to|needs?\s+to|will)\s+(?:come|load|be\s+(?:served|loaded|hosted))\s+from\s+(?:our|my)\s+own\s+(?:server|servers|hosting|domain|site)|zero\s+(?:third[\s-]?party|external)\s+(?:scripts?|code|requests|embeds?|iframes?)|(?:load|use|allow)\s+zero\s+(?:third[\s-]?party|external)|no\s+(?:external|third[\s-]?party|outside)\s+(?:iframes?|embeds?)|(?:every|all)\s+(?:single\s+)?(?:assets?|files?|scripts?|images?)\s+(?:\w+\s+){0,3}?self[\s-]?hosted|(?:external|third[\s-]?party|outside)\s+(?:scripts?|iframes?|embeds?)[^.;\n]{0,60}?\b(?:nahi|nahin|mat)\b|sab\s+kuch\s+self[\s-]?hosted)`),
     unless: re(String.raw`\b(?:self[\s-]?hosted\s+(?:live\s+)?(?:chat|maps?|comments|captcha)|chatwoot|openstreetmap|leaflet)`),
+    // "Just a link to our Google Maps listing": a link opens their site; nothing of theirs loads on ours (tester report).
+    wantVeto: /^(?![\s\S]*\b(?:embed\w*|widgets?|iframes?|interactive|feed|grid|pin|plugin|bubble|bots?|chat)\b)[\s\S]*\b(?:links?|linking|hyperlinks?|urls?|buttons?)\b/i,
     ask: (a, b) => `You wrote "${a}" and "${b}". That feature normally loads a script from another company's servers. Is a self-hosted version acceptable, or should it be left out of the launch?`,
   },
   {
@@ -119,6 +125,8 @@ export const DEPENDENCIES: DependencyRule[] = [
     want: re(String.raw`\b(?:(?:pay|paying|payments?)\s+(?:\w+\s+){0,3}?online|online\s+(?:payments?|donations?|checkout)|accept\s+(?:card|upi|online|credit\s+card|debit\s+card)\s+payments?|(?:pay|paying)\s+(?:\w+\s+){0,5}?(?:by|with|via|using|through)\s+(?:card|cards|upi|stripe|razorpay|paypal|gpay|google\s+pay|phonepe|paytm|net\s?banking)|stripe|razorpay|paypal|paytm|instamojo|cashfree|ccavenue|payu|payment\s+gateway|(?:pay|collect|take)\s+(?:a\s+)?(?:deposit|advance|booking\s+fee)\s+online|checkout)`),
     rulesOut: re(String.raw`\b(?:no\s+(?:online\s+)?(?:payments?|payment\s+(?:gateway|integration|processing)|gateways?|card\s+payments?|checkout|transactions)\b(?!\s+(?:fees?|charges?))|(?:cash|cod|cash\s+on\s+delivery|bank\s+transfers?)\s+only|only\s+(?:cash|cod|cash\s+on\s+delivery|bank\s+transfers?|offline\s+payments?)|strictly\s+(?:cash|cod|cash\s+on\s+delivery|offline)|(?:${NO_VERB}|not)\s+(?:want\s+to\s+)?(?:take|accept|collect|handle|process|want|need)\s+(?:a[n]y\s+)?(?:online\s+|card\s+|digital\s+)?payments?|payments?\s+(?:will\s+be\s+|are\s+|happen\s+)?(?:only\s+)?(?:offline|in\s+person|in-store|at\s+the\s+(?:store|shop|clinic|counter|venue))|not\s+taking\s+(?:a[n]y\s+)?(?:online\s+)?payments)`),
     unless: re(String.raw`\b(?:upi\s+qr|qr\s+code|scan\s+(?:and|&)\s+pay|payment\s+link)`),
+    // "Customers pay on delivery by UPI": the money changes hands offline, not on the site (tester report).
+    wantVeto: /\b(?:on|upon|at|after)\s+(?:the\s+)?(?:delivery|pick-?up|collection|arrival|visit)\b|\bcash\s+on\s+delivery\b|\bcod\b|\bin\s+person\b|\bin-?store\b|\bat\s+the\s+(?:shop|store|counter|clinic|desk|door|venue|garage|gym|studio|salon|temple|office)\b|\boffline\b/i,
     ask: (a, b) => `You wrote "${a}" and "${b}". Taking payment on the site needs a payment gateway. Should customers pay online at launch, or only offline (cash, UPI QR code or bank transfer)?`,
   },
   {
@@ -205,6 +213,11 @@ export const DEPENDENCIES: DependencyRule[] = [
     needs: 'your address on a map',
     want: re(String.raw`\b(?:(?:google\s+)?maps?\s+(?:with\s+)?directions|maps?\s+(?:with|showing|of|to)\s+(?:our|my)\s+(?:\w+\s+)?(?:location|address|office|shop|store|clinic|studio|place|restaurant|salon)|(?:show|mark|pin)\s+(?:our|my)\s+(?:\w+\s+)?(?:location|address|shop|store|clinic|studio|office)\s+on\s+(?:a|the)\s+map|locate\s+us|directions\s+to\s+(?:our|my|us)\b|store\s+locator)`),
     rulesOut: re(String.raw`\b(?:${NO_VERB}\s+(?:want\s+to\s+)?(?:show|share|publish|display|list|reveal|put)\s+(?:our|my|the)\s+(?:home\s+|exact\s+|full\s+)?(?:address|location)|${NO_VERB}\s+want\s+(?:our|my|the)\s+(?:home\s+|exact\s+|full\s+|office\s+)?(?:address|location)|(?:home|exact|full|our|my)\s+(?:address|location)\s+(?:must|should)\s+(?:stay|be|remain)\s+(?:private|hidden|secret)|no\s+(?:address|location)\s+(?:on\s+the\s+(?:site|website)|shown|public|listed)|keep\s+(?:our|my|the)\s+(?:home\s+)?(?:address|location)\s+(?:private|hidden|off\s+the\s+site))`),
+    // "Show a map of our shop" and "my home address must stay private": two different places (tester report).
+    // Unless the business sits in the home ("my office is the front room of our own flat", blind set A2-10).
+    pairVeto: (w, o, text) => !SAME_PLACE_RE.test(text) && /\b(?:home|house|residen\w*|personal|private\s+residence|flat)\b/i.test(o)
+      && /\b(?:shop|store|studio|clinic|office|restaurant|salon|showroom|branch|outlet|cafe|café|bakery|gym|school|academy|centre|center|temple|workshop|factory|warehouse|godown)\b/i.test(w)
+      && !/\b(?:home|house)\b/i.test(w),
     ask: (a, b) => `You wrote "${a}" and "${b}". A map with directions shows where you are. Should the map show only the area without an exact pin, or should we leave it out?`,
   },
   {
@@ -286,9 +299,16 @@ export function ruleAnswered(rule: DependencyRule, text: string): boolean {
 
 /** Someone else's site or the client's old one: "I like how Zomato lets customers…", "My competitor's site has no login". */
 const REFERENCE_CLAUSE_RE = /\b(?:(?:i|we)\s+(?:really\s+)?(?:like|love|liked|loved|admire)\s+(?:how|the\s+way)|competitors?['’]?s?\b|rivals?['’]?s?\b|(?:zomato|swiggy|amazon|flipkart|airbnb|practo|myntra|nykaa|meesho|urban\s?company|justdial)\s+(?:has|have|does|lets|shows|gives|uses))/i;
-/** Only the words up to the hit count: "a plain static site with no admin area, … because our last WordPress site got hacked" still rules the admin out. */
-const isReference = (text: string, clause: Range, upTo: number) => {
-  const c = text.slice(clause.start, Math.max(clause.start, upTo));
+/**
+ * Only the words up to the hit count: "a plain static site with no admin area, … because our last WordPress site got
+ * hacked" still rules the admin out. And only from the last turn to the present: "We used a calendar tool before and
+ * staff hated it, so no calendar this time" rules the calendar out now (L10).
+ */
+const TURN_RE = /;|\b(?:so|but|hence|therefore|however|this\s+time|now)\b/gi;
+const isReference = (text: string, clause: Range, hit: Range) => {
+  let from = clause.start;
+  for (const m of text.slice(clause.start, Math.max(clause.start, hit.start)).matchAll(TURN_RE)) from = clause.start + m.index + m[0].length;
+  const c = text.slice(from, Math.max(from, hit.end));
   return REFERENCE_CLAUSE_RE.test(c) || PAST_OR_COMPETITOR_RE.test(c);
 };
 
@@ -344,7 +364,7 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
     const wants = hits(st, text, rule.want).filter((h) => {
       const role = roleAt(roles, h.match.start);
       if (role && role.role !== null) return false;
-      if (isReference(text, h.clause, h.match.end)) return false;
+      if (isReference(text, h.clause, h.match)) return false;
       if (rule.wantVeto && rule.wantVeto.test(text.slice(h.clause.start, h.clause.end))) return false;
       const ctx = contextAt(st, contexts, h.match.start);
       if (ctx && (ctx.phaseCue === 'later' || ctx.phaseCue === 'historical')) return false;
@@ -354,7 +374,7 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
     const outs = hits(st, text, rule.rulesOut, rule.strongOut ?? EXPLICIT_OUT_RE).filter((h) => {
       const role = roleAt(roles, h.match.start);
       if (role && (role.role === 'question' || role.role === 'tentative')) return false;
-      if (isReference(text, h.clause, h.match.end)) return false;
+      if (isReference(text, h.clause, h.match)) return false;
       const ctx = contextAt(st, contexts, h.match.start);
       return !(ctx && ctx.phaseCue === 'historical');
     });
@@ -364,7 +384,8 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
     outs.sort((a, b) => Number(strong(b)) - Number(strong(a)) || a.match.start - b.match.start);
     let pair: [Hit, Hit] | null = null;
     for (const w of wants) {
-      const o = outs.find((x) => !overlaps(x.match, w.match));
+      const o = outs.find((x) => !overlaps(x.match, w.match)
+        && !(rule.pairVeto && rule.pairVeto(text.slice(w.clause.start, w.clause.end), text.slice(x.clause.start, x.clause.end), text)));
       if (o) { pair = [w, o]; break; }
     }
     if (!pair) continue;

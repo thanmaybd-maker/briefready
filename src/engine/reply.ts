@@ -15,6 +15,7 @@ import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
 import {
   type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
   inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, isSpeedRequirement, itemAroundCue, lastCorrectedMoney,
+  PENDING_RE, CONSIDER_LATER_RE, HANDOVER_RE, STRICT_LAUNCH_RE,
   leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
   CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE,
 } from './reply-read';
@@ -338,6 +339,8 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   const bareYes = isBareYes(s);
   const delegating = DELEGATE_RE.test(s);
   if (/^(?:(?:oh|and|so)\s+)?(?:we|i)\s+forgot\b/i.test(s)) return [];
+  // "For the domain question", "Regarding your second point": a lead-in that names the question, not an answer.
+  if (/^\W*(?:(?:and|so|also|now|ok(?:ay)?)\s+)?(?:for|regarding|re|about|on|as\s+for|coming\s+to|with\s+regard\s+to)\s+(?:the\s+|your\s+|that\s+)?(?:[\w-]+\s+){0,3}?(?:question|point|query|part|bit)s?\W*$/i.test(s)) return [];
   if (!bound && !bareYes) {
     const lex = lexicalQuestion(cleanPhrase(s), ctx.qs);
     if (lex) { bound = lex; how = 'lexical'; }
@@ -442,8 +445,11 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   // Dates
   const date = findDates(s, ctx.now)[0];
   if (date) {
-    if (isHandoffClause(s) || /\b(?:photos?|images?|logos?|copy|content|text|footage|videos?)\b/i.test(s) && !LAUNCH_WORDS_RE.test(s)) {
-      const d: DecisionKey = /\b(?:photos?|images?|logos?|footage|videos?|brand)\b/i.test(s) ? 'assets' : 'content';
+    if (isHandoffClause(s) || (HANDOVER_RE.test(s) && !STRICT_LAUNCH_RE.test(s)) || /\b(?:photos?|images?|logos?|copy|content|text|footage|videos?)\b/i.test(s) && !LAUNCH_WORDS_RE.test(s)) {
+      const photo = /\b(?:photos?|images?|pics?|pictures?|shots?|logos?|footage|videos?|brand|banners?)\b/i;
+      const sent = sentenceRanges(ctx.text, line.bodyStart, line.end).find((x) => fr.start >= x.start && fr.start < x.end);
+      const d: DecisionKey = qDecision === 'assets' || qDecision === 'content' ? qDecision
+        : photo.test(s) || (sent ? photo.test(ctx.text.slice(sent.start, sent.end)) : false) ? 'assets' : 'content';
       return [tentative({ decision: d, role: 'value', value: valueFrom(fr), range, item: tokens(s).join(' '), relation: INCLUDE, reason: 'The client says when they will hand this over.', qid: qidFor(d, true) })];
     }
     if (want === 'deadline' || LAUNCH_WORDS_RE.test(s) || tokens(s.replace(date.text, '')).length <= 1) {
@@ -485,11 +491,17 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
 
   // Later
   const later = findLaterCue(s);
-  if (later && !later.conditional && !later.timing) {
+  // "A recipe blog we could consider next year": a time word next to a feature is when the feature comes, not the launch.
+  const itemLater = Boolean(later && later.timing && !later.conditional && !STRICT_LAUNCH_RE.test(s)
+    && engineItems(s, ctx.now).some((i) => i.kind !== 'exclusion' && ['features', 'pages', 'integrations'].includes(i.decision)));
+  if (later && !later.conditional && (!later.timing || itemLater)) {
     const around = itemAroundCue(s, later);
     const items = engineItems(around || s, ctx.now).filter((i) => i.kind !== 'exclusion');
     const eng = items[0];
-    const item = capitalise(cleanPhrase(eng && around ? around : around || (bound?.text ? (engineItems(bound.text, ctx.now)[0]?.text ?? '') : '')));
+    // "4. Not now" to "Do you want a wishlist?": the deferred thing is the item the question names, not the question.
+    const asked = bound?.text ? engineItems(bound.text, ctx.now).filter((i) => i.kind !== 'exclusion') : [];
+    const askedItem = asked.find((i) => ['features', 'pages', 'integrations'].includes(i.decision)) ?? asked[0];
+    const item = capitalise(cleanPhrase(eng && around ? around : around || (askedItem ? askedItem.value : '')).replace(/^(?:a|an|the)\s+(?=\S)/i, ''));
     if (item && /[\p{L}]/u.test(item)) {
       const d: DecisionKey = eng && ['deliverable', 'pages', 'features', 'integrations'].includes(eng.decision) ? eng.decision
         : qDecision && ['deliverable', 'pages', 'features', 'integrations'].includes(qDecision) ? qDecision : 'features';
@@ -740,7 +752,22 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
           if (h) hedge = h.text;
         }
       }
-      const why = si >= 0 ? sentenceDoubt(replyText, sentences, si, lc.cand, hedge) : null;
+      let why = si >= 0 ? sentenceDoubt(replyText, sentences, si, lc.cand, hedge) : null;
+      // "Gift vouchers we can think about after Diwali": later, and only to be considered. Read in the clause itself:
+      // "Need it live before 1 Feb, Hindi baad mein dekhenge" keeps the date (cross-model read-back, re-score).
+      const consider = !why && lc.cand.role !== 'remove' ? CONSIDER_LATER_RE.exec(lc.frag.text) : null;
+      if (consider) why = lc.cand.role === 'defer' ? `Only to be considered later ("${consider[0]}"), so it is shown as later but not confirmed.`
+        : `Only being considered ("${consider[0]}"), so it is shown but not applied.`;
+      // "Banner photos are shot, but the logo hasn't been sent yet", "Domain abhi tak book nahi hua": a status that is
+      // still pending answers nothing yet. It doubts its own clause, and a clause of the same sentence about the same
+      // decision; "Budget 50k, but the domain isn't booked yet" keeps the budget (cross-model read-back).
+      if (!why && si >= 0 && !['remove', 'defer'].includes(lc.cand.role)) {
+        const own = PENDING_RE.exec(lc.frag.text);
+        const pendingFrag = own ? null : fragInfo.find((fi) => fi.frag !== lc.frag && fi.frag.start >= sentences[si]!.start && fi.frag.start < sentences[si]!.end
+          && PENDING_RE.test(fi.frag.text) && (fi.cands.length === 0 || fi.cands.some((x) => x.decision === lc.cand.decision)));
+        const p = own ?? (pendingFrag ? PENDING_RE.exec(pendingFrag.frag.text) : null);
+        if (p) why = `Still pending ("${p[0]}"), so it is shown but not applied.`;
+      }
       if (why) lc.cand = { ...lc.cand, origRole: lc.cand.role, role: 'unclear', reason: why };
     }
     // "budget is 40k. Actually make it 45k": a clause that opens by taking back the one before settles on the later amount.
