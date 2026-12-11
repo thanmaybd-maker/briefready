@@ -15,6 +15,42 @@ interface DeviceCheckPanelProps {
 const fmtMb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 const fmtSec = (ms: number | undefined) => (ms === undefined ? '—' : `${(ms / 1000).toFixed(1)} s`);
 
+/**
+ * Formats the Device check export filename as `briefready-device-check-<commit>-<yyyymmdd-hhmm>.json`
+ * using the build commit suffix and UTC completion timestamp.
+ */
+export function deviceCheckFileName(result: BenchResult, now: Date = new Date()): string {
+  const rawCommit = result.build.includes('@') ? result.build.split('@').slice(1).join('@') : result.build;
+  const commit = rawCommit.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'local';
+  const parsed = new Date(result.finishedAt || result.startedAt);
+  const dt = Number.isNaN(parsed.getTime()) ? now : parsed;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp =
+    `${dt.getUTCFullYear()}${pad(dt.getUTCMonth() + 1)}${pad(dt.getUTCDate())}-` +
+    `${pad(dt.getUTCHours())}${pad(dt.getUTCMinutes())}`;
+  return `briefready-device-check-${commit}-${stamp}.json`;
+}
+
+function downloadJsonFile(filename: string, content: string): boolean {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return false;
+  }
+  try {
+    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
   const [settings, setSettings] = useState<BenchSettings>('round3');
   const [clearCache, setClearCache] = useState(false);
@@ -23,7 +59,7 @@ export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
   const [result, setResult] = useState<BenchResult | null>(null);
   const [unavailableError, setUnavailableError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [copiedKey, setCopiedKey] = useState<'json' | 'summary' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'json' | 'summary' | 'download' | null>(null);
   const [manualCopy, setManualCopy] = useState<{ label: string; text: string } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -99,6 +135,19 @@ export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
     } else {
       setCopiedKey(null);
       setManualCopy({ label, text });
+    }
+  };
+
+  const handleDownloadJson = () => {
+    if (!result) return;
+    const text = JSON.stringify(result, null, 2);
+    const filename = deviceCheckFileName(result);
+    if (downloadJsonFile(filename, text)) {
+      setManualCopy(null);
+      setCopiedKey('download');
+    } else {
+      setCopiedKey(null);
+      setManualCopy({ label: 'JSON results', text });
     }
   };
 
@@ -269,6 +318,13 @@ export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
               onClick={() => void handleCopy('json')}
             >
               {copiedKey === 'json' ? '✓ Copied JSON' : 'Copy results (JSON)'}
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              onClick={handleDownloadJson}
+            >
+              {copiedKey === 'download' ? '✓ Downloaded JSON' : 'Download JSON'}
             </button>
             <button
               type="button"

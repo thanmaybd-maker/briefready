@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BenchUnavailableError, type BenchResult } from '../ai/bench';
 import { AiStatus } from './AiStatus';
-import { DeviceCheckPanel } from './DeviceCheckPanel';
+import { DeviceCheckPanel, deviceCheckFileName } from './DeviceCheckPanel';
 
 function sampleResult(overrides: Partial<BenchResult> = {}): BenchResult {
   return {
@@ -136,5 +136,45 @@ describe('Improvement 3 — Device check UI', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Start' }));
     expect(await screen.findByText('No WebAssembly support in this browser.')).toBeTruthy();
+  });
+
+  it('formats Device check JSON filename and downloads exact BenchResult JSON (B6)', async () => {
+    const user = userEvent.setup();
+    const withCommit = sampleResult({
+      build: 'briefready-production@17c3a9f045db',
+      finishedAt: '2026-12-12T01:05:00Z',
+    });
+    expect(deviceCheckFileName(withCommit)).toBe('briefready-device-check-17c3a9f045db-20261212-0105.json');
+    expect(deviceCheckFileName(sampleResult())).toBe('briefready-device-check-production-20261210-0100.json');
+
+    window.__briefReadyBenchRunner = vi.fn(async () => withCommit);
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    let capturedBlob: Blob | null = null;
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      capturedBlob = blob;
+      return 'blob:mock-device-check';
+    });
+    URL.revokeObjectURL = vi.fn();
+    let clickedDownload = '';
+    const origClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function mockClick() {
+      clickedDownload = this.download;
+    };
+
+    try {
+      render(<DeviceCheckPanel onClose={vi.fn()} />);
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      await waitFor(() => expect(screen.getByText('Device check complete.')).toBeTruthy());
+
+      await user.click(screen.getByRole('button', { name: 'Download JSON' }));
+      expect(clickedDownload).toBe('briefready-device-check-17c3a9f045db-20261212-0105.json');
+      expect(capturedBlob).toBeTruthy();
+      expect(await capturedBlob!.text()).toBe(JSON.stringify(withCommit, null, 2));
+    } finally {
+      HTMLAnchorElement.prototype.click = origClick;
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 });
