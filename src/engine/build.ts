@@ -8,6 +8,7 @@ import type {
   BriefField, ChecklistItem, LaterValue, ClauseContext, ClauseReading, ClientQuestion, DecisionKey, DecisionStatus, DocText, Finding, GroundingReport, Label, ReplyDoc, Review, SourceSpan,
 } from './types';
 import { DECISIONS, DISPLAY_ORDER, META } from './lexicon';
+import { dependencyQuestion } from './dependencies';
 import { shortName } from './interpret';
 
 /** The client message stays short; further open points wait in reserve and move up as these are settled. */
@@ -23,7 +24,7 @@ function isPaymentFeature(f: Finding): boolean {
 }
 
 function isAbstained(f: Finding): boolean {
-  return Boolean(f.abstainedCategory && !f.userConfirmed);
+  return Boolean((f.abstainedCategory || f.tentativeFiling) && !f.userConfirmed);
 }
 
 /** A finding the person dismissed, or a later reply settled: it stays as history but no longer counts. */
@@ -35,7 +36,7 @@ function isRetired(f: Finding): boolean {
 export function hasInvalidConfirmedRelation(f: Finding): boolean {
   if (f.kind === 'missing' || isRetired(f) || f.userConfirmed) return false;
   if (f.label !== 'confirmed') return false;
-  if (f.abstainedCategory) return true;
+  if (f.abstainedCategory || f.tentativeFiling) return true;
   if (f.relation?.phase === 'historical' || f.relation?.ambiguous) return true;
   if (f.decision === 'budget' && f.relation?.monetaryRole !== 'project_price') return true;
   if (f.decision === 'deadline' && f.relation?.milestoneRole !== 'launch') return true;
@@ -383,6 +384,7 @@ function abstainedQuestionFor(f: Finding, quotes: string[]): string {
   if (FORMAT_QUALIFIER_RE.test(q.trim())) {
     return `You wrote "${q}". Which output, file, or artifact must be ${q}?`;
   }
+  if (f.tentativeFiling) return `You wrote "${q}". I filed this under ${META[f.decision].title}. Is that right, and is it needed at launch?`;
   return `You wrote "${q}". Which part of the project does this apply to, and is it required for this release?`;
 }
 
@@ -403,6 +405,10 @@ function questionFor(f: Finding, quotes: string[]): string {
       return `You mentioned ${list}. Which one is correct?`;
     }
     case 'tension':
+      if (f.dependency) {
+        const dq = dependencyQuestion(f, quotes);
+        if (dq) return dq;
+      }
       if (f.decision === 'deadline') return `You wrote "${quotes[0]}" and "${quotes[1]}". When will the text be ready, and is the launch date fixed?`;
       if (/how users access/i.test(f.reason)) {
         return `You wrote "${quotes[0]}" and "${quotes[1]}". How should users access this without a login (for example via a private link or magic link)?`;

@@ -15,7 +15,7 @@ import { META } from './lexicon';
 import {
   type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
   inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, itemAroundCue, leadingAffirm, overlapCount,
-  parseLines, readExclusion, splitFragments, tokens, DELEGATE_RE, LAUNCH_WORDS_RE,
+  parseLines, readExclusion, readPolarObject, splitFragments, tokens, DELEGATE_RE, LAUNCH_WORDS_RE,
 } from './reply-read';
 import type {
   ChangeKind, Conversation, DecisionKey, DocText, Draft, EditChoice, Finding, FindingRelation, Label, ReplyAnalysis, ReplyChange,
@@ -132,10 +132,87 @@ const REQUEST_VERB_ANY = /\b(?:(?:also|please|pls)\s+(?:add|include|need|want)|c
 const SUBJECT_LEAD = /^(?:(?:the\s+)?(?:[\w-]+\s+){0,3}?(?:should|must|can|will|need(?:s)?\s+to|want(?:s)?\s+to)\s+(?:also\s+)?(?:get|have|see|be\s+able\s+to|include|show)\s+)/i;
 const SELF_LEAD = /^(?:(?:we|i)\s+(?:will|'ll|shall|can|would)\s+)/i;
 
+/** "Phase 1:", "Stage one -", "V1:", "Launch:" in front of an item: a launch label, not part of the item's name. */
+const LAUNCH_LABEL_RE = /^(?:(?:phase|stage|release|milestone|version)\s*(?:#|no\.?\s*)?(?:1|one|i|a)|v1|mvp|launch|first\s+(?:phase|version|release|launch)|initial\s+(?:version|release|launch))\s*(?:[:\-–—)]+|\.(?=\s))\s*/i;
+
 function valueFrom(fr: Fragment): string {
-  let t = cleanPhrase(fr.text).replace(SUBJECT_LEAD, '').replace(SELF_LEAD, '');
+  let t = cleanPhrase(fr.text).replace(LAUNCH_LABEL_RE, '').replace(SUBJECT_LEAD, '').replace(SELF_LEAD, '');
   t = t.replace(/^(?:(?:a|an|the|some)\s+)/i, '').replace(/[.!?]+$/g, '').trim();
   return capitalise(t || fr.text.trim());
+}
+
+/* ------------------------------------------------------------------------- picking a date by reference */
+
+interface DateOption { text: string; iso: string; start: number; segment: string }
+
+/** The calendar dates the review holds as open alternatives for the deadline, in the order the request gives them. */
+function dateOptions(review: Review, now: Date): DateOption[] {
+  const found: { text: string; iso: string; start: number; end: number }[] = [];
+  const seen = new Set<string>();
+  for (const f of liveFindings(review, 'deadline')) {
+    if (f.kind !== 'conflict' && f.kind !== 'alternative') continue;
+    for (const sp of f.spans) {
+      if (sp.doc !== 'request') continue;
+      const hit = findDates(sp.text, now).find((d) => d.certainDay && !d.isRange && !d.isRelativeOffset);
+      if (!hit || seen.has(hit.iso)) continue;
+      seen.add(hit.iso);
+      found.push({ text: hit.text, iso: hit.iso, start: sp.start, end: sp.end });
+    }
+  }
+  found.sort((a, b) => a.start - b.start);
+  // The words that belong to a date run from the end of the one before it (or the clause start) to the next date.
+  return found.map((o, i) => {
+    let a = o.start;
+    while (a > 0 && a > (found[i - 1]?.end ?? 0) && !/[,;.!?\n]/.test(review.request[a - 1]!)) a--;
+    let b = o.end;
+    while (b < review.request.length && b < (found[i + 1]?.start ?? review.request.length) && !/[,;.!?\n]/.test(review.request[b]!)) b++;
+    return { text: o.text, iso: o.iso, start: o.start, segment: review.request.slice(a, b) };
+  });
+}
+
+type DateRef =
+  | { by: 'other' }
+  | { by: 'time'; which: 'earlier' | 'later' }
+  | { by: 'order'; which: 'first' | 'second' | 'third' | 'last' }
+  | { by: 'words'; words: string[] };
+
+const REF_NOUN = '(?:one|date|dates|option|deadline|launch\\s+date)';
+const ORDER_WORDS: Record<string, 'first' | 'second' | 'third' | 'last'> = { first: 'first', '1st': 'first', former: 'first', second: 'second', '2nd': 'second', third: 'third', '3rd': 'third', last: 'last', latter: 'last' };
+const REF_GENERIC = new Set(['date', 'dates', 'one', 'deadline', 'real', 'right', 'correct', 'actual', 'final', 'proper', 'official', 'new', 'old', 'original', 'exact', 'main', 'real', 'true', 'earlier', 'later']);
+const REF_VERB = '(?:go(?:ing)?\\s+with|use|take|pick|choose|select|stick\\s+(?:to|with)|keep|let\'?s\\s+(?:go\\s+with|use|do|take)|we\\s+(?:will|\'ll)\\s+(?:go\\s+with|use)|going\\s+for|go\\s+for)';
+
+/** "the later date", "the second one", "the event date", "go with the Diwali one": which of the open dates the clause points at. */
+function readDateReference(s: string): DateRef | null {
+  const t = s.toLowerCase().replace(/[’‘]/g, "'");
+  if (new RegExp(`\\b(?:the\\s+)?other\\s+${REF_NOUN}\\b`).test(t)) return { by: 'other' };
+  const time = new RegExp(`\\b(?:the\\s+)?(earlier|earliest|sooner|soonest|later|latest)\\s+${REF_NOUN}\\b|\\b${REF_VERB}\\s+(?:the\\s+)?(earlier|earliest|sooner|soonest|later|latest)\\s*[.!]*$`).exec(t);
+  if (time) return { by: 'time', which: /^(?:earlier|earliest|sooner|soonest)$/.test((time[1] ?? time[2])!) ? 'earlier' : 'later' };
+  const order = new RegExp(`\\b(?:the\\s+)?(first|second|third|1st|2nd|3rd|last)\\s+${REF_NOUN}\\b|\\b(?:the\\s+)?(former|latter)\\b`).exec(t);
+  if (order) return { by: 'order', which: ORDER_WORDS[(order[1] ?? order[2])!]! };
+  const named = new RegExp(`\\b(?:the|that|this|your|our|my)\\s+((?:[\\p{L}\\p{N}'-]+\\s+){0,3}?)${REF_NOUN}\\b`, 'u').exec(t)
+    ?? new RegExp(`\\b${REF_VERB}\\s+(?:the|that|this|your|our|my)\\s+([\\p{L}\\p{N}'-]+(?:\\s+[\\p{L}\\p{N}'-]+)?)\\s*[.!]*$`, 'u').exec(t);
+  if (named) {
+    const words = tokens(named[1] ?? '').filter((w) => !REF_GENERIC.has(w));
+    return { by: 'words', words };
+  }
+  return null;
+}
+
+/** The open date the reference picks, 'ambiguous' when it names none or several, null when it is not about these dates. */
+function pickDate(ref: DateRef, options: DateOption[]): DateOption | 'ambiguous' | null {
+  if (ref.by === 'other') return 'ambiguous';
+  if (ref.by === 'time') {
+    const sorted = [...options].sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0));
+    return ref.which === 'earlier' ? sorted[0]! : sorted[sorted.length - 1]!;
+  }
+  if (ref.by === 'order') {
+    const i = ref.which === 'last' ? options.length - 1 : ref.which === 'first' ? 0 : ref.which === 'second' ? 1 : 2;
+    return options[i] ?? 'ambiguous';
+  }
+  if (!ref.words.length) return 'ambiguous';
+  const hits = options.filter((o) => overlapCount(ref.words, tokens(o.segment)) > 0);
+  if (hits.length === 1) return hits[0]!;
+  return hits.length > 1 ? 'ambiguous' : null;
 }
 
 /** Reads one clause into candidates (usually zero or one). `numbered` is the question its line number points at. */
@@ -182,6 +259,26 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   }
   if (delegating && !/\d/.test(s)) return [];
 
+  // A pick by reference ("go with the event date", "the later date", "the second one") among dates the request left open.
+  if (!findDates(s, ctx.now).length && !findMoney(s).length && (want === undefined || want === 'deadline')) {
+    const ref = readDateReference(s);
+    const options = ref ? dateOptions(ctx.review, ctx.now) : [];
+    const picked = ref && options.length >= 2 ? pickDate(ref, options) : null;
+    if (picked) {
+      const cleaned = capitalise(cleanPhrase(s).replace(/[.!?]+$/g, ''));
+      if (picked === 'ambiguous') {
+        return [{
+          decision: 'deadline', role: 'unclear', value: cleaned, range, item: 'deadline', relation: LAUNCH_DATE, qid: qidFor('deadline', false),
+          reason: `"${cleaned}" points at one of the ${options.length} dates in the request, but not clearly which.`,
+        }];
+      }
+      return [tentative({
+        decision: 'deadline', role: 'value', value: `${picked.text} (${picked.iso})`, range, item: 'deadline', relation: LAUNCH_DATE, scalar: picked.iso,
+        reason: `The client picks ${picked.text} by reference ("${cleaned}").`, qid: qidFor('deadline', false),
+      })];
+    }
+  }
+
   // Money
   const money = findMoney(s).find((m) => m.role === 'project_price' || want === 'budget' || /^\s*$/.test(s.replace(m.text, '').replace(/[\s.,!:-]|(?:total|only|approx|about|around|budget|is|of|rs|inr)\b/gi, '')));
   if (money && !(money.role === 'turnover' || money.role === 'installment' || money.role === 'operating_cost')) {
@@ -208,6 +305,22 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
         reason: firm ? `The client gives ${date.text} as the launch date.` : `"${date.text}" is not one exact date.`, qid: qidFor('deadline', false), scalar: date.iso,
       };
       return [tentative(c)];
+    }
+  }
+
+  // "Yes to reviews", "yes for the blog": the client agrees to a named item, so the item is the value, not the preposition.
+  const polarObj = delegating ? null : readPolarObject(s);
+  if (polarObj) {
+    const target = numbered ?? lexicalQuestion(polarObj, ctx.qs, 1) ?? (solo.length === 1 ? solo[0] : undefined);
+    const ei = engineItems(polarObj, ctx.now).find((i) => i.kind !== 'exclusion' && i.decision !== 'exclusions');
+    const asked = target ? questionDecision(target, 'text') : undefined;
+    const d: DecisionKey | undefined = ei?.decision ?? (asked && asked !== 'deadline' && asked !== 'budget' && asked !== 'exclusions' ? asked : undefined);
+    const value = capitalise(cleanPhrase(polarObj));
+    if (d && d !== 'deadline' && d !== 'budget' && tokens(value).length > 0) {
+      return [tentative({
+        decision: d, role: 'value', value, range, item: tokens(value).join(' '), relation: INCLUDE, forLaunchOnly: false,
+        reason: target?.text ? `Yes to "${target.text}".` : `The client says yes to "${value}".`, qid: target?.id,
+      })];
     }
   }
 
@@ -469,9 +582,9 @@ function relationFor(ch: ReplyChange): FindingRelation {
   if (ch.decision === 'deadline') return LAUNCH_DATE;
   if (ch.decision === 'budget') return PROJECT_PRICE;
   if (ch.kind === 'removes') return { polarity: 'exclude', phase: 'current' };
-  if (ch.kind === 'defers') return { polarity: 'include', phase: 'later' };
-  const base: FindingRelation = INCLUDE;
-  return /\b(?:payments?|checkout|gateway|upi|cards?)\b/i.test(ch.after.value ?? '') && ch.decision === 'features' ? { ...base, userPaymentEvidence: true } : base;
+  const evidence = /\b(?:payments?|checkout|gateway|upi|cards?)\b/i.test(ch.after.value ?? '') && ch.decision === 'features' ? { userPaymentEvidence: true } : {};
+  if (ch.kind === 'defers') return { polarity: 'include', phase: 'later', ...evidence };
+  return { ...INCLUDE, ...evidence };
 }
 
 /* ----------------------------------------------------------------------------------------- apply */

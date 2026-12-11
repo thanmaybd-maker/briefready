@@ -16,6 +16,7 @@ import {
 import { buildScopeIndex, hasRealHedge, isLaterTrap, scopedPieces, scopeFor, type ScopeIndex } from './scope';
 import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, type Structure } from './segment';
 import { buildClauseContexts, finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
+import { dependencyTensions } from './dependencies';
 
 const ACCEPTANCE_RE = new RegExp(STATEMENT_PATTERNS.find((p) => p.decision === 'acceptance')!.re.source, 'i');
 const HEDGE_ONE = new RegExp(HEDGE_RE.source, 'i');
@@ -33,6 +34,35 @@ function hedgeReason(hedgeText: string, fallback: string): string {
  * the sentence also doubts it ("… but nothing is decided"); "The board wants a fee page" is the client's
  * organisation asking, so it stands.
  */
+/**
+ * "Live for Diwali on 1 November, though my brother says the launch event is on 15 November so I am not sure which":
+ * a sentence that names two or more calendar dates for the launch and says the client does not know which is right.
+ * Every date in it is a candidate for the deadline, so an event-style lead ("the launch event is on") must not hide
+ * one of them; the dates then meet in the ordinary conflict check. One date, or no doubt, reads as before.
+ */
+const WHICH_DOUBT_RE = /\b(?:(?:not\s+(?:so\s+|really\s+|quite\s+)?(?:sure|certain)|unsure|undecided|confused|(?:do\s+not|don['’]?t)\s+know|(?:can['’]?t|cannot)\s+(?:decide|tell))\s*(?:about\s+(?:the\s+)?)?(?:which|what|when)?\s*(?:one|ones|date|dates|day|is|are|of\b|to\s+pick|[.,!?;)]|$)|which\s+(?:one|date)\s+(?:is|it\s+is)\s+(?:right|correct|real|true)|either\s+(?:one|date|could|may|might|of\s+(?:them|these|the\s+(?:two|dates)))|one\s+of\s+(?:these|the)\s+(?:two\s+)?dates)/i;
+const DATE_CHOICE_LAUNCH_RE = /\b(?:live|launch(?:ed|ing)?|go[- ]?live|deadline|ready|deliver(?:y|ed)?|release|open(?:ing)?|up\s+and\s+running)\b/i;
+
+function isDoubtedDateChoice(st: Structure, at: number): boolean {
+  const i = st.sentences.findIndex((s) => at >= s.start && at < s.end);
+  if (i < 0) return false;
+  const textOf = (k: number) => (st.sentences[k] ? st.text.slice(st.sentences[k]!.start, st.sentences[k]!.end) : '');
+  const own = textOf(i);
+  const next = textOf(i + 1);
+  // The doubt sits in the sentence with the dates, or in the next one when that one says "which one"/"either".
+  const doubted = WHICH_DOUBT_RE.test(own) || (/\b(?:which|either)\b/i.test(next) && WHICH_DOUBT_RE.test(next));
+  if (!doubted) return false;
+  const window = [textOf(i - 1), own, next];
+  if (!window.some((t) => DATE_CHOICE_LAUNCH_RE.test(t))) return false;
+  const days = new Set<string>();
+  for (const t of window) {
+    for (const d of chrono.en.GB.parse(t, new Date(2026, 0, 1), { forwardDate: true })) {
+      if (d.start.isCertain('day') && d.start.isCertain('month')) days.add(`${d.start.get('month')}-${d.start.get('day')}`);
+    }
+  }
+  return days.size >= 2;
+}
+
 function thirdPartyLead(st: Structure, clause: Range, c: Candidate): Range | null {
   // "The board says | we should add a blog": the reporting clause can be split off just before the item's.
   const sentenceOf = st.sentences.find((s) => s.start <= clause.start && s.end >= clause.end);
@@ -441,6 +471,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   out = resolveIncludeExclude(request, st, out);
   out = resolveConflicts(request, st, out);
   out = addTensions(request, st, out, cands);
+  out = [...out, ...dependencyTensions(request, st, pre, clauseContexts, out)];
   out = [...out, ...synthesizeScoped(request, st, scopeIdx, out)];
   out = dedupe(out);
   return { findings: out, speakers, clauses: finalRoles(pre, cands), clauseContexts };
@@ -698,7 +729,8 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       isDeliverableOpen = DELIVERABLE_OPEN_LEAD_RE.test(segment);
       // "The launch party is on 9 April" names an event called a launch party, not the launch itself.
       const milestoneText = segment.replace(/\blaunch\s+(?:party|event|celebration|function|dinner|night|show)\b/gi, '');
-      if ((EVENT_DATE_LEAD_RE.test(segment) || FESTIVAL_DATE_LEAD_RE.test(segment)) && !LAUNCH_MILESTONE_RE.test(milestoneText) && !isDeliverableOpen) continue;
+      if ((EVENT_DATE_LEAD_RE.test(segment) || FESTIVAL_DATE_LEAD_RE.test(segment)) && !LAUNCH_MILESTONE_RE.test(milestoneText) && !isDeliverableOpen
+        && !isDoubtedDateChoice(st, r.index)) continue;
     }
     const nearby = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 20));
     const isDuration = isRelativeOffset || /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate) || /^within\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:days?|weeks?|months?)\b/i.test(rawDate);
@@ -1377,6 +1409,10 @@ function conditionLead(st: Structure, clause: Range, hedges: Range[]): Range | n
 
 const NEW_POSITIVE_CLAUSE_RE = /^\s*(?:and\s+|but\s+|so\s+)?(?:we|they|people|customers|buyers|users|clients|students|parents|guests|patients|visitors|members|devotees|i|you|our\s+\w+|the\s+\w+)\s+(?:will|can|could|would|should|just|already|usually|always|currently|use|call|message|pay|order|contact|book|prefer|reach|text|email|send|come|go)\b/i;
 
+const LOCATIVE_LEAD_RE = /\b(?:on|onto|at|across|throughout|inside|within)\s+(?:the\s+|our\s+|my\s+|your\s+|their\s+|this\s+|that\s+|a\s+|an\s+)?(?:new\s+|own\s+|main\s+|whole\s+)?$/i;
+/** "No login for the app": the app is what the login would be for. "Not looking for a website" still excludes it. */
+const FOR_DELIVERABLE_LEAD_RE = /(?<!\b(?:looking|searching|asking|paying|budget|need|needs|want|wants|requirement|request))\s+for\s+(?:the\s+|our\s+|my\s+|this\s+)(?:new\s+|own\s+)?$/i;
+
 function isNegated(
   text: string,
   clause: Range,
@@ -1389,6 +1425,12 @@ function isNegated(
   const isLabelPostNegation = (n: Range) => /:\s*$/.test(text.slice(n.start, n.end));
   for (const n of pre) {
     if (n.end <= c.start && n.start >= clause.start) {
+      // "I do not want patients writing anything directly on our website", "no pop-ups on the site": a thing named
+      // after a place preposition is where the ruled-out thing would happen, not what is ruled out (blind set A2-17).
+      // "Hold off on booking" keeps its negation: nothing stands between the cue and the preposition.
+      const gap = text.slice(n.end, c.start);
+      const place = LOCATIVE_LEAD_RE.exec(gap) ?? (c.decision === 'deliverable' ? FOR_DELIVERABLE_LEAD_RE.exec(gap) : null);
+      if (place && /\w/.test(gap.slice(0, place.index))) continue;
       // Colon labels like "**Not needed:** shop" or "Out of scope: payments" apply to items after ':' in this clause.
       if (isLabelPostNegation(n) && n.start < clause.start) continue;
       // Double negation ("cannot launch without payments", "do not skip SEO") is mandatory, never an exclusion.
@@ -1520,6 +1562,11 @@ function groupAlternatives(request: string, st: Structure, items: { f: Finding; 
 }
 
 /** An item both excluded and asked for ("No login ... we need login") is a conflict: neither side is confirmed. */
+/** A word that limits an exclusion to one way of building it ("custom", "our own", "home-made", "from scratch"). */
+const BUILD_QUALIFIER_RE = /\b((?:custom|bespoke|home-?made|in-house|hand-?coded|(?:my|our)\s+own)\b[\w\s-]*)$/i;
+
+const BUILT_HEAD_RE = /^\s+(?:engine|system|module|platform|software|plugin|solution|portal|tool|widget|backend|app)\b/i;
+
 function resolveIncludeExclude(request: string, st: Structure, findings: Finding[]): Finding[] {
   const removed = new Set<Finding>();
   const added: Finding[] = [];
@@ -1552,6 +1599,20 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
       return true;
     });
     if (!asked.length) continue;
+    // "Do not build any custom booking engine ... embed Calendly on the Book Now page": a qualified exclusion rules
+    // out one way of building the thing, not the thing. The exclusion keeps the client's words; nothing conflicts.
+    const xs = x.spans[0];
+    const qual = xs ? BUILD_QUALIFIER_RE.exec(request.slice(Math.max(xClause?.start ?? 0, xs.start - 24), xs.end)) : null;
+    if (xs && qual) {
+      const from = Math.max(xClause?.start ?? 0, xs.start - 24) + qual.index + (qual[1] ? qual[0].indexOf(qual[1]) : 0);
+      // "custom booking engine": keep the head noun that names what would be built.
+      const head = BUILT_HEAD_RE.exec(request.slice(xs.end, xs.end + 24));
+      const to = xs.end + (head ? head[0].length : 0);
+      const phrase = request.slice(from, to).trim();
+      x.value = phrase.charAt(0).toUpperCase() + phrase.slice(1);
+      x.spans = [span(request, { start: from, end: to })];
+      continue;
+    }
     // "Actually skip the online store" after asking for one: the later, revised word stands. The exclusion stays
     // Confirmed and what it takes back goes; without a revision cue the client is asked which is right.
     const xSentence = x.spans[0] ? rangeAt(st.sentences, x.spans[0].start) : null;
@@ -1643,8 +1704,16 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
           continue;
         }
       }
-      const spans = parts.flatMap((f) => f.spans);
-      const value = parts.map((f) => f.spans[0]!.text).join(' or ');
+      // A date inside a long hedged quote ("my brother says the launch event is on 15 November so I am not sure") is quoted by the date alone.
+      const quoted = (f: Finding) => {
+        const date = decision === 'deadline' && f.kind === 'hedge' ? f.value.replace(/\s*\(\d{4}-\d{2}(?:-\d{2})?\)$/, '') : '';
+        return f.spans.map((sp) => {
+          const at = date && date !== f.value ? sp.text.indexOf(date) : -1;
+          return at >= 0 ? { start: sp.start + at, end: sp.start + at + date.length, text: date } : sp;
+        });
+      };
+      const spans = parts.flatMap(quoted);
+      const value = parts.map((f) => quoted(f)[0]!.text).join(' or ');
       const reason = decision === 'deadline'
         ? 'The request gives two different dates.'
         : decision === 'pages'
@@ -1781,38 +1850,7 @@ function addTensions(request: string, st: Structure, findings: Finding[], cands:
       [{ start: speed.spans[0]!.start, end: speed.spans[0]!.end }, { start: notReady.spans[0]!.start, end: notReady.spans[0]!.end }],
       'The request is urgent, but the content it depends on is not ready.'));
   }
-  // Access-method dependency tension: personal/member dashboard or private portal + excluded login without an alternative access mechanism.
-  const personalDash = findings.find((f) => {
-    if (f.label !== 'confirmed' || f.kind === 'exclusion' || !f.spans[0]) return false;
-    const cl = rangeAt(st.clauses, f.spans[0].start);
-    const clText = cl ? request.slice(cl.start, cl.end) : f.value;
-    if (f.decision === 'features' && /\bdashboard\b/i.test(f.value)) {
-      return /\b(?:personal|member|student|customer|client|private|individual|user)\b/i.test(clText);
-    }
-    if ((f.decision === 'deliverable' || f.decision === 'features') && /\bportal\b/i.test(f.spans[0].text)) {
-      return /\b(?:private|personal|member|student|patient|client|customer|pet's\s+private)\b/i.test(clText);
-    }
-    return false;
-  });
-  const noLogin = findings.find(
-    (f) => f.kind === 'exclusion' && f.label === 'confirmed' && /login|accounts/i.test(f.value) && f.spans[0],
-  );
-  const hasAltAccess = /\b(?:magic\s+link|private\s+link|access\s+link|unique\s+(?:link|url)|shareable\s+link|one[- ]time\s+(?:link|code|pin)|passcode|access\s+code|otp|token|sso|oauth|email\s+link)\b/i.test(request);
-  if (personalDash && noLogin && !hasAltAccess) {
-    const dashClause = trimRange(request, rangeAt(st.clauses, personalDash.spans[0]!.start) ?? { start: personalDash.spans[0]!.start, end: personalDash.spans[0]!.end });
-    const loginClause = trimRange(request, rangeAt(st.clauses, noLogin.spans[0]!.start) ?? { start: noLogin.spans[0]!.start, end: noLogin.spans[0]!.end });
-    const dep = make(
-      request,
-      'features',
-      'tension',
-      'unclear',
-      `${personalDash.value} without login`,
-      [dashClause, loginClause],
-      'A personal dashboard is requested while user login is excluded; confirm how users access it (for example via private or magic links).',
-    );
-    dep.relation = { subject: personalDash.value, polarity: 'unclear', phase: 'current', ambiguous: true };
-    out.push(dep);
-  }
+  // The Round 2 "personal dashboard + no login" rule now lives in the dependency table (dependencies.ts, rule 'accounts').
   return out;
 }
 

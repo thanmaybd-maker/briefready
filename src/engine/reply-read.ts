@@ -138,6 +138,8 @@ export function splitFragments(text: string, from: number, to: number): Fragment
   }
   for (const m of body.matchAll(/\s+(?=(?:but|however)\s)/gi)) cuts.push(m.index);
   for (const m of body.matchAll(/\s+(?=(?:and|also|so)\s+(?:we|i|they|it|our|my|please|let|can)\b)/gi)) cuts.push(m.index);
+  // "yes to reviews and no to the newsletter": a second answer opens with its own yes or no and a preposition.
+  for (const m of body.matchAll(/\s+(?=(?:and\s+|but\s+|also\s+)?(?:yes|yeah|yep|no|nope|nah)\s+(?:to|for|about)\s)/gi)) if (m.index > 0) cuts.push(m.index);
   const points = [...new Set([0, ...cuts, body.length])].sort((a, b) => a - b);
   const out: Fragment[] = [];
   for (let i = 0; i + 1 < points.length; i++) {
@@ -219,6 +221,25 @@ export function leadingAffirm(s: string): { length: number } | null {
   return m ? { length: m[0].length } : null;
 }
 
+const POLAR_PREP_RE = /^(?:to|for|about|on|with)\s+/i;
+const POLAR_SKIP_RE = /^(?:now|the\s+(?:moment|time\s+being|first|initial|launch|rest|same|above|lot)|first|initial|this\s+time|launch|start(?:ers)?|v1|mvp|all|both|everything|everyone|that|this|it|these|those|sure|real|good|a\s+(?:while|bit))(?![\p{L}\p{N}])/iu;
+
+/**
+ * "Yes to reviews", "yes for the blog", "fine with UPI": a yes-word, a preposition, then what the client agrees to.
+ * Returns that object as the client wrote it (trailing punctuation and emoji dropped), or null for "yes for now",
+ * "yes to all" and other wording that names no item.
+ */
+export function readPolarObject(s: string): string | null {
+  const aff = leadingAffirm(s.trim());
+  if (!aff) return null;
+  const rest = s.trim().slice(aff.length);
+  const prep = POLAR_PREP_RE.exec(rest);
+  if (!prep) return null;
+  const obj = rest.slice(prep[0].length).replace(/[\p{Extended_Pictographic}\uFE0F\u200D"'“”‘’.,;:!?\s-]+$/u, '').replace(/^["“”‘]+/, '').trim();
+  if (!/[\p{L}\p{N}]/u.test(obj) || POLAR_SKIP_RE.test(obj)) return null;
+  return obj;
+}
+
 export function isBareNo(s: string): boolean {
   return DENY_RE.test(s.trim());
 }
@@ -273,10 +294,16 @@ export interface LaterCue extends Range {
 }
 
 /** A real "later / phase 2 / next year / not now" cue in the clause (scope.ts traps already removed). */
+const LATER_LABEL_RE = /^(?:(?:stage|release|milestone|version|v)\s*(?:#|no\.?\s*)?(?:2|3|4|two|three|four|ii|iii|iv)|second\s+(?:stage|release|version)|next\s+(?:stage|release|version))\s*[:\-–—)]+\s*/i;
+
 export function findLaterCue(s: string): LaterCue | null {
   const cues = findCues(s).cues.filter((c) => c.side === 'later');
   const c = cues.find((x) => !x.timing) ?? cues[0];
-  if (!c) return null;
+  if (!c) {
+    // "Stage 2: reviews", "Release 3 - blog": a numbered label in front of the item is a later phase, whatever the project calls its phases.
+    const label = LATER_LABEL_RE.exec(s);
+    return label ? { start: 0, end: label[0].length, text: label[0].trim(), conditional: false, timing: false } : null;
+  }
   return { start: c.start, end: c.end, text: s.slice(c.start, c.end), conditional: Boolean(c.conditional), timing: Boolean(c.timing) };
 }
 
@@ -285,7 +312,7 @@ export const LAUNCH_QUALIFIER_RE = /\b(?:for\s+now|at\s+the\s+moment|right\s+now
 
 /* ----------------------------------------------------------------------------------------- exclusion */
 
-const EXCL_LEAD_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|please|pls|yes|haan)\b[\s,]*)*(?:(?:we|i)\s+)?(?:(?:don'?t|do\s+not|dont)\s+(?:need|want|require)|no\s+need\s+(?:for|of|to\s+(?:add|have|include|build|make))|(?:skip|drop|remove|exclude|avoid|cancel|ignore|scrap|without|leave\s+out|forget(?:\s+about)?)|(?:not|no|nahi)(?!\s+(?:later|more|less|sure|decided|yet|idea|clue|rush|hurry|problem|worries|issue|doubt|matter|thanks)\b))(?![\p{L}\p{N}'’])[\s,:-]*/iu;
+const EXCL_LEAD_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|please|pls|yes|haan|but|however|then|plus)\b[\s,]*)*(?:(?:we|i)\s+)?(?:(?:don'?t|do\s+not|dont)\s+(?:need|want|require)|no\s+need\s+(?:for|of|to\s+(?:add|have|include|build|make))|(?:skip|drop|remove|exclude|avoid|cancel|ignore|scrap|without|leave\s+out|forget(?:\s+about)?)|(?:not|no|nahi)(?!\s+(?:later|more|less|sure|decided|yet|idea|clue|rush|hurry|problem|worries|issue|doubt|matter|thanks)\b)(?:\s+(?:to|for|about)(?!\s+(?:now|the\s+(?:moment|time\s+being|first|initial)|first|initial|this\s+time|launch|start(?:ers)?|v1|mvp)\b))?)(?![\p{L}\p{N}'’])[\s,:-]*/iu;
 const EXCL_TRAIL_RE = /\s+(?:(?:is|are|will\s+be|should\s+be|can\s+be|would\s+be)\s+)?(?:not\s+(?:needed|required|necessary|wanted|included|in\s+(?:the\s+)?(?:first|initial)\s+(?:version|release|launch|phase)|for\s+now|at\s+launch|this\s+time|in\s+scope)|(?:isn|aren)'?t\s+(?:needed|required|necessary)|skipped|dropped|out\s+of\s+scope|nahi\s+chahiye|nahin\s+chahiye|mat\s+\w+)\b/i;
 const OBJ_NOISE_LEAD_RE = /^(?:(?:a|an|the|any|our|my|more|extra|that|this|these|those|need\s+for|a\s+need\s+for|the\s+need\s+for|to\s+(?:add|have|include|build|make)|to)\s+)+/i;
 const OBJ_NOISE_TRAIL_RE = /\s*(?:[,.;!]|\b(?:for\s+now|at\s+launch|in\s+the\s+first\s+(?:version|release|launch|phase)|in\s+first\s+(?:version|release|launch|phase)|for\s+the\s+first\s+(?:version|release|launch|phase)|at\s+the\s+moment|right\s+now|this\s+time|to\s+start\s+with|initially|yet|please|pls|thanks|thank\s+you|needed|required|necessary|is\s+fine|is\s+ok|as\s+of\s+now|too|also|as\s+well|for\s+the\s+moment|in\s+v1)\b)\s*$/i;
@@ -329,6 +356,11 @@ function trimObject(s: string, a: number, b: number): Exclusion | null {
   const cut = piece.search(/\s+(?:for\s+now|at\s+launch|in\s+the\s+first|in\s+first|because|since|as\s+|but\b|and\s+(?:we|i)\b)|[.;!?]/i);
   if (cut > 0) end = start + cut;
   while (end > start && /[\s,.;:!?-]/.test(s[end - 1]!)) end--;
+  // Quote marks around the item and a trailing emoji are the client's decoration, not part of the item.
+  const edge = /[\p{Extended_Pictographic}\uFE0F\u200D"'“”‘’\s]+$/u.exec(s.slice(start, end));
+  if (edge && edge.index > 0) end = start + edge.index;
+  while (start < end && /["“”‘]/.test(s[start]!)) start++;
+  while (end > start && /[,.;:!?\s-]/.test(s[end - 1]!)) end--;
   if (!/[\p{L}\p{N}]/u.test(s.slice(start, end))) return null;
   const text = s.slice(start, end);
   return { object: { start, end, text }, forLaunchOnly: LAUNCH_QUALIFIER_RE.test(s) };

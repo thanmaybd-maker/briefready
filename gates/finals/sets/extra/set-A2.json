@@ -1,0 +1,382 @@
+[
+  {
+    "id": "A2-01",
+    "type": "conflict",
+    "text": "Dear Developer, We run Nalanda Coaching Centre in Hubballi for Class 10 and PUC students. We want a clean website with our toppers' photos, faculty profiles, batch timings and a fee table. Parents keep calling to ask how their child is doing, so each student should be able to open the site and see their own test scores, attendance and the teacher's remarks for the month. Please keep it simple because our staff are not technical. Do not ask students or parents to register, remember passwords or verify anything; the Principal feels it only creates helpdesk calls. Our logo is attached. We need it before the June admissions start.",
+    "mustFlagConflict": [
+      [
+        "see their own test scores, attendance",
+        "Do not ask students or parents to register"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Do not ask students or parents to register": "exclusions"
+    },
+    "notes": "Per-student private data is requested without ever naming login, and the ban on registration is framed as a helpdesk concern."
+  },
+  {
+    "id": "A2-02",
+    "type": "conflict",
+    "text": "Meera: Hi, we need a site for Prana Yoga Studio, Indiranagar. Pages: home, classes, teachers, contact.\nMeera: Biggest thing - students should pick their morning or evening slot on the site and the seat should get blocked straight away so two people don't get the same mat. Right now Sunita keeps messing up the notebook.\nDev: Okay, any tool in mind?\nMeera: My nephew says all those scheduling softwares charge monthly. I am not paying for any software, plugin or subscription, only the one-time website fee.\nMeera: Also add a nice photo gallery of the studio. Pastel colours please.\nDev: Noted.",
+    "mustFlagConflict": [
+      [
+        "pick their morning or evening slot on the site",
+        "I am not paying for any software"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "I am not paying for any software": "budget"
+    },
+    "notes": "Live seat blocking needs a booking engine, but the refusal is phrased as a billing complaint about scheduling software."
+  },
+  {
+    "id": "A2-03",
+    "type": "conflict",
+    "text": "Call notes - Shaadi Saga Events, Jaipur, spoke to Rohit sir (19 Nov)\n- Brochure website, 6 pages: services, past weddings, packages, team, FAQ, contact.\n- Main use: we put a touchscreen laptop at wedding expos in exhibition halls where Wi-Fi is rubbish. The site must load fully from the laptop with the internet switched off.\n- Home page should show our latest Instagram posts as they come, auto-refreshing, so visitors see fresh work.\n- Colours: maroon and gold, he will send logo and fonts.\n- Budget around 40k, final payment on delivery.\n- Wants a sample before Diwali.",
+    "mustFlagConflict": [
+      [
+        "with the internet switched off",
+        "latest Instagram posts as they come"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Wants a sample before Diwali": "deadline"
+    },
+    "notes": "A live social feed and an offline kiosk requirement are separated by a bullet about colours and are never described as opposites."
+  },
+  {
+    "id": "A2-04",
+    "type": "conflict",
+    "text": "Sri Venkateshwara Seva Trust, Mysuru - website requirements\n1. Pages: about the temple, history, daily pooja timings, festival calendar, donation details (bank account and UPI QR image), contact.\n2. The trust office clerk, Mr. Gopal, should change the pooja and festival timings himself whenever the priests announce a change, without calling us.\n3. Please build it as a plain fast site made of simple files that we host free on GitHub Pages; nothing to log into, no admin panel, no database, nothing to maintain.\n4. Photos of the gopuram will be supplied by the trustees.\n5. Telugu and Kannada not needed, English is fine.\n6. Needed before Ugadi.",
+    "mustFlagConflict": [
+      [
+        "change the pooja and festival timings himself",
+        "no admin panel, no database"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Needed before Ugadi": "deadline"
+    },
+    "notes": "Self-service editing by a non-technical clerk contradicts a plain-files site, with a pair of unrelated points between them."
+  },
+  {
+    "id": "A2-05",
+    "type": "conflict",
+    "text": "Dr. Anjali Rao's Smile Dental Clinic, Pune. We need a 5-page website: home, treatments, doctors, gallery and contact. Please embed a Google Map on the contact page so patients can find the clinic near the metro station. Our patients are mostly older people so use big readable fonts and a calm blue-white theme. Treatment photos will be given by me. Important: our IT consultant has told us the site must not load anything from outside companies; every script, font and image should come from our own server. Target go-live is the first week of January.",
+    "mustFlagConflict": [
+      [
+        "embed a Google Map on the contact page",
+        "must not load anything from outside companies"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Target go-live is the first week of January": "deadline"
+    },
+    "notes": "A map embed is requested as a plain contact feature while the self-hosted-only rule never mentions maps or vendors."
+  },
+  {
+    "id": "A2-06",
+    "type": "conflict",
+    "text": "Namaste, we are Gupta & Associates, chartered accountants in Indore. Need a professional website jaldi - services (GST, ITR, audit, company registration), about the partners, a contact form and a downloads page for due-date calendars. Our partner wants a monthly report mailed to him that can track the same visitor across days to see how many return, and which city they are from. One more thing, we deal with clients' money matters so trust is everything: no cookie banners and no cookies of any sort should ever be put on a visitor's browser. Keep design plain navy blue, no flashy stuff. Content for services I will send in a Word file.",
+    "mustFlagConflict": [
+      [
+        "track the same visitor across days",
+        "no cookies of any sort"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Content for services I will send": "content"
+    },
+    "notes": "Returning-visitor analytics is described as a report wish, not as cookies, and the privacy rule comes later as a trust remark."
+  },
+  {
+    "id": "A2-07",
+    "type": "conflict",
+    "text": "Farhan: Bro need a site for my cloud kitchen, Biryani Bucket, Hyderabad.\nFarhan: Menu page with photos, combo offers, delivery area list, and an order form.\nFarhan: Customer should pay on the site itself by UPI or card while ordering, so no fake orders come. Last month 6 fake orders, big loss.\nFarhan: Delivery boys are only in Gachibowli, Madhapur, Kondapur for now.\nFarhan: Also I told my CA - we are strictly cash on delivery, I don't want any payment gateway, bank link or anything touching the money. Zero.\nFarhan: Photos I will click myself.\nFarhan: Need by Ramzan.",
+    "mustFlagConflict": [
+      [
+        "pay on the site itself by UPI or card",
+        "strictly cash on delivery"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Need by Ramzan": "deadline"
+    },
+    "notes": "Prepayment to stop fake orders sits several chat lines away from a flat cash-only statement made for accounting reasons."
+  },
+  {
+    "id": "A2-08",
+    "type": "conflict",
+    "text": "Respected Sir, Greetings from St. Mary's English Medium High School, Mangaluru. We request a new website for admissions and parent information. Pages: about us, academics, admission procedure, fee structure, events, circulars and contact. Many of our parents are from nearby villages and read only Kannada, so the circulars and admission instructions must be readable by them comfortably. Colours: maroon and white as in our school logo. Our Correspondent has given a firm instruction that every word on the website must be in English only, since we are an English medium school and the image should be consistent. Last date for delivery is 30th April.",
+    "mustFlagConflict": [
+      [
+        "must be readable by them comfortably",
+        "must be in English only"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Last date for delivery is 30th April": "deadline"
+    },
+    "notes": "Kannada-only readers are mentioned as a fact about parents and the second language is never requested outright."
+  },
+  {
+    "id": "A2-09",
+    "type": "conflict",
+    "text": "Call notes with Reshma, Glow Up Unisex Salon, Kochi.\n- Site: services and price list, bridal packages, gallery, stylists, location.\n- She wants a Chat on WhatsApp button on every page so clients can ask for appointments quickly; most of her clients prefer WhatsApp over calls.\n- Colours rose gold and cream, fonts elegant.\n- She is worried about prank callers and an ex-employee who harasses her, so she said please don't publish our number anywhere on the site, not in text, footer or page source. Only the studio address and Instagram.\n- Photos: professional shoot next week.\n- Wants launch before Onam sale.",
+    "mustFlagConflict": [
+      [
+        "a Chat on WhatsApp button on every page",
+        "please don't publish our number anywhere on the site"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Wants launch before Onam sale": "deadline"
+    },
+    "notes": "A WhatsApp button inherently carries the number, but the privacy rule only talks about text, footer and page source."
+  },
+  {
+    "id": "A2-10",
+    "type": "conflict",
+    "text": "Vikram here from Skyline Realty, Nagpur. I need a simple listings website for the flats and plots I sell. Each listing page: photos, price, area, BHK and a short description. Add a contact page with an enquiry form and a map with my office location so walk-in buyers can find me easily. Also a short About me page with my RERA number. Colours: green and white. I will provide all photos and descriptions myself. Budget is fixed at 25000 and I want it ready in 3 weeks. By the way my office is the front room of our own flat, family stays there, and some customers have turned up at midnight, so I do not want my home address shown anywhere on the website. Phone and email are fine.",
+    "mustFlagConflict": [
+      [
+        "a map with my office location",
+        "do not want my home address"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Budget is fixed at 25000": "budget"
+    },
+    "notes": "Office and home are the same place, which is revealed only in a late aside, so the map and the privacy wish look unrelated."
+  },
+  {
+    "id": "A2-11",
+    "type": "conflict",
+    "text": "Lakshmi Handlooms, Kancheepuram - brief\n- Online catalogue of sarees, about 120 products, categories by weave and occasion, enquiry button on each saree.\n- Our buyers are mostly aunties in small towns on old phones and slow data, so the site has to open quickly on a 2G connection, keep every page small.\n- For the home page we want a full-screen HD video of the weavers at the loom playing in the background behind the headline, also on the saree pages, it looks very premium.\n- Pastel colours, temple border motifs.\n- We will supply all photos, video and saree descriptions.\n- Deadline: before Pongal.",
+    "mustFlagConflict": [
+      [
+        "open quickly on a 2G connection",
+        "full-screen HD video of the weavers"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Deadline: before Pongal": "deadline"
+    },
+    "notes": "Performance on slow data versus heavy background video is a trade-off no keyword reveals, since both are stated as wishes."
+  },
+  {
+    "id": "A2-12",
+    "type": "conflict",
+    "text": "Founder note - NoteNest (tiny SaaS for freelancers' project notes), Bengaluru\nWe need a marketing site plus a lightweight web app landing. Pages: home, features, pricing (free, pro), docs, contact. Product promise on the home page: write your notes on your phone in the morning and continue the same notes on your laptop in the evening. On privacy we are strict, since our users are lawyers and consultants: nothing a user types is ever sent to or stored on our servers, everything stays inside their own browser. Design inspiration is Linear and Notion, dark theme, one accent colour. Logo and brand colours are in the Figma link I will share. Launch target is end of January.",
+    "mustFlagConflict": [
+      [
+        "continue the same notes on your laptop",
+        "ever sent to or stored on our servers"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Launch target is end of January": "deadline"
+    },
+    "notes": "Cross-device continuity cannot work with browser-only storage, yet each sentence reads as a normal product statement."
+  },
+  {
+    "id": "A2-13",
+    "type": "clean",
+    "text": "Hello, Sri Lakshmi Jewellers, Thrissur. We want a catalogue website for gold and silver ornaments with weight and making-charge details. Customers should be able to reserve a piece online by paying a small advance with UPI. No customer accounts please, nobody remembers passwords and my father will not allow any login. After booking, the customer gets a booking number on screen, and they can check status on a page by typing the mobile number and booking number. Pickup from our shop only, no courier. Shop address and Google Map on contact page. Photos by our own photographer. Need by Akshaya Tritiya.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "No customer accounts please",
+      "paying a small advance with UPI",
+      "typing the mobile number and booking number",
+      "Pickup from our shop only"
+    ],
+    "expectedDecision": {
+      "Need by Akshaya Tritiya": "deadline"
+    },
+    "notes": "No-login wording sits next to order tracking, but lookup by phone and booking number needs no account."
+  },
+  {
+    "id": "A2-14",
+    "type": "clean",
+    "text": "Iron Temple Gym, Chandigarh. Bhai, website for membership plans, trainers, timings, gallery and a free-trial form. We do not want a mobile app, my last developer made one and nobody installed it. Instead, members who have joined should get reminders on WhatsApp for fee due dates and class timings. I will send them myself from the gym's WhatsApp Business account, the website just needs the free-trial form to land in my email. Also a BMI calculator on the website that runs in the browser. No blog. Theme: black and neon green. Trainer photos coming from Instagram. Launch before New Year offers.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "We do not want a mobile app",
+      "reminders on WhatsApp for fee due dates",
+      "gym's WhatsApp Business account",
+      "free-trial form to land in my email"
+    ],
+    "expectedDecision": {
+      "Launch before New Year offers": "deadline"
+    },
+    "notes": "Reminders are wanted despite the no-app rule, but they are sent manually through WhatsApp so nothing needs building."
+  },
+  {
+    "id": "A2-15",
+    "type": "clean",
+    "text": "Hi, I'm Arjun, a wedding photographer from Kochi. Portfolio site please: home, albums (6 albums, around 30 photos each), about, pricing and a contact form. Keep it a static site, no CMS and no admin login, I hate dashboards. If I want to change a price or add an album, I will email you the photos and the text and you will update it within two working days, that is included in the maintenance plan of 1000 per month. Contact form can send enquiries to my Gmail. Host it wherever is cheapest. Dark background, photos should be the hero. Final delivery by the end of the wedding season, 15 March.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "Keep it a static site",
+      "no CMS and no admin login",
+      "I will email you the photos",
+      "send enquiries to my Gmail"
+    ],
+    "expectedDecision": {
+      "Host it wherever is cheapest": "hosting"
+    },
+    "notes": "Content changes are wanted on a static site, but the developer makes them by email, so no admin is implied."
+  },
+  {
+    "id": "A2-16",
+    "type": "clean",
+    "text": "Subject: Website for Asha Kiran Foundation (child education NGO), Delhi\nDear Team, we need an English-only website. All text, buttons and forms will be in English, we do not plan any Hindi or other language version now or later, our donors and CSR partners all read English. Sections: our work, projects, impact numbers, annual reports (PDF), team, volunteer sign-up form and a donate page that links to our existing Razorpay page. No donor login. The volunteer form should email the coordinator. Our field staff write the stories in Hindi but Neha will translate and send us the English text, so you only get English. Photos of children only with our consent forms, to be sent by us. Need it ready for the annual day on 14 February.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "need an English-only website",
+      "Hindi but Neha will translate",
+      "links to our existing Razorpay page",
+      "No donor login"
+    ],
+    "expectedDecision": {
+      "annual day on 14 February": "deadline"
+    },
+    "notes": "Hindi is mentioned as the staff's writing language, yet nothing on the site is in Hindi."
+  },
+  {
+    "id": "A2-17",
+    "type": "clean",
+    "text": "Smile Care Dental, Coimbatore. Need a 6-page website. On the home page show our patient reviews pulled automatically from our Google Business profile, I do not want to type reviews myself and I do not want patients writing anything directly on our website. Appointment request form that sends an email to reception, no online calendar, reception will call back and confirm. Show the clinic location with a map image and a link that opens Google Maps; our address is public anyway. Before and after photos with patient consent will be supplied. Fonts large for older patients, teal and white theme. Please deliver before Pongal holidays.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "reviews pulled automatically from our Google Business profile",
+      "patients writing anything directly on our website",
+      "no online calendar",
+      "a link that opens Google Maps"
+    ],
+    "expectedDecision": {
+      "Please deliver before Pongal holidays": "deadline"
+    },
+    "notes": "Reviews appear without any user posting or logins because they come from Google, and appointments are handled by callback."
+  },
+  {
+    "id": "A2-18",
+    "type": "clean",
+    "text": "Hello, Shanti Yoga Shala, Rishikesh. Website for retreat packages, teachers, daily schedule, gallery, FAQ. Guests book retreats by paying a deposit. I tried building my own booking system with a freelancer before and it was a disaster with double bookings, so please do not build any custom booking engine for me. Use an established booking tool like Zoho Bookings or Calendly and embed it on the Book Now page. I am fine paying its monthly fee. Everything else is simple: no shop, no login for guests, enquiry form to my email. Photos from the last retreat will be sent. Colours: earthy greens. Want it live before the November retreat season.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "do not build any custom booking engine",
+      "embed it on the Book Now page",
+      "I am fine paying its monthly fee",
+      "no login for guests"
+    ],
+    "expectedDecision": {
+      "Want it live before the November retreat season": "deadline"
+    },
+    "notes": "Online booking is wanted while a home-made system is ruled out, so an external tool satisfies both."
+  },
+  {
+    "id": "A2-19",
+    "type": "clean",
+    "text": "School: Little Scholars Montessori, Ahmedabad. Pages: about, programs, admission enquiry, fee structure, gallery, contact, calendar of holidays. We do not want any online fee payment, parents must pay at the school counter or by cheque, our trust rules do not allow gateways. The fee structure page will show amounts and the bank details for NEFT so parents can transfer if they want, and they carry the receipt to the office. Admission enquiry form goes to the office email and also a printable PDF of the admission form. No parent login, no app. Our staff will give you the holiday calendar every June as a PDF to upload. Soft colours, cartoon icons. Need it by 10 June.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "do not want any online fee payment",
+      "bank details for NEFT",
+      "printable PDF of the admission form",
+      "No parent login, no app"
+    ],
+    "expectedDecision": {
+      "Need it by 10 June": "deadline"
+    },
+    "notes": "Fee information and bank details are shown without any payment on the site, so the no-payment rule is intact."
+  },
+  {
+    "id": "A2-20",
+    "type": "clean",
+    "text": "Mahesh: Need a site for my plots business.\nMahesh: Each plot layout page has a map showing the layout location, nearby school, highway and the metro so buyers get an idea.\nMahesh: My office is in my house, family stays there. So no address of my house or office on the site, people should only call or fill the enquiry form and I will give the site visit time myself.\nMahesh: Phone number is fine to show, it is a business number.\nMahesh: Price list as a table, brochure PDF download for each layout.\nMahesh: Photos and drone videos from my cameraman.\nDev: Okay, timeline?\nMahesh: 3 weeks.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "a map showing the layout location",
+      "no address of my house or office",
+      "Phone number is fine to show",
+      "give the site visit time myself"
+    ],
+    "expectedDecision": {
+      "Photos and drone videos from my cameraman": "assets"
+    },
+    "notes": "Maps appear on the site but show project locations, not the private office address."
+  },
+  {
+    "id": "A2-21",
+    "type": "routing",
+    "text": "From: Prof. Raghavan, Vidya Mantra Classes, Chennai. Subject: website.\nSir, kindly note the following for the new site. We will send all the matter for the Courses and Results pages in a Word file, you only arrange it nicely. Our toppers' photos and the logo with brand fonts are in a Drive folder, link will come tomorrow. The site will live on our existing GoDaddy hosting that we renew every year, please set it up there only. We will treat the work as accepted once the Principal has tested the enquiry form on his phone and signed the approval sheet. Everything must go live before the Navratri admissions camp on 3 October.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "all the matter for the Courses and Results pages": "content",
+      "toppers' photos and the logo with brand fonts": "assets",
+      "live on our existing GoDaddy hosting": "hosting",
+      "signed the approval sheet": "acceptance",
+      "before the Navratri admissions camp on 3 October": "deadline"
+    },
+    "notes": "Each requirement is phrased indirectly and none uses its category word."
+  },
+  {
+    "id": "A2-22",
+    "type": "routing",
+    "text": "Priya: Hello, I sell handloom sarees from Kanchipuram.\nPriya: I already pay for Shopify, so please build the store on Shopify only.\nPriya: Total budget not more than 30 thousand all inclusive.\nPriya: Customers should filter sarees by colour, weave and price.\nPriya: Link my Shiprocket account for couriers and Razorpay for payments.\nPriya: Please no blog and no video section, I won't update them.\nDev: Okay, any pages?\nPriya: Separate pages for Kanchipuram silk and Banarasi silk, plus about and contact.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "build the store on Shopify only": "platform",
+      "not more than 30 thousand all inclusive": "budget",
+      "filter sarees by colour, weave and price": "features",
+      "Link my Shiprocket account for couriers": "integrations",
+      "no blog and no video section": "exclusions"
+    },
+    "notes": "Chat fragments mix platform, money and scope in short lines, with plain wording and no labels."
+  },
+  {
+    "id": "A2-23",
+    "type": "routing",
+    "text": "Call notes - Rhythm Garba Nights, Surat (organiser Jignesh)\n- Ticket info site, 5 pages. Jignesh writes the pass prices and rules text himself and sends it as a Google Doc.\n- Sponsor logos, the poster in PDF and the dandiya photo set will come from the designer Komal.\n- Wants you to register the domain and hosting in the trust's name, renewal reminders to his email.\n- Tickets must sell from the site before the first Navratri night on 3 October, so he needs it live by 25 September.\n- Final payment only after he has tried the pass enquiry form on three different phones and said OK in writing.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "writes the pass prices and rules text himself": "content",
+      "Sponsor logos, the poster in PDF": "assets",
+      "register the domain and hosting in the trust's name": "hosting",
+      "before the first Navratri night on 3 October": "deadline",
+      "tried the pass enquiry form on three different phones": "acceptance"
+    },
+    "notes": "The festival date doubles as the deadline and the owner of the written text must be told apart from supplied files."
+  },
+  {
+    "id": "A2-24",
+    "type": "routing",
+    "text": "Subject: Bakery website - Sweet Crumbs, Pune\nHello, small brief. Budget is 18,000 rupees, no more, half now and half later. We want only three pages: Home, Menu and Contact. Cake customisation request form should email us. When you finish, please give us the editable source files and a 5 minute screen recording showing how to change the menu prices ourselves. The site should work well on Android phones mostly, desktop is secondary. Photos of cakes are clicked by my daughter. Need it before Christmas orders open on 1 December.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Budget is 18,000 rupees, no more": "budget",
+      "only three pages: Home, Menu and Contact": "pages",
+      "editable source files and a 5 minute screen recording": "deliverable",
+      "work well on Android phones mostly": "platform",
+      "before Christmas orders open on 1 December": "deadline"
+    },
+    "notes": "Handover items belong under deliverable while the device preference belongs under platform."
+  }
+]

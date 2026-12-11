@@ -29,7 +29,7 @@ try {
   }
   console.log(`merges: ${merges}  invariant faults: ${faults}`);
   console.log(`seed: ${seed}`);
-  const names = ['no-throw', 'unique-ids', 'inputs-unchanged', 'deterministic', 'grounding', 'confirmed-has-quote', 'ai-not-confirmed', 'quote-exact', 'unclear-not-default', 'edited-field-kept', 'duplicate-detected', 'duplicate-applies-nothing'];
+  const names = ['no-throw', 'unique-ids', 'inputs-unchanged', 'deterministic', 'grounding', 'confirmed-has-quote', 'ai-not-confirmed', 'quote-exact', 'unclear-not-default', 'edited-field-kept', 'duplicate-detected', 'duplicate-applies-nothing', 'unmatched-exact', 'clause-covered', 'still-open-known'];
   for (const k of names) console.log(`  ${k.padEnd(26)} ${by[k] ?? 0}`);
   if (faults) {
     console.log(`first fault: seed ${first.seed}  ${first.fault.invariant}: ${first.fault.detail}`);

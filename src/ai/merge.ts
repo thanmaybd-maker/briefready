@@ -14,6 +14,7 @@
  *   7. Must start from a fresh Stage 0 review (never re-merged on an AI review).
  */
 import { buildReview } from '../engine/build';
+import { DEPENDENCIES } from '../engine/dependencies';
 import { aiEvidenceVerdict } from '../engine/policy';
 import { META } from '../engine/lexicon';
 import type { ClauseContext, ClauseReading, ClientQuestion, DecisionKey, Finding, Review, SourceSpan } from '../engine/types';
@@ -41,6 +42,18 @@ const PUNCT_ONLY_RE = /^[\s.,;:!?'"()[\]{}\-–—/\\]+$/;
 const STOPWORD_ONLY_RE = /^(?:a|an|the|this|that|it|they|we|i|you|yes|no|not|none|n\/a|na|tbd|soon|later|maybe)$/i;
 
 export const AI_CONFIRM_REASON = 'Found by on-device AI, please confirm.';
+
+/** The decision a close-call rescue is filed under: the router's best safe pick, never Exclusions. */
+export function fileUnder(decision: DecisionKey, candidates: DecisionKey[] = []): DecisionKey {
+  if (decision !== 'exclusions') return decision;
+  return candidates.find((d) => d !== 'exclusions') ?? 'features';
+}
+
+/** "Filed under Features — check": the wording for a close call, naming the runner-up when there is one. */
+export function filedUnderReason(filed: DecisionKey, candidates: DecisionKey[] = []): string {
+  const other = candidates.find((d) => d !== filed && d !== 'exclusions');
+  return `Filed under ${META[filed].title} — check. Found by on-device AI${other ? `; it may belong under ${META[other].title}` : ''}.`;
+}
 
 /** Verify that a span is an exact, non-empty slice of `request`. */
 export function isValidSpan(request: string, span: SourceSpan): boolean {
@@ -150,7 +163,7 @@ function wouldDecisionBeConfirmedWithout(decision: DecisionKey, excludeId: strin
       f.decision === decision &&
       !f.dismissed &&
       f.kind !== 'missing' &&
-      !(f.abstainedCategory && !f.userConfirmed),
+      !((f.abstainedCategory || f.tentativeFiling) && !f.userConfirmed),
   );
   const effective = (f: Finding): 'confirmed' | 'unclear' | null =>
     f.userConfirmed ? 'confirmed' : f.label === 'confirmed' ? 'confirmed' : f.label === 'unclear' ? 'unclear' : null;
@@ -206,7 +219,7 @@ function rankQuestionsRulesFirst(baseReview: Review, merged: Review): ClientQues
     }
 
     const hasAiUnclear = merged.findings.some(
-      (f) => f.decision === key && f.source === 'ai' && f.label === 'unclear' && !f.dismissed && !f.abstainedCategory,
+      (f) => f.decision === key && f.source === 'ai' && f.label === 'unclear' && !f.dismissed && !f.abstainedCategory && !f.tentativeFiling,
     );
     if (hasAiUnclear && mergedQ) {
       scored.push({ rank: 2, order: meta.order, q: mergedQ });
@@ -410,6 +423,44 @@ export function mergeNeuralIntoReviewWithTrace(
     trace.push({ stage: 'conflict', spanText: second.text, accepted: true });
   }
 
+  // 2b. Round 3 implied conflicts from the dependency NLI check: one Unclear tension quoting both clauses.
+  let depIdx = 0;
+  for (const d of bundle.dependencies ?? []) {
+    const rule = DEPENDENCIES.find((r) => r.id === d.rule);
+    if (!rule) {
+      trace.push({ stage: 'dependency', spanText: d.out.text, accepted: false, reason: 'unknown_rule' });
+      continue;
+    }
+    if (!isValidSpan(request, d.want) || !isValidSpan(request, d.out) || spansOverlap(d.want, d.out)) {
+      trace.push({ stage: 'dependency', spanText: d.out.text, accepted: false, reason: 'invalid_span' });
+      continue;
+    }
+    if (isInsideSpeakerPrefix(d.want, baseReview.speakers) || isInsideSpeakerPrefix(d.out, baseReview.speakers)) {
+      trace.push({ stage: 'dependency', spanText: d.out.text, accepted: false, reason: 'inside_speaker_prefix' });
+      continue;
+    }
+    const flagged = live.some((f) => !f.dismissed && (f.kind === 'conflict' || f.kind === 'tension') && (f.dependency === d.rule
+      || (f.spans.some((s) => spansOverlap(s, d.want)) && f.spans.some((s) => spansOverlap(s, d.out)))));
+    if (flagged) {
+      trace.push({ stage: 'dependency', spanText: d.out.text, accepted: false, reason: 'already_flagged' });
+      continue;
+    }
+    depIdx += 1;
+    live.push({
+      id: `ai-tension-${rule.decision}-${depIdx}`,
+      decision: rule.decision,
+      kind: 'tension',
+      label: 'unclear',
+      value: rule.title,
+      spans: [d.want, d.out],
+      reason: `Found by on-device AI, please confirm: this needs ${rule.needs}, but another part of the request seems to rule that out.`,
+      source: 'ai',
+      dependency: rule.id,
+      relation: { subject: rule.title, polarity: 'unclear', phase: 'current', ambiguous: true },
+    });
+    trace.push({ stage: 'dependency', spanText: d.out.text, accepted: true });
+  }
+
   // 3. Stage 2 NLI missed exclusions — reject neutral-dominant and reason/justification clauses.
   const prevExclIndices = new Set<number>();
   (baseReview.clauses ?? []).forEach((cl, idx) => {
@@ -578,16 +629,18 @@ export function mergeNeuralIntoReviewWithTrace(
     }
 
     rescueIdx += 1;
+    // Round 3: no uncategorised bucket. A close call is filed under its best decision and says so.
+    const filed = r.abstainedCategory ? fileUnder(r.decision, r.candidateDecisions) : r.decision;
     live.push({
-      id: `ai-rescue-${r.decision}-${rescueIdx}`,
-      decision: r.decision,
+      id: `ai-rescue-${filed}-${rescueIdx}`,
+      decision: filed,
       kind: 'review',
       label: 'unclear',
       value: r.span.text.trim(),
       spans: [r.span],
-      reason: AI_CONFIRM_REASON,
+      reason: r.abstainedCategory ? filedUnderReason(filed, r.candidateDecisions) : AI_CONFIRM_REASON,
       source: 'ai',
-      ...(r.abstainedCategory ? { abstainedCategory: true } : {}),
+      ...(r.abstainedCategory ? { tentativeFiling: true } : {}),
       ...(r.candidateDecisions?.length ? { candidateDecisions: r.candidateDecisions } : {}),
     });
     trace.push({ stage: 'rescue', clauseIndex: r.clauseIndex, spanText: r.span.text, accepted: true });
@@ -608,7 +661,7 @@ export function mergeNeuralIntoReviewWithTrace(
     }
 
     const existingReviewIdx = live.findIndex(
-      (f) => f.kind === 'review' && f.label === 'unclear' && !f.abstainedCategory && f.spans.some((s) => spansOverlap(s, r.span)),
+      (f) => f.kind === 'review' && f.label === 'unclear' && !f.abstainedCategory && !f.tentativeFiling && f.spans.some((s) => spansOverlap(s, r.span)),
     );
     if (existingReviewIdx >= 0) {
       const existing = live[existingReviewIdx]!;
