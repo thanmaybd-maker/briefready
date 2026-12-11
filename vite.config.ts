@@ -1,7 +1,25 @@
 /// <reference types="vitest/config" />
+import { execSync } from 'node:child_process';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { refinePlugin } from './server/refine';
+
+/**
+ * The commit this build comes from (12 hex digits), with "-dirty" when tracked files had uncommitted
+ * changes. The Device Check shows it and puts it in its JSON, so a phone result names the exact build.
+ * CI builds without git history fall back to the commit the CI names, then to "unknown".
+ */
+function buildCommit(): string {
+  try {
+    const sha = execSync('git rev-parse --short=12 HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const dirty = execSync('git status --porcelain --untracked-files=no', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (/^[0-9a-f]{12}$/.test(sha)) return dirty ? `${sha}-dirty` : sha;
+  } catch {
+    // Not a git checkout: use what the CI says below.
+  }
+  const ci = process.env.GITHUB_SHA ?? process.env.CF_PAGES_COMMIT_SHA ?? '';
+  return /^[0-9a-f]{12,40}$/.test(ci) ? ci.slice(0, 12) : 'unknown';
+}
 
 /**
  * Strict CSP. With no Gemini gateway configured, the default load sends nothing anywhere (e2e/smoke.spec.ts).
@@ -43,6 +61,7 @@ const cspInBuild = (csp: string): Plugin => ({
 
 export default defineConfig(({ mode }) => ({
   base: './',
+  define: { __BRIEFREADY_COMMIT__: JSON.stringify(buildCommit()) },
   plugins: [
     react(),
     cspInBuild(buildCsp(refineOrigin(loadEnv(mode, process.cwd(), 'VITE_').VITE_REFINE_URL))),

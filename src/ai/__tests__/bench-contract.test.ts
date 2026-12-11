@@ -133,3 +133,12 @@ describe('device check', () => {
     for (const text of BENCH_REQUESTS) expect(analyze(text, { now: NOW }).grounding.ok).toBe(true);
   });
 });
+
+describe('build stamp', () => {
+  // A phone's Device Check JSON is evidence only if it names the exact build it ran on (user, 11 Dec:
+  // "Test the exact finals build on both phones"). vite.config.ts stamps the commit at build time.
+  it('names the commit the page was built from, and says when the tree had uncommitted changes', async () => {
+    const { browserBenchDeps } = await import('../bench');
+    expect(browserBenchDeps().build).toMatch(/^briefready-test@[0-9a-f]{12}(-dirty)?$/);
+  });
+});

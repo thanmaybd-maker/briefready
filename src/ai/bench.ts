@@ -23,6 +23,12 @@ import type { Review } from '../engine/types';
 import { NeuralAiClient, detectMemoryProfile } from './client';
 import type { LocalReadiness, NeuralMemoryProfile, NeuralProgressEvent } from './types';
 
+/** Stamped by vite.config.ts (define) with the commit of the build; absent outside Vite. */
+declare const __BRIEFREADY_COMMIT__: string | undefined;
+
+/** The commit this page was built from ("-dirty" when tracked files had uncommitted changes), or "unknown". */
+export const BUILD_COMMIT: string = typeof __BRIEFREADY_COMMIT__ === 'string' && __BRIEFREADY_COMMIT__ ? __BRIEFREADY_COMMIT__ : 'unknown';
+
 /** 'round2' = the model profile logic of the submitted Round 2 build; 'round3' = the current logic. */
 export type BenchSettings = 'round2' | 'round3';
 
@@ -150,7 +156,7 @@ interface PerformanceMemory {
 /** The real browser dependencies. */
 export function browserBenchDeps(): BenchDeps {
   return {
-    build: `briefready-${import.meta.env.MODE}`,
+    build: `briefready-${import.meta.env.MODE}@${BUILD_COMMIT}`,
     available: () => typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined',
     // Round 2 and Round 3 currently choose the profile the same way; a Round 3 change lands here.
     profileFor: () => detectMemoryProfile(),
