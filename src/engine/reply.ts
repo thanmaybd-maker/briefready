@@ -786,8 +786,14 @@ interface Pick {
   end: number;
   /** The client wrote the option's words rather than its letter. */
   copied?: boolean;
+  /** A letter without a number, read in the order the questions were sent ("A, C, B"). */
+  inOrder?: boolean;
 }
 
+/** "... please", "... thanks", "... ji": a polite ending after an answer. */
+const POLITE_END_RE = /[\s,.!]+(?:please|pls|plz|thanks?|thank\s+you|thx|ty|ji|sir|madam)[\s.!]*$/i;
+/** "Yes to all", "yes for everything", "haan sab": yes to every question about one item. */
+const YES_TO_ALL_RE = /^(?:(?:ok(?:ay)?|sure|haan|ji)[\s,!.]+)?(?:(?:yes|yeah|yep|haan|ok(?:ay)?)\s+(?:to|for)\s+(?:all|everything|all\s+of\s+(?:them|these|those)|every\s+(?:one|question))|all\s+yes|sab(?:\s+ke\s+liye)?\s+haan|haan\s+sab(?:\s+ke\s+liye)?(?:\s+(?:mein|me))?)[\s.!]*$/i;
 /** "1A", "1 a", "1-A", "1) A", "1: A", "1(a)", "Q1 A", "#1 A". Not "10am" or "2 a.m.": a letter that runs into a word is no pick. */
 const PICK_TOKEN_RE = /(?<![\p{L}\p{N}])(?:(?:q(?:uestion)?|no\.?|#)\s*)?(\d{1,2})(\s*[-–—.:)]?\s*)\(?([a-h])\)?(?![\p{L}\p{N}])(?!\.?\s?m\b)/giu;
 /** Words that may sit around a list of picks without saying anything: "Answers: 1A 2C. Thanks!" */
@@ -832,7 +838,8 @@ function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<stri
     }
   }
   // The option's own words: "2. Later, after launch"; unnumbered only when one sent question offered them.
-  const own = text.slice(line.bodyStart, to);
+  // A polite ending is not part of the answer: "A custom build please", "WordPress thanks".
+  const own = text.slice(line.bodyStart, to).replace(POLITE_END_RE, '');
   if (line.number !== undefined) {
     const q = qs[line.number - 1];
     const opts = q ? sent[q.id] : undefined;
@@ -854,6 +861,38 @@ function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<stri
     }
   }
   return null;
+}
+
+/**
+ * "A, C, B" (or one letter per line): letters without numbers, read in the order the questions were sent, but only
+ * when the reply holds nothing else and has exactly one letter for every sent question that offered options. Any
+ * other count could mean skipped questions, so nothing is guessed (list A3).
+ */
+function lettersInOrder(text: string, qs: SentQ[], sent: Record<string, string[]>): Map<number, { picks: Pick[]; pure: boolean }> | null {
+  const withOpts = qs.map((q, i) => ({ q, n: i + 1 })).filter((x) => (sent[x.q.id]?.length ?? 0) >= 2);
+  if (withOpts.length < 2) return null;
+  const found: { lineStart: number; letter: string; start: number; end: number }[] = [];
+  for (const line of parseLines(text)) {
+    if (line.number !== undefined) return null;
+    const from = line.contentStart;
+    const body = text.slice(from, line.end);
+    const letters = [...body.matchAll(/(?<![\p{L}\p{N}])\(?([a-h])\)?(?![\p{L}\p{N}'’])/giu)];
+    let rest = body;
+    for (const m of [...letters].reverse()) rest = `${rest.slice(0, m.index)} ${rest.slice(m.index! + m[0].length)}`;
+    if (!onlyFiller(rest)) return null;
+    for (const m of letters) found.push({ lineStart: line.start, letter: m[1]!, start: from + m.index!, end: from + m.index! + m[0].length });
+  }
+  if (found.length !== withOpts.length) return null;
+  const out = new Map<number, { picks: Pick[]; pure: boolean }>();
+  for (let i = 0; i < found.length; i++) {
+    const t = found[i]!;
+    const p = pickOf(qs, sent, withOpts[i]!.n, t.letter, t.start, t.end);
+    if (!p) return null;
+    const entry = out.get(t.lineStart) ?? { picks: [], pure: true };
+    entry.picks.push({ ...p, inOrder: true });
+    out.set(t.lineStart, entry);
+  }
+  return out;
 }
 
 /** Only lists of text survive: a stored session edited by hand cannot make the reader throw. */
@@ -884,7 +923,9 @@ function pickCands(p: Pick, ctx: Ctx): Cand[] {
   const letter = String.fromCharCode(65 + p.idx);
   const head = p.copied
     ? `The client answers question ${p.n} with option ${letter}: "${p.option}".`
-    : `The client picks ${letter} for question ${p.n}: "${p.option}".`;
+    : p.inOrder
+      ? `The client's letters follow the order of the questions; ${letter} for question ${p.n} is "${p.option}".`
+      : `The client picks ${letter} for question ${p.n}: "${p.option}".`;
   const d = questionDecision(p.q, 'stored');
   const meaning = replyMeaning(p.option);
   const base = { range, qid: p.q.id, own: true };
@@ -938,7 +979,9 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   const pickLines = new Map<number, { picks: Pick[]; pure: boolean }>();
   let reading = blankChatNotices(replyText);
   const sentOptions = cleanSentOptions(draft.sentOptions);
-  if (sentOptions) {
+  const inOrder = sentOptions ? lettersInOrder(replyText, qs, sentOptions) : null;
+  if (inOrder) for (const [start, found] of inOrder) pickLines.set(start, found);
+  if (sentOptions && !inOrder) {
     for (const line of parseLines(replyText)) {
       const found = readPicks(replyText, line, qs, sentOptions);
       if (!found) continue;
@@ -981,8 +1024,14 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         unmatched.push(spanOf(doc, replyText, { start: line.start, end: line.end }));
         continue;
       }
+      // "Yes to all": the answer "N. Yes" would give, for each open question about one item; nothing for the others.
+      if (line.number === undefined && YES_TO_ALL_RE.test(reading.slice(line.contentStart, line.end).trim())) {
+        const whole: Fragment = { start: line.contentStart, end: line.end, text: reading.slice(line.contentStart, line.end) };
+        const cands = qs.filter((q) => q.open && isItemQuestion(q.text)).map((q) => itemAnswer(q, false, whole, ctx)).filter((c): c is Cand => c !== null);
+        if (cands.length) lineCands = cands.map((cand) => ({ cand, frag: whole }));
+      }
       // "#2 and #3 yes, locked": one line, the same answer to each question it names.
-      const many = readManyAnswers(reading.slice(line.contentStart, line.end));
+      const many = lineCands.length ? null : readManyAnswers(reading.slice(line.contentStart, line.end));
       if (many && many.numbers.every((n) => n >= 1 && n <= qs.length)) {
         const whole: Fragment = { start: line.contentStart, end: line.end, text: reading.slice(line.contentStart, line.end) };
         const cands = many.numbers.map((n) => answerToQuestion(qs[n - 1]!, many.no, whole, ctx)).filter((c): c is Cand => c !== null);
