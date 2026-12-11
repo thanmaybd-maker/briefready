@@ -2,9 +2,11 @@
 // every relative Markdown link, and every `npm run <script>`. Run: node scripts/check-docs.mjs
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, dirname, join, normalize } from 'node:path';
+// git ls-files and the docs use forward slashes on every platform, so all path work uses posix rules
+// (node:path's default emits backslashes on Windows and made every lookup miss there).
+import { posix } from 'node:path';
 
-const root = process.cwd();
+const { basename, dirname, join, normalize } = posix;
 // Tracked files plus new files not yet committed (ignored files such as coordination/ are left out:
 // a fresh clone does not have them).
 const tracked = execSync('git ls-files --cached --others --exclude-standard', { encoding: 'utf8' }).split('\n').filter(Boolean);
