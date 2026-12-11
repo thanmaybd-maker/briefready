@@ -32,6 +32,7 @@ export { buildReview, hasInvalidConfirmedRelation, isClarification, MAX_QUESTION
 export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, addCloudItem, addCustomWording, undoDecision, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, addQuestionOption, removeQuestion, moveQuestion, recordSentQuestions, moveChecklistItem } from './draft';
 export { analyzeReply, applyReply, docTexts, replyDocId, sameReplyText, sentQuestionIds } from './reply';
 export { presetReplies, replyMeaning, sameReply, PHASE_REPLIES, type ReplyMeaning } from './options';
+export { sampleReply, type SampleReplyOptions } from './sample-reply';
 export { scopeOf, splitByScope, laterEntries, type LaterEntry } from './phase';
 export { briefMarkdown, briefPlainText, briefPrompt, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
 export { highlightSegments, type HighlightSegment } from './partition';

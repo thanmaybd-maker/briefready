@@ -1,21 +1,42 @@
-# Independent Freelancer User Testing (`USER_TESTING`)
+# User testing with freelancers
 
-Structured 15-minute unassisted usability sessions scheduled for **Sunday 13 Dec 2026** per `coordination/finals/USER_TEST.md`. Observers record exact task completion, wall-clock time, confusions, verbatim quotes, and resulting fixes without coaching participants during tasks.
+Five freelancers who did not build BriefReady use the Round 3 build without help. This page records what happened as observed: task success, time, where people hesitated and what they said. Nothing is rounded up.
 
-> **Current status:** Framework prepared; P1–P5 sessions pending Sunday execution.
+**Status:** sessions pending (planned for Sunday 13 Dec).
 
-## Summary Matrix
+## Session script (the same for everyone)
 
-| Participant | Background & Device | Task 1: Paste → Brief | Task 2: Launch vs Later Move | Task 3: Merge Client Reply | Time to Complete (min) | Completed Unassisted? |
-|---|---|---|---|---|---|---|
-| **P1** | *Pending Sunday session* | — | — | — | — | — |
-| **P2** | *Pending Sunday session* | — | — | — | — | — |
-| **P3** | *Pending Sunday session* | — | — | — | — | — |
-| **P4** | *Pending Sunday session* | — | — | — | — | — |
-| **P5** *(if available)* | *Pending Sunday session* | — | — | — | — | — |
+- **Setup:** the participant's own phone or laptop, the Round 3 build at https://briefready-finals.pages.dev/, a timer. The observer does not explain the app and does not help during a task; if the participant is stuck for two minutes, the observer notes "needed help" and moves on.
+- **The request to paste:** `Hi, we run a bakery in Pune. Need a website with menu, online cake orders and a contact page. Budget around 40-50k. Launch before Christmas if possible. Maybe a blog too?`
+- **The client's reply to paste:** `1B, 2B, 3B`
 
-## Discoverability Gate (`U2` / `U4`)
-- Target: `>= 4 of 5` (or real observed share) complete the client-reply merge journey unassisted via the **"Client replied? Paste it here"** prompt without opening a tour or asking for help. Real observed fraction will be published verbatim.
+| Task | Instruction given to the participant | Done when |
+|---|---|---|
+| T1 Review | "Paste this client message and get a brief." | Your brief is shown. |
+| T2 Proof | "Show me where the client said the budget." | The budget words are highlighted in the request. |
+| T3 Ask | "Send the open questions to the client." | The client message is copied or opened in WhatsApp or email. |
+| T4 Merge | "The client replied with this. Update the brief." | The reply's changes are applied and the questions show Answered or Still open. |
+| T5 Later | "The client wants the blog after launch. Make the checklist show that." | The blog is under Later (phase 2). |
+| T6 Hand over | "Copy the brief to send to a developer." | The brief is copied. |
 
-## Top Confusions & Verified Fixes (`U3`)
-*(Will list top 3 observed issues, the UI/engine fix landed before Monday freeze, and re-verification results.)*
+## Results
+
+| Participant | Work and device | T1 | T2 | T3 | T4 | T5 | T6 | Total time (min) |
+|---|---|---|---|---|---|---|---|---|
+| P1 | pending | | | | | | | |
+| P2 | pending | | | | | | | |
+| P3 | pending | | | | | | | |
+| P4 | pending | | | | | | | |
+| P5 | pending | | | | | | | |
+
+Each cell is "done", "done with hesitation" or "needed help", with the time in minutes.
+
+**Target:** at least 4 of 5 complete T4 (merge the client's reply) without help. The observed number is published whatever it is.
+
+## Confusions and quotes
+
+Recorded per participant, in their words.
+
+## Top three issues, fixes and re-checks
+
+Each issue, the commit that fixed it, and whether the participant (or Thanmay) re-checked it on the redeployed build.

@@ -1,31 +1,66 @@
 # Changelog
 
-All dates reflect actual commit timestamps following the Round 2 submission (`d8330d8`, 9 Dec 2026).
+Times are IST, taken from the commit history. Round 2 was submitted as `d8330d8` on 9 Dec 2026 at 06:36. Commits made on Thanmay's machine by Antigravity or Codex carry the author name "Thanmay BD"; Claude's carry "Claude". See [DISCLOSURE.md](DISCLOSURE.md) for who did what.
 
-## Round 3 (`finals` — In Progress, 10 Dec 2026 onward)
+## Inside the Round 3 window (from 11 Dec 23:59)
 
-### Improvement 1 — Client Reply Merge
-- Frozen `Conversation`, `ReplyDoc`, `ReplyChange`, `ReplyAnalysis`, and `EditChoice` contract in `src/engine/types.ts` + stubs in `src/engine/reply.ts` + mock fixture (`src/engine/__fixtures__/reply-mock.ts`). *(Claude, `dfb734b`)*
-- Multi-document grounding signature update (`verifyGrounding(docs | DocText, ...)`). *(Claude, `dfb734b`)*
-- Shipped reply-merge UI & session persistence (`finals-ui` `aa1b2b8` merged into `finals`): `ReplyPanel`, `ReplyReview` (3-column desktop / mobile tab-and-sheet layout), `Keep my wording` vs `Use client's answer` conflict protection, deep-equal Undo toast, `AskPage` & `Questions` `Client reply` entry + `Answered`/`Still open` status, multi-doc `ProofLedger` chips (`Request`, `Reply 1`, `Reply 2`), `replyRunner.ts`, conditional `sessionStorage` reload persistence, `reply-merge.test.tsx`, `e2e/reply-merge.spec.ts`, and `e2e/hostile.spec.ts` reply-merge cases.
+### 12 Dec
 
-### Improvement 2 — Launch Scope vs Later Phases
-- Frozen `ScopeGroup` (`launch | later`), `ChecklistItem.phase`, `movedByPerson`, `BriefField.later`, `moveChecklistItem`, and `src/engine/phase.ts` (`scopeOf`, `splitByScope`). *(Claude, `dfb734b`)*
-- Shipped Launch vs Later UI (`finals-ui` `aa1b2b8` merged into `finals`): separated `Launch scope`, `Later (phase 2)`, and `Not included` sections in `ChecklistPanel`, `Move to later` / `Move to launch` controls persisting across reload, `Later (phase 2)` sub-rows with quote trace in `BriefPanel`, separated export verification, `launch-later.test.tsx`, and `e2e/launch-later.spec.ts`.
-- Merged Launch vs Later classification engine (`finals-engine` `8be4ccb`, `origin/finals` `813450a` + `dd9352a` deduplicating `laterEntries`): `src/engine/scope.ts`, `phase.ts`, `extract.ts`, `build.ts`, and `export.ts` separating launch vs later across exports (`phase.test.ts` 70 tests, `export-phase.test.ts` 28 tests; Set L Dev `laterFound` `24/27`, `laterInLaunch` `1`, `unsupportedConfirmations` `1`, `groundingFailures` `0`). *(Claude, `8be4ccb` / `dd9352a`)*
+- Real-model unit tests skip cleanly when Hugging Face cannot be reached, so a fresh clone without network passes (1,219 passed, 6 skipped) (`0025756`, Claude).
+- Documentation for clone-and-run: README rewritten; new `docs/FEATURES.md` (every feature with the tests behind it) and `docs/ROUND3_IMPROVEMENTS.md`; ARCHITECTURE, TESTING, PHONE_RESULTS, USER_TESTING, ROADMAP, DISCLOSURE and KNOWN_FAULTS brought up to date; `scripts/check-docs.mjs` checks that every path, test and script the docs name exists; the preview deploy script refuses a build whose ONNX runtime file is not the one it proxies (Claude).
 
-### Improvement 3 — Sharper On-Device AI & Physical Phone Proof
-- Built real `runBenchmark` device harness and `benchSummary` (`src/ai/bench.ts`, 11 unit tests) measuring cache downloads, cold/warm loads, 3 fixed requests, Chrome heap, and SHA-256 `outputHash`. *(Claude, `c289f25`)*
-- Built Android Chrome USB PSS memory sampler (`scripts/phone-ram.ps1`) and shipped `DeviceCheckPanel` + `benchRunner.ts` + `AiStatus` `Run device check` button (`120–250 MB` Wi-Fi notice, `Round 2` / `Round 3` settings toggle, `Start cold` cache clear, live progress/cancel, table & summary/JSON clipboard copy, failure copy fallback, `device-check.test.tsx`, `e2e/device-check.spec.ts`).
-- Sealed Set A baseline (`gates/finals/BASELINE.md`). *(Claude, `f1ddeb1`)*
+## Before the window: 10 and 11 Dec, after Round 2
 
-### Reliability, Tooling & Documentation
-- Fixed WCAG 2.1 AA contrast & `label-content-name-mismatch` issues found by `@axe-core/playwright` (`ResultsTabs` + `ChecklistPanel` `visually-hidden` labels, `.opening-example__question-label` contrast, `.results-tab` positioning) — `0` Axe violations across Landing, Simple View, and all 4 Full Editor tabs (`e2e/hostile.spec.ts`).
-- Verified `53` Vitest files / `739` tests, `77` static files `0` violations, Worker `tsc` clean, and `149` Playwright E2E passes (`9` viewport-scoped skips, `0` failed) on merged `finals`.
-- Shipped Phase B workflow & export suite (`finals-ui` `8ddbe12`, `d515887` merged into `finals`): `AiHandoffMenu` (ChatGPT, Claude, Gemini, Grok + `SPEC.md` download via `src/utils/specExport.ts`), direct `WhatsApp` / `Email` question links (`src/utils/handoff.ts`), `@media print` `PrintScopeSheet`, `ScopeHistory`, `ErrorBoundary` raw request copy & reset, `React.lazy` splitting for `ReplyReview` & `DeviceCheckPanel`, PWA `public/manifest.webmanifest` (`GET` `share_target`), `ProofLedger` WCAG 2.5.3 fix, `forged-workflows.test.tsx` (`6` tests), and `e2e/forged-workflows.spec.ts`.
-- Re-verified `56` Vitest files / `843` tests, `83` static files `0` violations, Worker `tsc` clean, and `151` Playwright E2E passes (`9` viewport-scoped skips, `0` failed) on merged `finals`.
-- Configured Cloudflare Pages preview (`https://briefready-finals.pages.dev` via `scripts/deploy-pages-preview.mjs` + Worker allowlist deploy `ea414389`) while keeping `main` stable on GitHub Pages.
-- Published `gates/finals/KNOWN_FAULTS.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/PHONE_RESULTS.md`, `docs/USER_TESTING.md`, and `ROADMAP.md`.
+### Improvement 1: merge the client's reply
 
-## Round 2 (`d8330d8` / `c0360ef` / `f8eba3f` — 5–9 Dec 2026)
-- Shipped grounded 12-decision scoping engine, Proof Ledger click-to-trace, Guided 3-step & Calm 4-step Full Editor, Three.js studio intro + 4-scene tour, 3-model ONNX browser worker, and 8-secret multi-provider Cloudflare Worker failover.
+- 10 Dec 00:56 `dfb734b` Round 3 contract frozen: conversation, reply documents, reply changes, multi-document grounding (Claude).
+- 10 Dec 01:03 `0bcca08` Round 2 baseline scored on sealed set R (Claude).
+- 10 Dec 02:21 `aa1b2b8` Reply-merge interface: reply panel, side-by-side review (three columns on desktop, a sheet on phones), Keep my wording or Use client's answer, Undo, Answered and Still open, Request and Reply chips in the proof (Thanmay BD).
+- 10 Dec 12:17 `3c2db4d` Reply engine: numbered and free-text answers, scope changes, hedges and pending items (Claude).
+- 10 Dec 12:31 `8e820e1` End-to-end test of the reply merge with the real engine (Claude).
+- 11 Dec 03:22 `0c7e70c` Reply-merge fuzzing widened to 65 requests and hostile replies (Claude).
+- 11 Dec 03:53 `b8dc5ae` Yes-to and no-to answers, phase labels and date picks in replies (Claude).
+- 11 Dec 13:04 `fa2d589` Held-out set R, first run: 8 of 13 resolved, 0 wrongly confirmed (Claude).
+- 11 Dec 13:35 to 13:54 `ac8fdb7`, `9d30831`, `612d89b`, `2855107` Two cross-model blind sets written by Gemini and Antigravity sealed, scored on first run, then their misses fixed as patterns (Claude).
+- 11 Dec 14:00 `919cd35` Local doubt, later cues, undecided wording, option picks and several answers in one line (Claude).
+- 11 Dec 18:57 `6a6b370` Doubt what the engine still confirmed, from a critic, a tester and a cross-model re-score (Claude).
+- 11 Dec 19:27 `4cc7677` Answered badges, highlights in both texts, Unclear changes start unticked (Thanmay BD).
+- 11 Dec 23:34 `17c3a9f` Lettered replies ("1A, 2C") read against the options that were sent; built-in replies that fit each question (Claude).
+- 11 Dec 23:57 `e952645` Typed answers close to an option read as the client meant (Claude).
+
+### Improvement 2: launch scope vs later phases
+
+- 10 Dec 00:51 `cc13edf` Round 2 baseline scored on sealed set L (Claude).
+- 10 Dec 02:21 `aa1b2b8` Launch scope, Later (phase 2) and Not included in the checklist and brief; Move to later and Move to launch kept across reload (Thanmay BD).
+- 10 Dec 11:49 `e83464b`, `a352703`, `8be4ccb` Phase cues and traps in the extraction rules; every export split into launch and later; tests for both (Claude).
+- 10 Dec 12:04 `dd9352a` The interface reads later work from the engine, so nothing shows twice (Claude).
+- 10 Dec 12:08 `2f321fb` A contrast ends a sentence-opening later cue (Claude).
+- 10 Dec 12:23 `483fe5d` Extra blind set L2 with first-run scores (Claude).
+- 10 Dec 12:26 `d4004b0` SPEC.md and the print sheet take their later lists from the engine (Thanmay BD).
+
+### Improvement 3: sharper on-device AI, on real phones
+
+- 10 Dec 01:02 `f1ddeb1` Round 2 baseline scored on sealed set A (Claude).
+- 10 Dec 01:07 `c289f25` Device check benchmark: download, load, requests, memory and an output hash (Claude).
+- 10 Dec 01:51 and 01:53 `f22bb47`, `804793d` Cloudflare Pages preview deployer, `scripts/phone-ram.ps1` and the known-faults inventory (Thanmay BD).
+- 10 Dec 02:21 `aa1b2b8` Device check screen (Thanmay BD).
+- 11 Dec 03:37 `f6c1705` Implied conflicts from a requires/excludes table of 17 rules (Claude).
+- 11 Dec 03:48 `6cddd93` On-device NLI catches paraphrased implied conflicts; close calls are filed under a decision with "check" (Claude).
+- 11 Dec 03:53 `50629ee`, `032a332` Blind set A2 sealed and scored before any fix (Claude).
+- 11 Dec 12:54 `514a5a7` 20 dependency rules (22 by the end of the day), clearer ruling-out quotes, negation scope (Claude).
+- 11 Dec 23:10 `ecc2d25` The Device check names the commit it was built from (Claude).
+
+### Engine, interface and tooling
+
+- 10 Dec 01:45 `0b60545` Windows baseline, axe-core for Playwright, Pages origin allowlisted (Thanmay BD).
+- 10 Dec 02:28 `c838c75` Hostile browser suite expanded; all five launch and later export paths covered (Thanmay BD).
+- 10 Dec 12:12 `8ddbe12` Open the brief in ChatGPT, Claude, Gemini or Grok; SPEC.md download; WhatsApp and email links; print sheet; scope history; error recovery; share target (Thanmay BD).
+- 11 Dec 13:10 `a6e7edd` Festival deadlines (Akshaya Tritiya, Dhanteras), "Need by <date>" (Claude).
+- 11 Dec 13:34 `6100807` Critic-review fixes, listed requirements, linear-time large pastes (Claude).
+- 11 Dec 13:58 `dae8124` More list introducers ("For now just put", "v1 must ship:") (Claude).
+- 11 Dec 13:59 `8dc8559` `llms.txt` and the page's structured data describe the Round 3 features (Claude).
+- 11 Dec 20:01 `d85a543` The client-message preview is reachable from the keyboard (Claude).
+
+## Round 2 (5 to 9 Dec)
+
+Grounded 12-decision scoping engine, click-to-trace proof, the guided **Your brief** page and the 4-step full editor, Three.js poster wall and 4-scene tour, 3-model ONNX worker, and the multi-provider Cloudflare Worker gateway. Submitted as `d8330d8`.

@@ -1,0 +1,123 @@
+# BriefReady: complete feature list
+
+Every feature below is in the live Round 3 build (https://briefready-finals.pages.dev/). Each group names the tests that cover it; `docs/TESTING.md` says how to run them. Features added after Round 2 are marked **(R3)**.
+
+## 1. Paste a request and get a grounded review
+
+- Paste one client message, email or chat thread (WhatsApp exports with names and times included), or start from a worked example.
+- One click (**Review request**) reads it in about a second, in the browser, with no account and no key.
+- The request is mapped onto 12 scoping decisions: deliverable, pages, features, integrations, content, assets, platform, hosting, deadline, budget, acceptance and exclusions.
+- Each decision is **Confirmed** (the client said it plainly), **Unclear** (hedged, conflicting, conditional, someone else's idea) or **Missing**.
+- Every Confirmed or Unclear item quotes the client's exact words at checked character offsets; nothing is confirmed without a quote.
+- The reader handles hedges ("maybe", "if possible"), negations and exclusions ("no blog"), conflicts (two deadlines), dates (day-first, named occasions such as "before Diwali"), budgets (₹, Rs, lakh, k), lists, soft line wraps, CRLF, emoji and invisible characters.
+- Pastes up to 50,000 characters are reviewed in one pass; longer pastes ask to trim.
+
+Tests: `src/engine/__tests__/labelled.test.ts`, `gate2.test.ts`, `engine5-patterns.test.ts`, `engine6-patterns.test.ts`, `engine7-patterns.test.ts`, `critic-audit.test.ts`, `context-accuracy.test.ts`, `list-items.test.ts`, `soft-wrap.test.ts`, `repair.test.ts`, `blind-set5-patterns.test.ts`, `r3-l9-patterns.test.ts`, `r3-l10-hedges.test.ts`, `motion.test.ts`; e2e `smoke.spec.ts`, `workflow.spec.ts`, `hostile.spec.ts`.
+
+## 2. Your brief: the guided three steps
+
+- **Your brief** opens on Brief, then **What changed**, then **Client questions**, with one highlighted way forward at each step.
+- Open points can be answered by hand, or with **Let AI decide**. Every AI answer is labelled (for example "Chosen by Gemini, check it"), explains **Why chosen**, and can be undone.
+- Anything the review spotted outside the 12 decisions is listed under **Also spotted**.
+- Brief readiness shows how many of the 12 decisions are settled.
+
+Tests: `src/ui/brief-page.test.tsx`, `guide.test.ts`, `guide-flow.test.ts`, `decide.test.ts`, `decide-local-honest.test.ts`, `whyChosen.test.tsx`, `open-points.test.ts`, `useReadiness.test.ts`; e2e `guided-review.spec.ts`, `review-flow.spec.ts`, `readiness.spec.ts`.
+
+## 3. Trace every line to the client's words
+
+- Click any brief line or finding to highlight the client's exact words in the original request, and click back.
+- Quote-to-quote navigation, a short trace sweep, and a route back when a filter empties the list.
+- After a reply is merged, quotes from each document are labelled Request, Reply 1, Reply 2 **(R3)**.
+
+Tests: `src/ui/components.test.tsx`; e2e `editor-interaction.spec.ts`, `workflow.spec.ts`, `reply-merge-real.spec.ts`.
+
+## 4. Full editor
+
+- Four steps: Brief, Checklist, Client questions, Findings, beside the proof ledger.
+- Edit any brief field in your own words; a hand edit is never overwritten by a later review or reply unless you choose so.
+- Edit, add, remove and tick checklist items; edit, add, reorder and drop client questions; add your own reply choices (D, E...) under a question.
+
+Tests: `src/ui/custom-wording-and-editor.test.tsx`, `checklist-one-line.test.tsx`, `state.test.ts`, `exclusions-every-path.test.ts`; e2e `editor-calm.spec.ts`, `editor-flow-custom.spec.ts`, `layout.spec.ts`.
+
+## 5. Ask the client
+
+- Up to seven client questions, ranked by priority, each citing the client's own wording.
+- A message ready for WhatsApp, email or Discord: numbered questions with lettered quick replies that fit each question, so the client can answer "1A, 2C" **(R3: replies matched to the question's form)**.
+- Send the questions straight to WhatsApp or email **(R3)**.
+- The message records exactly what was sent, so a later reply is read against the questions and options the client saw **(R3)**.
+
+Tests: `src/ui/changes.test.ts`, `src/engine/__tests__/reply-letters.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `reply-letters.spec.ts`, `forged-workflows.spec.ts`, `send-a11y.spec.ts`.
+
+## 6. Merge the client's reply (Improvement 1, R3)
+
+- After copying the message, **Paste client reply** opens a reply box.
+- The reply becomes a list of proposed changes: answers, additions, removals, moves to later, corrections and Unclear items, each quoting the reply exactly.
+- Reads numbered answers, lettered picks ("1A, 2C", "3) b", "Q1: B", "3A 45k"), option words copied back, free text, chat exports, yes/no to the question's item ("we don't need it"), and Hinglish phrases ("baad mein dekhenge").
+- Hedges, conditions, other people's ideas, pending items ("logo not sent yet") and "quote first" are shown but not applied.
+- Side-by-side review: Original request, Changes, Client reply, with the quote highlighted in both texts; on a phone each text opens in turn.
+- Accept or reject each change; Unclear changes start unticked; nothing applies without a click.
+- Hand-edited fields are kept unless you choose **Use client's answer** (**Keep my wording** is the default).
+- Each sent question shows **Answered** or **Still open**; the next message asks only what is still open.
+- Several replies in a row, duplicate paste detection ("This reply is already merged"), and exact Undo.
+
+Tests: `src/engine/__tests__/reply.test.ts`, `reply-quality.test.ts`, `reply-critic.test.ts`, `reply-l8.test.ts`, `reply-l10.test.ts`, `reply-letters.test.ts`, `reply-nearcopy.test.ts`, `reply-edits.property.test.ts`, `contract-r3.test.ts`, `src/ai/__tests__/merge-replies.test.ts`, `src/ui/reply-merge.test.tsx`; e2e `reply-merge.spec.ts`, `reply-merge-real.spec.ts`, `reply-letters.spec.ts`, `hostile.spec.ts`.
+
+## 7. Launch scope and later phases (Improvement 2, R3)
+
+- Every requested item is classed as Launch or Later from the client's wording ("phase 2", "after launch", "next year", "if budget allows"), with traps such as "no later than" left alone.
+- Brief, checklist and every export show **Launch scope**, **Later (phase 2)** and **Not included**; later items never enter the launch checklist.
+- **Move to later** and **Move to launch** on any checklist item; the move survives a re-check and a reload.
+
+Tests: `src/engine/__tests__/phase.test.ts`, `export-phase.test.ts`, `contract-r3.test.ts`, `src/ui/launch-later.test.tsx`; e2e `launch-later.spec.ts`.
+
+## 8. Private on-device AI and implied conflicts (Improvement 3, R3)
+
+- Three ONNX models run in a Web Worker on the device, downloading while you type: MiniLM routes clauses, DeBERTa-v3 checks meaning, RoBERTa-SQuAD2 finds missing answers (phones use the first two).
+- The models add checks the rules missed, always with the source quote and never as Confirmed.
+- 22 requires/excludes rules catch implied conflicts (for example a personal dashboard with "no login"), and on-device NLI catches paraphrased ones; each is shown as Unclear with both quotes and one question **(R3)**.
+- Every AI-rescued clause is filed under one of the 12 decisions; a close call says "Filed under X - check" **(R3)**.
+- AI status shows what is loaded. A failed model or gateway check is retried every 10 seconds, up to six times (15 seconds after a rate limit); if the models cannot run, the rules review still completes.
+
+Tests: `src/engine/__tests__/dependencies.test.ts`, `r3-l7-patterns.test.ts`, `ai-provenance.test.ts`, `src/ai/__tests__/dependency-nli.test.ts`, `merge.test.ts`, `pipeline-selftest.test.ts`, `context-pipeline.test.ts`, `stage3-qa.test.ts`, `local-decide.test.ts`, `local-decide-guards.test.ts`, `engine5-ai.test.ts`, `client-warmup.test.ts`, `src/ui/useLocalAi.test.ts`.
+
+## 9. Device check (Improvement 3, R3)
+
+- From AI status, **Run device check** measures this device with a fixed workload: model download size, cold and warm load, request times, memory and an output hash (the same hash as a laptop means the same answers).
+- A Round 2 or Round 3 settings profile, Start cold (clears the model cache), a Wi-Fi notice before the 120–250 MB download, live progress and Cancel.
+- The result names the exact build it ran on (`briefready-production@<commit>`) and copies as JSON or a short summary.
+- `scripts/phone-ram.ps1` reads Chrome's memory on an Android phone over USB.
+
+Tests: `src/ai/__tests__/bench-contract.test.ts`, `src/ui/device-check.test.tsx`; e2e `device-check.spec.ts`.
+
+## 10. Cloud AI gateway (optional)
+
+- **Let AI decide** and suggestions use a stateless Cloudflare Worker that holds the keys; the browser never sees one.
+- Failover across Gemini, Groq, OpenRouter and Cloudflare Workers AI, with backup keys, origin allowlist and request coalescing.
+- Any quote in an AI suggestion must match the request exactly, checked on the server and in the browser; nothing is confirmed without the person.
+- Without a gateway the app makes no API calls at all.
+
+Tests: `server/gemini-core.test.ts`, `ai-chain.test.ts`, `policy-chain.test.ts`, `readiness.test.ts`, `refine.test.ts`, `worker-gateway.test.ts`, `src/ai/cloud.test.ts`, `src/ai/__tests__/cloud-readiness-timeout.test.ts`; e2e `hostile.spec.ts` (cloud 429 and offline).
+
+## 11. Hand it over
+
+- Copy brief, Copy as AI prompt (build only the launch scope), Copy message for the client, Markdown download, with a manual-copy box when the clipboard is blocked.
+- Open the brief in ChatGPT, Claude, Gemini or Grok, or download SPEC.md for a coding agent **(R3)**.
+- Print or save a Scope Sign-Off Sheet **(R3)**.
+
+Tests: `src/engine/__tests__/export-phase.test.ts`, `src/ui/forged-workflows.test.tsx`, `src/utils/utils.test.ts`; e2e `workflow.spec.ts`, `forged-workflows.spec.ts`, `launch-later.spec.ts`.
+
+## 12. Holds up without you
+
+- The session survives a reload; a damaged saved session is ignored safely.
+- Scope history of what changed and why **(R3)**; if something fails, the error screen keeps the request so it can be copied **(R3)**.
+- Share text into the app from a phone (PWA share target) **(R3)**.
+- Empty input, whitespace, emoji only, HTML or script text, right-to-left text, a reply before a request, an empty reply, double clicks, Undo twice, reload mid-merge, offline, a failed model download and a busy cloud all end in a clear state.
+- Keyboard-only use, visible focus, 44 px touch targets, 320 px reflow, reduced motion, and 0 axe violations on the screens tested.
+
+Tests: `src/ui/state.test.ts`, `src/utils/utils.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `hostile.spec.ts`, `workflow.spec.ts`, `forged-workflows.spec.ts`, `layout.spec.ts`, `send-a11y.spec.ts`, `motion.spec.ts`.
+
+## 13. Opening and tour
+
+- An interactive Three.js poster wall and a four-scene tour play while the models warm up, with skip, replay, touch swipe and a 2D or reduced-motion fallback.
+
+Tests: `src/intro/intro.test.ts`, `src/intro/glyphs.test.ts`, `src/utils/motion.test.ts`; e2e `intro.spec.ts`, `opening.spec.ts`, `motion.spec.ts`.
