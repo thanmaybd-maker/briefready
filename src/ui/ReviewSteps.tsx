@@ -283,7 +283,6 @@ export function AskPage({
   // questions added manually on this page so the person can answer/review or send them immediately.
   const [deck, setDeck] = useState<DraftQuestion[]>(() => openQuestions(draft));
   const previewLabelId = useId();
-  const [settledAtStart] = useState(() => settledCount(draft));
   const [index, setIndex] = useState(() => (hasAppliedReplies ? openQuestions(draft).length : 0));
   const [log, setLog] = useState<{ id: string; action: CardAction; key: DraftQuestion['decision'] }[]>([]);
   const [answering, setAnswering] = useState(false);
@@ -314,10 +313,14 @@ export function AskPage({
 
   const rawCard = deck[index];
   const card = rawCard ? (draft.questions.find((q) => q.id === rawCard.id) ?? rawCard) : undefined;
-  // Readiness: decisions in play (settled when the step opened, plus every card) that are now handled.
-  const inPlay = settledAtStart + deck.length;
-  const handledCount = hasAppliedReplies ? Math.max(log.length, deck.length) : log.length;
-  const score = inPlay ? Math.round(((settledAtStart + handledCount) / inPlay) * 100) : 100;
+  // Readiness reflects settled decisions vs still-open client questions, never 100% while open questions remain.
+  const settledNow = settledCount(draft);
+  const remainingOpen = openQuestions(draft).length;
+  const readinessTotal = settledNow + remainingOpen;
+  const score =
+    readinessTotal > 0
+      ? Math.min(remainingOpen > 0 ? 99 : 100, Math.round((settledNow / readinessTotal) * 100))
+      : 100;
   let streak = 0;
   for (let i = log.length - 1; i >= 0 && log[i]!.action !== 'drop'; i--) streak++;
 

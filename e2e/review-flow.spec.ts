@@ -76,7 +76,10 @@ test('Proceed walks Brief → What changed → Client questions → Send, and ev
     await expect(page.locator('.qcard__text').filter({ hasText: text! })).toHaveCount(0);
   }
   await expect(page.getByRole('heading', { name: 'Ready to send', exact: true })).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Brief readiness 100 percent' })).toBeVisible();
+  const readinessLabel = await page.getByRole('img', { name: /Brief readiness \d+ percent/ }).getAttribute('aria-label');
+  const readinessMatch = /Brief readiness (\d+) percent/.exec(readinessLabel ?? '');
+  expect(readinessMatch).toBeTruthy();
+  expect(Number(readinessMatch![1])).toBeLessThan(100);
 
   // The client message: numbered, lettered quick replies, answered and dropped points left out.
   await page.getByRole('button', { name: 'Copy message for the client', exact: true }).click();
