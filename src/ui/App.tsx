@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { SAMPLES, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
+import { sampleReply, SAMPLES, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
 import { clearSession, loadSession, saveSession, shouldPersistSession } from '../utils/storage';
@@ -317,6 +317,11 @@ export function App() {
     dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
     window.requestAnimationFrame(() => revealLedgerSpan());
   };
+
+  const exampleReply = useMemo(() => {
+    if (!state.replyPanelOpen || !review || !state.draft) return null;
+    return sampleReply(state.conversation ?? { request: review.request, replies: [] }, review, state.draft);
+  }, [state.replyPanelOpen, review, state.draft, state.conversation]);
 
   const handleCheckReply = (replyText: string) => {
     if (!review || !state.draft) return;
@@ -657,6 +662,7 @@ export function App() {
           </Suspense>
         ) : state.replyPanelOpen ? (
           <ReplyPanel
+            exampleReply={exampleReply}
             onCheckReply={handleCheckReply}
             onCancel={() => dispatch({ type: 'CLOSE_REPLY_PANEL' })}
           />

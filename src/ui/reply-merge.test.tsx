@@ -6,6 +6,7 @@ import { analyze, analyzeReply, createDraft, recordSentQuestions, type ReplyAnal
 import { MOCK_REPLY, MOCK_REQUEST, mockReplyScenario } from '../engine/__fixtures__/reply-mock';
 import { App } from './App';
 import { ProofLedger } from './ProofLedger';
+import { ReplyPanel } from './ReplyPanel';
 import { ReplyReview } from './ReplyReview';
 import { ScopeHistory } from './ScopeHistory';
 import { appReducer, deriveReview, INITIAL_STATE } from './state';
@@ -412,5 +413,45 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
     const history = document.querySelector('.scope-history') as HTMLElement;
     expect(history.textContent).toContain('Moved “Blog” to Later (phase 2)');
     expect(history.textContent).not.toContain('Menu; Online cake orders');
+  });
+
+  it('B10: Try an example reply fills the box, labels it as an example, hides while non-empty, and disappears when cleared', async () => {
+    const user = userEvent.setup();
+    const onCheckReply = vi.fn();
+
+    render(
+      <ReplyPanel
+        exampleReply={'1A\n2. 45k is final'}
+        onCheckReply={onCheckReply}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const tryBtn = screen.getByRole('button', { name: 'Try an example reply' });
+    expect(tryBtn).toBeTruthy();
+    await user.click(tryBtn);
+
+    const textarea = screen.getByLabelText(/Paste the client's reply/i) as HTMLTextAreaElement;
+    expect(textarea.value).toBe('1A\n2. 45k is final');
+    expect(screen.queryByRole('button', { name: 'Try an example reply' })).toBeNull();
+    expect(screen.getByText('Example reply, not from your client')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Check reply' }));
+    expect(onCheckReply).toHaveBeenCalledWith('1A\n2. 45k is final');
+
+    await user.clear(textarea);
+    expect(screen.queryByText('Example reply, not from your client')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try an example reply' })).toBeTruthy();
+  });
+
+  it('B10: hides Try an example reply when sampleReply returns null', () => {
+    render(
+      <ReplyPanel
+        exampleReply={null}
+        onCheckReply={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Try an example reply' })).toBeNull();
   });
 });

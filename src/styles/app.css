@@ -4295,6 +4295,16 @@
   color: var(--color-ink-2);
 }
 
+.reply-panel__example-note {
+  margin: 0;
+  padding: var(--space-2xs) var(--space-xs);
+  border-left: 3px solid var(--color-unclear-rule);
+  background: var(--color-unclear-bg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
 .reply-panel__actions,
 .reply-review__foot,
 .device-check__export {

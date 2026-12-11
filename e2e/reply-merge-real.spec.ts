@@ -180,4 +180,42 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
     expect(afterBrief).toContain('20 Dec');
     expect(afterBrief).not.toContain('45k');
   });
+
+  test('B10: Try an example reply fills a generated reply, labels it as an example, checks, applies, and marks Answered badges', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+
+    await page.getByLabel('Client request').fill(REQUEST);
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
+    await page.getByRole('button', { name: /^Proceed: \d+ client question/ }).click();
+    while (await page.getByRole('button', { name: /Ask the client/i }).isVisible().catch(() => false)) {
+      await page.getByRole('button', { name: /Ask the client/i }).click();
+      await page.waitForTimeout(260);
+    }
+
+    await page.getByRole('button', { name: 'Copy message for the client' }).click();
+    await page.getByRole('button', { name: 'Paste client reply' }).click();
+
+    const tryExampleBtn = page.getByRole('button', { name: 'Try an example reply' });
+    await expect(tryExampleBtn).toBeVisible();
+    await tryExampleBtn.click();
+
+    await expect(page.getByText('Example reply, not from your client')).toBeVisible();
+    await expect(tryExampleBtn).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Check reply' }).click();
+    await expect(page.getByRole('heading', { name: 'Review changes from Reply 1' })).toBeVisible();
+    await expect(page.locator('.reply-change-card input[type="checkbox"]').first()).toBeChecked();
+
+    await page.getByRole('button', { name: /Apply \d+ changes?/i }).click();
+    await expect(page.getByText('Brief updated from reply 1')).toBeVisible();
+
+    const sentStatus = page.getByRole('region', { name: 'Sent question status' });
+    await expect(sentStatus).toBeVisible();
+    await expect(sentStatus.getByText('Answered', { exact: true }).first()).toBeVisible();
+  });
 });

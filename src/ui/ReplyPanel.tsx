@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MAX_REQUEST_CHARS } from './state';
 
 interface ReplyPanelProps {
+  exampleReply?: string | null;
   onCheckReply: (replyText: string) => void;
   onCancel: () => void;
 }
 
-export function ReplyPanel({ onCheckReply, onCancel }: ReplyPanelProps) {
+export function ReplyPanel({ exampleReply = null, onCheckReply, onCancel }: ReplyPanelProps) {
   const [text, setText] = useState('');
+  const [isExample, setIsExample] = useState(false);
   const [attemptedEmpty, setAttemptedEmpty] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -25,6 +27,14 @@ export function ReplyPanel({ onCheckReply, onCancel }: ReplyPanelProps) {
 
   const trimmed = text.trim();
   const tooLong = text.length > MAX_REQUEST_CHARS;
+
+  const handleTryExample = () => {
+    if (!exampleReply) return;
+    setText(exampleReply);
+    setIsExample(true);
+    setAttemptedEmpty(false);
+    inputRef.current?.focus();
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -69,10 +79,20 @@ export function ReplyPanel({ onCheckReply, onCancel }: ReplyPanelProps) {
             }
           }}
           onChange={(e) => {
-            setText(e.target.value);
-            if (e.target.value.trim()) setAttemptedEmpty(false);
+            const next = e.target.value;
+            setText(next);
+            if (!next.trim()) setIsExample(false);
+            else {
+              setAttemptedEmpty(false);
+              if (exampleReply && next !== exampleReply) setIsExample(false);
+            }
           }}
         />
+        {isExample && trimmed ? (
+          <p className="reply-panel__example-note" role="status">
+            Example reply, not from your client
+          </p>
+        ) : null}
         {!trimmed ? (
           <p className="reply-panel__hint" role={attemptedEmpty ? 'alert' : undefined}>
             {attemptedEmpty
@@ -89,6 +109,11 @@ export function ReplyPanel({ onCheckReply, onCancel }: ReplyPanelProps) {
           <button type="submit" className="btn btn--primary" disabled={!trimmed}>
             Check reply
           </button>
+          {!trimmed && exampleReply ? (
+            <button type="button" className="btn btn--secondary" onClick={handleTryExample}>
+              Try an example reply
+            </button>
+          ) : null}
           <button type="button" className="btn btn--quiet" onClick={onCancel}>
             Cancel
           </button>
