@@ -1,0 +1,174 @@
+[
+  {
+    "id": "G2-GA-01",
+    "type": "conflict",
+    "text": "Subject: Website Brief — Vidarbha SunGrid Solar\n\nHello, we install residential and factory rooftop solar systems across Nagpur. A key requirement is that our sales team needs to log in and update daily MNRE subsidy rates and publish new rooftop case studies themselves whenever government slabs change. The site will cover Home, Residential Solar, Industrial Solar, Subsidy Guide, and Contact, with a direct WhatsApp enquiry button. Our designer is handing over the brand logo and 15 installation photos next Monday, and our budget is capped at ₹35,000 for a 25 January launch. For maximum simplicity and zero maintenance headaches, keep it a pure static HTML site with zero CMS, zero admin dashboard, and no backend login of any kind.",
+    "mustFlagConflict": [
+      [
+        "our sales team needs to log in and update daily MNRE subsidy rates and publish new rooftop case studies themselves",
+        "keep it a pure static HTML site with zero CMS, zero admin dashboard, and no backend login of any kind"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Client self-editing via login vs pure static HTML with zero CMS/admin panel, separated by pages, assets, budget, and launch details."
+  },
+  {
+    "id": "G2-GA-02",
+    "type": "conflict",
+    "text": "[10/12/26, 11:05 am] Dr. Alok: Hi, we need a website for Gomti Diagnostics Lab in Lucknow.\n[10/12/26, 11:06 am] Dr. Alok: First priority: patients should sign up on the website to receive an automated SMS and WhatsApp alert the moment their blood test report is ready.\n[10/12/26, 11:07 am] Dr. Alok: Apart from that, show our three Lucknow branch addresses, NABL accreditation certificate, test price chart, and fasting instructions in English and Hindi.\n[10/12/26, 11:08 am] Dr. Alok: Logo and lab interior photos are already on Google Drive. Budget is ₹40,000 and we want launch by 15 February.\n[10/12/26, 11:09 am] Dr. Alok: One strict rule: for patient privacy the website must not collect, ask for, or store any phone numbers, email addresses, or personal contact details.",
+    "mustFlagConflict": [
+      [
+        "patients should sign up on the website to receive an automated SMS and WhatsApp alert the moment their blood test report is ready",
+        "the website must not collect, ask for, or store any phone numbers, email addresses, or personal contact details"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Automated SMS/WhatsApp patient alerts signed up on the website vs strict privacy prohibition against collecting any phone numbers or contact details."
+  },
+  {
+    "id": "G2-GA-03",
+    "type": "conflict",
+    "text": "Rangmanch Collective (Pune) — Website Requirements:\n- Deliverable: promotional website for our upcoming Maharashtra stage tour.\n- Hero section must auto-play a full-screen 4K stage performance video reel alongside 30 uncompressed raw rehearsal photographs right on the landing page.\n- Pages: Home, Current Plays, Cast Bios, Venue Schedule, Contact.\n- Ticket purchases will simply link out to BookMyShow, so no payment gateway is needed here.\n- Copy will be supplied by our director in Marathi and English; budget is ₹28,000 with launch before 1 March.\n- Strict acceptance rule: the landing page must weigh under 400 KB total download and finish loading in under 2 seconds on a basic 3G rural connection.",
+    "mustFlagConflict": [
+      [
+        "auto-play a full-screen 4K stage performance video reel alongside 30 uncompressed raw rehearsal photographs right on the landing page",
+        "the landing page must weigh under 400 KB total download and finish loading in under 2 seconds on a basic 3G rural connection"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Heavy uncompressed media (auto-play 4K video + 30 raw photos on the landing page) vs hard 400 KB / 2-second 3G acceptance ceiling."
+  },
+  {
+    "id": "G2-GA-04",
+    "type": "conflict",
+    "text": "Haan hello, I am Rajesh from Sahyadri Mandi Mitra in Nashik. Listen, we want a super simple mobile web app for onion and grape farmers. The main thing is uh farmers must see live minute-by-minute Nashik APMC mandi auction prices updating automatically as rates move during the day. Keep the buttons large and the text in clean Marathi; our agriculture officer will write the crop grading glossary and share our logo this week. No banner ads, no farmer login accounts, and our budget is ₹50,000 for launch before March harvest. Oh and very important, because village network drops completely, the app has to work 100 percent offline with zero internet connectivity or server calls after the initial install.",
+    "mustFlagConflict": [
+      [
+        "farmers must see live minute-by-minute Nashik APMC mandi auction prices updating automatically as rates move during the day",
+        "the app has to work 100 percent offline with zero internet connectivity or server calls after the initial install"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Voice-note transcript asking for live minute-by-minute market auction prices while mandating 100% offline operation with zero server calls."
+  },
+  {
+    "id": "G2-GA-05",
+    "type": "conflict",
+    "text": "[10/12/26, 3:12 pm] Kunal: Hi, Johari Bazaar Jaipur mein humare Zaveri Gold Repair & Testing Studio ki site banani hai.\n[10/12/26, 3:13 pm] Kunal: Homepage par humara live Instagram reels grid, interactive Google Maps directions widget, aur YouTube stone-setting workshop videos directly embed karne hain.\n[10/12/26, 3:14 pm] Kunal: Services mein antique repair, rhodium plating, aur laser soldering list hongi. Hindi aur English content main khud bhejunga, aur workshop photos ready hain.\n[10/12/26, 3:15 pm] Kunal: Budget ₹32,000 hai aur 20 February se pehle site live chahiye.\n[10/12/26, 3:16 pm] Kunal: Ek strict security condition: site par koi bhi external third-party scripts, iframes, ya outside embeds load nahi hone chahiye, sab kuch self-hosted hona chahiye.",
+    "mustFlagConflict": [
+      [
+        "humara live Instagram reels grid, interactive Google Maps directions widget, aur YouTube stone-setting workshop videos directly embed karne hain",
+        "site par koi bhi external third-party scripts, iframes, ya outside embeds load nahi hone chahiye, sab kuch self-hosted hona chahiye"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Hinglish WhatsApp export requiring live Instagram, Google Maps, and YouTube embeds while forbidding all external scripts, iframes, or outside embeds."
+  },
+  {
+    "id": "G2-GA-06",
+    "type": "conflict",
+    "text": "Subject: Royal Shamiana Rentals Website\n\nNeed a rental booking web app for Royal Shamiana Tent House, Indore. Core requirement: when one wedding planner reserves our 500-chair brass mandap set for 14 February, the website must immediately lock that date for every other visitor across India so nobody can double-book it. Include our catalogue of waterproof pandals, LED chandeliers, and silent generators, plus a static PNG map of our Indore delivery radius. I will email all English item descriptions and photos by Tuesday. Budget ₹30,000, go-live 30 January. Infrastructure rule: do not set up any database, cloud backend, or remote server—keep all reservation state strictly inside each visitor's own local browser storage only.",
+    "mustFlagConflict": [
+      [
+        "when one wedding planner reserves our 500-chair brass mandap set for 14 February, the website must immediately lock that date for every other visitor across India so nobody can double-book it",
+        "do not set up any database, cloud backend, or remote server—keep all reservation state strictly inside each visitor's own local browser storage only"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Shared cross-visitor inventory locking to prevent double-booking vs browser-local-only storage with no database or backend server."
+  },
+  {
+    "id": "G2-GA-07",
+    "type": "clean",
+    "text": "Subject: Website Scope for Gujarat Swift Parcel\n\nDear Team, we operate a domestic parcel courier service from Ahmedabad and need a clean four-page website: Home, Rate Calculator, Track Shipment, and Contact. Customers should never be forced to create a user account or log in. Anyone can check live parcel delivery status simply by typing their 12-digit AWB tracking number on the tracking page. We also want an instant shipping rate calculator based on parcel weight and destination pin code, even though we are keeping zero online payment gateway on the website since pickups are billed on invoice or cash. We will provide our logo and English text. Budget is ₹36,000, target launch 12 February.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "never be forced to create a user account or log in",
+      "check live parcel delivery status simply by typing their 12-digit AWB tracking number",
+      "instant shipping rate calculator based on parcel weight and destination pin code",
+      "zero online payment gateway on the website"
+    ],
+    "expectedDecision": {},
+    "notes": "Clean near-misses: public AWB shipment tracking needs no login accounts, and a shipping rate estimator needs no online payment gateway."
+  },
+  {
+    "id": "G2-GA-08",
+    "type": "clean",
+    "text": "[11/12/26, 10:14 am] Meenakshi: Vanakkam, we need a simple website for Natya Nadham Academy in Mylapore, Chennai.\n[11/12/26, 10:15 am] Meenakshi: Keep it a lightweight static website with no admin dashboard or CMS panel at all. We only revise our batch timings twice a year and will simply email you the updated schedule to edit.\n[11/12/26, 10:16 am] Meenakshi: Also, no student login accounts or password portals needed. Just link students straight to our public YouTube raga practice playlist so beginners can listen at home.\n[11/12/26, 10:17 am] Meenakshi: All English write-ups and stage recital photos are ready. Budget ₹20,000, launch before 1 February.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "no admin dashboard or CMS panel at all",
+      "will simply email you the updated schedule to edit",
+      "no student login accounts or password portals needed",
+      "link students straight to our public YouTube raga practice playlist"
+    ],
+    "expectedDecision": {},
+    "notes": "Clean near-misses: static site without CMS works because the freelancer makes biannual edits by email, and public YouTube practice links need no student login."
+  },
+  {
+    "id": "G2-GA-09",
+    "type": "clean",
+    "text": "Paws & Lawn Boarding Kennel (Gurugram) — Website Brief:\n- Pages: Home, Grooming Menu, Boarding Suites, Vaccination Rules, Contact.\n- Display transparent per-night kennel tariffs and grooming add-on prices clearly on the site.\n- No online payment gateway or card checkout—pet parents always pay via UPI QR at drop-off.\n- Keep the website free of third-party live chat widgets, Meta Pixel, or analytics tracking scripts.\n- Include a plain WhatsApp click-to-chat hyperlink button that simply opens the visitor's own WhatsApp app to book a slot.\n- Owner supplies all dog-play-area photos and copy; domain pawslawn.in is on BigRock; ₹24,000 budget, launch 28 January.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "Display transparent per-night kennel tariffs and grooming add-on prices",
+      "No online payment gateway or card checkout",
+      "free of third-party live chat widgets, Meta Pixel, or analytics tracking scripts",
+      "plain WhatsApp click-to-chat hyperlink button that simply opens the visitor's own WhatsApp app"
+    ],
+    "expectedDecision": {},
+    "notes": "Clean near-misses: listing static prices does not require a payment gateway, and a plain WhatsApp hyperlink loads no third-party scripts or trackers."
+  },
+  {
+    "id": "G2-GA-10",
+    "type": "clean",
+    "text": "Hello, this is Acharya Dev from Prana Grove Retreat in Rishikesh. Uhh we want a serene English website explaining our 7-day and 14-day Panchakarma stays with an email enquiry form. First, please do not install Google Analytics, Hotjar, Meta Pixel, or any cookie tracking scripts on the site; we will track monthly enquiry volume simply by counting the enquiry emails that land in our retreat desk inbox. Second, many guests browse from patchy hill 3G connections, so keep the site fast while showing a clean gallery of 8 lightweight compressed WebP photos of our river cottages and therapy rooms. Our ashram writer provides all copy, ₹34,000 budget, launch by 18 February.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "do not install Google Analytics, Hotjar, Meta Pixel, or any cookie tracking scripts",
+      "track monthly enquiry volume simply by counting the enquiry emails that land in our retreat desk inbox",
+      "patchy hill 3G connections",
+      "8 lightweight compressed WebP photos"
+    ],
+    "expectedDecision": {},
+    "notes": "Clean near-misses: counting enquiry emails in the desk inbox requires no site tracking scripts, and 8 compressed WebP photos load cleanly on 3G."
+  },
+  {
+    "id": "G2-GA-11",
+    "type": "routing",
+    "text": "Subject: Export Catalogue Site — Moradabad Craft House\n\nNamaste, hum Moradabad se brass lamps aur copper pooja thalis export karte hain. Need an export showcase website for overseas wholesale buyers. My nephew already booked moradabadcrafthouse.in on Hostinger and pays the yearly renewal from his card. Build the whole thing on plain WordPress because our local computer guy only knows how to edit that. All product write-ups will be dictated by my father in Hindi and our office clerk will type the final English text. Keep the total spend under half a lakh, nothing extra. Before I release the final cheque, I will open it on my factory supervisor's ₹8,000 Redmi phone over warehouse mobile data and check that every catalogue photo snaps open without hanging.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "My nephew already booked moradabadcrafthouse.in on Hostinger and pays the yearly renewal from his card": "hosting",
+      "Build the whole thing on plain WordPress because our local computer guy only knows how to edit that": "platform",
+      "All product write-ups will be dictated by my father in Hindi and our office clerk will type the final English text": "content",
+      "Keep the total spend under half a lakh, nothing extra": "budget",
+      "Before I release the final cheque, I will open it on my factory supervisor's ₹8,000 Redmi phone over warehouse mobile data and check that every catalogue photo snaps open without hanging": "acceptance"
+    },
+    "notes": "Colloquial Hinglish email testing indirect routing into hosting ('booked ... on Hostinger'), platform, content ('dictated ... in Hindi'), budget ('under half a lakh'), and acceptance ('release the final cheque ... ₹8,000 Redmi phone')."
+  },
+  {
+    "id": "G2-GA-12",
+    "type": "routing",
+    "text": "Patel Agro Pumps, Rajkot. Need a B2B dealer portal web app with five tabs: Overview, Borewell Pumps, Drip Kits, Dealership, and Reach Us. Include a quick bore-depth horsepower selector tool for farmers. Don't touch online checkout or customer login—every pump batch closes on a phone call. Hook the dealer enquiry box directly into our Zoho CRM and push leads to our Google Sheet via webhook. We are handing over 60 white-background pump PNGs, printable spec-sheet brochures, and the vector brand emblem in a zip folder tonight. Everything must be up and running before the Kharif Agri Expo opens its gates on 12 May.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "B2B dealer portal web app": "deliverable",
+      "Overview, Borewell Pumps, Drip Kits, Dealership, and Reach Us": "pages",
+      "quick bore-depth horsepower selector tool for farmers": "features",
+      "Don't touch online checkout or customer login—every pump batch closes on a phone call": "exclusions",
+      "Hook the dealer enquiry box directly into our Zoho CRM and push leads to our Google Sheet via webhook": "integrations",
+      "handing over 60 white-background pump PNGs, printable spec-sheet brochures, and the vector brand emblem in a zip folder": "assets",
+      "up and running before the Kharif Agri Expo opens its gates on 12 May": "deadline"
+    },
+    "notes": "Terse B2B brief testing unusual wording routed to deliverable, pages ('five tabs'), features, exclusions ('Don't touch'), integrations ('Hook ... push leads'), assets ('vector brand emblem'), and deadline ('before the Kharif Agri Expo opens its gates')."
+  }
+]

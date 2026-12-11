@@ -74,6 +74,12 @@ for (const [name, file] of [['dev L', 'gates/finals/sets/dev/set-L.json'], ['L2 
   row('I3 sweep (65 req)', `tensions ${j.tensions} ${JSON.stringify(j.byRule)}`, j.tensions <= 6);
 }
 
+// Large pastes: every input's median analyze() time must stay under 3 s on this machine.
+{
+  const { json: j } = lastJson(['gates/finals/perf-large.mjs']);
+  row('perf large pastes', j.runs.map((r) => `${r.name} ${r.ms}ms`).join(', '), j.worstMs < 3000);
+}
+
 if (withVerify) {
   let ok = true;
   let out = '';

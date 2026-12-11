@@ -98,3 +98,19 @@ describe('noise the on-device AI used to fill: festival deadlines and visitor po
     expect(r.findings.some((f) => on(f) && f.value === 'Visitor posts and comments' && f.kind !== 'exclusion')).toBe(true);
   });
 });
+
+describe('critic review C1-C2 (11 Dec): the place guard and build qualifiers stay narrow', () => {
+  it('"Do not build it on WordPress" still rules WordPress out', () => {
+    for (const p of ['WordPress', 'Wix', 'Shopify']) {
+      const r = run(`We need a bakery site. Do not build it on ${p}.`);
+      expect(r.findings.some((f) => on(f) && f.kind === 'exclusion' && f.value === p), p).toBe(true);
+      expect(r.findings.some((f) => on(f) && f.kind !== 'exclusion' && f.label === 'confirmed' && f.value === p), p).toBe(false);
+    }
+  });
+
+  it('"our own photos and no blog" is not a qualified exclusion', () => {
+    const r = run('We need a website with a blog. Use our own photos and no blog.');
+    expect(r.findings.some((f) => on(f) && f.kind === 'exclusion' && /photos and no/i.test(f.value))).toBe(false);
+    expect(r.findings.some((f) => on(f) && f.kind === 'conflict' && /blog/i.test(f.value))).toBe(true);
+  });
+});

@@ -205,7 +205,7 @@ interface LineInfo {
 export interface ScopeIndex {
   text: string;
   lines: LineInfo[];
-  bySentence: Map<number, { cues: Cue[]; past: boolean }>;
+  bySentence: Map<number, { cues: Cue[]; past: boolean; segs?: Seg[] }>;
 }
 
 const HEAD_SPLIT_RE = /^([*_#>\s-]*)((?:[A-Za-z][A-Za-z0-9 /'-]{0,34}?))(\s*\([^)]*\))?\s*[*_]*\s*(?:(:)|(\s[—–-]+)|(?=\s*$))\s*[*_]*\s*(.*)$/;
@@ -311,18 +311,20 @@ function segmentsOf(text: string, sent: Range): Seg[] {
   };
   const seps: { start: number; end: number; hard: boolean }[] = [];
   const s = text.slice(sent.start, sent.end);
+  // Bracket depth before each character, computed once (a long pasted chat made the per-separator rescan quadratic).
+  const depthAt = new Uint16Array(s.length + 1);
   for (let i = 0; i < s.length; i++) {
+    depthAt[i] = depth;
     const ch = s[i]!;
-    if (ch === '(' || ch === '[') depth++;
+    if (ch === '(' || ch === '[') depth = Math.min(depth + 1, 65535);
     else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
     else if (depth === 0 && ch === ',') seps.push({ start: sent.start + i, end: sent.start + i + 1, hard: false });
   }
+  depthAt[s.length] = depth;
   for (const m of s.matchAll(HARD_SEP_RE)) {
     const at = m.index;
     // Brackets: skip separators inside parentheses.
-    let d = 0;
-    for (let i = 0; i < at; i++) { if (s[i] === '(' || s[i] === '[') d++; else if (s[i] === ')' || s[i] === ']') d = Math.max(0, d - 1); }
-    if (d > 0) continue;
+    if (depthAt[at]! > 0) continue;
     seps.push({ start: sent.start + at, end: sent.start + at + m[0].length, hard: true });
   }
   seps.sort((a, b) => a.start - b.start);
@@ -372,7 +374,8 @@ function sentenceInfo(idx: ScopeIndex, st: Structure, pos: number): SentenceInfo
     cached = { ...cached, cues: cached.cues.filter((c) => !c.timing || !DEADLINE_CUE_RE.test(stripped(c))) };
     idx.bySentence.set(si, cached);
   }
-  return { range, segs: segmentsOf(idx.text, range), cues: cached.cues, past: cached.past };
+  if (!cached.segs) cached.segs = segmentsOf(idx.text, range);
+  return { range, segs: cached.segs, cues: cached.cues, past: cached.past };
 }
 
 function hedgesIn(text: string, r: Range, cues: Cue[]): Range[] {

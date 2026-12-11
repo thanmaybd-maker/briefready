@@ -17,6 +17,7 @@ import { buildScopeIndex, hasRealHedge, isLaterTrap, scopedPieces, scopeFor, typ
 import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, type Structure } from './segment';
 import { buildClauseContexts, finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
 import { dependencyTensions } from './dependencies';
+import { listItemCandidates } from './list-items';
 
 const ACCEPTANCE_RE = new RegExp(STATEMENT_PATTERNS.find((p) => p.decision === 'acceptance')!.re.source, 'i');
 const HEDGE_ONE = new RegExp(HEDGE_RE.source, 'i');
@@ -185,6 +186,8 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   const reading = interpret(st, pre, cands, clauseContexts);
   cands = [...cands.filter((c) => !reading.drop.has(c)), ...reading.add];
   cands = resolveOverlaps(cands);
+  // Listed requirements no lexicon entry knows ("must have: donate button, 80G receipt email"): ordinary items from here on.
+  cands = [...cands, ...listItemCandidates(request, st, cands)];
   clauseContexts = buildClauseContexts(st, pre, cands);
 
   // "Layout in Canva please (our team edits later)": an aside with its own subject says when they edit, not that
@@ -1379,15 +1382,22 @@ function hedgeFor(st: Structure, clause: Range, phrase: Range, c: Candidate, hed
   const text = st.text;
   let lead: Range | null = null;
   let best: Range | null = null;
-  for (const h of hedges) {
+  // Hedges are sorted by start: jump to this clause (a long paste can carry hundreds of them; critic review, 11 Dec).
+  let lo = 0;
+  let hi = hedges.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (hedges[mid]!.start < clause.start) lo = mid + 1; else hi = mid; }
+  for (let i = lo; i < hedges.length; i++) {
+    const h = hedges[i]!;
+    if (h.start >= clause.end) break;
     if (!includeInside && h.start >= c.start && h.end <= c.end) continue; // hedge word inside the item itself
-    if (h.start < clause.start || h.end > clause.end) continue;
+    if (h.end > clause.end) continue;
     if (h.start >= phrase.start && h.end <= phrase.end) {
       best = best ? union(best, h) : h;
       continue;
     }
+    if (lead || h.end > c.start || h.start - clause.start > 80) continue;
     const before = text.slice(clause.start, h.start).trim();
-    if (!lead && h.end <= c.start && before.split(/\s+/).filter(Boolean).length <= 2 && !/[,]/.test(before)) lead = h;
+    if (before.split(/\s+/).filter(Boolean).length <= 2 && !/[,]/.test(before)) lead = h;
   }
   return best ?? lead ?? conditionLead(st, clause, hedges);
 }
@@ -1409,6 +1419,8 @@ function conditionLead(st: Structure, clause: Range, hedges: Range[]): Range | n
 
 const NEW_POSITIVE_CLAUSE_RE = /^\s*(?:and\s+|but\s+|so\s+)?(?:we|they|people|customers|buyers|users|clients|students|parents|guests|patients|visitors|members|devotees|i|you|our\s+\w+|the\s+\w+)\s+(?:will|can|could|would|should|just|already|usually|always|currently|use|call|message|pay|order|contact|book|prefer|reach|text|email|send|come|go)\b/i;
 
+/** "build it on", "host the site on": the thing after the preposition is what it is built with, not a place. */
+const BUILD_ON_RE = /\b(?:build|built|make|made|create|host|hosted|run|design|develop|deploy|put|base|code|launch|move|migrate|keep)\s+(?:it|this|that|them|(?:the|our|my|a|an)\s+[\w-]+(?:\s+[\w-]+)?)?\s*$/i;
 const LOCATIVE_LEAD_RE = /\b(?:on|onto|at|across|throughout|inside|within)\s+(?:the\s+|our\s+|my\s+|your\s+|their\s+|this\s+|that\s+|a\s+|an\s+)?(?:new\s+|own\s+|main\s+|whole\s+)?$/i;
 /** "No login for the app": the app is what the login would be for. "Not looking for a website" still excludes it. */
 const FOR_DELIVERABLE_LEAD_RE = /(?<!\b(?:looking|searching|asking|paying|budget|need|needs|want|wants|requirement|request))\s+for\s+(?:the\s+|our\s+|my\s+|this\s+)(?:new\s+|own\s+)?$/i;
@@ -1428,9 +1440,13 @@ function isNegated(
       // "I do not want patients writing anything directly on our website", "no pop-ups on the site": a thing named
       // after a place preposition is where the ruled-out thing would happen, not what is ruled out (blind set A2-17).
       // "Hold off on booking" keeps its negation: nothing stands between the cue and the preposition.
+      // Only a place (the site, a page) can be "where": "Do not build it on WordPress" still rules WordPress out.
       const gap = text.slice(n.end, c.start);
-      const place = LOCATIVE_LEAD_RE.exec(gap) ?? (c.decision === 'deliverable' ? FOR_DELIVERABLE_LEAD_RE.exec(gap) : null);
-      if (place && /\w/.test(gap.slice(0, place.index))) continue;
+      if (c.decision === 'deliverable' || c.decision === 'pages') {
+        const place = LOCATIVE_LEAD_RE.exec(gap) ?? (c.decision === 'deliverable' ? FOR_DELIVERABLE_LEAD_RE.exec(gap) : null);
+        const before = place ? gap.slice(0, place.index) : '';
+        if (place && /\w/.test(before) && !BUILD_ON_RE.test(before)) continue;
+      }
       // Colon labels like "**Not needed:** shop" or "Out of scope: payments" apply to items after ':' in this clause.
       if (isLabelPostNegation(n) && n.start < clause.start) continue;
       // Double negation ("cannot launch without payments", "do not skip SEO") is mandatory, never an exclusion.
@@ -1563,7 +1579,7 @@ function groupAlternatives(request: string, st: Structure, items: { f: Finding; 
 
 /** An item both excluded and asked for ("No login ... we need login") is a conflict: neither side is confirmed. */
 /** A word that limits an exclusion to one way of building it ("custom", "our own", "home-made", "from scratch"). */
-const BUILD_QUALIFIER_RE = /\b((?:custom|bespoke|home-?made|in-house|hand-?coded|(?:my|our)\s+own)\b[\w\s-]*)$/i;
+const BUILD_QUALIFIER_RE = /\b(?:custom|bespoke|home-?made|in-house|hand-?coded|(?:my|our)\s+own)(?:[\s-]+(?!(?:and|or|but|no|not|with|nor)\b)[\w-]+)?[\s-]+$/i;
 
 const BUILT_HEAD_RE = /^\s+(?:engine|system|module|platform|software|plugin|solution|portal|tool|widget|backend|app)\b/i;
 
@@ -1602,9 +1618,10 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
     // "Do not build any custom booking engine ... embed Calendly on the Book Now page": a qualified exclusion rules
     // out one way of building the thing, not the thing. The exclusion keeps the client's words; nothing conflicts.
     const xs = x.spans[0];
-    const qual = xs ? BUILD_QUALIFIER_RE.exec(request.slice(Math.max(xClause?.start ?? 0, xs.start - 24), xs.end)) : null;
+    const lead = xs ? request.slice(Math.max(xClause?.start ?? 0, xs.start - 30), xs.start) : '';
+    const qual = xs ? BUILD_QUALIFIER_RE.exec(lead) : null;
     if (xs && qual) {
-      const from = Math.max(xClause?.start ?? 0, xs.start - 24) + qual.index + (qual[1] ? qual[0].indexOf(qual[1]) : 0);
+      const from = xs.start - lead.length + qual.index;
       // "custom booking engine": keep the head noun that names what would be built.
       const head = BUILT_HEAD_RE.exec(request.slice(xs.end, xs.end + 24));
       const to = xs.end + (head ? head[0].length : 0);

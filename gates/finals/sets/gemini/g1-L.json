@@ -1,0 +1,171 @@
+[
+  {
+    "id": "G1-GL-01",
+    "text": "Subject: Sri Raghavendra Seva Trust Website Scope\n\nNamaste. For now just build an informational portal with daily darshan timings, festival calendar, and an online annadanam donation receipt form using Razorpay. Strictly no live darshan video streaming and no devotee login accounts. In phase 2, we plan to introduce room booking for the trust dharamshala and prasad courier dispatch. On our old 2019 website, last time we had a Sanskrit audio chants library that broke after hosting expired. Target launch is before Ugadi, budget 40,000 INR.",
+    "mustLaunch": [
+      "daily darshan timings",
+      "festival calendar",
+      "online annadanam donation receipt form using Razorpay"
+    ],
+    "mustLater": [
+      "room booking for the trust dharamshala",
+      "prasad courier dispatch"
+    ],
+    "mustExclude": [
+      "no live darshan video streaming",
+      "no devotee login accounts"
+    ],
+    "mustNotConfirm": [
+      "last time we had a Sanskrit audio chants library"
+    ],
+    "notes": "Distinguishes 'For now just' launch scope from 'phase 2' features, explicit exclusions, and a past-project trap ('last time we had')."
+  },
+  {
+    "id": "G1-GL-02",
+    "text": "[09/12/26, 11:05 am] Tariq (Kashi Looms): Hi, planning v1 of our weavers collective store. Need a product catalogue for 45 handloom silk sarees with zoomable zari photos, WhatsApp order inquiry button, and weaver story cards. Do not build any shopping cart or online card checkout. After launch, once we finish GST registration for retail, we want direct online checkout and international shipping. I really love the virtual saree draping try-on like Fabindia has on some campaigns, looks super classy. Keep total cost under 50k and ready in 3 weeks.",
+    "mustLaunch": [
+      "product catalogue for 45 handloom silk sarees",
+      "WhatsApp order inquiry button",
+      "weaver story cards"
+    ],
+    "mustLater": [
+      "direct online checkout",
+      "international shipping"
+    ],
+    "mustExclude": [
+      "Do not build any shopping cart or online card checkout"
+    ],
+    "mustNotConfirm": [
+      "virtual saree draping try-on like Fabindia has"
+    ],
+    "notes": "Uses 'v1' and 'After launch' phrasing alongside an explicit v1 exclusion of checkout and a competitor admiration trap ('like Fabindia has')."
+  },
+  {
+    "id": "G1-GL-03",
+    "text": "Voice note transcript: Hello bhai, we run Govindam A2 Dairy near Nashik supplying glass-bottle milk to 180 families. Abhi launch ke liye we only need a clean landing page explaining our Gir cow farm, lab purity report PDFs, and a free trial milk request form that emails our manager. No daily delivery pause app or wallet recharge right now, we handle that on WhatsApp broadcast. Once we get funding from our angel group, later we can add a full customer subscription app and route tracker for delivery boys. My father-in-law also keeps saying put live CCTV feed of the cowshed, pata nahi log dekhenge ya nahi.",
+    "mustLaunch": [
+      "clean landing page explaining our Gir cow farm",
+      "lab purity report PDFs",
+      "free trial milk request form"
+    ],
+    "mustLater": [
+      "full customer subscription app",
+      "route tracker for delivery boys"
+    ],
+    "mustExclude": [
+      "No daily delivery pause app or wallet recharge right now"
+    ],
+    "mustNotConfirm": [
+      "My father-in-law also keeps saying put live CCTV feed of the cowshed"
+    ],
+    "notes": "Hinglish voice note with funding-gated future scope ('Once we get funding', 'later we can add') and an unconfirmed family member's idea."
+  },
+  {
+    "id": "G1-GL-04",
+    "text": "Scope notes for Mehra Candid Films:\n- Launch website: Home reel showcase, Wedding Stories gallery, Package overview, and Date Availability inquiry form.\n- No public pricing numbers on the site and no online booking deposits.\n- Next year we want to build private password-protected client galleries where couples pick album photos.\n- Maybe in future we will launch a workshop registration section for beginner photographers.\n- If budget allows, we could also integrate a custom Instagram reels importer, otherwise manual thumbnails are fine.\n- All photos and logo assets are ready on Google Drive; target go-live 25 January.",
+    "mustLaunch": [
+      "Home reel showcase",
+      "Wedding Stories gallery",
+      "Package overview",
+      "Date Availability inquiry form"
+    ],
+    "mustLater": [
+      "private password-protected client galleries",
+      "workshop registration section for beginner photographers"
+    ],
+    "mustExclude": [
+      "No public pricing numbers on the site",
+      "no online booking deposits"
+    ],
+    "mustNotConfirm": [
+      "If budget allows, we could also integrate a custom Instagram reels importer"
+    ],
+    "notes": "Bullet list separating launch pages from 'Next year' and 'Maybe in future' items, plus a conditional feature trap ('If budget allows')."
+  },
+  {
+    "id": "G1-GL-05",
+    "text": "[10/12/26, 8:30 am] Rohit (IronPulse Gym): Bro need a site for our Vijay Nagar gym before January resolution rush.\n[10/12/26, 8:31 am] Rohit (IronPulse Gym): For now just put class timetable, trainer profiles, transformation photos, and a free trial pass form.\n[10/12/26, 8:32 am] Rohit (IronPulse Gym): Strictly no online membership payment or biometric attendance sync.\n[10/12/26, 8:33 am] Rohit (IronPulse Gym): Phase 2 we will add a macro calculator and members-only workout video library.\n[10/12/26, 8:34 am] Rohit (IronPulse Gym): Btw can you also do SEO and monthly Instagram ad management? Just asking what you charge.",
+    "mustLaunch": [
+      "class timetable",
+      "trainer profiles",
+      "transformation photos",
+      "free trial pass form"
+    ],
+    "mustLater": [
+      "macro calculator",
+      "members-only workout video library"
+    ],
+    "mustExclude": [
+      "Strictly no online membership payment or biometric attendance sync"
+    ],
+    "mustNotConfirm": [
+      "can you also do SEO and monthly Instagram ad management?"
+    ],
+    "notes": "Multi-line WhatsApp export using 'For now just' and 'Phase 2', with a pricing inquiry question trap ('can you also do SEO?') that must not be confirmed as in-scope."
+  },
+  {
+    "id": "G1-GL-06",
+    "text": "Subject: Website brief for Ujjwal Disha Foundation\n\nHello, for v1 we need a fast English-only website with About Us, Our Impact metrics, Annual 80G Reports download page, and a Volunteer Sign-up form. Please exclude any foreign FCRA payment gateway since we only accept domestic bank transfers right now. After launch, once our field coordinators settle in, we want to add a Hindi mirror and quarterly stories blog. On our previous Wix site three years ago, we used to run a donor leaderboard widget, though donors barely checked it. If our CSR grant clears this month, we might also ask for an interactive district map.",
+    "mustLaunch": [
+      "About Us",
+      "Our Impact metrics",
+      "Annual 80G Reports download page",
+      "Volunteer Sign-up form"
+    ],
+    "mustLater": [
+      "Hindi mirror",
+      "quarterly stories blog"
+    ],
+    "mustExclude": [
+      "exclude any foreign FCRA payment gateway"
+    ],
+    "mustNotConfirm": [
+      "we used to run a donor leaderboard widget",
+      "If our CSR grant clears this month, we might also ask for an interactive district map"
+    ],
+    "notes": "Combines 'v1' and 'After launch' phasing with two traps: a past-site reference and a grant-contingent conditional request."
+  },
+  {
+    "id": "G1-GL-07",
+    "text": "[10/12/26, 5:15 pm] Vidya Ma'am (Naada Kalakshetra): Namaste, we want a website for our Mysuru Bharatanatyam and vocal academy. Right now launch needs batch timings, guru biography, arangetram photo gallery, and student admission inquiry form. No online fee portal, parents pay at the desk. Later we can add recorded practice audio tracks for enrolled kids, and next year an annual festival ticket booking page. My daughter says we should add a live Zoom class portal like Byju's has, but honestly we only teach in-person right now. Budget is around 25k.",
+    "mustLaunch": [
+      "batch timings",
+      "guru biography",
+      "arangetram photo gallery",
+      "student admission inquiry form"
+    ],
+    "mustLater": [
+      "recorded practice audio tracks for enrolled kids",
+      "annual festival ticket booking page"
+    ],
+    "mustExclude": [
+      "No online fee portal"
+    ],
+    "mustNotConfirm": [
+      "My daughter says we should add a live Zoom class portal like Byju's has"
+    ],
+    "notes": "Combines a daughter's suggestion and a competitor comparison ('like Byju's has') inside a single must-not-confirm trap alongside 'Later we can add' and 'next year'."
+  },
+  {
+    "id": "G1-GL-08",
+    "text": "Surat HomeCraft Modular Kitchens — quick brief:\n- Launch: 5-page catalogue site (L-shape, U-shape, Island, Wardrobes, Showroom Contact), downloadable PDF brochure, WhatsApp site-visit request.\n- No 3D kitchen planner tool, no public plywood rate sheet.\n- Phase 2: dealer login for architects to download CAD blocks.\n- Maybe in future: EMI eligibility widget.\n- Note: our old brochure microsite had a WhatsApp auto-bot, not sure if that even worked.\n- Can you also redesign our visiting cards and showroom hoarding? Let me know if you handle print.",
+    "mustLaunch": [
+      "5-page catalogue site",
+      "downloadable PDF brochure",
+      "WhatsApp site-visit request"
+    ],
+    "mustLater": [
+      "dealer login for architects to download CAD blocks",
+      "EMI eligibility widget"
+    ],
+    "mustExclude": [
+      "No 3D kitchen planner tool",
+      "no public plywood rate sheet"
+    ],
+    "mustNotConfirm": [
+      "our old brochure microsite had a WhatsApp auto-bot",
+      "Can you also redesign our visiting cards and showroom hoarding?"
+    ],
+    "notes": "Terse bullets with clear launch vs phase 2 and future split, plus both a past-project mention and an exploratory question about print design."
+  }
+]

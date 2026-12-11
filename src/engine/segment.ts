@@ -90,11 +90,11 @@ const LABEL_ANSWER_RE =
   /^\s*(?:no|nope|none|yes|n\/a|na|not\s+(?:needed|required|included|wanted|necessary|in scope)|out of scope|excluded|later|maybe(?:\s+later)?|optional|tbd|tbc|required|needed|nice to have|phase\s*(?:2|two|ii|\d+)|skip)(?:\s+(?:for now|at launch|yet|please|pls))?\s*[.!]?\s*$/i;
 
 const SPEAKER_RE =
-  /^([ \t]*)((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?(?:[A-Z][\w'’.-]*|[a-z][\w'’.-]*)(?: [A-Z][\w'’.-]*){0,2}))[ \t]*:[ \t]+(?=\S)/;
+  /^([ \t]*)((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?(?:[A-Z][\w'’.-]*|[a-z][\w'’.-]*)(?: [A-Z][\w'’.-]*){0,2}(?:[ \t]+\([^()\n:]{1,40}\))?))[ \t]*:[ \t]+(?=\S)/;
 
 /** Inline mid-line speaker after a sentence boundary must start with a timestamp, honorific, or capitalised name. */
 const INLINE_SPEAKER_RE =
-  /^((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?[A-Z][\w'’.-]*(?: [A-Z][\w'’.-]*){0,2}))[ \t]*:[ \t]+(?=\S)/;
+  /^((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?[A-Z][\w'’.-]*(?: [A-Z][\w'’.-]*){0,2}(?:[ \t]+\([^()\n:]{1,40}\))?))[ \t]*:[ \t]+(?=\S)/;
 
 const INLINE_SENTENCE_BOUNDARY_RE = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?।。！？]+[ \t]+/gi;
 
@@ -155,7 +155,8 @@ function findSpeakers(text: string): SpeakerMatch[] {
     const m = SPEAKER_RE.exec(line);
     if (m) {
       const fullLead = (m[2] ?? '').trim();
-      const name = (m[3] ?? '').trim();
+      // "Karthik (CleanShield Hyd):" — the business in brackets is not part of the person's name.
+      const name = (m[3] ?? '').trim().replace(/\s*\([^()]*\)$/, '');
       const cleaned = name.replace(/^(?:Dr|Mr|Mrs|Ms|Prof)\.\s+/i, '');
       const first = cleaned.split(' ')[0]!.toLowerCase().replace(/[.']/g, '');
       const rest = firstSentenceTail(line.slice(m[0].length));
