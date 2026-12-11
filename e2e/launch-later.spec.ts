@@ -94,4 +94,37 @@ test.describe('Improvement 2 — Launch scope vs Later (phase 2)', () => {
       page.getByRole('list', { name: 'Deliverables' }).getByRole('textbox', { name: /Booking and appointments/ }),
     ).toHaveValue('Booking and appointments');
   });
+
+  test('B8: moves items between Launch and Later directly from the Brief (BriefPage), records in Scope history, and persists across reload', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page
+      .getByLabel('Client request')
+      .fill('Build a website with a contact form and booking calendar. Later in phase 2 add a shop.');
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+    // Move "Booking and appointments" from Launch -> Later directly from BriefPage
+    await page.getByRole('button', { name: /Move to later.*"Booking and appointments"/i }).click();
+    const featuresRow = page.locator('.bp-row', { hasText: 'Core features' });
+    await expect(featuresRow.locator('.bp-row__items')).not.toContainText('Booking and appointments');
+    await expect(featuresRow.locator('.brief-later-row')).toContainText('Booking and appointments');
+    await expect(page.locator('.scope-history')).toContainText('Moved “Booking and appointments” to Later (phase 2)');
+
+    // Move "Online shop" from Later -> Launch directly from BriefPage
+    await page.getByRole('button', { name: /Move to launch.*"Online shop"/i }).click();
+    await expect(featuresRow.locator('.bp-row__items')).toContainText('Online shop');
+    await expect(featuresRow.locator('.brief-later-row')).not.toContainText('Online shop');
+    await expect(page.locator('.scope-history')).toContainText('Moved “Online shop” to Launch scope');
+
+    // Reload preserves both moves on Your brief + Scope change history
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+    const reloadedFeatures = page.locator('.bp-row', { hasText: 'Core features' });
+    await expect(reloadedFeatures.locator('.bp-row__items')).toContainText('Online shop');
+    await expect(reloadedFeatures.locator('.brief-later-row')).toContainText('Booking and appointments');
+    await expect(page.locator('.scope-history')).toContainText('Moved “Booking and appointments” to Later (phase 2)');
+    await expect(page.locator('.scope-history')).toContainText('Moved “Online shop” to Launch scope');
+  });
 });

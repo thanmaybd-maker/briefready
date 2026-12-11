@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { analyze, createDraft, moveChecklistItem, type Review } from '../engine';
 import { BriefPanel } from './BriefPanel';
 import { ChecklistPanel } from './ChecklistPanel';
+import { GuidedReview } from './GuidedReview';
 import { appReducer, INITIAL_STATE } from './state';
 import { loadSession, saveSession } from '../utils/storage';
 
@@ -107,5 +108,92 @@ describe('Improvement 2 — Launch scope vs Later (phase 2) UI', () => {
     const restoredItem = restored.draft!.checklist.find((c) => c.id === firstDeliverable.id)!;
     expect(restoredItem.phase).toBe('later');
     expect(restoredItem.movedByPerson).toBe(true);
+  });
+
+  it('B8: moves items between Launch and Later directly from GuidedReview BriefPage and BriefPanel with ScopeHistory updated', async () => {
+    const user = userEvent.setup();
+    const request = 'Build a website with a contact form and booking calendar. Later in phase 2 add a shop.';
+    let state = appReducer(INITIAL_STATE, { type: 'LOAD_SAMPLE', text: request });
+    const dispatch = (action: Parameters<typeof appReducer>[1]) => {
+      state = appReducer(state, action);
+    };
+
+    const reviewNow = () => state.reviewed!.replyReview ?? analyze(state.reviewed!.text);
+    const localAiIdle = { phase: 'idle' as const, progress: null, settledFor: null };
+
+    const { rerender } = render(
+      <GuidedReview
+        view="review"
+        review={reviewNow()}
+        draft={state.draft!}
+        guide={state.guide}
+        reviewSeq={state.reviewSeq}
+        dispatch={dispatch}
+        localAi={localAiIdle}
+        settled
+        onEditRequest={vi.fn()}
+      />,
+    );
+
+    // Move "Booking and appointments" from Launch -> Later directly on BriefPage
+    await user.click(screen.getByRole('button', { name: /Move to later.*"Booking and appointments"/i }));
+    expect(state.draft!.checklist.find((c) => c.text === 'Booking and appointments')?.phase).toBe('later');
+
+    rerender(
+      <GuidedReview
+        view="review"
+        review={reviewNow()}
+        draft={state.draft!}
+        guide={state.guide}
+        reviewSeq={state.reviewSeq}
+        dispatch={dispatch}
+        localAi={localAiIdle}
+        settled
+        onEditRequest={vi.fn()}
+      />,
+    );
+
+    const laterBox = document.querySelectorAll('.brief-later-row');
+    expect(Array.from(laterBox).map((el) => el.textContent).join(' ')).toContain('Booking and appointments');
+    expect(screen.getByText(/Moved “Booking and appointments” to Later \(phase 2\)/i)).toBeTruthy();
+
+    // Move "Online shop" from Later -> Launch directly on BriefPage
+    await user.click(screen.getByRole('button', { name: /Move to launch.*"Online shop"/i }));
+    expect(state.draft!.checklist.find((c) => c.text === 'Online shop')?.phase).toBe('launch');
+
+    rerender(
+      <GuidedReview
+        view="review"
+        review={reviewNow()}
+        draft={state.draft!}
+        guide={state.guide}
+        reviewSeq={state.reviewSeq}
+        dispatch={dispatch}
+        localAi={localAiIdle}
+        settled
+        onEditRequest={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Moved “Online shop” to Launch scope/i)).toBeTruthy();
+
+    // Also verify BriefPanel triggers onMoveChecklistPhase for Launch -> Later (inside Options) and Later -> Launch
+    cleanup();
+    const onMove = vi.fn();
+    render(
+      <BriefPanel
+        draft={state.draft!}
+        review={reviewNow()}
+        onEditField={vi.fn()}
+        onResetField={vi.fn()}
+        onMoveChecklistPhase={onMove}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Move to launch.*"Booking and appointments"/i }));
+    expect(onMove).toHaveBeenCalledWith(expect.any(String), 'launch');
+
+    await user.click(screen.getByRole('button', { name: /Options and custom wording for Core features/i }));
+    await user.click(screen.getByRole('button', { name: /Move to later.*"Online shop"/i }));
+    expect(onMove).toHaveBeenCalledWith(expect.any(String), 'later');
   });
 });

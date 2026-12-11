@@ -902,6 +902,7 @@ export function App() {
                   onEditField={(key, value) => dispatch({ type: 'EDIT_FIELD', key, value })}
                   onAddCustomWording={(key, text) => dispatch({ type: 'ADD_CUSTOM_WORDING', key, text })}
                   onResetField={(key) => dispatch({ type: 'RESET_FIELD', key })}
+                  onMoveChecklistPhase={(id, to) => dispatch({ type: 'MOVE_CHECKLIST_PHASE', id, to })}
                 />
               </div>
 

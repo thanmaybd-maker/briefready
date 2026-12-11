@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, laterEntries, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
@@ -19,6 +19,13 @@ import type { Readiness } from './useReadiness';
 import { explainDecisionChoice, summarizeEngineStack } from './whyChosen';
 
 const TITLE: Record<string, string> = Object.fromEntries(DECISIONS.map((d) => [d.key, d.title]));
+const KEY_OF_KIND: Partial<Record<ChecklistKind, DecisionKey>> = {
+  deliverable: 'deliverable',
+  page: 'pages',
+  feature: 'features',
+  integration: 'integrations',
+};
+const normText = (s: string) => s.trim().toLowerCase();
 /** The heading for an open point. A clause no field could take has only a fallback field, so it says so. */
 const pointTitle = (q: DraftQuestion) => (isClarification(q) ? 'To clarify' : TITLE[q.decision ?? 'features']);
 /** Brief order: what to build first, the money and dates after, what is ruled out last. */
@@ -159,6 +166,8 @@ export function GuidedReview(props: Props) {
 interface Row {
   text: string;
   quote?: string;
+  findingId?: string;
+  checklistId?: string;
   /** The guided-review answer (the AI's or the person's), as opposed to something the client said. */
   answer?: boolean;
   /** Separate manual custom wording added by the person. */
@@ -218,16 +227,42 @@ function BriefPage({
   }, [cloud, settled, reviewSeq]);
 
   const excluded = useMemo(() => excludedText(review), [review]);
+  const reviewChecklistById = useMemo(
+    () => new Map(review.checklist.map((c) => [c.id, c] as const)),
+    [review.checklist],
+  );
+  const findingsById = useMemo(
+    () => new Map(review.findings.map((f) => [f.id, f] as const)),
+    [review.findings],
+  );
   const decided = useMemo(() => ORDER.map((key) => {
     const field = draft.fields.find((f) => f.key === key);
-    if (!field?.value?.trim()) return null;
+    const itemsForKey = draft.checklist.filter((c) => !c.open && KEY_OF_KIND[c.kind] === key);
+    const movedToLater = itemsForKey.filter((c) => c.movedByPerson && scopeOf(c) === 'later');
+    const movedToLaunch = itemsForKey.filter((c) => c.movedByPerson && scopeOf(c) === 'launch');
+    if (!field || (!field.value?.trim() && movedToLaunch.length === 0)) return null;
+
+    const movedToLaterNorms = new Set<string>();
+    const movedToLaterFindingIds = new Set<string>();
+    for (const c of movedToLater) {
+      movedToLaterNorms.add(normText(c.text));
+      movedToLaterNorms.add(normText(c.original));
+      movedToLaterNorms.add(normText(clientVoice(c.text)));
+      movedToLaterNorms.add(normText(clientVoice(c.original)));
+      for (const fid of reviewChecklistById.get(c.id)?.findingIds ?? []) {
+        movedToLaterFindingIds.add(fid);
+      }
+    }
+
     const confirmedRows = (): Row[] => review.findings
       .filter((f) => f.decision === key && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed) && f.kind !== 'missing')
-      .map((f) => ({ text: clientVoice(f.value), quote: f.spans[0]?.text }));
+      .filter((f) => !movedToLaterFindingIds.has(f.id) && !movedToLaterNorms.has(normText(f.value)) && !movedToLaterNorms.has(normText(clientVoice(f.value))))
+      .map((f) => ({ text: clientVoice(f.value), quote: f.spans[0]?.text, findingId: f.id }));
+
     // Peel off separate manual custom wording first so source quotes and AI picks remain distinct.
-    let baseValue = field.value;
+    let baseValue = field?.value ?? '';
     let customRow: Row | null = null;
-    if (field.customWording?.trim()) {
+    if (field?.customWording?.trim()) {
       const cw = field.customWording.trim();
       const cwSuffix = `; ${cw}`;
       if (baseValue === cw) {
@@ -239,9 +274,9 @@ function BriefPage({
       }
     }
     let rows: Row[];
-    if (!baseValue) {
+    if (!baseValue.trim()) {
       rows = [];
-    } else if (field.answeredInReview) {
+    } else if (field?.answeredInReview) {
       // What the client confirmed stays, with its quote; the answer follows as one row, semicolons and all.
       const answer = field.reviewAnswer ?? baseValue;
       const suffix = `; ${answer}`;
@@ -255,26 +290,81 @@ function BriefPage({
         rows = confirmedRows(); // the answer was already part of what the client said
         if (!rows.length) rows = [{ text: baseValue }];
       }
-    } else if (field.edited && baseValue !== field.original?.trim()) {
+    } else if (field?.edited && baseValue !== field.original?.trim()) {
       rows = baseValue.split(/\s*;\s*/).filter(Boolean).map((text) => ({ text }));
     } else {
       rows = confirmedRows();
       if (!rows.length) rows = [{ text: baseValue }];
     }
+
+    rows = rows.filter((r) => !movedToLaterNorms.has(normText(r.text)));
+
+    for (const c of movedToLaunch) {
+      const textNorm = normText(c.text);
+      const voiceNorm = normText(clientVoice(c.text));
+      const origNorm = normText(c.original);
+      const alreadyPresent = rows.some((r) => {
+        const rn = normText(r.text);
+        return rn === textNorm || rn === voiceNorm || rn === origNorm;
+      });
+      if (!alreadyPresent) {
+        const fId = reviewChecklistById.get(c.id)?.findingIds[0];
+        const quote = fId ? findingsById.get(fId)?.spans[0]?.text : undefined;
+        rows.push({ text: clientVoice(c.text), quote, findingId: fId, checklistId: c.id });
+      }
+    }
+
+    const launchItems = itemsForKey.filter((c) => scopeOf(c) === 'launch');
+    const claimed = new Set<string>(rows.map((r) => r.checklistId).filter((id): id is string => Boolean(id)));
+    rows = rows.map((r) => {
+      if (r.checklistId || r.custom) return r;
+      const match =
+        (r.findingId
+          ? launchItems.find((c) => !claimed.has(c.id) && (reviewChecklistById.get(c.id)?.findingIds.includes(r.findingId!) ?? false))
+          : undefined)
+        ?? launchItems.find((c) => {
+          if (claimed.has(c.id)) return false;
+          const rn = normText(r.text);
+          return (
+            normText(c.text) === rn ||
+            normText(clientVoice(c.text)) === rn ||
+            normText(c.original) === rn ||
+            normText(clientVoice(c.original)) === rn
+          );
+        });
+      if (match) {
+        claimed.add(match.id);
+        return { ...r, checklistId: match.id };
+      }
+      return r;
+    });
+
     if (customRow) rows = [...rows, customRow];
+    if (!rows.length) return null;
     return { key, field, rows };
-  }).filter((x): x is NonNullable<typeof x> => x !== null), [draft, review]);
+  }).filter((x): x is NonNullable<typeof x> => x !== null), [draft, review, reviewChecklistById, findingsById]);
 
   const laterByKey = useMemo(() => {
     // One canonical later list (engine `laterEntries`), so this view, the Brief and every export agree.
-    const out = new Map<DecisionKey, { value: string; quote?: string }[]>();
-    const findingsById = new Map(review.findings.map((f) => [f.id, f]));
+    const out = new Map<DecisionKey, { value: string; quote?: string; checklistId?: string }[]>();
+    const claimedChecklist = new Set<string>();
+    const laterChecklist = draft.checklist.filter((c) => !c.open && scopeOf(c) === 'later');
     for (const l of laterEntries(draft, review)) {
       const quote = l.findingIds[0] ? findingsById.get(l.findingIds[0])?.spans[0]?.text : undefined;
-      out.set(l.key, [...(out.get(l.key) ?? []), { value: l.value, quote }]);
+      const valNorm = normText(l.value);
+      const match = laterChecklist.find(
+        (c) =>
+          !claimedChecklist.has(c.id) &&
+          KEY_OF_KIND[c.kind] === l.key &&
+          (normText(c.text) === valNorm ||
+            normText(c.original) === valNorm ||
+            l.findingIds.some((fid) => reviewChecklistById.get(c.id)?.findingIds.includes(fid))),
+      );
+      if (match) claimedChecklist.add(match.id);
+      out.set(l.key, [...(out.get(l.key) ?? []), { value: l.value, quote, checklistId: match?.id }]);
     }
     return out;
-  }, [draft, review]);
+  }, [draft, review, findingsById, reviewChecklistById]);
 
   const laterOnlyKeys = useMemo(
     () => ORDER.filter((key) => !decided.some((d) => d.key === key) && (laterByKey.get(key)?.length ?? 0) > 0),
@@ -480,7 +570,7 @@ function BriefPage({
 
       <section className="brief-block" aria-labelledby="decided-heading">
         <h3 id="decided-heading" className="brief-block__title">What the client wants</h3>
-        {decided.length ? (
+        {decided.length || laterOnlyKeys.length ? (
           <dl className="bp-list">
             {decided.map(({ key, field, rows }) => (
               <div className="bp-row" key={key}>
@@ -564,6 +654,15 @@ function BriefPage({
                             <span className="bp-row__text">{r.text}</span>
                             {r.quote ? <q className="bp-row__quote">{r.quote}</q> : null}
                             {r.custom ? <span className="brief-tag brief-tag--custom">Custom wording</span> : null}
+                            {r.checklistId ? (
+                              <button
+                                type="button"
+                                className="btn btn--link btn--small bp-phase-btn"
+                                onClick={() => dispatch({ type: 'MOVE_CHECKLIST_PHASE', id: r.checklistId!, to: 'later' })}
+                              >
+                                Move to later<span className="visually-hidden">{` "${r.text}"`}</span>
+                              </button>
+                            ) : null}
                           </li>
                         ))}
                       </ul>
@@ -575,6 +674,15 @@ function BriefPage({
                               <li key={`${key}-later-${i}`} className="brief-later-row__item">
                                 <span>{l.value}</span>
                                 {l.quote ? <q className="bp-row__quote">{l.quote}</q> : null}
+                                {l.checklistId ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn--link btn--small bp-phase-btn"
+                                    onClick={() => dispatch({ type: 'MOVE_CHECKLIST_PHASE', id: l.checklistId!, to: 'launch' })}
+                                  >
+                                    Move to launch<span className="visually-hidden">{` "${l.value}"`}</span>
+                                  </button>
+                                ) : null}
                               </li>
                             ))}
                           </ul>
@@ -615,6 +723,15 @@ function BriefPage({
                         <li key={`${key}-lo-${i}`} className="brief-later-row__item">
                           <span>{l.value}</span>
                           {l.quote ? <q className="bp-row__quote">{l.quote}</q> : null}
+                          {l.checklistId ? (
+                            <button
+                              type="button"
+                              className="btn btn--link btn--small bp-phase-btn"
+                              onClick={() => dispatch({ type: 'MOVE_CHECKLIST_PHASE', id: l.checklistId!, to: 'launch' })}
+                            >
+                              Move to launch<span className="visually-hidden">{` "${l.value}"`}</span>
+                            </button>
+                          ) : null}
                         </li>
                       ))}
                     </ul>

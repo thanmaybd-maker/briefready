@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { laterEntries, TO_BE_CONFIRMED, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { laterEntries, scopeOf, TO_BE_CONFIRMED, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review, type ScopeGroup } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
 import type { StoredAppliedReply } from '../utils/storage';
 import { decidedTag, excludedText } from './decide';
@@ -27,7 +27,16 @@ interface BriefPanelProps {
   onEditField: (key: DecisionKey, value: string) => void;
   onAddCustomWording?: (key: DecisionKey, text: string) => void;
   onResetField: (key: DecisionKey) => void;
+  onMoveChecklistPhase?: (id: string, to: ScopeGroup) => void;
 }
+
+const KEY_OF_KIND: Partial<Record<ChecklistKind, DecisionKey>> = {
+  deliverable: 'deliverable',
+  page: 'pages',
+  feature: 'features',
+  integration: 'integrations',
+};
+const normText = (s: string) => s.trim().toLowerCase();
 
 export function BriefPanel({
   draft,
@@ -48,6 +57,7 @@ export function BriefPanel({
   onEditField,
   onAddCustomWording,
   onResetField,
+  onMoveChecklistPhase,
 }: BriefPanelProps) {
   const [expandedKeys, setExpandedKeys] = useState<Set<DecisionKey>>(() => new Set());
   const [optionsOpenKeys, setOptionsOpenKeys] = useState<Set<DecisionKey>>(() => new Set());
@@ -108,14 +118,25 @@ export function BriefPanel({
   // One canonical later list (engine `laterEntries`): the review's later values, minus anything the
   // person moved back to launch, plus checklist items moved to later, each filed under its own decision.
   const laterAll = laterEntries(draft, review);
+  const laterChecklist = draft.checklist.filter((c) => !c.open && scopeOf(c) === 'later');
+  const launchChecklist = draft.checklist.filter((c) => !c.open && scopeOf(c) === 'launch');
   const laterForField = (key: DecisionKey) =>
     laterAll
       .filter((l) => l.key === key)
-      .map((l) => ({
-        value: l.value,
-        findingId: l.findingIds[0],
-        quote: l.findingIds[0] ? findingsById.get(l.findingIds[0])?.spans[0]?.text : undefined,
-      }));
+      .map((l) => {
+        const valNorm = normText(l.value);
+        const match = laterChecklist.find(
+          (c) => KEY_OF_KIND[c.kind] === key && (normText(c.text) === valNorm || normText(c.original) === valNorm),
+        );
+        return {
+          value: l.value,
+          findingId: l.findingIds[0],
+          quote: l.findingIds[0] ? findingsById.get(l.findingIds[0])?.spans[0]?.text : undefined,
+          checklistId: match?.id,
+        };
+      });
+  const launchForField = (key: DecisionKey) =>
+    launchChecklist.filter((c) => KEY_OF_KIND[c.kind] === key);
 
   const activeFields = draft.fields.filter(
     (f) =>
@@ -352,6 +373,15 @@ export function BriefPanel({
                             <q className="bp-row__quote">{entry.quote}</q>
                           )
                         ) : null}
+                        {entry.checklistId && onMoveChecklistPhase ? (
+                          <button
+                            type="button"
+                            className="btn btn--link btn--small bp-phase-btn"
+                            onClick={() => onMoveChecklistPhase(entry.checklistId!, 'launch')}
+                          >
+                            Move to launch<span className="visually-hidden">{` "${entry.value}"`}</span>
+                          </button>
+                        ) : null}
                       </li>
                     ))}
                   </ul>
@@ -372,6 +402,23 @@ export function BriefPanel({
                           {preset}
                         </button>
                       ))}
+                    </div>
+                  ) : null}
+                  {onMoveChecklistPhase && launchForField(field.key).length > 0 ? (
+                    <div className="field-phase-moves">
+                      <span className="field-phase-moves__label">Launch scope items:</span>
+                      <div className="field-presets" role="group" aria-label={`Move ${field.title} items to later`}>
+                        {launchForField(field.key).map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="btn btn--link btn--small bp-phase-btn"
+                            onClick={() => onMoveChecklistPhase(item.id, 'later')}
+                          >
+                            Move to later · <span className="field-phase-moves__item">&quot;{item.text}&quot;</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ) : null}
                   <form className="field-custom-form" onSubmit={(e) => handleCustomSubmit(e, field.key)}>
