@@ -46,14 +46,24 @@ export const DEPENDENCY_HYPOTHESES: Record<string, { want: string[]; needs: stri
   'offline-live': { want: ['The page shows the newest posts automatically.'], needs: ['The site is connected to the internet.'] },
   'heavy-media': { want: ['The page plays a large video.'], needs: ['The site uses a fast internet connection.'] },
   'sync-without-server': { want: ['Users continue their work on another device.'], needs: ['The data is stored on a server.'] },
+  'contact-alerts': { want: ['People receive text message alerts.', 'Customers get reminders on their phones.'], needs: ['The website collects phone numbers.', 'The website asks for contact details.'] },
+  'shared-state': { want: ['A booking blocks the date for all other visitors.'], needs: ['The bookings are stored on a server.'] },
 };
 
 /**
  * Rules the NLI check never runs for. 'map-address': on blind set A2 the model read "a map of the plot locations" +
  * "no address of my office" and "a map image ... our address is public anyway" as conflicts (2 false alarms in 2 clean
  * map cases), while the rules catch the real ones; maps are named in plain words, so the rules suffice.
+ * 'contact-alerts' and 'shared-state' (added 11 Dec from the cross-model read-back): on dev set A the model read push
+ * notifications in a real app with member logins as alerts with no contact details (a clean-case false alarm), so both
+ * stay rules-only until a labelled set shows the NLI adds catches without noise.
  */
-export const NLI_RULES_OFF = new Set(['map-address']);
+export const NLI_RULES_OFF = new Set(['map-address', 'contact-alerts', 'shared-state']);
+
+/** Words a wanted clause must contain before the NLI weighs it for that rule (rules where the model over-reads). */
+export const WANT_ANCHORS: Partial<Record<string, RegExp>> = {
+  'email-list': /\b(?:newsletters?|mailing\s+list|subscri\w*|sign[\s-]?ups?\s+for|(?:weekly|monthly|regular)\s+(?:updates|offers|mails?|e-?mails?)|offers?\s+(?:by|via|on)\s+e-?mail)/i,
+};
 
 /** Lower bound of MiniLM similarity for a clause to be worth an NLI check. */
 export const DEPENDENCY_SIM_MIN = 0.25;
@@ -137,7 +147,11 @@ export async function findDependencyConflicts(inp: DependencyNliInputs): Promise
   const plans = rules
     .map((rule) => {
       const h = DEPENDENCY_HYPOTHESES[rule.id]!;
-      const wants = shortlist(wantPool, h.want);
+      // A rule with a want anchor only weighs clauses that name its kind of thing (cross-model read-back, 11 Dec:
+      // "download our PDF catalogue or email us via a mailto link" was entailed as a newsletter).
+      const anchor = WANT_ANCHORS[rule.id];
+      const pool = anchor ? wantPool.filter((i) => anchor.test(inp.cleanSpans.get(i)!.text)) : wantPool;
+      const wants = shortlist(pool, h.want);
       const outs = shortlist(outPool, h.needs);
       return { rule, h, wants, outs, prio: (wants[0]?.sim ?? 0) + (outs[0]?.sim ?? 0) };
     })

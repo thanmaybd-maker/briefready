@@ -121,6 +121,18 @@ const CASES: { id: string; fire: string; quiet: string; answered?: string }[] = 
     answered: 'Continue the same notes on your laptop through end-to-end encrypted sync. Nothing readable is stored on our servers.',
   },
   {
+    id: 'contact-alerts',
+    fire: 'Owners get an SMS reminder a day before each grooming slot. The booking form must not ask for any phone number.',
+    quiet: 'No SMS reminders. The booking form must not ask for any phone number.',
+    answered: 'Owners get an SMS reminder a day before each slot through a WhatsApp group they join. The form must not ask for any phone number.',
+  },
+  {
+    id: 'shared-state',
+    fire: 'Once a guest books a room for a night, nobody else can double-book it. No database or server, please.',
+    quiet: 'Guests send an enquiry and we confirm by phone. No database or server, please.',
+    answered: 'Once a guest books a room, nobody else can double-book it; we embed SimplyBook for that. No database or server of our own.',
+  },
+  {
     id: 'map-address',
     fire: 'Add a Google map with directions to our kitchen. I bake from home so do not show my home address.',
     quiet: 'No map needed. Do not show my address.',
