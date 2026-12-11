@@ -1,61 +1,89 @@
-# BriefReady Verification & Test Pyramid
+# BriefReady testing
 
-Every verification claim in BriefReady ties to a runnable command and raw recorded output.
+Every number on this page comes from a command you can re-run. Counts are for the final `finals` build; the commit is named in `README.md`.
 
-## Quick Verification From a Fresh Clone
+## Run it yourself from a fresh clone
 
 ```bash
+git clone https://github.com/thanmaybd-maker/briefready.git
+cd briefready
+git checkout finals
 npm ci
-npm run verify      # Typecheck (app + node) + static CSP/safety lint + Vitest + Vite build
-npx playwright test --workers=6
+npm run verify                       # typecheck + static safety check + unit and UI tests + production build
+npx playwright install chromium      # once, for the browser tests
+npm run test:e2e                     # desktop 1440x900 and mobile 375x812
 ```
 
-> **Windows cold-cache note:** On a brand-new Windows clone (`node_modules/@huggingface/transformers/.cache` empty), the very first parallel `npm run verify` can hit an `EPERM` temp-file rename race while concurrent test workers download `all-MiniLM-L6-v2` simultaneously; re-running `npm run verify` immediately succeeds (`731/731` measured on Windows `Astra-finals`).
+Checked from a fresh clone of commit `0025756` on 12 Dec:
 
----
+| Machine | Node, npm | `npm ci` | `npm run verify` |
+|---|---|---|---|
+| Linux, cloud (no access to huggingface.co) | 22.23.5, 10.9.9 | 154 packages, 7 s | static check 91 files, 0 violations; 1,219 passed, 6 skipped; build; 94 s in all |
+| Windows laptop (model cache copied from another checkout to save the 237 MB download) | 24.20.0, 11.19.0 | 12 s | static check 91 files, 0 violations; 1,225 passed; build; 37 s in all |
 
-## Test Pyramid (Exact Measured Baseline Counts)
+npm 11 warns that the postinstall script of `protobufjs` was not run; every check above passes without it. On Windows, the very first `npm run verify` after `npm ci` with an empty model cache once failed with `EPERM` while two test files downloaded the same model (KF-15); running it again passed.
 
-| Layer | Suite / Command | Round 2 (`d8330d8`, Windows) | `finals` (`d515887` UI + `8be4ccb` L5 Engine) | Target / Notes |
-|---|---|---|---|---|
-| Static safety & Typecheck | `npm run typecheck && npm run check:static` | 0 TS errors · 68 files, 0 violations | **0 TS errors · 83 files, 0 violations** | Also `npx tsc -p worker/tsconfig.json --noEmit` (`0` errors); `handoff.ts` narrow navigation allowlist |
-| Unit, engine, AI & UI suites | `npm test` (Vitest) | **48 files, 702 tests passed** | **56 files, 843 tests passed** | Adds `phase.test.ts` (`70`), `export-phase.test.ts` (`28`), `forged-workflows.test.tsx` (`6`), `reply-merge`, `launch-later`, `device-check` (`8`) + 70-input labelled set (`0` misses) |
-| Browser E2E (Desktop `1440x900` + Mobile `375x812`) | `npx playwright test --workers=6` | **137 passed, 9 skipped, 0 failed** | **151 passed, 9 skipped, 0 failed** | Adds `forged-workflows.spec.ts`; skips are viewport-scoped tests running on the other viewport |
-| Production CSP + Hostile + Axe accessibility | `npx playwright test e2e/hostile.spec.ts` | Covered in `workflow.spec.ts` | **6 passed, 0 failed (`25+` hostile cases, `@axe-core/playwright` 0 violations)** | Checks `320px` overflow (`0`), `>=44x44px` hit boxes, offline/429 rules journey, corrupt storage & WCAG AA |
-| Blind holdout evaluation (Sets L, R, A) | `gates/finals/score-*.mjs` | Measured in `BASELINE.md` | **Set L Dev (`d98597f`):** `laterFound` `24/27`, `laterInLaunch` `1`, `unsupportedConfirmations` `1` (down from `9`), `wronglyConfirmed` `0`, `groundingFailures` `0` | `L3`/`L7` awaiting `finals-engine` merges; held-out halves remain sealed (`SEALS.sha256`) until final scoring |
-| 10,000-message fuzz sweeps | `node gates/finals/fuzz-merge.mjs --n 10000 --seed 7` | Round 2 engine sweep `0` faults (20k inputs) | *Awaiting engine L3/L7 merges (`I1` + `I2` + `I3` fuzz)* | Must maintain `0` grounding or manual-edit loss faults |
+Node 22 or newer. Six unit tests run the real ONNX models; the first run downloads about 240 MB from Hugging Face into `node_modules/@huggingface/transformers/.cache`. With no access to huggingface.co they are skipped (the summary shows them as skipped) and everything else still runs. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose.
 
-Preview deployment (`https://briefready-finals.pages.dev/`): bundle measured with `VITE_REFINE_URL` set — `index-D-Tk6cDd.js` `738.18 kB` (`226.48 kB` gzip), `Intro-D_SVm2Zc.js` `641.37 kB` (`169.18 kB` gzip), lazy chunks `DeviceCheckPanel-DnWxagI4.js` `13.35 kB` (`4.95 kB` gzip) & `ReplyReview-DI0XuglQ.js` `12.33 kB` (`3.46 kB` gzip), `worker-DQl8XaMJ.js` `670.24 kB`, `index-yVBszHa4.css` `96.90 kB` (`15.61 kB` gzip), `ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm` `26,861.77 kB` (`6,762.79 kB` gzip, proxied on Pages preview via `_worker.js`).
+## Test layers
 
----
+| Layer | Command | Result on the final build |
+|---|---|---|
+| Type check (app and build config) | `npm run typecheck` | 0 errors |
+| Static safety check (CSP, no network calls from the engine, no stateful `/g` regex `.test()`, and more) | `npm run check:static` | 91 source files, 0 violations |
+| Unit, engine, AI and UI tests (Vitest) | `npm test` | 71 files, 1,225 tests passed (offline: 1,219 passed, 6 skipped) |
+| Browser tests (Playwright, desktop and mobile) | `npm run test:e2e` | 159 passed, 9 skipped, 0 failed |
+| Production build | `npm run build` | builds; CSP written into the page |
+| Docs check (every path, test and script the docs name exists) | `npm run check:docs` | 13 docs, 0 missing references |
 
-## R3 Sealed Holdout Scorers (How to Re-Run)
+The 9 skipped browser tests run only in the desktop project, because each sets its own window sizes, phone sizes included; the mobile project skips them. The browser tests run with the cloud gateway switched off (`BRIEFREADY_DISABLE_CLOUD=1`); on a machine without access to Hugging Face the on-device models fail to download, so the same run also proves the journeys complete with the AI off.
 
-Verify seal integrity before scoring:
+## Main journeys covered end to end
 
-```bash
-cd gates/finals/sets && sha256sum -c SEALS.sha256
-```
+| Journey | Spec |
+|---|---|
+| Paste, review, trace a line to the client's words, copy the brief | `workflow.spec.ts`, `editor-interaction.spec.ts` |
+| Your brief: what changed, client questions, Let AI decide, Undo | `guided-review.spec.ts`, `review-flow.spec.ts`, `readiness.spec.ts` |
+| Full editor: edit fields, custom wording, checklist and questions | `editor-calm.spec.ts`, `editor-flow-custom.spec.ts` |
+| Ask the client, paste a reply, review side by side, apply, Undo, duplicate paste | `reply-merge.spec.ts`, `reply-merge-real.spec.ts` |
+| Reply in the message's own format ("1B, 2B, 3B") | `reply-letters.spec.ts` |
+| Launch vs later in checklist, brief and exports; move an item and reload | `launch-later.spec.ts` |
+| Device check: notice, settings, start, cancel, copy JSON and summary | `device-check.spec.ts` |
+| AI handoff, SPEC.md, WhatsApp and email links, print sheet, history, share target | `forged-workflows.spec.ts` |
+| Opening, tour and motion, with reduced-motion fallback | `opening.spec.ts`, `intro.spec.ts`, `motion.spec.ts` |
+| Layout at 320 px, 375 px and 1440 px, 44 px targets | `layout.spec.ts`, `hostile.spec.ts` |
+| Production CSP: the default page sends nothing anywhere | `smoke.spec.ts` |
 
-Score dev halves during iteration (held-out halves run **once** on frozen code):
+## Bad input and repeated actions
 
-```bash
-# Improvement 1: Reply merge
-node gates/finals/score-replies.mjs gates/finals/sets/dev/set-R.json
+`e2e/hostile.spec.ts` has three long hostile tests, each run on desktop and mobile:
 
-# Improvement 2: Launch vs Later (compare against Round 2 baseline d8330d8)
-node gates/finals/score-phase.mjs gates/finals/sets/dev/set-L.json --compare d8330d8
+- text edge inputs: CRLF, HTML and script text, 50,000 characters, emoji and right-to-left text, with 0 console errors;
+- reply merge: a reply before a request, an empty reply, a reply with no answers, a duplicate reply, a contradicting reply, a double click on Apply, Undo twice and a reload in the middle of a merge;
+- failure: offline, a failed model download and a cloud 429 must still complete the rules journey, at 320 px with no overflow, 44 px targets, a keyboard-only journey and an axe audit.
 
-# Improvement 3: Implied conflicts, routing & noise (rules + 3 on-device ONNX models)
-node gates/finals/score-ai.mjs gates/finals/sets/dev/set-A.json --ai
-```
+Random merges: `node gates/finals/fuzz-merge.mjs --n 10000 --seed 7` merges random replies into random requests and checks invariants after each merge (exact quotes, unmatched text exact, no Confirmed change without a quote, every clause covered, hand edits kept unless "Use client's answer" was chosen). 40,000 merges over seeds 7, 1, 20261210 and 424242: 0 faults. `src/engine/__tests__/reply-edits.property.test.ts` runs 1,000 random edit-and-reply sequences.
 
-## Round 2 vs Round 3 Baseline Comparison (`gates/finals/BASELINE.md`)
+Large pastes: `node gates/finals/perf-large.mjs` reviews six hostile pastes of 29 to 45 KB; the slowest takes 1.35 s on the 2-core cloud test machine (one run each, 12 Dec).
 
-| Metric | Round 2 (`d8330d8`) Dev | Round 2 (`d8330d8`) Held-out | Round 3 Target |
-|---|---:|---:|---|
-| Improvement 1: Client reply resolutions | 0 of 14 | 0 of 13 | All aligned answers merged cleanly, `0` grounding failures |
-| Improvement 2: Unsupported launch confirmations | 9 | 6 | `< Round 2` unsupported, `<= Round 2` missed launch items |
-| Improvement 2: Later items in Later list | 0 of 27 | 0 of 31 | Non-empty separated Launch & Later lists + exports |
-| Improvement 3: Implied conflicts caught | 0 of 5 | 0 of 4 | Catch dependency + paraphrased conflicts (`never Confirmed`) |
-| Improvement 3: AI router clause abstentions | 42 of 74 | 42 of 73 | `0` uncategorised AI rescues, `<= Round 2` noise on clean cases |
+## Accessibility
+
+axe-core 4.14.1 (`@axe-core/playwright`, all rules except color-contrast-enhanced) found 0 violations and the browser console showed 0 errors in these states, desktop 1440 and mobile 375: landing, Your brief, what changed, a question card, Ready to send, reply paste, reply review (and the mobile sheet), after a merge, the full editor tabs, and Device check. Keyboard: the hostile failure test runs the main journey by keyboard only, and `e2e/send-a11y.spec.ts` checks that the client-message preview can take focus. A full manual keyboard pass over every control is not recorded yet. Automated scans cover only part of WCAG.
+
+## Blind test sets
+
+Three fresh labelled sets were written and sealed in git (commit `e09c8b0`, 10 Dec) before any Round 3 change, each split into a development half (used while building) and a held-out half (scored once, on frozen code, and published as measured). `gates/finals/sets/SEALS.sha256` proves the held-out halves are unchanged. Two more sets were written by other models (Gemini web and Antigravity) to check that the rules generalise; their first run is the claim, and later runs are marked as no longer unseen.
+
+| Set | What it checks | Scorer |
+|---|---|---|
+| R (12 reply sequences) | Reply merge: answers under the right decision, mistaken confirmations, edits lost, grounding | `node gates/finals/score-replies.mjs <set>` |
+| L (30 requests) | Launch vs later: unsupported launch confirmations, missed launch items, later items listed | `node gates/finals/score-phase.mjs <set>` |
+| A (20 requests) | Implied conflicts, false alarms, AI noise on clean requests, routing | `node gates/finals/score-ai.mjs <set> --ai` |
+
+All results with Round 2 alongside are in `docs/ROUND3_IMPROVEMENTS.md`, `gates/finals/R_RESULTS.md`, `gates/finals/A2_RESULTS.md`, `gates/finals/GEMINI_RESULTS.md` and `gates/finals/BASELINE.md`. Re-run every development check at once with `node gates/finals/check-all.mjs` (add `--ai` for the model runs, `--verify` for the full verify).
+
+## Not covered yet
+
+- Physical phones: the Device check runs on the deployed build; budget and mid-range Android results go into `docs/PHONE_RESULTS.md` as measured.
+- The held-out half of set A (final ensemble) is scored once on the frozen final build.
+- Sessions with freelancers who did not build the app are recorded in `docs/USER_TESTING.md`.
