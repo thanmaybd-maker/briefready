@@ -329,10 +329,19 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
  * Round 3: remembers which questions went out in the client message, in message order, so a numbered
  * reply ("2. 40k") can be matched to the question it answers. Call it whenever the message is copied.
  * The order matches questionsMessage: included questions with text, as they appear in the draft.
+ * `optionsOf` gives the lettered replies the message showed under each question (the UI's clientOptions), so a
+ * reply such as "1A, 2C" can be read against exactly what the client saw.
  */
-export function recordSentQuestions(d: Draft): Draft {
-  const ids = d.questions.filter((q) => q.included && q.text.trim()).map((q) => q.id);
-  return { ...d, sentQuestionIds: ids };
+export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => string[]): Draft {
+  const sent = d.questions.filter((q) => q.included && q.text.trim());
+  const ids = sent.map((q) => q.id);
+  if (!optionsOf) {
+    const { sentOptions: _dropped, ...rest } = d;
+    return { ...rest, sentQuestionIds: ids };
+  }
+  const sentOptions: Record<string, string[]> = {};
+  for (const q of sent) sentOptions[q.id] = optionsOf(q).map((o) => o.trim()).filter(Boolean);
+  return { ...d, sentQuestionIds: ids, sentOptions };
 }
 
 /** Round 3: moves a checklist item between the launch scope and Later (phase 2). Re-checks keep the move. */

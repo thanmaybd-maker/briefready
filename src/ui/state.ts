@@ -31,6 +31,7 @@ import {
   type ScopeGroup,
   type SpanDoc,
 } from '../engine';
+import { clientOptions } from './changes';
 import type { NeuralMemoryProfile } from '../ai/types';
 import { respectsExclusions } from './decide';
 import { getReplyEngine, type ReplyEngineApi } from './replyRunner';
@@ -732,13 +733,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'MOVE_QUESTION':
       return updateDraft(state, (d) => moveQuestion(d, action.id, action.delta));
 
-    case 'RECORD_SENT_QUESTIONS':
-      return state.draft
-        ? {
-            ...state,
-            draft: recordSentQuestions(state.draft),
-          }
-        : state;
+    case 'RECORD_SENT_QUESTIONS': {
+      const d = state.draft;
+      // The exact lettered replies the message showed, so "1A, 2C" is read against what the client saw.
+      return d ? { ...state, draft: recordSentQuestions(d, (q) => clientOptions(q, d)) } : state;
+    }
 
     case 'OPEN_REPLY_PANEL':
       return state.reviewed && state.draft

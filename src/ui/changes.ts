@@ -4,7 +4,7 @@
  * shows up at once in the updated request, the updated findings, the client questions and every copy.
  */
 import { contradictsExclusion } from './guide';
-import { DECISIONS, DISPLAY_ORDER, type DecisionKey, type Draft, type DraftField, type DraftQuestion, type Review } from '../engine';
+import { DECISIONS, DISPLAY_ORDER, presetReplies, type DecisionKey, type Draft, type DraftField, type DraftQuestion, type Review } from '../engine';
 
 const TITLE: Record<string, string> = Object.fromEntries(DECISIONS.map((d) => [d.key, d.title]));
 
@@ -73,15 +73,15 @@ export function updatedRequestText(draft: Draft, review: Review): string {
 
 /* ---------- client questions ---------- */
 
-const STYLE_WORD = /\b(?:modern|clean|minimal\w*|sleek|simple|premium|luxur\w*|elegant|fun|playful|bold|professional|corporate|fresh|contemporary)\b/i;
-
 /**
  * Up to three built-in short replies the client can pick, in the client's own voice, plus any custom reply
- * choices added on Step 3. With the draft given, a built-in reply that names something the client ruled out
- * ("Online payments" after "No online payments") is left out; a custom choice the freelancer typed stays.
+ * choices added on Step 3. The built-in replies come from the engine (presetReplies), which picks them to fit the
+ * question's form, so the reply engine can read "2B" with the same meaning. With the draft given, a built-in reply
+ * that names something the client ruled out ("Online payments" after "No online payments") is left out; a custom
+ * choice the freelancer typed stays.
  */
 export function clientOptions(q: DraftQuestion, draft?: Draft): string[] {
-  const all = presetOptions(q);
+  const all = presetReplies(q);
   const ruledOut = draft?.fields.find((f) => f.key === 'exclusions')?.value?.trim() ?? '';
   const base = !ruledOut || q.decision === 'exclusions' ? all : all.filter((o) => !contradictsExclusion(o, ruledOut));
   const custom = q.customOptions ?? [];
@@ -95,28 +95,6 @@ export function clientOptions(q: DraftQuestion, draft?: Draft): string[] {
     out.push(t);
   }
   return out;
-}
-
-/** A question the freelancer added (no field) gets no built-in replies: only the custom ones fit it. */
-function presetOptions(q: DraftQuestion): string[] {
-  switch (q.decision) {
-    case 'deliverable': return ['A website', 'A mobile app', 'Both, website first'];
-    case 'deadline': return ['Within 2–3 weeks of design approval', 'Within 1–2 months', 'No fixed date yet, flexible'];
-    case 'pages': return ['Home, About, Services, Contact', 'One page with sections', 'Not sure, please recommend'];
-    case 'features': return ['Just a contact form', 'Contact plus booking or payments', 'Not sure, please recommend'];
-    case 'integrations': return ['Nothing at launch', 'WhatsApp, maps or a booking tool', 'Online payments'];
-    case 'content': return ['I will write all the text', 'Please write it for me', 'You draft it, I approve'];
-    case 'assets':
-      return STYLE_WORD.test(q.text)
-        ? ['Clean and minimal, lots of white space', 'Bold and colourful', 'I will send 2–3 sites I like']
-        : ['I will send my logo, photos and colours', 'Please create the logo and photos', 'Use stock images for now'];
-    case 'platform': return ['Whatever you recommend', 'WordPress', 'A custom build'];
-    case 'hosting': return ['I already have hosting and a domain', 'Please set them up for me', 'Not sure'];
-    case 'budget': return ['I have a fixed budget and will share it', 'Please quote first', 'Flexible for the right result'];
-    case 'acceptance': return ['I approve it in writing at the end', 'Two rounds of changes, then sign-off', 'I review a preview link'];
-    case 'exclusions': return ['Nothing else for now', 'I will list what is not included', 'Not sure yet'];
-    default: return [];
-  }
 }
 
 export function openQuestions(draft: Draft): DraftQuestion[] {

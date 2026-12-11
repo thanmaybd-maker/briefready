@@ -19,6 +19,7 @@ import {
   leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
   CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE,
 } from './reply-read';
+import { replyMeaning, sameReply } from './options';
 import type {
   ChangeKind, Conversation, DecisionKey, DocText, Draft, EditChoice, Finding, FindingRelation, Label, ReplyAnalysis, ReplyChange,
   ReplyDoc, Review, SourceSpan,
@@ -688,6 +689,161 @@ function beforeOf(review: Review, draft: Draft, d: DecisionKey): ReplyChange['be
  * Reads a reply against the current conversation, review and draft, and proposes changes.
  * Nothing is applied here.
  */
+/* ------------------------------------------------------------------------------------------ letter picks */
+
+/**
+ * A letter the client picked under a sent question ("2B", "3) a", "Q1: C"), or the option text itself copied after
+ * the question number ("2. Later, after launch"). Read against the replies the message actually showed
+ * (draft.sentOptions), never against today's options: a reply answers the message that was sent.
+ */
+interface Pick {
+  q: SentQ;
+  /** Question number in the sent message. */
+  n: number;
+  /** Option index; A is 0. */
+  idx: number;
+  option: string;
+  start: number;
+  end: number;
+  /** The client wrote the option's words rather than its letter. */
+  copied?: boolean;
+}
+
+/** "1A", "1 a", "1-A", "1) A", "1: A", "1(a)", "Q1 A", "#1 A". Not "10am" or "2 a.m.": a letter that runs into a word is no pick. */
+const PICK_TOKEN_RE = /(?<![\p{L}\p{N}])(?:(?:q(?:uestion)?|no\.?|#)\s*)?(\d{1,2})(\s*[-–—.:)]?\s*)\(?([a-h])\)?(?![\p{L}\p{N}])(?!\.?\s?m\b)/giu;
+/** Words that may sit around a list of picks without saying anything: "Answers: 1A 2C. Thanks!" */
+const PICK_FILLER_RE = /\b(?:and|then|also|ok(?:ay)?|sure|yes|thanks?|thank\s+you|thx|ty|regards|cheers|done|here|you|go|answers?|options?|picks?|choices?|my|are|is|for|the|questions?|pls|please|hi|hello|hey|sir|madam|bhaiya|ji)\b/giu;
+const PICK_SEPARATOR_RE = /[\s,;/&|.!?:()[\]\-–—+*]|\p{Extended_Pictographic}|️|‍/gu;
+
+const onlyFiller = (s: string): boolean => s.replace(PICK_FILLER_RE, ' ').replace(PICK_SEPARATOR_RE, '') === '';
+
+function pickOf(qs: SentQ[], sent: Record<string, string[]>, n: number, letter: string, start: number, end: number): Pick | null {
+  const q = qs[n - 1];
+  const opts = q ? sent[q.id] : undefined;
+  const idx = letter.toUpperCase().charCodeAt(0) - 65;
+  if (!q || !opts || idx < 0 || idx >= opts.length) return null;
+  return { q, n, idx, option: opts[idx]!, start, end };
+}
+
+/**
+ * The picks on one line. A line that holds only picks (and filler such as "Answers:" or "Thanks!") yields every pick
+ * on it; any other line yields at most the pick it opens with, and a spaced pick there ("1. A website") counts only
+ * when a separator follows the letter, so a reply that starts with the article "A" is read as words.
+ */
+function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<string, string[]>): { picks: Pick[]; pure: boolean } | null {
+  // "Q1: B  Q2: C" parses "Q1:" as a chat name; a name that is only a question label is part of the picks.
+  const prefix = text.slice(line.start, line.contentStart);
+  const from = /^(?:q(?:uestion)?|no\.?|#)?\s*\d{1,2}\s*[:.)\-–—]?\s*$/i.test(prefix) ? line.start : line.contentStart;
+  const to = line.end;
+  const body = text.slice(from, to);
+  const found = [...body.matchAll(PICK_TOKEN_RE)].map((m) => ({
+    n: Number(m[1]), letter: m[3]!, glued: m[2] === '', start: from + m.index!, end: from + m.index! + m[0].length,
+  }));
+  if (found.length) {
+    let rest = body;
+    for (const t of [...found].reverse()) rest = `${rest.slice(0, t.start - from)} ${rest.slice(t.end - from)}`;
+    if (onlyFiller(rest)) {
+      const picks = found.map((t) => pickOf(qs, sent, t.n, t.letter, t.start, t.end)).filter((p): p is Pick => p !== null);
+      return picks.length ? { picks, pure: true } : null;
+    }
+    const first = found[0]!;
+    if (first.start === from && (first.glued || /^\s*(?:$|[,;/&|.!?:\-–—])/.test(text.slice(first.end, to)))) {
+      const p = pickOf(qs, sent, first.n, first.letter, first.start, first.end);
+      if (p) return { picks: [p], pure: false };
+    }
+  }
+  // The option's own words: "2. Later, after launch"; unnumbered only when one sent question offered them.
+  const own = text.slice(line.bodyStart, to);
+  if (line.number !== undefined) {
+    const q = qs[line.number - 1];
+    const opts = q ? sent[q.id] : undefined;
+    const idx = opts ? opts.findIndex((o) => sameReply(o, own)) : -1;
+    if (q && opts && idx >= 0) return { picks: [{ q, n: line.number, idx, option: opts[idx]!, start: line.bodyStart, end: to, copied: true }], pure: true };
+  } else {
+    const hits = qs.flatMap((q, i) => (sent[q.id] ?? []).map((o, idx) => ({ q, n: i + 1, idx, o }))).filter((h) => sameReply(h.o, own));
+    if (hits.length === 1) {
+      const h = hits[0]!;
+      return { picks: [{ q: h.q, n: h.n, idx: h.idx, option: h.o, start: line.bodyStart, end: to, copied: true }], pure: true };
+    }
+  }
+  // One question sent and a bare letter back: "B", "Option b".
+  if (qs.length === 1 && line.number === undefined) {
+    const m = /^(?:option\s+)?\(?([a-h])\)?(?![\p{L}\p{N}])/iu.exec(body);
+    if (m && onlyFiller(body.slice(m[0].length)) && (m[1] === m[1]!.toUpperCase() || body.trim().length <= 2)) {
+      const p = pickOf(qs, sent, 1, m[1]!, from, from + m[0].length);
+      if (p) return { picks: [p], pure: true };
+    }
+  }
+  return null;
+}
+
+/** Only lists of text survive: a stored session edited by hand cannot make the reader throw. */
+function cleanSentOptions(raw: unknown): Record<string, string[]> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [id, list] of Object.entries(raw as Record<string, unknown>)) {
+    if (Array.isArray(list)) out[id] = list.filter((o): o is string => typeof o === 'string' && o.trim() !== '');
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The item a sent question asks about ("You wrote "Maybe a blog"..." asks about the blog), with its decision. */
+function askedItem(q: SentQ, ctx: Ctx, exclusionToo = false): { decision: DecisionKey; value: string } | null {
+  if (!q.text) return null;
+  const found = engineItems(q.text, ctx.now).filter((i) => exclusionToo || i.kind !== 'exclusion');
+  const pick = found.find((i) => ['features', 'pages', 'integrations'].includes(i.decision)) ?? found.find((i) => i.decision !== 'deliverable') ?? found[0];
+  if (!pick) return null;
+  const value = capitalise(cleanPhrase(pick.value).replace(/^(?:a|an|the)\s+(?=\S)/i, ''));
+  if (!/[\p{L}]/u.test(value)) return null;
+  const decision: DecisionKey = ['deliverable', 'pages', 'features', 'integrations'].includes(pick.decision) ? pick.decision : 'features';
+  return { decision, value };
+}
+
+/** What one pick changes, as the client's own answer to that question would. Quotes are the client's words ("2B"). */
+function pickCands(p: Pick, ctx: Ctx): Cand[] {
+  const range: Range = { start: p.start, end: p.end };
+  const letter = String.fromCharCode(65 + p.idx);
+  const head = p.copied
+    ? `The client answers question ${p.n} with option ${letter}: "${p.option}".`
+    : `The client picks ${letter} for question ${p.n}: "${p.option}".`;
+  const d = questionDecision(p.q, 'stored');
+  const meaning = replyMeaning(p.option);
+  const base = { range, qid: p.q.id, own: true };
+  const unclear = (why: string): Cand[] => (d
+    ? [{ ...base, decision: d, role: 'unclear', value: p.option, item: tokens(p.option).join(' '), relation: INCLUDE, reason: `${head} ${why}` }]
+    : []);
+  switch (meaning) {
+    case 'launch':
+    case 'later':
+    case 'not-needed': {
+      const it = askedItem(p.q, ctx);
+      if (!it) return unclear('The question names no item, so it is shown but not applied.');
+      if (meaning === 'not-needed') {
+        return [{ ...base, decision: 'exclusions', role: 'remove', value: it.value, item: it.value, relation: { polarity: 'exclude', phase: 'current' }, reason: `${head} "${it.value}" is not needed, so it is ruled out.` }];
+      }
+      if (meaning === 'later') {
+        return [{ ...base, decision: it.decision, role: 'defer', value: it.value, item: it.value, relation: { polarity: 'include', phase: 'later' }, reason: `${head} "${it.value}" moves to a later phase.`, phaseLater: true }];
+      }
+      return [{ ...base, decision: it.decision, role: 'value', value: it.value, item: it.value, relation: INCLUDE, reason: `${head} "${it.value}" is needed at launch.`, forLaunchOnly: false }];
+    }
+    case 'keep-out': {
+      const it = askedItem(p.q, ctx, true);
+      return it
+        ? [{ ...base, decision: 'exclusions', role: 'remove', value: it.value, item: it.value, relation: { polarity: 'exclude', phase: 'current' }, reason: `${head} "${it.value}" stays out of scope.` }]
+        : unclear('The question names no item, so it is shown but not applied.');
+    }
+    case 'need-it': return unclear('The client needs it after all; add it to the scope yourself if you agree.');
+    case 'pending': return unclear('The client will send or decide this later, so the question stays open.');
+    case 'delegate': return unclear('The client leaves this to you; confirm your choice with them.');
+    case 'unsure': return unclear('The client is not sure yet, so the question stays open.');
+    case 'no-fixed': return unclear(d === 'budget' ? 'No amount yet, so the budget stays open.' : 'No fixed date yet, so it stays open.');
+    case 'alternatives': return unclear('The reply names alternatives, so ask which one.');
+    default:
+      if (!d) return [];
+      return [{ ...base, decision: d, role: 'value', value: p.option, item: tokens(p.option).join(' '), relation: d === 'deadline' ? LAUNCH_DATE : d === 'budget' ? PROJECT_PRICE : INCLUDE, reason: head }];
+  }
+}
+
 export function analyzeReply(conv: Conversation, review: Review, draft: Draft, replyText: string, opts: ReplyOptions = {}): ReplyAnalysis {
   const duplicate = conv.replies.find((r) => sameReplyText(r.text, replyText));
   if (duplicate) {
@@ -697,46 +853,88 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   const doc = replyDocId(replyIndex);
   const now = opts.now ?? new Date();
   const qs = sentQuestions(draft);
-  const ctx: Ctx = { text: replyText, now, qs, review };
+  // Letter picks ("1A, 2C") are read against the options the message showed. A line that opens with a pick and goes
+  // on in the client's own words ("3A 45k") is also read as "3. 45k"; the pick counts only when those words do not
+  // answer the question themselves. Without picks, `reading` is the reply itself and nothing below changes.
+  const pickLines = new Map<number, { picks: Pick[]; pure: boolean }>();
+  let reading = replyText;
+  const sentOptions = cleanSentOptions(draft.sentOptions);
+  if (sentOptions) {
+    for (const line of parseLines(replyText)) {
+      const found = readPicks(replyText, line, qs, sentOptions);
+      if (!found) continue;
+      pickLines.set(line.start, found);
+      if (!found.pure) {
+        const p = found.picks[0]!;
+        reading = reading.slice(0, p.start) + `${p.n}.`.padEnd(p.end - p.start, ' ') + reading.slice(p.end);
+      }
+    }
+  }
+  const ctx: Ctx = { text: reading, now, qs, review };
   const changes: ReplyChange[] = [];
   const unmatched: SourceSpan[] = [];
   const usedIds = new Set<string>();
+  const pickFrags = new Set<Fragment>();
 
-  for (const line of parseLines(replyText)) {
+  for (const line of parseLines(reading)) {
     const numbered = line.number !== undefined ? qs[line.number - 1] : undefined;
-    const frags = line.bodyStart < line.end ? splitFragments(replyText, line.bodyStart, line.end) : [];
-    if (!frags.length) {
-      unmatched.push(spanOf(doc, replyText, { start: line.start, end: line.end }));
-      continue;
-    }
+    const picked = pickLines.get(line.start);
     let lineCands: { cand: Cand; frag: Fragment }[] = [];
-    // "#2 and #3 yes, locked": one line, the same answer to each question it names.
-    const many = readManyAnswers(replyText.slice(line.contentStart, line.end));
-    if (many && many.numbers.every((n) => n >= 1 && n <= qs.length)) {
-      const whole: Fragment = { start: line.contentStart, end: line.end, text: replyText.slice(line.contentStart, line.end) };
-      const cands = many.numbers.map((n) => answerToQuestion(qs[n - 1]!, many.no, whole, ctx)).filter((c): c is Cand => c !== null);
-      if (cands.length) lineCands = cands.map((cand) => ({ cand, frag: whole }));
-    }
     const fragInfo: { frag: Fragment; cands: Cand[] }[] = [];
-    if (!lineCands.length) {
-      for (const fr of frags) {
-        const cands = readFragment(fr, line, numbered, ctx);
-        fragInfo.push({ frag: fr, cands });
-        if (cands.length) { for (const cand of cands) lineCands.push({ cand, frag: fr }); continue; }
-        unmatched.push(spanOf(doc, replyText, fr));
+    const addPick = (p: Pick, first: boolean) => {
+      const frag: Fragment = { start: p.start, end: p.end, text: replyText.slice(p.start, p.end) };
+      pickFrags.add(frag);
+      const cands = pickCands(p, ctx);
+      if (first) {
+        fragInfo.unshift({ frag, cands });
+        lineCands.unshift(...cands.map((cand) => ({ cand, frag })));
+      } else {
+        fragInfo.push({ frag, cands });
+        for (const cand of cands) lineCands.push({ cand, frag });
+      }
+      if (!cands.length) unmatched.push(spanOf(doc, replyText, frag));
+    };
+    if (picked?.pure) {
+      for (const p of picked.picks) addPick(p, false);
+    } else {
+      const frags = line.bodyStart < line.end ? splitFragments(reading, line.bodyStart, line.end) : [];
+      if (!frags.length && !picked) {
+        unmatched.push(spanOf(doc, replyText, { start: line.start, end: line.end }));
+        continue;
+      }
+      // "#2 and #3 yes, locked": one line, the same answer to each question it names.
+      const many = readManyAnswers(reading.slice(line.contentStart, line.end));
+      if (many && many.numbers.every((n) => n >= 1 && n <= qs.length)) {
+        const whole: Fragment = { start: line.contentStart, end: line.end, text: reading.slice(line.contentStart, line.end) };
+        const cands = many.numbers.map((n) => answerToQuestion(qs[n - 1]!, many.no, whole, ctx)).filter((c): c is Cand => c !== null);
+        if (cands.length) lineCands = cands.map((cand) => ({ cand, frag: whole }));
+      }
+      if (!lineCands.length) {
+        for (const fr of frags) {
+          const cands = readFragment(fr, line, numbered, ctx);
+          fragInfo.push({ frag: fr, cands });
+          if (cands.length) { for (const cand of cands) lineCands.push({ cand, frag: fr }); continue; }
+          unmatched.push(spanOf(doc, replyText, fr));
+        }
+      }
+      if (picked) {
+        const p = picked.picks[0]!;
+        if (!lineCands.some((lc) => lc.cand.qid === p.q.id && lc.cand.role !== 'unclear')) addPick(p, true);
       }
     }
     // Doubt is read per sentence, not per clause: "1. 15 January, I guess", "Budget could be 50k", "Add a blog if
     // time permits", "My brother says budget is 80k", "Don't want the gallery. Actually maybe keep it." (critic review).
     // A hedge in another clause of the sentence doubts this clause only when that clause answers nothing of its own:
     // "Keep it English only, Kannada maybe next Ugadi" keeps the English and doubts the Kannada.
-    const sentences = sentenceRanges(replyText, line.bodyStart, line.end);
+    const sentences = sentenceRanges(reading, line.bodyStart, line.end);
     const carriesAnswer = (fi: { frag: Fragment; cands: Cand[] }): boolean => fi.cands.length > 0 && (
       fi.cands.some((c) => c.own || ['add', 'remove', 'defer'].includes(c.origRole ?? c.role))
       || engineItems(fi.frag.text, now).some((i) => i.kind !== 'exclusion') || findDates(fi.frag.text, now).length > 0 || findMoney(fi.frag.text).length > 0);
     for (const lc of lineCands) {
       if (lc.cand.role === 'unclear') continue;
-      const si = sentences.findIndex((r) => lc.frag.start >= r.start && lc.frag.start < r.end);
+      let si = sentences.findIndex((r) => lc.frag.start >= r.start && lc.frag.start < r.end);
+      // A pick sits before the line's words ("2A maybe"), so the line's first sentence is the one that can doubt it.
+      if (si < 0 && pickFrags.has(lc.frag) && sentences.length) si = 0;
       let hedge: string | null = null;
       if (si >= 0 && lc.cand.role !== 'defer') {
         // A doubt elsewhere in the sentence about when ("phase 2, maybe next year") does not undo a deferral.
@@ -748,11 +946,11 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
           const doubting = hedged.find((fi) => fi.frag === lc.frag || !carriesAnswer(fi) || rival(fi));
           if (doubting) hedge = findHedge(doubting.frag.text)!.text;
         } else {
-          const h = findHedge(replyText.slice(sentences[si]!.start, sentences[si]!.end).trim());
+          const h = findHedge(reading.slice(sentences[si]!.start, sentences[si]!.end).trim());
           if (h) hedge = h.text;
         }
       }
-      let why = si >= 0 ? sentenceDoubt(replyText, sentences, si, lc.cand, hedge) : null;
+      let why = si >= 0 ? sentenceDoubt(reading, sentences, si, lc.cand, hedge) : null;
       // "Gift vouchers we can think about after Diwali": later, and only to be considered. Read in the clause itself:
       // "Need it live before 1 Feb, Hindi baad mein dekhenge" keeps the date (cross-model read-back, re-score).
       const consider = !why && lc.cand.role !== 'remove' ? CONSIDER_LATER_RE.exec(lc.frag.text) : null;
