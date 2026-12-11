@@ -21,6 +21,7 @@
 import { analyze } from '../engine/index';
 import type { Review } from '../engine/types';
 import { NeuralAiClient, detectMemoryProfile } from './client';
+import { pageThreads } from './threads';
 import type { LocalReadiness, NeuralMemoryProfile, NeuralProgressEvent } from './types';
 
 /** Stamped by vite.config.ts (define) with the commit of the build; absent outside Vite. */
@@ -48,6 +49,8 @@ export interface BenchResult {
   settings: BenchSettings;
   /** 'warm' (3 models) or 'compact' (2 models), as chosen for this device. */
   profile: 'warm' | 'compact';
+  /** ONNX Runtime threads the models ran on: 1 for Round 2 settings (its site could not be cross-origin isolated), up to 4 for Round 3. */
+  threads?: number;
   device: {
     userAgent: string;
     /** navigator.deviceMemory bucket in GB, when the browser reports it. */
@@ -55,6 +58,8 @@ export interface BenchResult {
     cores?: number;
     webgpu: boolean;
     online: boolean;
+    /** Whether the page was cross-origin isolated, which several threads need. */
+    crossOriginIsolated?: boolean;
   };
   download: {
     /** Bytes of model files fetched in this run (0 when everything came from the cache). */
@@ -131,7 +136,9 @@ export interface BenchDeps {
   build: string;
   available(): boolean;
   profileFor(settings: BenchSettings): NeuralMemoryProfile;
-  createClient(profile: NeuralMemoryProfile): BenchClient;
+  /** Threads for these settings: Round 2 ran on one thread; Round 3 uses what the page allows. */
+  threadsFor(settings: BenchSettings): number;
+  createClient(profile: NeuralMemoryProfile, threads: number): BenchClient;
   analyze(text: string): Review;
   now(): number;
   clearModelCache(): Promise<void>;
@@ -160,7 +167,8 @@ export function browserBenchDeps(): BenchDeps {
     available: () => typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined',
     // Round 2 and Round 3 currently choose the profile the same way; a Round 3 change lands here.
     profileFor: () => detectMemoryProfile(),
-    createClient: (profile) => new NeuralAiClient(profile),
+    threadsFor: (settings) => (settings === 'round2' ? 1 : pageThreads()),
+    createClient: (profile, threads) => new NeuralAiClient(profile, { threads }),
     analyze: (text) => analyze(text, { now: BENCH_NOW }),
     now: () => performance.now(),
     clearModelCache: async () => {
@@ -189,6 +197,7 @@ export function browserBenchDeps(): BenchDeps {
         ...(typeof nav.hardwareConcurrency === 'number' ? { cores: nav.hardwareConcurrency } : {}),
         webgpu: nav.gpu !== undefined,
         online: nav.onLine ?? true,
+        crossOriginIsolated: typeof self !== 'undefined' && 'crossOriginIsolated' in self && Boolean(self.crossOriginIsolated),
       };
     },
     heap: () => {
@@ -237,7 +246,8 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
   if (options.clearCache) await deps.clearModelCache();
   const cachedBefore = await deps.cacheBytes();
   const profile = deps.profileFor(settings);
-  const client = deps.createClient(profile);
+  const threads = deps.threadsFor(settings);
+  const client = deps.createClient(profile, threads);
   const fileBytes = new Map<string, number>();
   const unsubscribe = client.onProgress((ev) => {
     if (ev.file && typeof ev.totalBytes === 'number' && ev.totalBytes > 0) {
@@ -248,7 +258,7 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
   const requestMs: number[] = [];
   let perModelLoadMs: Record<string, number> = {};
   let loadMs: number | undefined;
-  const base = { harness: 'r3-device-check-1' as const, build: deps.build, settings, profile, device: deps.device(), startedAt };
+  const base = { harness: 'r3-device-check-1' as const, build: deps.build, settings, profile, threads, device: deps.device(), startedAt };
   try {
     step('Loading the on-device models', 10);
     const t0 = deps.now();
@@ -310,8 +320,8 @@ export function benchSummary(r: BenchResult): string {
   const s = (ms: number | undefined) => (ms === undefined ? 'not measured' : `${(ms / 1000).toFixed(1)} s`);
   const req = r.timings.requestMs.length ? `${Math.round(r.timings.requestMs.reduce((a, b) => a + b, 0) / r.timings.requestMs.length)} ms average over ${r.timings.requestMs.length}` : 'not measured';
   return [
-    `BriefReady device check (${r.settings} settings, ${r.profile} profile) — ${r.ok ? 'finished' : `stopped at "${r.lastStep}": ${r.error ?? 'unknown error'}`}`,
-    `Device: ${r.device.deviceMemoryGb !== undefined ? `${r.device.deviceMemoryGb} GB RAM bucket, ` : ''}${r.device.cores ?? '?'} cores, WebGPU ${r.device.webgpu ? 'yes' : 'no'}`,
+    `BriefReady device check (${r.settings} settings, ${r.profile} profile, ${r.threads ?? 1} ${(r.threads ?? 1) === 1 ? 'thread' : 'threads'}) — ${r.ok ? 'finished' : `stopped at "${r.lastStep}": ${r.error ?? 'unknown error'}`}`,
+    `Device: ${r.device.deviceMemoryGb !== undefined ? `${r.device.deviceMemoryGb} GB RAM bucket, ` : ''}${r.device.cores ?? '?'} cores, WebGPU ${r.device.webgpu ? 'yes' : 'no'}, cross-origin isolated ${r.device.crossOriginIsolated ? 'yes' : 'no'}`,
     `Downloaded: models ${mb(r.download.modelBytes)}, runtime ${mb(r.download.runtimeBytes)} (cache now ${mb(r.download.cachedModelBytes)})`,
     `Load: cold ${s(r.timings.coldLoadMs)}, warm ${s(r.timings.warmLoadMs)}`,
     `Requests: ${req}`,

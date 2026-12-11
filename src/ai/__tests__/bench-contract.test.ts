@@ -5,8 +5,8 @@ import { BENCH_REQUESTS, BenchUnavailableError, benchSummary, runBenchmark, type
 import type { LocalReadiness, NeuralProgressEvent } from '../types';
 
 const RESULT: BenchResult = {
-  harness: 'r3-device-check-1', build: 'test', settings: 'round3', profile: 'compact',
-  device: { userAgent: 'test', deviceMemoryGb: 4, cores: 8, webgpu: false, online: true },
+  harness: 'r3-device-check-1', build: 'test', settings: 'round3', profile: 'compact', threads: 1,
+  device: { userAgent: 'test', deviceMemoryGb: 4, cores: 8, webgpu: false, online: true, crossOriginIsolated: false },
   download: { modelBytes: 115_800_000, runtimeBytes: 26_860_000, cachedModelBytes: 115_800_000, fromCache: false },
   timings: { coldLoadMs: 14_190, perModelLoadMs: { minilm: 2_000, deberta: 9_000 }, requestMs: [400, 410, 420] },
   memory: { jsHeapUsedMb: 212.4, jsHeapLimitMb: 4096 },
@@ -43,6 +43,7 @@ function deps(over: Partial<BenchDeps> & { cache?: number[]; client?: BenchClien
     build: 'test',
     available: () => true,
     profileFor: () => 'compact',
+    threadsFor: () => 1,
     createClient: () => over.client ?? fakeClient(),
     analyze: (text) => analyze(text, { now: NOW }),
     now: () => (t += 500),
