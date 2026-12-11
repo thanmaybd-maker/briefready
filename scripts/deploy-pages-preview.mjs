@@ -21,11 +21,20 @@ const wasmFiles = existsSync(assetsDir)
   ? readdirSync(assetsDir).filter((f) => /^ort-wasm-simd-threaded\.asyncify-.*\.wasm$/.test(f))
   : [];
 
+const fallbackWasm = 'https://thanmaybd-maker.github.io/briefready/assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm';
+// The proxy serves the pinned file for any runtime name, so this build's runtime must be that exact file (the name
+// carries a content hash). After a dependency upgrade, publish the new runtime on GitHub Pages and update the pin.
+const pinned = fallbackWasm.split('/').pop();
+const mismatched = wasmFiles.filter((f) => f !== pinned);
+if (mismatched.length) {
+  console.error(`This build's ONNX runtime (${mismatched.join(', ')}) is not the pinned ${pinned}; the preview would load a mismatched runtime. Not deploying.`);
+  process.exit(1);
+}
+
 for (const file of wasmFiles) {
   rmSync(join(assetsDir, file), { force: true });
 }
 
-const fallbackWasm = 'https://thanmaybd-maker.github.io/briefready/assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm';
 const workerJs = `export default {
   async fetch(request, env) {
     const url = new URL(request.url);
