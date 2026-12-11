@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
 import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { buildEmailUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
@@ -282,6 +282,7 @@ export function AskPage({
   // The deck starts with the open questions when the step opens, and also appends custom
   // questions added manually on this page so the person can answer/review or send them immediately.
   const [deck, setDeck] = useState<DraftQuestion[]>(() => openQuestions(draft));
+  const previewLabelId = useId();
   const [settledAtStart] = useState(() => settledCount(draft));
   const [index, setIndex] = useState(() => (hasAppliedReplies ? openQuestions(draft).length : 0));
   const [log, setLog] = useState<{ id: string; action: CardAction; key: DraftQuestion['decision'] }[]>([]);
@@ -647,8 +648,9 @@ export function AskPage({
               Add question
             </button>
           </form>
-          <p className="send__label">The message, ready for WhatsApp or email</p>
-          <pre className="send__preview">{message}</pre>
+          <p className="send__label" id={previewLabelId}>The message, ready for WhatsApp or email</p>
+          {/* The preview scrolls, so keyboard users must be able to reach it (axe scrollable-region-focusable). */}
+          <pre className="send__preview" tabIndex={0} role="region" aria-labelledby={previewLabelId}>{message}</pre>
           <p className="ask__foot">
             {log.length ? <button type="button" className="btn btn--link" onClick={undo}>Undo last</button> : null}
             <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
