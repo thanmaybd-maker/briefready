@@ -685,7 +685,8 @@ export function mergeNeuralIntoReviewWithTrace(
     }
   }
 
-  const built = buildReview(request, live, baseReview.speakers, baseReview.clauses, baseReview.clauseContexts);
+  // Reply documents stay attached, or quotes from a merged client reply fail grounding (review C3, 11 Dec).
+  const built = buildReview(request, live, baseReview.speakers, baseReview.clauses, baseReview.clauseContexts, baseReview.replies);
   const questions = rankQuestionsRulesFirst(baseReview, built);
   // Re-ranking keeps every open point: whatever the client message does not take waits in reserve, once.
   const chosen = new Set(questions.map((q) => q.id));

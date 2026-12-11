@@ -1,0 +1,147 @@
+/**
+ * Requirements the client lists that no lexicon entry knows ("must have: donate button, 80G receipt email",
+ * "Want a sales dashboard: revenue by region, top 10 customers, CSV download"). Round 3 found these were the largest
+ * group of silently dropped launch requirements (dev set L: 16 of 77 labelled phrases quoted by nothing).
+ *
+ * Only an explicit list after a firm introducer is read ("must have:", "Launch needs:", "For the first version:",
+ * "we need …,", "Phase 2:"). Each element becomes an ordinary item candidate, so hedges, negation, roles and phases
+ * apply to it exactly as to a lexicon item; this module never sets a label.
+ */
+import type { DecisionKey } from './types';
+import { ITEM_PATTERNS, PAGE_NAMES } from './lexicon';
+import { overlapsAny, type Range, type Structure } from './segment';
+import type { Candidate } from './interpret';
+
+/** Introducers of a requirement list. Colon forms may list with "and" alone; the "we need" form needs a comma list. */
+const INTRO_RE = new RegExp(
+  [
+    String.raw`\bmust[- ]haves?\s*:`,
+    String.raw`\b(?:launch|v1|version\s+(?:1|one)|phase\s*(?:1|one|i)|first\s+(?:version|release)|mvp)\s+(?:needs?|must\s+have|should\s+have|includes?|will\s+have|has)\b\s*:?`,
+    String.raw`\b(?:for|in)\s+(?:the\s+)?(?:first\s+(?:version|release)|launch|v1|phase\s*(?:1|one)|mvp|now)\s*[:,]`,
+    String.raw`\b(?:phase\s*(?:2|two|ii)|v2|version\s+(?:2|two)|later|after\s+launch|future)\s*[:—–]`,
+    String.raw`\b(?:features?|pages?|requirements?|scope|must\s+include|should\s+include|it\s+should\s+have|it\s+needs|needs?|wants?)\s*:`,
+    String.raw`\b(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+)?(?:need|want|require)\b(?:\s+the\s+following)?\s*:?`,
+    String.raw`\b(?:want|need)\s+(?:a|an)\s+[^:,.;\n]{3,60}?:`,
+  ].join('|'),
+  'gi',
+);
+
+const FINITE_VERB_RE = /\b(?:is|are|was|were|be|been|will|would|can|could|should|shall|may|might|must|do|does|did|have|has|had|let|please|pls|send|call|need|want|like|think|hope|know|see|decide|tell|confirm|discuss|wants|needs)\b/i;
+const LEAD_SKIP_RE = /^(?:no|not|nothing|none|never|without|except|by|before|after|within|under|in|on|at|for|from|to|with|via|it|this|that|these|those|they|we|i|you|he|she|etc|someone|somebody|anyone|everyone|people|person|developers?|designers?|team|budget|deadline|timeline)\b/i;
+/** Look and feel ("blue, white", "serif fonts") is not a feature list. */
+const DESIGN_RE = /\b(?:blue|white|black|red|green|yellow|orange|purple|violet|pink|grey|gray|gold(?:en)?|silver|maroon|navy|teal|beige|pastel|cream|brown|colou?rs?|fonts?|themes?|look|feel|vibe|style)\b/i;
+/** "someone to build it": an infinitive makes it a clause, not a thing. */
+const INFINITIVE_RE = /\bto\s+(?!(?:the|our|my|your|a|an|each|every|all)\b)[a-z]+/i;
+/** A list whose introducer is itself negated ("we don't want: …") is left to the lexicon and the exclusion rules. */
+const NEGATED_INTRO_RE = /\b(?:no|not|never|without|don'?t|doesn'?t|won'?t|nahi|nahin|nobody|nothing)\b[^.;:\n]{0,30}$/i;
+const LEAD_DROP_RE = /^(?:(?:and|or|also|plus|&)\s+)*(?:(?:a|an|the|some|our|my)\s+)?/i;
+const PP_RE = /\s+(?:with|via|through|using|for|from|on|in|of|by|to|showing|that|which)\s+/i;
+const ADJ_ONLY_RE = /^(?:fast|quick|cheap|good|simple|clean|modern|nice|beautiful|responsive|easy|minimal|professional|elegant|colou?rful|attractive|premium|affordable|secure|safe|mobile[- ]friendly|seo[- ]friendly|bright|dark|light|big|small|basic|proper|neat|fresh|cool|classy)$/i;
+/** One-word elements are kept only when they name a buildable thing. */
+const HEAD_NOUN_RE = /^(?:[A-Z0-9]{2,}|blog|faq|faqs|gallery|catalogue|catalog|calendar|chat|map|search|filters?|login|cart|checkout|booking|bookings|reviews?|testimonials?|newsletter|portfolio|events?|offers?|menu|pricing|careers|team|downloads?|notices?|results?|courses?|products?|services?)$/i;
+const PAGE_HEAD_RE = /\b(?:pages?|sections?|tabs?|listings?|information|info|details)$/i;
+
+const MAX_ELEMENTS = 15;
+const nonGlobal = (re: RegExp) => new RegExp(re.source, re.flags.replace('g', ''));
+const KNOWN = [...ITEM_PATTERNS.map((p) => nonGlobal(p.re)), ...PAGE_NAMES.map((p) => nonGlobal(p.re))];
+
+interface Piece { start: number; end: number }
+
+function trimPiece(text: string, p: Piece): Piece | null {
+  let { start, end } = p;
+  while (start < end && /[\s"'“”‘’(*•·\-–—]/.test(text[start]!)) start++;
+  while (end > start && /[\s"'“”‘’)*.!,;:]/.test(text[end - 1]!)) end--;
+  const lead = LEAD_DROP_RE.exec(text.slice(start, end));
+  if (lead) start += lead[0].length;
+  return end > start ? { start, end } : null;
+}
+
+/** Splits the list body into elements; returns null when the body is not a list. */
+function splitList(text: string, body: Piece, colon: boolean): Piece[] | null {
+  const raw = text.slice(body.start, body.end);
+  const parts: Piece[] = [];
+  let at = 0;
+  for (const m of raw.matchAll(/\s*[,;]\s*/g)) {
+    // "1,000 products" is a number, not two elements.
+    if (/\d$/.test(raw.slice(0, m.index)) && /^\d/.test(raw.slice(m.index + m[0].length))) continue;
+    parts.push({ start: body.start + at, end: body.start + m.index });
+    at = m.index + m[0].length;
+  }
+  parts.push({ start: body.start + at, end: body.end });
+  // The last element may hold "X and a Y": split it only when both sides look like separate things.
+  const last = parts.pop()!;
+  const lastText = text.slice(last.start, last.end);
+  const and = /\s+(?:and|&)\s+(?=(?:a|an|the|our|my|some)\s)/i.exec(lastText.replace(/^\s*(?:and|&)\s+/i, (s) => ' '.repeat(s.length)));
+  if (and && and.index > 0) {
+    parts.push({ start: last.start, end: last.start + and.index }, { start: last.start + and.index + and[0].length, end: last.end });
+  } else {
+    parts.push(last);
+  }
+  const elements = parts.map((p) => trimPiece(text, p)).filter((p): p is Piece => p !== null);
+  if (elements.length < 2 && !colon) return null;
+  return elements.length ? elements : null;
+}
+
+function knownInside(s: string): boolean {
+  return KNOWN.some((re) => re.test(s));
+}
+
+function decisionFor(head: string): DecisionKey {
+  return PAGE_HEAD_RE.test(head) ? 'pages' : 'features';
+}
+
+/** Validates one element (or its core before a trailing phrase); null when it is not a buildable thing. */
+function acceptElement(text: string, el: Piece, taken: Candidate[], speakers: Range[]): Piece | null {
+  const s = text.slice(el.start, el.end);
+  const words = s.split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 8) return null;
+  if (LEAD_SKIP_RE.test(s) || FINITE_VERB_RE.test(s) || /[?:]/.test(s) || DESIGN_RE.test(s) || INFINITIVE_RE.test(s)) return null;
+  if (words.length === 1 && (ADJ_ONLY_RE.test(s) || !HEAD_NOUN_RE.test(s))) return null;
+  if (/^\d+(?:[.,]\d+)?$/.test(s) || /^(?:₹|rs\.?|inr|\$)/i.test(s)) return null;
+  if (overlapsAny(speakers, el.start, el.end)) return null;
+  const overlaps = taken.some((c) => c.start < el.end && c.end > el.start);
+  if (!overlaps && !knownInside(s)) return el;
+  // "donate button with Razorpay": the thing before a trailing phrase can stand alone when only the phrase was known.
+  const pp = PP_RE.exec(s);
+  if (!pp || pp.index === 0) return null;
+  const core = { start: el.start, end: el.start + pp.index };
+  const coreText = text.slice(core.start, core.end);
+  if (taken.some((c) => c.start < core.end && c.end > core.start) || knownInside(coreText)) return null;
+  if (coreText.split(/\s+/).length === 1 && !HEAD_NOUN_RE.test(coreText)) return null;
+  return core;
+}
+
+/** Item candidates for listed requirements that no other candidate covers. */
+export function listItemCandidates(text: string, st: Structure, taken: Candidate[]): Candidate[] {
+  const out: Candidate[] = [];
+  for (const s of st.sentences) {
+    const sentence = text.slice(s.start, s.end);
+    const intros = [...sentence.matchAll(INTRO_RE)];
+    if (!intros.length) continue;
+    const m = intros[intros.length - 1]!;
+    if (NEGATED_INTRO_RE.test(sentence.slice(0, m.index + m[0].length))) continue;
+    const bodyStart = s.start + m.index + m[0].length;
+    if (bodyStart >= s.end) continue;
+    const colon = /[:—–]\s*$/.test(m[0]);
+    const elements = splitList(text, { start: bodyStart, end: s.end }, colon);
+    // A pasted table or data dump is not a requirement list.
+    if (!elements || elements.length > MAX_ELEMENTS) continue;
+    for (const el of elements) {
+      const piece = acceptElement(text, el, [...taken, ...out], st.speakers);
+      if (!piece) {
+        // A clause inside the list ("…, and we will send photos") ends it.
+        if (FINITE_VERB_RE.test(text.slice(el.start, el.end))) break;
+        continue;
+      }
+      const value = text.slice(piece.start, piece.end).replace(/\s+/g, ' ');
+      out.push({
+        decision: decisionFor(value.split(PP_RE)[0] ?? value),
+        value: value.charAt(0).toUpperCase() + value.slice(1),
+        start: piece.start,
+        end: piece.end,
+        kind: 'item',
+      });
+    }
+  }
+  return out;
+}

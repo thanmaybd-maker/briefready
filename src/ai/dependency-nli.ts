@@ -14,7 +14,7 @@
  * fires for a rule the rules engine already raised or the request already answers, and is bounded to a few NLI pairs
  * so it stays cheap on a 4 GB phone.
  */
-import { DEPENDENCIES } from '../engine/dependencies';
+import { DEPENDENCIES, ruleAnswered } from '../engine/dependencies';
 import type { ClauseReading, Review, SourceSpan } from '../engine/types';
 import type { NeuralDependencyCandidate, NliThreeWay } from './types';
 
@@ -105,7 +105,7 @@ export async function findDependencyConflicts(inp: DependencyNliInputs): Promise
   const clauses: ClauseReading[] = review.clauses ?? [];
   if (!text.trim() || clauses.length < 2) return [];
   const raised = new Set(review.findings.filter((f) => f.kind === 'tension' && f.dependency && !f.dismissed).map((f) => f.dependency!));
-  const rules = DEPENDENCIES.filter((r) => DEPENDENCY_HYPOTHESES[r.id] && !NLI_RULES_OFF.has(r.id) && !raised.has(r.id) && !(r.unless && r.unless.exec(text)));
+  const rules = DEPENDENCIES.filter((r) => DEPENDENCY_HYPOTHESES[r.id] && !NLI_RULES_OFF.has(r.id) && !raised.has(r.id) && !ruleAnswered(r, text));
   if (!rules.length) return [];
 
   const need = [...new Set(rules.flatMap((r) => [...DEPENDENCY_HYPOTHESES[r.id]!.want, ...DEPENDENCY_HYPOTHESES[r.id]!.needs]))].filter((h) => !hypCache.has(h));

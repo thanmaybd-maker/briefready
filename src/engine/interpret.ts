@@ -1668,6 +1668,9 @@ function readExclusions(text: string, p: Preliminary, items: Candidate[]): { add
 }
 
 function readExclusionObject(text: string, o: Range, items: Candidate[], add: Candidate[], replaced: Candidate[]): void {
+  // No real exclusion list runs past a few hundred characters; a longer "object" is a parsing artefact of a long paste
+  // (critic review: 'no ' x 15,000 made this quadratic).
+  if (o.end - o.start > 400) return;
   const objStart = o.start;
   const obj = text.slice(o.start, o.end).replace(/\s+(?:is|are|will be)\s*$/i, '');
   const sepRe = /\s*(?:,|\bor\b|\band\b|\bnor\b|\/)\s*/gi;

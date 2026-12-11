@@ -394,7 +394,7 @@ export const MONEY_RE = new RegExp(
   'gi',
 );
 export const BARE_BUDGET_RE =
-  /(?:(?<=\bbetween\s+(?:[₹$€£]\s?)?)\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand)?\s+and\s+(?:[₹$€£]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?)\b|\b\d[\d,]*(?:\.\d+)?\s?(?:-|–|to)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?)\b|\b\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?)(?:\s?(?:-|–|to)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?))?\b|\b\d{1,3}(?:,\d{2,3})+(?:\s?(?:-|–|to)\s?\d{1,3}(?:,\d{2,3})+)?\b|(?<=\bbudget(?:\s*(?:is|of|:|around|about|roughly|approx\.?|approximately|up to|max(?:imum)?))?\s+)\d{4,7}(?:\s?(?:-|–|to)\s?\d{4,7})?\b)/gi;
+  /(?:(?<=\bbetween\s{1,3}(?:[₹$€£]\s?)?)\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand)?\s+and\s+(?:[₹$€£]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?)\b|\b\d[\d,]*(?:\.\d+)?\s?(?:-|–|to)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?)\b|\b\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?)(?:\s?(?:-|–|to)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|lakhs?|lacs?|thousand|crores?))?\b|\b\d{1,3}(?:,\d{2,3})+(?:\s?(?:-|–|to)\s?\d{1,3}(?:,\d{2,3})+)?\b|(?<=\bbudget(?:\s{0,3}(?:is|of|:|around|about|roughly|approx\.?|approximately|up to|max(?:imum)?))?\s{1,3})\d{4,7}(?:\s?(?:-|–|to)\s?\d{4,7})?\b)/gi;
 
 /* ----------------------------------------------------------------------------
  * Deadlines (chrono-node finds the date; a cue makes it a deadline).

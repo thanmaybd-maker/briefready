@@ -11,7 +11,7 @@
  */
 import { buildReview, hasInvalidConfirmedRelation } from './build';
 import { rebaseDraft } from './draft';
-import { META } from './lexicon';
+import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
 import {
   type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
   inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, itemAroundCue, leadingAffirm, overlapCount,
@@ -215,10 +215,53 @@ function pickDate(ref: DateRef, options: DateOption[]): DateOption | 'ambiguous'
   return hits.length > 1 ? 'ambiguous' : null;
 }
 
+/** A clause that only doubts the rest of its sentence ("not final", "I guess"): it carries no answer of its own. */
+const PURE_DOUBT_RE = /^(?:(?:but|and|though)\s+)?(?:not\s+(?:yet\s+)?(?:final(?:i[sz]ed)?|sure|decided|confirmed|fixed)(?:\s+yet)?|tbd|tbc|i\s+(?:think|guess|suppose)|maybe|probably|perhaps|not\s+100%(?:\s+sure)?)[\s.!]*$/i;
+/** "Can you add a blog?" asks for something; "Can we do 15 January?" only proposes it. */
+const REPLY_REQUEST_Q_RE = /^\W*(?:\d+[.)]\s*)?(?:(?:also|and|so|plus|ok(?:ay)?|hi|hey|one\s+more\s+thing)[,\s]+)*(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+)?(?:also\s+)?(?:add|include|make|build|create|put|set\s+up|design|do|give)\b/i;
+const CONDITION_RE = /\b(?:if|unless|provided\s+that|as\s+long\s+as|only\s+if|in\s+case)\b(?!\s+(?:you|u)\s+(?:can|could|want|like|think|prefer|need|have)\b)(?!\s+any)/i;
+const COULD_RE = /\bcould\s+(?:be|do|go|work|try|consider|have|maybe)\b/i;
+const CHOICE_RE = /\b(?:whichever|either)\b/i;
+const REVISE_NEXT_RE = /^\W*(?:actually|on\s+second\s+thought|wait|hmm+|no\s+wait|scratch\s+that)\b/i;
+
+/** Sentences of one reply line, as ranges in the reply. */
+function sentenceRanges(text: string, from: number, to: number): Range[] {
+  const out: Range[] = [];
+  let at = from;
+  // "Rs. 50,000", "approx. 2 weeks", "Dr. Rao" do not end a sentence.
+  for (const m of text.slice(from, to).matchAll(/(?<!\b(?:[Rr]s|INR|inr|[Nn]o|[Dd]r|[Mm]rs?|[Mm]s|[Ss]t|approx|[Vv]s|etc|[Ee]\.g|[Ii]\.e))[.!?]+(?=\s|$)/g)) {
+    const end = from + m.index + m[0].length;
+    if (text.slice(at, end).trim()) out.push({ start: at, end });
+    at = end;
+  }
+  if (text.slice(at, to).trim()) out.push({ start: at, end: to });
+  return out;
+}
+
+/** Why a reply sentence only proposes, doubts or attributes its answer; null when it states it. */
+function sentenceDoubt(text: string, sentences: Range[], i: number, c: Cand): string | null {
+  const sent = text.slice(sentences[i]!.start, sentences[i]!.end).trim();
+  // A doubt elsewhere in the sentence about when ("phase 2, maybe next year") does not undo a deferral.
+  const hedge = c.role === 'defer' ? null : findHedge(sent);
+  if (hedge) return `Tentative wording ("${hedge.text}"), so it is shown but not applied.`;
+  if (/\?$/.test(sent) && !REPLY_REQUEST_Q_RE.test(sent)) return 'Asked as a question, so it is shown but not applied.';
+  const cond = CONDITION_RE.exec(sent);
+  if (cond) return `Depends on a condition ("${sent.slice(cond.index, cond.index + 40).split(/[,.;]/)[0]}"), so it is shown but not applied.`;
+  if (COULD_RE.test(sent)) return 'Only a possibility ("could"), so it is shown but not applied.';
+  const scalarCount = c.decision === 'budget' ? findMoney(sent).length : c.decision === 'deadline' ? (sent.match(/\b\d{1,2}(?:st|nd|rd|th)?\s+[A-Z][a-z]{2,}|\b[A-Z][a-z]{2,}\s+\d{1,2}\b/g) ?? []).length : 0;
+  if (CHOICE_RE.test(sent) || (scalarCount >= 2 && /\bor\b/i.test(sent))) return 'Two options are given, so it is shown but not applied.';
+  if ((ATTRIBUTED_RE.test(sent) || THIRD_PARTY_RE.test(sent)) && !ADOPTED_RE.test(sent)) return "Someone else's idea, not yet the client's decision, so it is shown but not applied.";
+  const next = sentences[i + 1] ? text.slice(sentences[i + 1]!.start, sentences[i + 1]!.end).trim() : '';
+  if (next && REVISE_NEXT_RE.test(next) && (findHedge(next) || /\bkeep\s+(?:it|them|that|this)\b/i.test(next))) {
+    return 'The next sentence takes this back, so it is shown but not applied.';
+  }
+  return null;
+}
+
 /** Reads one clause into candidates (usually zero or one). `numbered` is the question its line number points at. */
 function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined, ctx: Ctx): Cand[] {
   const s = fr.text;
-  if (!/[\p{L}\p{N}]/u.test(s) || isGreeting(s)) return [];
+  if (!/[\p{L}\p{N}]/u.test(s) || isGreeting(s) || PURE_DOUBT_RE.test(s.trim())) return [];
   const range: Range = { start: fr.start, end: fr.end };
   const hedge = findHedge(s);
   const solo = ctx.qs.filter((q) => q.open);
@@ -330,7 +373,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   if (ex && exObj && !/^(?:now|yet|sure|really|exactly|today|that|this|it|so|much|problem|worries?)$/i.test(exObj) && !/^(?:we|i|it|there|they|you|that|this)\b/i.test(exObj) && tokens(exObj).length > 0) {
     const value = capitalise(exObj);
     return [{
-      decision: 'exclusions', role: 'remove', value, range, item: tokens(exObj).join(' '), relation: { polarity: 'exclude', phase: 'current' },
+      decision: 'exclusions', role: 'remove', value, range, item: exObj, relation: { polarity: 'exclude', phase: 'current' },
       reason: ex.forLaunchOnly ? `The client leaves "${value}" out of the first version.` : `The client does not want "${value}".`, qid: qidFor('exclusions', true), forLaunchOnly: ex.forLaunchOnly,
     }];
   }
@@ -346,7 +389,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
       const d: DecisionKey = eng && ['deliverable', 'pages', 'features', 'integrations'].includes(eng.decision) ? eng.decision
         : qDecision && ['deliverable', 'pages', 'features', 'integrations'].includes(qDecision) ? qDecision : 'features';
       const c: Cand = {
-        decision: d, role: 'defer', value: item, range, item: tokens(item).join(' '), relation: { polarity: 'include', phase: 'later' },
+        decision: d, role: 'defer', value: item, range, item, relation: { polarity: 'include', phase: 'later' },
         reason: `The client moves "${item}" to a later phase.`, qid: qidFor(d, true),
       };
       return [tentative(c)];
@@ -408,8 +451,27 @@ function liveFindings(review: Review, decision?: DecisionKey): Finding[] {
   return review.findings.filter((f) => f.kind !== 'missing' && !f.dismissed && !f.supersededBy && (!decision || f.decision === decision));
 }
 
+/** Words too generic to name an item on their own ("online", "form", "section"). */
+const WEAK_HEADS = new Set(['online', 'form', 'button', 'link', 'section', 'option', 'feature', 'system', 'service', 'list', 'new', 'simple', 'basic', 'full']);
+const ITEM_TAIL_RE = /\s+(?:of|for|with|on|in|from|to|by|at|via|through|showing|that|which)\s+/i;
+
+/**
+ * A reply item names a finding when its head word is the finding's: "remove the gallery" → "Photo gallery". One shared
+ * side word is not enough: "skip the photo contest" is not "Photo gallery", "remove the online chat" is not "Online
+ * store", "we don't need the contact page" is not "Contact form" (critic review, 11 Dec).
+ */
 function related(c: Cand, f: Finding): boolean {
-  return overlapCount(tokens(c.item), findingTokens(f)) >= 1;
+  const coreText = c.item.split(ITEM_TAIL_RE)[0] ?? c.item;
+  const core = tokens(coreText);
+  const ct = core.length ? core : tokens(c.item);
+  if (!ct.length) return false;
+  const ft = findingTokens(f);
+  const head = ct[ct.length - 1]!;
+  if (!ft.includes(head)) return false;
+  const rawHead = coreText.trim().split(/\s+/).pop()?.toLowerCase() ?? '';
+  if (/^(?:pages?|sections?|tabs?)$/.test(rawHead) && f.decision !== 'pages' && !/\b(?:pages?|sections?|tabs?)\b/i.test(f.value)) return false;
+  if (!WEAK_HEADS.has(head)) return true;
+  return ct.length === 1 || overlapCount(ct.filter((t) => t !== head), ft) >= 1;
 }
 
 function isConfirmedFinding(f: Finding): boolean {
@@ -538,6 +600,15 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       unmatched.push(spanOf(doc, replyText, fr));
     }
     void pending;
+    // Doubt is read per sentence, not per clause: "1. 15 January, I guess", "Budget could be 50k", "Add a blog if
+    // time permits", "My brother says budget is 80k", "Don't want the gallery. Actually maybe keep it." (critic review).
+    const sentences = sentenceRanges(replyText, line.bodyStart, line.end);
+    for (const lc of lineCands) {
+      if (lc.cand.role === 'unclear') continue;
+      const si = sentences.findIndex((r) => lc.frag.start >= r.start && lc.frag.start < r.end);
+      const why = si >= 0 ? sentenceDoubt(replyText, sentences, si, lc.cand) : null;
+      if (why) lc.cand = { ...lc.cand, role: 'unclear', reason: why };
+    }
     // One change per decision and quote; two readings of the same decision on one line merge into the first.
     for (const { cand } of lineCands) {
       if (!cand.qid && cand.role === 'value') {

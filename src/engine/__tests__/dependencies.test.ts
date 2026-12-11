@@ -172,6 +172,28 @@ describe('Round 3 L7 patterns (blind set A2 read-back; new wording, not A2 sente
 });
 
 
+describe('critic review C7-C8 (11 Dec): answers and references', () => {
+  it('a negated answer does not silence the rule ("No magic links")', () => {
+    const r = run('Customers should see their past orders. Nobody should have to create an account. No magic links either.');
+    expect(tensions(r, 'accounts')).toHaveLength(1);
+  });
+
+  it('a stated answer still silences it ("send a magic link instead")', () => {
+    const r = run('Customers should see their past orders. Nobody should have to create an account; send a magic link instead.');
+    expect(tensions(r, 'accounts')).toEqual([]);
+  });
+
+  it('a competitor or admired site is not the client asking or ruling out', () => {
+    expect(tensions(run('I like how Swiggy lets customers see their past orders. Nobody should have to create an account here.'), 'accounts')).toEqual([]);
+    expect(tensions(run("My competitor's site has no login. We want customers to see their past orders."), 'accounts')).toEqual([]);
+  });
+
+  it('a past project said after the ruling-out does not hide it', () => {
+    const r = run('Staff should update menu prices themselves. We want a plain static site with no admin area, because our last WordPress site got hacked.');
+    expect(tensions(r, 'self-editing')).toHaveLength(1);
+  });
+});
+
 describe.each(CASES)('rule $id', ({ id, fire, quiet, answered }) => {
   it('fires: one Unclear tension quoting both clauses exactly, with one question', () => {
     const r = run(fire);

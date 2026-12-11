@@ -13,6 +13,7 @@
 import type { Preliminary } from './interpret';
 import { phraseAround, rangeAt, trimRange, type Range, type Structure } from './segment';
 import type { ClauseContext, DecisionKey, Finding } from './types';
+import { PAST_OR_COMPETITOR_RE } from './lexicon';
 
 export interface DependencyRule {
   id: string;
@@ -247,6 +248,27 @@ function quoteRange(st: Structure, text: string, clause: Range, m: Range): Range
 
 const EXPLICIT_OUT_RE = /\b(?:no|not|never|without|nothing|none|nobody)\b|n't\b/i;
 
+/** The "unless" answer counts only when the client says it, not when they rule it out too ("No magic links"). */
+const UNLESS_NEGATED_RE = /\b(?:no|not|never|without|don'?t|do\s+not|won'?t|will\s+not|doesn'?t|nor|neither)\b(?:\s+[^\s.!?;]+){0,3}\s*$/i;
+
+/** True when the request answers the rule's need in so many words, outside a negation of that answer. */
+export function ruleAnswered(rule: DependencyRule, text: string): boolean {
+  if (!rule.unless) return false;
+  for (const m of text.matchAll(new RegExp(rule.unless.source, 'gi'))) {
+    const lineStart = Math.max(text.lastIndexOf('\n', m.index - 1), ...['.', '!', '?', ';'].map((p) => text.lastIndexOf(p, m.index - 1))) + 1;
+    if (!UNLESS_NEGATED_RE.test(text.slice(lineStart, m.index))) return true;
+  }
+  return false;
+}
+
+/** Someone else's site or the client's old one: "I like how Zomato lets customers…", "My competitor's site has no login". */
+const REFERENCE_CLAUSE_RE = /\b(?:(?:i|we)\s+(?:really\s+)?(?:like|love|liked|loved|admire)\s+(?:how|the\s+way)|competitors?['’]?s?\b|rivals?['’]?s?\b|(?:zomato|swiggy|amazon|flipkart|airbnb|practo|myntra|nykaa|meesho|urban\s?company|justdial)\s+(?:has|have|does|lets|shows|gives|uses))/i;
+/** Only the words up to the hit count: "a plain static site with no admin area, … because our last WordPress site got hacked" still rules the admin out. */
+const isReference = (text: string, clause: Range, upTo: number) => {
+  const c = text.slice(clause.start, Math.max(clause.start, upTo));
+  return REFERENCE_CLAUSE_RE.test(c) || PAST_OR_COMPETITOR_RE.test(c);
+};
+
 const WANT_NEGATED_RE = /\b(?:no|not|never|without|don'?t|do\s+not|won'?t|will\s+not|skip|avoid|neither|nor|instead\s+of|rather\s+than|except|other\s+than)\b[^,;:.!?]*$/i;
 
 interface Hit { clause: Range; match: Range; quote: Range }
@@ -295,10 +317,11 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
   const taken: [Range, Range][] = [];
   const existing = findings.filter((f) => !f.dismissed && (f.kind === 'conflict' || f.kind === 'tension') && f.spans.length >= 2);
   for (const rule of DEPENDENCIES) {
-    if (rule.unless && rule.unless.exec(text)) continue;
+    if (ruleAnswered(rule, text)) continue;
     const wants = hits(st, text, rule.want).filter((h) => {
       const role = roleAt(roles, h.match.start);
       if (role && role.role !== null) return false;
+      if (isReference(text, h.clause, h.match.end)) return false;
       const ctx = contextAt(st, contexts, h.match.start);
       if (ctx && (ctx.phaseCue === 'later' || ctx.phaseCue === 'historical')) return false;
       return !WANT_NEGATED_RE.test(text.slice(h.clause.start, h.match.start));
@@ -307,6 +330,7 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
     const outs = hits(st, text, rule.rulesOut, rule.strongOut ?? EXPLICIT_OUT_RE).filter((h) => {
       const role = roleAt(roles, h.match.start);
       if (role && (role.role === 'question' || role.role === 'tentative')) return false;
+      if (isReference(text, h.clause, h.match.end)) return false;
       const ctx = contextAt(st, contexts, h.match.start);
       return !(ctx && ctx.phaseCue === 'historical');
     });
