@@ -54,3 +54,26 @@ describe('requirement lists after a firm introducer', () => {
     );
   });
 });
+
+describe('more list introducers (cross-model read-back; new wording)', () => {
+  const confirmedValues = (t: string) => values(t, (f) => f.label === 'confirmed' && f.relation?.phase !== 'later');
+  it('"For now just put A, B and a C"', () => {
+    expect(confirmedValues('Swimming academy site. For now just put lane timings, coach profiles with medals, and a free assessment slot form.')).toEqual(
+      expect.arrayContaining(['Lane timings', 'Coach profiles with medals', 'Free assessment slot form']));
+  });
+  it('"build a neat site with A, B and C": the list after "with"', () => {
+    expect(confirmedValues('For now just build us a neat website with a saree swatch wall, a blouse measurement form, and a direct call button.')).toEqual(
+      expect.arrayContaining(['Saree swatch wall', 'Blouse measurement form']));
+  });
+  it('"Launch website: A, B, C" and "v1 must ship: A, B"', () => {
+    expect(confirmedValues('- Launch website: Home showreel, Client logos strip, Enquiry form.')).toEqual(expect.arrayContaining(['Home showreel', 'Client logos strip']));
+    expect(confirmedValues('- v1 must ship: recorded Hindi grammar lessons, downloadable worksheet PDFs, and OTP login.')).toEqual(
+      expect.arrayContaining(['Recorded Hindi grammar lessons', 'Downloadable worksheet PDFs']));
+  });
+  it('"Need A, B and C" at the start of a message', () => {
+    expect(confirmedValues('Need a catalogue for our brass lamps, a bulk order form, and artisan story cards.')).toEqual(expect.arrayContaining(['Artisan story cards']));
+  });
+  it('"we have A, B and C" (what exists today) is not a list of requirements', () => {
+    expect(values('We have product photos, a logo and old brochures.', (f) => /brochures/i.test(f.value) && f.decision === 'features')).toEqual([]);
+  });
+});

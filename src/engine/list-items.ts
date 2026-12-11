@@ -20,7 +20,10 @@ const INTRO_RE = new RegExp(
     String.raw`\b(?:for|in)\s+(?:the\s+)?(?:first\s+(?:version|release)|launch|v1|phase\s*(?:1|one)|mvp|now)\s*[:,]`,
     String.raw`\b(?:phase\s*(?:2|two|ii)|v2|version\s+(?:2|two)|later|after\s+launch|future)\s*[:—–]`,
     String.raw`\b(?:features?|pages?|requirements?|scope|must\s+include|should\s+include|it\s+should\s+have|it\s+needs|needs?|wants?)\s*:`,
-    String.raw`\b(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+)?(?:need|want|require)\b(?:\s+the\s+following)?\s*:?`,
+    String.raw`\b(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+|only\s+|must\s+)?(?:need|want|require|include)\b(?:\s+the\s+following)?\s*:?`,
+    String.raw`\b(?:for\s+now|to\s+start(?:\s+with)?|initially|abhi|at\s+launch|for\s+(?:v1|launch|the\s+launch))\s*,?\s*(?:(?:we|i)\s+)?(?:just|only|bas)?\s*(?:put|add|build|make|include|show|give|need|want|create)\b(?:\s+(?:us|me))?`,
+    String.raw`\b(?:launch|v1|mvp|phase\s*(?:1|one)|first\s+version)(?:\s+[\w-]+){0,2}\s*:`,
+    String.raw`^\W*(?:need|want|required?|requirements?)\b`,
     String.raw`\b(?:want|need)\s+(?:a|an)\s+[^:,.;\n]{3,60}?:`,
   ].join('|'),
   'gi',
@@ -43,7 +46,7 @@ const PAGE_HEAD_RE = /\b(?:pages?|sections?|tabs?|listings?|information|info|det
 
 const MAX_ELEMENTS = 15;
 const nonGlobal = (re: RegExp) => new RegExp(re.source, re.flags.replace('g', ''));
-const KNOWN = [...ITEM_PATTERNS.map((p) => nonGlobal(p.re)), ...PAGE_NAMES.map((p) => nonGlobal(p.re))];
+const KNOWN = [...ITEM_PATTERNS, ...PAGE_NAMES].map((p) => ({ re: nonGlobal(p.re), value: p.value }));
 
 interface Piece { start: number; end: number }
 
@@ -77,13 +80,20 @@ function splitList(text: string, body: Piece, colon: boolean): Piece[] | null {
   } else {
     parts.push(last);
   }
+  // "build a neat website with a gallery, a form and a button": the thing being built comes first, the list after "with".
+  const first = parts[0];
+  if (first) {
+    const w = /\s+(?:with|featuring|including|containing|that\s+has|which\s+has)\s+/i.exec(text.slice(first.start, first.end));
+    if (w) parts.splice(0, 1, { start: first.start, end: first.start + w.index }, { start: first.start + w.index + w[0].length, end: first.end });
+  }
   const elements = parts.map((p) => trimPiece(text, p)).filter((p): p is Piece => p !== null);
   if (elements.length < 2 && !colon) return null;
   return elements.length ? elements : null;
 }
 
-function knownInside(s: string): boolean {
-  return KNOWN.some((re) => re.test(s));
+/** A lexicon item inside the element that is already a candidate elsewhere ("donate button" when "donation" was read). */
+function knownInside(s: string, taken: Candidate[]): boolean {
+  return KNOWN.some((k) => k.re.test(s) && taken.some((c) => c.value === k.value));
 }
 
 function decisionFor(head: string): DecisionKey {
@@ -100,13 +110,13 @@ function acceptElement(text: string, el: Piece, taken: Candidate[], speakers: Ra
   if (/^\d+(?:[.,]\d+)?$/.test(s) || /^(?:₹|rs\.?|inr|\$)/i.test(s)) return null;
   if (overlapsAny(speakers, el.start, el.end)) return null;
   const overlaps = taken.some((c) => c.start < el.end && c.end > el.start);
-  if (!overlaps && !knownInside(s)) return el;
+  if (!overlaps && !knownInside(s, taken)) return el;
   // "donate button with Razorpay": the thing before a trailing phrase can stand alone when only the phrase was known.
   const pp = PP_RE.exec(s);
   if (!pp || pp.index === 0) return null;
   const core = { start: el.start, end: el.start + pp.index };
   const coreText = text.slice(core.start, core.end);
-  if (taken.some((c) => c.start < core.end && c.end > core.start) || knownInside(coreText)) return null;
+  if (taken.some((c) => c.start < core.end && c.end > core.start) || knownInside(coreText, taken)) return null;
   if (coreText.split(/\s+/).length === 1 && !HEAD_NOUN_RE.test(coreText)) return null;
   return core;
 }
