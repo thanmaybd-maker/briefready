@@ -67,7 +67,18 @@ test('a reply in the message\'s own "1A, 2C" format merges', async ({ page, cont
   await page.getByRole('button', { name: /Apply 2 changes/i }).click();
   await expect(page.getByText('Brief updated from reply 1')).toBeVisible();
   const status = page.getByRole('region', { name: 'Sent question status' });
-  await expect(status.locator('.reply-sent-status__row', { hasText: /exact date|go live/i })).toContainText('Answered');
-  await expect(status.locator('.reply-sent-status__row', { hasText: /blog/i })).toContainText('Answered');
-  await expect(status.locator('.reply-sent-status__row', { hasText: /budget/i })).toContainText('Still open');
+  const dateRow = status.locator('.reply-sent-status__row', { hasText: /exact date|go live/i });
+  const blogRow = status.locator('.reply-sent-status__row', { hasText: /blog/i });
+  const budgetRow = status.locator('.reply-sent-status__row', { hasText: /budget/i });
+  await expect(dateRow).toContainText('Answered');
+  await expect(blogRow).toContainText('Answered');
+  await expect(budgetRow).toContainText('Still open');
+
+  // B5: Answered and Still open badges align along the right edge without wrapping below the text on mobile.
+  const answeredBox = await blogRow.locator('.tag').boundingBox();
+  const openBox = await budgetRow.locator('.tag').boundingBox();
+  const openTextBox = await budgetRow.locator('.reply-sent-status__text').boundingBox();
+  expect(answeredBox && openBox && openTextBox).toBeTruthy();
+  expect(Math.abs((answeredBox!.x + answeredBox!.width) - (openBox!.x + openBox!.width))).toBeLessThanOrEqual(2);
+  expect(openBox!.y).toBeLessThan(openTextBox!.y + openTextBox!.height);
 });
