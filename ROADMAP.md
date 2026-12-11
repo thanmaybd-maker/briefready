@@ -1,9 +1,13 @@
-# BriefReady Product Roadmap (Post-Round 3)
+# BriefReady roadmap
 
-Every planned milestone below traces directly to observed baseline evidence (`gates/finals/BASELINE.md`), physical phone constraints (`docs/PHONE_RESULTS.md`), or freelancer feedback (`docs/USER_TESTING.md`) — no generic wish-list items.
+The next three milestones. Each one answers a gap measured in Round 3, and each target is measured the way Round 3 was: a fresh set sealed before the work starts, scored once, published as measured. Owner: Thanmay BD (solo entry), working with AI coding assistants as described in [DISCLOSURE.md](DISCLOSURE.md).
 
-| Milestone & Target Date | Owner | Measurable Target | Traceable Evidence & Motivation |
-|---|---|---|---|
-| **M1 · Multilingual & Code-Mixed Intake (`Jan 2027`)** | Engine & AI | Expand deterministic + calibrated NLI rules to handle code-mixed Hinglish / Indian English client WhatsApp chats (`>= 90%` recall on a 40-request bilingual holdout, `0` false confirmations). | Observed in `engine5-patterns.test.ts`, Locked Set 4 (`DISCLOSURE.md`), and `KNOWN_FAULTS.md` (`KF-06`): real freelancers receive Hinglish voice-to-text chats that currently fall back to uncategorised AI checks. |
-| **M2 · Smaller / Split ONNX WASM Runtime & Adaptive Mobile Cache (`Feb 2027`)** | AI & Build | Reduce initial ONNX WASM asset under `< 15 MiB` (switching away from `25.6 MiB` `ort-wasm-simd-threaded.asyncify.wasm`) so static CDN/Cloudflare Pages hosts deploy natively without edge proxies and cold phone download drops. | Observed live on `finals` Phase 1 preview deploy (`KF-14`, `26,861,777 B > 25 MiB` Cloudflare Pages limit) and cold phone load benchmark (`KF-05`). |
-| **M3 · Signed Client Approval Links & Versioned Scope History (`Mar 2027`)** | UI & Protocol | Export URL-safe read-only brief + checklist + reply-diff snapshots so clients can review and confirm open decisions via a zero-account share link that imports directly back into `analyzeReply`. | Eliminates manual copy-paste hops during multi-turn WhatsApp/email threads measured in `USER_TESTING.md` (`U1–U3`) while preserving browser-first privacy. |
+| Milestone | Date | Owner | Measurable target | The gap it answers |
+| --- | --- | --- | --- | --- |
+| **M1. Replies read right the first time** | January 2027 | Thanmay BD | On a fresh sealed set of 20 reply sequences, first run: at least 16 of 20 expected answers merged under the right decision, 0 hedges or other people's ideas confirmed, 0 manual edits lost. Includes replies that answer several questions in one sentence and replies that name a question by its topic instead of its number. | Round 3 first runs: 8 of 13 on the held-out reply set, 13 of 20 and 11 of 21 on the two cross-model sets ([docs/ROUND3_IMPROVEMENTS.md](docs/ROUND3_IMPROVEMENTS.md#improvement-1-merge-the-clients-reply), KF-17). |
+| **M2. Lighter on-device AI for budget phones** | February 2027 | Thanmay BD | Measured with the Device check on the same budget phone: compact-profile download under 60 MB, cold start at least 30% faster than the Round 3 row, same output hash as the laptop. The ONNX runtime file under the 25 MiB Cloudflare Pages limit, so the preview needs no proxy. | Compact download 115.8 MB and warm-profile download 241.1 MB (`gates/neural-ensemble/BROWSER_RUN.md`); runtime file 26.86 MB (KF-05, KF-14); phone rows in [docs/PHONE_RESULTS.md](docs/PHONE_RESULTS.md). |
+| **M3. Hinglish and code-mixed requests** | March 2027 | Thanmay BD | On a fresh sealed set of 40 code-mixed WhatsApp requests (Hinglish and Indian English): at least 80% of labelled requirements quoted, 0 false confirmations, every quote exact. | The rules read English only (KF-06); replies understand only a few Hinglish phrases such as "baad mein dekhenge". |
+
+After the freelancer sessions on 13 December, the top issues they hit are added here with dates ([docs/USER_TESTING.md](docs/USER_TESTING.md)).
+
+Later, not yet scheduled: a signed, read-only client approval link for the brief and its reply history, so the client confirms open decisions without copying messages back and forth.
