@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { analyze, createDraft, moveChecklistItem } from '../engine';
@@ -8,6 +8,7 @@ import { buildAgentSpecMarkdown } from '../utils/specExport';
 import { saveSession } from '../utils/storage';
 import { AiHandoffMenu } from './AiHandoffMenu';
 import { ErrorBoundary } from './ErrorBoundary';
+import { PrintScopeSheet } from './PrintScopeSheet';
 import { ReplyPanel } from './ReplyPanel';
 import { ReplyReview } from './ReplyReview';
 import { ScopeHistory } from './ScopeHistory';
@@ -227,5 +228,37 @@ describe('Phase B — Forged Weapon workflows', () => {
     expect(screen.getByLabelText('Saved request recovery text')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Copy raw request' }));
     expect(writeSpy).toHaveBeenCalledWith('Build a studio website. Budget 50k.');
+  });
+
+  it('B12: PrintScopeSheet lists answered client questions and per-change reply summaries in Scope Change Trail', () => {
+    const review = analyze('Build a studio website. Budget around 40k. Launch soon.');
+    const draft = createDraft(review);
+    render(
+      <PrintScopeSheet
+        draft={draft}
+        review={review}
+        answeredQuestions={[
+          { id: 'q-budget', decision: 'budget', text: 'What is the maximum budget?' },
+        ]}
+        appliedReplies={[
+          {
+            replyIndex: 1,
+            analysis: { replyIndex: 1, text: '50k\nblog phase 2', changes: [], unmatched: [], stillOpenQuestionIds: [] },
+            acceptedIds: ['c1', 'c2'],
+            choices: {},
+            changedDecisions: ['budget', 'features'],
+            summaries: [
+              { id: 'c1', decision: 'budget', kind: 'answers', beforeValue: null, afterValue: '50k' },
+              { id: 'c2', decision: 'features', kind: 'defers', beforeValue: 'Contact form', afterValue: 'Blog' },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const answeredHeading = screen.getByRole('heading', { name: /Answered Client Questions/i });
+    expect(within(answeredHeading.closest('section')!).getByText(/What is the maximum budget\?/)).toBeTruthy();
+    expect(screen.getByText(/To be confirmed → 50k/)).toBeTruthy();
+    expect(screen.getByText(/Moved “Blog” to Later \(phase 2\)/)).toBeTruthy();
   });
 });

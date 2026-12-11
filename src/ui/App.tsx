@@ -97,6 +97,7 @@ export function App() {
   const [finishedReview, setFinishedReview] = useState(false);
   const [finishOpenSeq, setFinishOpenSeq] = useState(0);
   const [printSheetActive, setPrintSheetActive] = useState(false);
+  const [pendingReplyIsExample, setPendingReplyIsExample] = useState(false);
   // Local models are part of every review: they preload while typing and refine each result.
   const localAi = useLocalAi({ composerText: state.composerText, reviewed: state.reviewed, aiEnhanced: state.aiEnhanced, dispatch });
   const readiness = useReadiness();
@@ -323,8 +324,9 @@ export function App() {
     return sampleReply(state.conversation ?? { request: review.request, replies: [] }, review, state.draft);
   }, [state.replyPanelOpen, review, state.draft, state.conversation]);
 
-  const handleCheckReply = (replyText: string) => {
+  const handleCheckReply = (replyText: string, meta?: { isExample?: boolean }) => {
     if (!review || !state.draft) return;
+    setPendingReplyIsExample(Boolean(meta?.isExample));
     const conv = state.conversation ?? { request: review.request, replies: [] };
     const analysis: ReplyAnalysis = getReplyEngine().analyzeReply(conv, review, state.draft, replyText);
     dispatch({ type: 'SET_REPLY_ANALYSIS', analysis });
@@ -332,6 +334,7 @@ export function App() {
 
   const handleApplyReply = (acceptedIds: string[], choices: Record<string, EditChoice>) => {
     if (!state.pendingReplyAnalysis) return;
+    setPendingReplyIsExample(false);
     dispatch({ type: 'APPLY_REPLY', analysis: state.pendingReplyAnalysis, acceptedIds, choices });
   };
 
@@ -656,15 +659,22 @@ export function App() {
               draft={state.draft}
               analysis={state.pendingReplyAnalysis}
               appliedReplies={state.appliedReplies}
+              isExampleReply={pendingReplyIsExample}
               onApply={handleApplyReply}
-              onCancel={() => dispatch({ type: 'CLOSE_REPLY_PANEL' })}
+              onCancel={() => {
+                setPendingReplyIsExample(false);
+                dispatch({ type: 'CLOSE_REPLY_PANEL' });
+              }}
             />
           </Suspense>
         ) : state.replyPanelOpen ? (
           <ReplyPanel
             exampleReply={exampleReply}
             onCheckReply={handleCheckReply}
-            onCancel={() => dispatch({ type: 'CLOSE_REPLY_PANEL' })}
+            onCancel={() => {
+              setPendingReplyIsExample(false);
+              dispatch({ type: 'CLOSE_REPLY_PANEL' });
+            }}
           />
         ) : state.view !== 'editor' ? (
           <div className="guided-wrap">
@@ -1028,7 +1038,12 @@ export function App() {
       </main>
 
       {printSheetActive && review && state.draft ? (
-        <PrintScopeSheet draft={state.draft} review={review} appliedReplies={state.appliedReplies} />
+        <PrintScopeSheet
+          draft={state.draft}
+          review={review}
+          appliedReplies={state.appliedReplies}
+          answeredQuestions={state.answeredQuestions}
+        />
       ) : null}
 
       <footer className="colophon">

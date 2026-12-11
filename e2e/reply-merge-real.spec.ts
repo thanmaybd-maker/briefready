@@ -209,6 +209,7 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
 
     await page.getByRole('button', { name: 'Check reply' }).click();
     await expect(page.getByRole('heading', { name: 'Review changes from Reply 1' })).toBeVisible();
+    await expect(page.getByText(/Example reply preview — not from your client/i)).toBeVisible();
     await expect(page.locator('.reply-change-card input[type="checkbox"]').first()).toBeChecked();
 
     await page.getByRole('button', { name: /Apply \d+ changes?/i }).click();

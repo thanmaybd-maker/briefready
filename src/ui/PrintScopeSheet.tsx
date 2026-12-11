@@ -1,13 +1,19 @@
-import { laterEntries, scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type Review } from '../engine';
-import type { StoredAppliedReply } from '../utils/storage';
+import { laterEntries, META, scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type Review } from '../engine';
+import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
 
 interface PrintScopeSheetProps {
   draft: Draft;
   review: Review;
   appliedReplies: StoredAppliedReply[];
+  answeredQuestions?: StoredAnsweredQuestion[];
 }
 
-export function PrintScopeSheet({ draft, review, appliedReplies }: PrintScopeSheetProps) {
+export function PrintScopeSheet({
+  draft,
+  review,
+  appliedReplies,
+  answeredQuestions = [],
+}: PrintScopeSheetProps) {
   const confirmedFields = draft.fields.filter(
     (f) => f.value && f.value.trim() && f.value.trim() !== TO_BE_CONFIRMED,
   );
@@ -88,6 +94,20 @@ export function PrintScopeSheet({ draft, review, appliedReplies }: PrintScopeShe
         </section>
       </div>
 
+      {answeredQuestions.length > 0 ? (
+        <section className="print-sheet__section">
+          <h2>Answered Client Questions ({answeredQuestions.length})</h2>
+          <ul className="print-sheet__list">
+            {answeredQuestions.map((q) => (
+              <li key={q.id}>
+                {q.decision ? <strong>{META[q.decision].title}: </strong> : null}
+                {q.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {openQuestions.length > 0 ? (
         <section className="print-sheet__section">
           <h2>Open Questions Before Approval ({openQuestions.length})</h2>
@@ -103,7 +123,16 @@ export function PrintScopeSheet({ draft, review, appliedReplies }: PrintScopeShe
           <ul className="print-sheet__list">
             {appliedReplies.map((r) => (
               <li key={r.replyIndex}>
-                Reply {r.replyIndex}: {r.summaries.length} brief change{r.summaries.length === 1 ? '' : 's'} merged
+                Reply {r.replyIndex}:{' '}
+                {r.summaries.length === 0
+                  ? 'checked reply with no brief value changes'
+                  : r.summaries
+                      .map((s) =>
+                        s.kind === 'defers'
+                          ? `${META[s.decision].title}: Moved “${s.afterValue ?? TO_BE_CONFIRMED}” to Later (phase 2)`
+                          : `${META[s.decision].title}: ${s.beforeValue ?? TO_BE_CONFIRMED} → ${s.afterValue ?? TO_BE_CONFIRMED}`,
+                      )
+                      .join('; ')}
               </li>
             ))}
             {movedItems.map((c) => (

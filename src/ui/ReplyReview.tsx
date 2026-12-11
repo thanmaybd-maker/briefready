@@ -17,6 +17,7 @@ interface ReplyReviewProps {
   draft: Draft;
   analysis: ReplyAnalysis;
   appliedReplies: StoredAppliedReply[];
+  isExampleReply?: boolean;
   onApply: (acceptedIds: string[], choices: Record<string, EditChoice>) => void;
   onCancel: () => void;
 }
@@ -66,6 +67,7 @@ export function ReplyReview({
   draft,
   analysis,
   appliedReplies,
+  isExampleReply = false,
   onApply,
   onCancel,
 }: ReplyReviewProps) {
@@ -351,6 +353,12 @@ export function ReplyReview({
           Cancel
         </button>
       </header>
+
+      {isExampleReply ? (
+        <p className="reply-panel__example-note" role="status">
+          Example reply preview — not from your client. Click Apply to test the merge (you can Undo anytime).
+        </p>
+      ) : null}
 
       {mobileDocView ? (
         <div className="reply-mobile-sheet" role="region" aria-label={mobileDocView.doc === 'request' ? 'Original request quote' : 'Client reply quote'}>

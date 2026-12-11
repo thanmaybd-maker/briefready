@@ -3,7 +3,7 @@ import { MAX_REQUEST_CHARS } from './state';
 
 interface ReplyPanelProps {
   exampleReply?: string | null;
-  onCheckReply: (replyText: string) => void;
+  onCheckReply: (replyText: string, meta?: { isExample?: boolean }) => void;
   onCancel: () => void;
 }
 
@@ -36,6 +36,12 @@ export function ReplyPanel({ exampleReply = null, onCheckReply, onCancel }: Repl
     inputRef.current?.focus();
   };
 
+  const submitReply = () => {
+    const payload = tooLong ? text.slice(0, MAX_REQUEST_CHARS) : text;
+    if (isExample) onCheckReply(payload, { isExample: true });
+    else onCheckReply(payload);
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!trimmed) {
@@ -43,7 +49,7 @@ export function ReplyPanel({ exampleReply = null, onCheckReply, onCancel }: Repl
       inputRef.current?.focus();
       return;
     }
-    onCheckReply(tooLong ? text.slice(0, MAX_REQUEST_CHARS) : text);
+    submitReply();
   };
 
   return (
@@ -75,7 +81,7 @@ export function ReplyPanel({ exampleReply = null, onCheckReply, onCancel }: Repl
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && trimmed) {
               e.preventDefault();
-              onCheckReply(tooLong ? text.slice(0, MAX_REQUEST_CHARS) : text);
+              submitReply();
             }
           }}
           onChange={(e) => {

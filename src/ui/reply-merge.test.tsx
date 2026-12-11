@@ -437,11 +437,40 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
     expect(screen.getByText('Example reply, not from your client')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Check reply' }));
-    expect(onCheckReply).toHaveBeenCalledWith('1A\n2. 45k is final');
+    expect(onCheckReply).toHaveBeenCalledWith('1A\n2. 45k is final', { isExample: true });
 
     await user.clear(textarea);
     expect(screen.queryByText('Example reply, not from your client')).toBeNull();
     expect(screen.getByRole('button', { name: 'Try an example reply' })).toBeTruthy();
+  });
+
+  it('B12: ReplyReview displays example-reply preview notice only when isExampleReply is true', () => {
+    const scenario = mockReplyScenario();
+    const { rerender } = render(
+      <ReplyReview
+        requestText={MOCK_REQUEST}
+        draft={scenario.draft}
+        analysis={scenario.analysis}
+        appliedReplies={[]}
+        isExampleReply
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Example reply preview — not from your client/i)).toBeTruthy();
+
+    rerender(
+      <ReplyReview
+        requestText={MOCK_REQUEST}
+        draft={scenario.draft}
+        analysis={scenario.analysis}
+        appliedReplies={[]}
+        isExampleReply={false}
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/Example reply preview — not from your client/i)).toBeNull();
   });
 
   it('B10: hides Try an example reply when sampleReply returns null', () => {
