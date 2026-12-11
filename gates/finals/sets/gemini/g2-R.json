@@ -1,0 +1,237 @@
+[
+  {
+    "id": "G2-GR-01",
+    "request": "[08/12/26, 4:10 pm] Vikram Sir: Need a website for Apex Sankalp Classes in Kota. Main focus is JEE and NEET classroom batches, faculty profiles, and student enquiry form. We already have teacher photos and logo. Need to figure out launch timing, who writes course text, and hosting setup. No online classes on this site.",
+    "questions": [
+      "What exact date do you need the site live?",
+      "Which languages do you need, and who is writing the course text?",
+      "Do you already own a domain and hosting, or should we register them?"
+    ],
+    "reply": "[08/12/26, 8:42 pm] Vikram Sir: Domain apexsankalp.in is already on GoDaddy and I will renew hosting myself.\n[08/12/26, 8:43 pm] Vikram Sir: Site must go live before 18 Jan when the new dropper batch starts.\n[08/12/26, 8:44 pm] Vikram Sir: Copy will be in English and Hindi, who writes it I will check with our academic head tomorrow.\n[08/12/26, 8:45 pm] Vikram Sir: Also add a scholarship fee calculator on the courses page. Maybe a mock test portal too, not sure yet. Student attendance tracker we will do in phase 2 after admissions.",
+    "expectedResolved": {
+      "hosting": "Domain apexsankalp.in is already on GoDaddy and I will renew hosting myself.",
+      "deadline": "Site must go live before 18 Jan when the new dropper batch starts."
+    },
+    "expectedStillOpen": [
+      "content"
+    ],
+    "mustNotConfirmFromReply": [
+      "who writes it I will check with our academic head tomorrow.",
+      "Maybe a mock test portal too, not sure yet."
+    ],
+    "expectedNew": [
+      "Also add a scholarship fee calculator on the courses page."
+    ],
+    "expectedLater": [
+      "Student attendance tracker we will do in phase 2 after admissions."
+    ],
+    "notes": "WhatsApp export with answers out of order (Q3, Q1, Q2), partial answer on content authorship, a new requirement slipped in, an explicit phase 2 deferral, and a hedged feature."
+  },
+  {
+    "id": "G2-GR-02",
+    "request": "Subject: Handloom Saree Storefront\n\nHello, we run Kashi Loom Collective in Varanasi and want an e-commerce storefront for Banarasi silk sarees with UPI checkout, artisan story pages, and a lookbook video gallery. Our fixed budget is ₹45,000. We still need to decide the platform, launch date, hosting ownership, and whether photos are ready.",
+    "questions": [
+      "Are your high-res saree photos and brand logo ready to share now?",
+      "Should we target 5 February or 19 February for launch?",
+      "Do you prefer Shopify or WooCommerce?",
+      "Will you pay for the domain and hosting under your own account?"
+    ],
+    "reply": "Hi,\nYes to point 1, our studio shot 40 saree photos and the transparent logo PNG is ready on Drive. Go with the second date, right after our Jaipur exhibition. Whatever platform you think is best for us, I leave it to you. Actually skip the lookbook video gallery, crisp zoomable photos are enough. Also include a silk-mark authenticity certificate download on each product page. Wholesale bulk-order portal we will push to phase 2 after Holi.\nRegards, Ananya",
+    "expectedResolved": {
+      "assets": "Yes to point 1, our studio shot 40 saree photos and the transparent logo PNG is ready on Drive.",
+      "deadline": "Go with the second date, right after our Jaipur exhibition.",
+      "exclusions": "Actually skip the lookbook video gallery"
+    },
+    "expectedStillOpen": [
+      "platform",
+      "hosting"
+    ],
+    "mustNotConfirmFromReply": [
+      "Whatever platform you think is best for us, I leave it to you."
+    ],
+    "expectedNew": [
+      "Also include a silk-mark authenticity certificate download on each product page."
+    ],
+    "expectedLater": [
+      "Wholesale bulk-order portal we will push to phase 2 after Holi."
+    ],
+    "notes": "Formal email answering by reference ('Yes to point 1', 'the second date'), delegating platform ('Whatever platform you think is best'), leaving hosting unanswered, changing mind to drop video gallery, adding a certificate download, and deferring wholesale portal."
+  },
+  {
+    "id": "G2-GR-03",
+    "request": "Hey I own Deccan Torque Auto Garage in Pune. We need a clean website showing two-wheeler and car service packages, slot booking form, and workshop location. We will give photos and Hindi-English text ourselves. Budget ceiling, booking notification tool, exclusions, and final sign-off criteria are still open.",
+    "questions": [
+      "What is your final budget cap?",
+      "Should booking alerts use WhatsApp API or plain email?",
+      "Anything you definitely want kept out of v1?",
+      "How will you test and sign off the site?"
+    ],
+    "reply": "Haan listen, uhh budget wise twenty five thousand—no wait, actually thirty thousand rupees max all-inclusive, that is final. For booking alerts, uh plain email to our reception desk is fine, no WhatsApp API needed. What else... oh yes, please no online payment gateway at all, customers pay only at the garage. Oh and add a free pickup-and-drop checkbox in the booking form. Also my brother-in-law wants an AI voice bot for booking, he keeps bringing it up. AMC yearly service renewals we can add after launch. Mobile speed and sign-off checks, hmm let's discuss that next week.",
+    "expectedResolved": {
+      "budget": "actually thirty thousand rupees max all-inclusive, that is final.",
+      "integrations": "plain email to our reception desk is fine, no WhatsApp API needed.",
+      "exclusions": "please no online payment gateway at all, customers pay only at the garage."
+    },
+    "expectedStillOpen": [
+      "acceptance"
+    ],
+    "mustNotConfirmFromReply": [
+      "budget wise twenty five thousand",
+      "my brother-in-law wants an AI voice bot for booking",
+      "Mobile speed and sign-off checks, hmm let's discuss that next week."
+    ],
+    "expectedNew": [
+      "add a free pickup-and-drop checkbox in the booking form."
+    ],
+    "expectedLater": [
+      "AMC yearly service renewals we can add after launch."
+    ],
+    "notes": "Voice-note transcript with fillers, mid-sentence budget self-correction (25k retracted to 30k), someone else's idea (brother-in-law's AI voice bot), deferred acceptance criteria, a new checkbox request, and an after-launch deferral."
+  },
+  {
+    "id": "G2-GR-04",
+    "request": "Mehta & Shah Chartered Accountants (Mumbai) website brief:\n- Pages: Home, Tax Services, GST Calendar, Client Login Portal, Contact\n- Need Tally integration if practical\n- Clean corporate look, logo and partner headshots ready\n- Still deciding: CMS platform, copywriter, budget, launch date",
+    "questions": [
+      "Who will write the service pages and GST copy?",
+      "Are the Client Login Portal and Tally integration confirmed for v1?",
+      "Which platform or CMS do you want?",
+      "What are your approved budget and launch date?"
+    ],
+    "reply": "- Build it on Webflow so our office admin can edit notices.\n- Actually drop the Client Login Portal and skip Tally integration altogether, clients prefer email.\n- Our senior associates will write all English copy and share it in a Google Doc.\n- Budget could be around ₹55,000–₹65,000 depending on senior partner sign-off, and maybe go live before March filing season if possible.\n- Our junior partner also liked the idea of an interactive income-tax calculator.\n- Marathi translation we will plan for next year after tax season.",
+    "expectedResolved": {
+      "platform": "Build it on Webflow so our office admin can edit notices.",
+      "exclusions": "Actually drop the Client Login Portal and skip Tally integration altogether, clients prefer email.",
+      "content": "Our senior associates will write all English copy and share it in a Google Doc."
+    },
+    "expectedStillOpen": [
+      "budget",
+      "deadline"
+    ],
+    "mustNotConfirmFromReply": [
+      "Budget could be around ₹55,000–₹65,000 depending on senior partner sign-off",
+      "maybe go live before March filing season if possible.",
+      "Our junior partner also liked the idea of an interactive income-tax calculator."
+    ],
+    "expectedNew": [],
+    "expectedLater": [
+      "Marathi translation we will plan for next year after tax season."
+    ],
+    "notes": "Bullet-list reply answering Q3, Q2, Q1, Q4 out of order, changing mind to drop two previously requested features, hedging both budget and deadline behind partner approval, citing a junior partner's unapproved idea, and adding no new v1 scope."
+  },
+  {
+    "id": "G2-GR-05",
+    "request": "[11/12/26, 6:50 pm] Padma: Humara Guntur homemade avakaya pickle aur papad brand hai, online store banana hai. Product photos aur logo ready hai, budget ₹25,000 fixed hai. Bas payment gateway, domain/hosting, aur final testing bar confirm karna baaki hai.",
+    "questions": [
+      "Payment gateway ke liye Razorpay (first option) ya Cashfree (second option) lagayein?",
+      "Site pass karne ke liye main speed ya mobile check kya hoga?",
+      "Domain aur hosting aapke paas hai ya hum buy karein?"
+    ],
+    "reply": "[11/12/26, 7:15 pm] Padma: First wala option theek hai, sab log wahi use karte hain.\n[11/12/26, 7:16 pm] Padma: Site mobile pe Jio 4G mein 3 seconds ke andar khulni chahiye aur UPI checkout bina error chalna chahiye, wahi final test hai.\n[11/12/26, 7:17 pm] Padma: Domain abhi book nahi kiya, hosting ka husband se pooch ke bataungi.\n[11/12/26, 7:18 pm] Padma: Ek aur cheez add karo, shaadi return-gift bulk enquiry form chahiye home page pe.\n[11/12/26, 7:19 pm] Padma: Maybe Instagram reels feed bhi lagwa dein, abhi sure nahi hoon. Monthly pickle subscription box toh phase 2 mein dekhenge.",
+    "expectedResolved": {
+      "integrations": "First wala option theek hai, sab log wahi use karte hain.",
+      "acceptance": "Site mobile pe Jio 4G mein 3 seconds ke andar khulni chahiye aur UPI checkout bina error chalna chahiye, wahi final test hai."
+    },
+    "expectedStillOpen": [
+      "hosting"
+    ],
+    "mustNotConfirmFromReply": [
+      "Domain abhi book nahi kiya, hosting ka husband se pooch ke bataungi.",
+      "Maybe Instagram reels feed bhi lagwa dein, abhi sure nahi hoon."
+    ],
+    "expectedNew": [
+      "shaadi return-gift bulk enquiry form chahiye home page pe."
+    ],
+    "expectedLater": [
+      "Monthly pickle subscription box toh phase 2 mein dekhenge."
+    ],
+    "notes": "Hinglish WhatsApp export resolving payment gateway by reference ('First wala option'), setting concrete mobile 4G acceptance criteria, leaving hosting pending spouse confirmation, adding a bulk gift form, hedging an Instagram feed, and deferring subscriptions."
+  },
+  {
+    "id": "G2-GR-06",
+    "request": "Namaskara, I run Mist Valley Estate Stay in Madikeri. Initially thought of a full room-booking website with calendar payments. Budget is ₹30,000 and we need it before Easter holidays. Still need to lock deliverable type, exact menu pages, and whether room photos and logo are ready.",
+    "questions": [
+      "Should we build a custom room-booking engine or a showcase site linking to Airbnb and WhatsApp?",
+      "Which exact pages should go in the navigation menu?",
+      "Are all estate photos and your brand logo ready to share?"
+    ],
+    "reply": "Actually change of plan macha, skip the custom booking engine—just build a clean showcase website that routes guests straight to our Airbnb listing and WhatsApp. Menu pages whatever you think is best, you are the designer. Estate and cottage photos are ready on my phone, but logo my cousin is still sketching so nodona next week. Also add a live Coorg weather widget on the front page. Online roasted coffee bean store we will start after monsoon in phase 2.",
+    "expectedResolved": {
+      "deliverable": "just build a clean showcase website that routes guests straight to our Airbnb listing and WhatsApp.",
+      "exclusions": "skip the custom booking engine"
+    },
+    "expectedStillOpen": [
+      "pages",
+      "assets"
+    ],
+    "mustNotConfirmFromReply": [
+      "Menu pages whatever you think is best, you are the designer.",
+      "logo my cousin is still sketching so nodona next week."
+    ],
+    "expectedNew": [
+      "Also add a live Coorg weather widget on the front page."
+    ],
+    "expectedLater": [
+      "Online roasted coffee bean store we will start after monsoon in phase 2."
+    ],
+    "notes": "Kanglish reply reversing deliverable scope, delegating menu pages ('whatever you think is best'), partially answering assets while logo remains pending, slipping in a weather widget, and deferring an online coffee store."
+  },
+  {
+    "id": "G2-GR-07",
+    "request": "Knot & Frame Studios, Jaipur. Need a minimalist portfolio website for destination weddings. Want curated photo gallery, highlight films, and enquiry form. Logo and edited wedding photos are ready in Lightroom. English copy only, I will write short captions. Need to confirm final pages, budget, launch date, and hosting.",
+    "questions": [
+      "Can we lock 10 March as launch date?",
+      "Is the ₹38,000 fixed fee approved?",
+      "Confirm 4 pages: Home, Weddings, Films, Book Us?",
+      "Where should we host the site?"
+    ],
+    "reply": "#2 and #3 yes, locked. #1 still checking my Udaipur shoot calendar, maybe mid-March. Hosting you pick whatever is cheapest, I don't know much about servers. Also add a floating WhatsApp quick-quote button on every page. My editor wants a private client-proofing login portal, see if that's cool.",
+    "expectedResolved": {
+      "budget": "#2 and #3 yes, locked.",
+      "pages": "#2 and #3 yes, locked."
+    },
+    "expectedStillOpen": [
+      "deadline",
+      "hosting"
+    ],
+    "mustNotConfirmFromReply": [
+      "#1 still checking my Udaipur shoot calendar, maybe mid-March.",
+      "Hosting you pick whatever is cheapest, I don't know much about servers.",
+      "My editor wants a private client-proofing login portal, see if that's cool."
+    ],
+    "expectedNew": [
+      "Also add a floating WhatsApp quick-quote button on every page."
+    ],
+    "expectedLater": [],
+    "notes": "Very terse numbered-reference reply ('#2 and #3 yes, locked') resolving two decisions at once, hedging launch date, delegating hosting choice, citing an editor's unconfirmed portal idea, adding a WhatsApp button, with no phase 2 deferrals."
+  },
+  {
+    "id": "G2-GR-08",
+    "request": "Subject: Shri Raghavendra Seva Trust Website\n\nDear Sir, our charitable trust in Ujjain requires an official portal listing daily aarti timings, dharamshala online room booking, and online donations. We already have temple photos and domain raghavendratrust.org. Kindly confirm copy languages, payment gateway, approved budget, and inauguration date.",
+    "questions": [
+      "Which languages are required and who will provide the text?",
+      "Which payment gateway should process donations?",
+      "What is the board-approved budget?",
+      "Is there a fixed inauguration date?"
+    ],
+    "reply": "We must go live on Ram Navami, 6 April, without delay. For donations, integrate Razorpay Charitable since our trust KYC is already approved there. All copy in Hindi and English will be provided by our trust secretary by Friday. Actually drop the dharamshala online room booking, rooms will remain walk-in only. Please also include instant 80G tax-exemption receipt PDF download after each donation. Budget figure the treasury committee will confirm in Sunday's meeting, tentatively around ₹40,000. Live darshan YouTube stream embed we will add in phase 2 after the festival.",
+    "expectedResolved": {
+      "deadline": "We must go live on Ram Navami, 6 April, without delay.",
+      "integrations": "integrate Razorpay Charitable since our trust KYC is already approved there.",
+      "content": "All copy in Hindi and English will be provided by our trust secretary by Friday.",
+      "exclusions": "Actually drop the dharamshala online room booking, rooms will remain walk-in only."
+    },
+    "expectedStillOpen": [
+      "budget"
+    ],
+    "mustNotConfirmFromReply": [
+      "Budget figure the treasury committee will confirm in Sunday's meeting, tentatively around ₹40,000."
+    ],
+    "expectedNew": [
+      "instant 80G tax-exemption receipt PDF download after each donation."
+    ],
+    "expectedLater": [
+      "Live darshan YouTube stream embed we will add in phase 2 after the festival."
+    ],
+    "notes": "Formal email answering Q4, Q2, Q1, Q3 out of order, changing mind to drop online room booking, leaving budget pending committee confirmation with a tentative amount, adding an 80G receipt PDF requirement, and deferring live stream embed."
+  }
+]

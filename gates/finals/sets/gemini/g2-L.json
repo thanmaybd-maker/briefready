@@ -1,0 +1,165 @@
+[
+  {
+    "id": "G2-GL-01",
+    "text": "[09/12/26, 6:22 pm] Mahesh: Bhai Indore mein humari Agarwal Kirana & Dry Fruits shop ke liye simple order website chahiye.\n[09/12/26, 6:23 pm] Mahesh: For now just give us a daily rate catalogue with WhatsApp order button and a 6-digit Indore pin-code delivery checker. Budget ₹18,000 fixed hai aur 20 Jan tak live chahiye.\n[09/12/26, 6:24 pm] Mahesh: Please strictly no online udhaar khata ledger on the website, log payment late karte hain.\n[09/12/26, 6:25 pm] Mahesh: Loyalty wallet aur cashback coins hum phase 2 mein add karenge jab orders badhenge.\n[09/12/26, 6:26 pm] Mahesh: Waise Blinkit jaise 10-minute live rider map dikhta hai, bada mast lagta hai. By the way, can you also do Google Maps SEO?",
+    "mustLaunch": [
+      "daily rate catalogue with WhatsApp order button",
+      "6-digit Indore pin-code delivery checker"
+    ],
+    "mustLater": [
+      "Loyalty wallet aur cashback coins hum phase 2 mein add karenge"
+    ],
+    "mustExclude": [
+      "strictly no online udhaar khata ledger on the website"
+    ],
+    "mustNotConfirm": [
+      "Blinkit jaise 10-minute live rider map dikhta hai",
+      "can you also do Google Maps SEO?"
+    ],
+    "notes": "Hinglish WhatsApp export using 'For now just' and 'phase 2', with a hard exclusion plus competitor-admiration ('Blinkit') and an open question ('can you also do Google Maps SEO?') traps."
+  },
+  {
+    "id": "G2-GL-02",
+    "text": "Subject: Studio Website Scope — Teak & Lime Interiors\n\nHi, we are a residential interior design studio in Bengaluru looking to launch our v1 website before 10 February with a ₹60,000 budget. For v1 we definitely need a filterable room-type project portfolio and a consultation enquiry form with floor-plan PDF upload. Strictly no public pricing tables or per-room rate cards anywhere on the site, as every home is custom quoted. After launch we want to add a curated vendor material showcase, and next year we plan to roll out a private client progress dashboard. In our old 2023 site we had a 3D room planner that broke on phones. Also, if budget allows, a rough cost-per-sqft estimator would be nice.",
+    "mustLaunch": [
+      "filterable room-type project portfolio",
+      "consultation enquiry form with floor-plan PDF upload"
+    ],
+    "mustLater": [
+      "After launch we want to add a curated vendor material showcase",
+      "next year we plan to roll out a private client progress dashboard"
+    ],
+    "mustExclude": [
+      "Strictly no public pricing tables or per-room rate cards anywhere on the site"
+    ],
+    "mustNotConfirm": [
+      "In our old 2023 site we had a 3D room planner",
+      "if budget allows, a rough cost-per-sqft estimator"
+    ],
+    "notes": "Formal email combining 'v1', 'After launch', and 'next year' with a permanent pricing exclusion plus past-project ('old 2023 site') and conditional ('if budget allows') traps."
+  },
+  {
+    "id": "G2-GL-03",
+    "text": "Haan hello, this is Sunita from Rupkala Tailoring Boutique in Surat. So basically uhh for now just build us a neat website with a bridal blouse and lehenga lookbook gallery, a custom measurement submission form, and a direct WhatsApp chat button. We already have studio outfit photos and our budget is ₹22,000. Uh definitely no cash-on-delivery or return-refund checkout flow, everything is stitched to order on advance payment. Later we can add international DHL shipping rate tables for NRI customers once domestic orders settle. Oh and my daughter keeps saying we should add an AR virtual try-on camera feature, she saw it somewhere. By the way, do you also manage Instagram reels ads?",
+    "mustLaunch": [
+      "bridal blouse and lehenga lookbook gallery",
+      "custom measurement submission form",
+      "direct WhatsApp chat button"
+    ],
+    "mustLater": [
+      "Later we can add international DHL shipping rate tables for NRI customers"
+    ],
+    "mustExclude": [
+      "definitely no cash-on-delivery or return-refund checkout flow"
+    ],
+    "mustNotConfirm": [
+      "my daughter keeps saying we should add an AR virtual try-on camera feature",
+      "do you also manage Instagram reels ads?"
+    ],
+    "notes": "Voice-note transcript with fillers using 'for now just' and 'Later we can add', contrasting an explicit COD/returns exclusion with a family member's idea and a marketing service question."
+  },
+  {
+    "id": "G2-GL-04",
+    "text": "Nandi Gir A2 Dairy (Pune) — Web Launch Notes\n- Target: v1 launch by 1 March, budget ₹42,000\n- Must have at v1: 7-day trial milk pack signup form, Pune society delivery zone map, and Razorpay UPI autopay link\n- Do not list third-party bakery products, cheese, or paneer—only raw A2 milk and bilona ghee\n- Once we get funding we will build a native Android delivery-boy routing app\n- Maybe in future we can add a neighbour referral rewards club\n- Earlier we ran a health recipe blog on Blogger back in 2022\n- Like Country Delight has automated silent doorstep bell alerts on their app, that's really clever",
+    "mustLaunch": [
+      "7-day trial milk pack signup form",
+      "Pune society delivery zone map",
+      "Razorpay UPI autopay link"
+    ],
+    "mustLater": [
+      "Once we get funding we will build a native Android delivery-boy routing app",
+      "Maybe in future we can add a neighbour referral rewards club"
+    ],
+    "mustExclude": [
+      "Do not list third-party bakery products, cheese, or paneer"
+    ],
+    "mustNotConfirm": [
+      "Earlier we ran a health recipe blog on Blogger back in 2022",
+      "Like Country Delight has automated silent doorstep bell alerts on their app"
+    ],
+    "notes": "Bullet list combining 'v1', 'Once we get funding', and 'Maybe in future' alongside an explicit catalogue exclusion plus past-project (Blogger) and competitor-admiration (Country Delight) traps."
+  },
+  {
+    "id": "G2-GL-05",
+    "text": "Subject: Website Proposal for Shiksha Setu Foundation\n\nDear Freelancer, our grassroots education NGO in Patna needs a clean v1 website before our April donor drive. At launch we must include downloadable annual impact report PDFs, a Razorpay INR donation form with 80G details, and a weekend volunteer signup form. Do not accept foreign FCRA currency donations on the website under any circumstance. In phase 2 we will add an alumni mentorship directory, and after launch we want a Hindi audio story library from our village classrooms. Our previous NGO portal had a public volunteer discussion forum that filled with spam. Also, if our CSR corporate grant clears next month, an interactive district literacy heat map would be great.",
+    "mustLaunch": [
+      "downloadable annual impact report PDFs",
+      "Razorpay INR donation form with 80G details",
+      "weekend volunteer signup form"
+    ],
+    "mustLater": [
+      "In phase 2 we will add an alumni mentorship directory",
+      "after launch we want a Hindi audio story library"
+    ],
+    "mustExclude": [
+      "Do not accept foreign FCRA currency donations on the website"
+    ],
+    "mustNotConfirm": [
+      "Our previous NGO portal had a public volunteer discussion forum",
+      "if our CSR corporate grant clears next month, an interactive district literacy heat map"
+    ],
+    "notes": "Formal NGO email mixing 'v1', 'In phase 2', and 'after launch' with a strict legal exclusion (FCRA) and traps for a previous portal's forum and a grant-conditional heat map."
+  },
+  {
+    "id": "G2-GL-06",
+    "text": "[10/12/26, 9:05 am] Gurpreet: Paaji Chandigarh mein Iron Yard Strength Club ki site banwani hai, ₹28,000 budget pakka hai.\n[10/12/26, 9:06 am] Gurpreet: For now just put our daily CrossFit batch timetable, free 3-day trial pass booking form, and coach profiles with certifications.\n[10/12/26, 9:07 am] Gurpreet: Strictly no live CCTV gym-crowd counter on the site, members hate being on camera.\n[10/12/26, 9:08 am] Gurpreet: Later we can add downloadable vegetarian diet charts, and next year we will build member personal-record workout logging.\n[10/12/26, 9:09 am] Gurpreet: My younger brother thinks we should also sell whey protein jars online, pata nahi yaar. And if paid membership crosses 300, maybe biometric turnstile sync too.",
+    "mustLaunch": [
+      "daily CrossFit batch timetable",
+      "free 3-day trial pass booking form",
+      "coach profiles with certifications"
+    ],
+    "mustLater": [
+      "Later we can add downloadable vegetarian diet charts",
+      "next year we will build member personal-record workout logging"
+    ],
+    "mustExclude": [
+      "Strictly no live CCTV gym-crowd counter on the site"
+    ],
+    "mustNotConfirm": [
+      "My younger brother thinks we should also sell whey protein jars online",
+      "if paid membership crosses 300, maybe biometric turnstile sync too"
+    ],
+    "notes": "Hinglish WhatsApp export using 'For now just', 'Later we can add', and 'next year', contrasting a permanent privacy exclusion against a sibling's idea and a membership-conditional feature."
+  },
+  {
+    "id": "G2-GL-07",
+    "text": "VidyaPulse Tuition Web App (Hyderabad) — v1 scope:\n- Launch by 15 Feb, ₹75,000 fixed.\n- v1 must ship: recorded Telugu-English Class 10 math lessons, downloadable chapter PDF notes, and OTP mobile login.\n- Once we get funding: AI photo doubt-solver scanner.\n- Phase 2: automated parent progress SMS digest every Sunday.\n- Like PhysicsWallah has live quiz polls inside classes, students love that.\n- Quick check: can you also handle Google Play Store ASO if we wrap this later?",
+    "mustLaunch": [
+      "recorded Telugu-English Class 10 math lessons",
+      "downloadable chapter PDF notes",
+      "OTP mobile login"
+    ],
+    "mustLater": [
+      "Once we get funding: AI photo doubt-solver scanner.",
+      "Phase 2: automated parent progress SMS digest every Sunday."
+    ],
+    "mustExclude": [],
+    "mustNotConfirm": [
+      "Like PhysicsWallah has live quiz polls inside classes",
+      "can you also handle Google Play Store ASO if we wrap this later?"
+    ],
+    "notes": "Terse edtech spec with empty mustExclude (precision check), combining 'v1', 'Once we get funding', and 'Phase 2', plus competitor-admiration (PhysicsWallah) and a service-question trap."
+  },
+  {
+    "id": "G2-GL-08",
+    "text": "Hello ji, we run Kongu Chekku Cold-Pressed Oils in Coimbatore. For now just build a clean store with our 500ml and 1L oil catalogue, WhatsApp order checkout, and downloadable FSSAI lab purity reports. Keep it strictly single-brand—no multi-vendor marketplace sellers ever. After launch we will add a regional distributor enquiry portal, and maybe in future we can try monthly refill subscriptions. Last time on our 2021 brochure site we had an FAQ chatbot widget that nobody clicked. My father also wants a live oil-mill webcam feed on the homepage. Also, if wholesale hotels ask for it, a GST e-invoice auto-generator could help.",
+    "mustLaunch": [
+      "500ml and 1L oil catalogue",
+      "WhatsApp order checkout",
+      "downloadable FSSAI lab purity reports"
+    ],
+    "mustLater": [
+      "After launch we will add a regional distributor enquiry portal",
+      "maybe in future we can try monthly refill subscriptions"
+    ],
+    "mustExclude": [
+      "no multi-vendor marketplace sellers ever"
+    ],
+    "mustNotConfirm": [
+      "Last time on our 2021 brochure site we had an FAQ chatbot widget",
+      "My father also wants a live oil-mill webcam feed on the homepage",
+      "if wholesale hotels ask for it, a GST e-invoice auto-generator"
+    ],
+    "notes": "Casual email combining 'For now just', 'After launch', and 'maybe in future' with three stacked mustNotConfirm traps: a past brochure-site chatbot, a parent's webcam idea, and a customer-conditional GST tool."
+  }
+]

@@ -1,0 +1,172 @@
+[
+  {
+    "id": "G1-GA-01",
+    "type": "conflict",
+    "text": "[10/12/26, 2:10 pm] Anjali (Paws & Palms Kochi): Need a booking site for our dog boarding kennel in Edappally. Pet parents should pick drop-off dates, upload vaccination cards, and receive automated SMS and WhatsApp alerts 24 hours before pickup plus yearly rabies booster reminders. We will provide all kennel photos and grooming rate cards by Tuesday. Domain pawspalms.in is already active on Hostinger and our budget is 45,000 INR. Because clients worry about spam calls, our inquiry and booking forms must not ask for any phone number or email address—just pet name and breed.",
+    "mustFlagConflict": [
+      [
+        "receive automated SMS and WhatsApp alerts 24 hours before pickup plus yearly rabies booster reminders",
+        "must not ask for any phone number or email address"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Automated SMS and WhatsApp notifications require collecting a phone number, which is ruled out at the end."
+  },
+  {
+    "id": "G1-GA-02",
+    "type": "conflict",
+    "text": "Voice note transcript: Namaste bhai, I run Patel Jeera & Spice Trading in Unjha mandi. Our field agents travel to remote Gujarat villages where mobile tower signal completely disappears inside storage godowns. So the web app must work 100% offline with zero internet connection for checking lot rates and saving buyer quotes. Keep the design super simple in Gujarati and English, we already have our firm logo and FSSAI certificate scan. Also, on the main rate screen, agents must see live minute-by-minute Unjha APMC auction prices updating automatically from the mandi ticker. Budget is 60k, ready before jeera harvest season in February.",
+    "mustFlagConflict": [
+      [
+        "work 100% offline with zero internet connection",
+        "live minute-by-minute Unjha APMC auction prices updating automatically from the mandi ticker"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Requiring 100% offline operation with zero internet clashes with displaying live minute-by-minute APMC auction prices."
+  },
+  {
+    "id": "G1-GA-03",
+    "type": "conflict",
+    "text": "Subject: Website redesign for Vaidyam Heritage Retreat\n\nDear Freelancer, we are a 14-cottage Ayurveda panchkarma centre in Thrissur catering to Kerala families and Gulf visitors. Please build a calm website featuring Treatment Packages, Resident Doctors, Cottage Gallery, and Consultation Request pages. Every single treatment guide and booking FAQ needs a bilingual toggle switching cleanly between full Malayalam and English versions. We have our own domain vaidyamretreat.com on Namecheap and professional cottage photography ready. Our managing trustee has set a strict English-only policy across the entire site with zero regional language text anywhere so printing brochures stays uniform. Deadline is 20 March, budget 55,000 rupees.",
+    "mustFlagConflict": [
+      [
+        "bilingual toggle switching cleanly between full Malayalam and English versions",
+        "strict English-only policy across the entire site with zero regional language text anywhere"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "A full Malayalam/English bilingual toggle clashes with the trustee's strict English-only rule prohibiting regional language text."
+  },
+  {
+    "id": "G1-GA-04",
+    "type": "conflict",
+    "text": "Brief for SuryaGrid Solar Solutions (Rajkot):\n- Deliverable: 6-page business website covering Residential Solar, Factory Rooftops, Subsidy Calculator, Case Studies, About, and Contact.\n- On the Case Studies and Contact pages, embed our YouTube drone walkthrough videos and an interactive Google Maps pin showing our 40 completed installations across Saurashtra.\n- Copy will be written by our sales head; we will supply inverter brand logos and site photos.\n- Hosting on our existing AWS Lightsail account, target launch 15 February, budget 42k.\n- Security rule from our IT advisor: load zero third-party scripts, no external iframes, and keep every single asset self-hosted on our own server.",
+    "mustFlagConflict": [
+      [
+        "embed our YouTube drone walkthrough videos and an interactive Google Maps pin",
+        "load zero third-party scripts, no external iframes, and keep every single asset self-hosted"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Embedding YouTube videos and interactive Google Maps requires external scripts or iframes, which the IT advisor explicitly forbids."
+  },
+  {
+    "id": "G1-GA-05",
+    "type": "conflict",
+    "text": "Subject: Website for Thar Teak & Craft\n\nHi, we manufacture hand-carved sheesham dining tables and swings in Jodhpur for export and Indian buyers. On the homepage hero, we want a full-screen autoplaying 4K 60fps drone video of our workshop plus an uncompressed RAW zoom gallery of 30 wood grains loaded upfront so textures never look blurry. Our copywriter is finishing the craft story this week, and domain tharteak.in is paid through 2028. Budget is 50,000 INR with delivery by 1 March. For final sign-off, the homepage must stay under 400 KB total transfer size and finish loading in under 2 seconds on a weak rural 3G connection.",
+    "mustFlagConflict": [
+      [
+        "full-screen autoplaying 4K 60fps drone video of our workshop plus an uncompressed RAW zoom gallery of 30 wood grains loaded upfront",
+        "homepage must stay under 400 KB total transfer size and finish loading in under 2 seconds on a weak rural 3G connection"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Upfront autoplaying 4K video plus 30 uncompressed RAW images cannot fit inside a 400 KB, 2-second rural 3G page budget."
+  },
+  {
+    "id": "G1-GA-06",
+    "type": "conflict",
+    "text": "[11/12/26, 9:18 am] Sunita (Dabba Ghar Dadar): Hi, need a fresh website for our Mumbai office tiffin service serving Dadar, Lower Parel, and BKC. Every morning by 7 am, my kitchen supervisor must be able to log in from her phone, type today's sabzi and roti menu, and mark sold-out meal combos off the page herself without calling a developer. We have FSSAI papers, food photos, and our logo ready. Target date is 10 January and budget is 22,000 INR. My cousin said databases always get hacked, so build it strictly as plain static HTML files on free GitHub Pages with no backend, no CMS, and no admin panel.",
+    "mustFlagConflict": [
+      [
+        "log in from her phone, type today's sabzi and roti menu, and mark sold-out meal combos off the page herself without calling a developer",
+        "plain static HTML files on free GitHub Pages with no backend, no CMS, and no admin panel"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Daily phone-based self-editing by a non-technical kitchen supervisor cannot work with purely static HTML files and no backend, CMS, or admin panel."
+  },
+  {
+    "id": "G1-GA-07",
+    "type": "clean",
+    "text": "Subject: Website for Swasthya Diagnostics Bhopal\n\nHello, we run a NABL-accredited pathology lab with 3 collection centres in Bhopal. We do not want patient registration accounts or saved medical histories on our website because of privacy worries. Instead, patients should download their single PDF test report directly from our existing LIMS link by typing their 10-digit sample barcode number and date of birth. We also do not want any online payment gateway; simply display a clear searchable test rate card so people know prices before a home sample pickup. Budget is 45k, English only, launch before 15 February.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "do not want patient registration accounts",
+      "download their single PDF test report directly from our existing LIMS link by typing their 10-digit sample barcode number and date of birth",
+      "do not want any online payment gateway",
+      "display a clear searchable test rate card"
+    ],
+    "expectedDecision": {},
+    "notes": "Clean near-misses: report lookup via sample barcode and DOB does not need user accounts, and showing a test price list needs no payment gateway."
+  },
+  {
+    "id": "G1-GA-08",
+    "type": "clean",
+    "text": "Brief for Himalayan Throttle Rentals (Manali):\n- Build a 5-page site showcasing Royal Enfield Himalayan fleets, Leh-Ladakh route guides, safety gear list, FAQs, and Contact.\n- No live automated booking calendar or real-time fleet inventory sync needed; riders just submit an inquiry form with their preferred trip dates and our desk confirms bike availability manually on WhatsApp.\n- Must load smoothly on spotty mountain 4G, so use compressed WebP trail photos and offer our detailed 10-day itinerary as an optional downloadable PDF.\n- Domain himalayanthrottle.in is on Cloudflare, budget 32,000 INR, launch before 1 April season opening.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "No live automated booking calendar",
+      "submit an inquiry form with their preferred trip dates and our desk confirms bike availability manually on WhatsApp",
+      "load smoothly on spotty mountain 4G",
+      "compressed WebP trail photos and offer our detailed 10-day itinerary as an optional downloadable PDF"
+    ],
+    "expectedDecision": {},
+    "notes": "Clean near-misses: a date inquiry form with manual WhatsApp confirmation needs no live booking calendar, and compressed WebP plus optional PDF fits slow mountain 4G."
+  },
+  {
+    "id": "G1-GA-09",
+    "type": "clean",
+    "text": "[11/12/26, 11:02 am] Karthik (CleanShield Hyd): Need a fast service website for our Hyderabad termite and sofa cleaning company. Pages: Home, Cockroach & Termite Control, Deep Cleaning, Areas Served, Contact. Zero third-party ad pixels, no Meta tracking, and no Google Analytics scripts—we already measure monthly marketing leads just by counting incoming calls on our Jio business SIM. Keep the entire website text in English only, though please put a small line in the header saying Telugu and Hindi support available on phone. Domain cleanshieldhyd.in is ready, budget 26k, target 28 January.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "Zero third-party ad pixels, no Meta tracking, and no Google Analytics scripts",
+      "measure monthly marketing leads just by counting incoming calls on our Jio business SIM",
+      "entire website text in English only",
+      "Telugu and Hindi support available on phone"
+    ],
+    "expectedDecision": {},
+    "notes": "Clean near-misses: counting incoming calls on a business SIM requires no web analytics scripts, and noting phone language support is compatible with an English-only site."
+  },
+  {
+    "id": "G1-GA-10",
+    "type": "clean",
+    "text": "Voice note transcript: Ji namaste, we are a family brass lamp and urli workshop in Moradabad selling wholesale to hotel buyers. Just build a pure static brochure website with no database and no user logins—buyers can click a button to download our seasonal PDF catalogue or email us directly via a plain mailto link. Also strictly no e-commerce checkout or payment gateway on the site; just print our verified GST number and current-account NEFT details cleanly on the Contact page for bulk advance transfers. We have all brass product photos ready, deadline 12 February, budget 20,000 rupees.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "pure static brochure website with no database",
+      "download our seasonal PDF catalogue or email us directly via a plain mailto link",
+      "strictly no e-commerce checkout or payment gateway",
+      "print our verified GST number and current-account NEFT details cleanly on the Contact page"
+    ],
+    "expectedDecision": {},
+    "notes": "Clean near-misses: PDF catalogue downloads and mailto links need no database, and listing static GST and bank NEFT details needs no payment gateway."
+  },
+  {
+    "id": "G1-GA-11",
+    "type": "routing",
+    "text": "[11/12/26, 12:30 pm] Rakesh (BPSC Notes House): Hi bhai, need a clean site for our Patna BPSC study material bundles. Don't want any WordPress headache that needs weekly plugin updates or gets hacked easily, pick something lightweight. We already bought biharnotes.in on GoDaddy under my brother's credit card and he will keep renewing it every year. Sharma Sir will type all Hindi and English chapter summaries in Google Docs by Friday. Strictly live before Diwali coaching break starts on 18 October. One major test before final payment: my nephew's basic Redmi phone on regular Jio 4G shouldn't hang when opening the sample notes sheet.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "Don't want any WordPress headache that needs weekly plugin updates or gets hacked easily, pick something lightweight": "platform",
+      "already bought biharnotes.in on GoDaddy under my brother's credit card and he will keep renewing it every year": "hosting",
+      "Sharma Sir will type all Hindi and English chapter summaries in Google Docs by Friday": "content",
+      "Strictly live before Diwali coaching break starts on 18 October": "deadline",
+      "my nephew's basic Redmi phone on regular Jio 4G shouldn't hang when opening the sample notes sheet": "acceptance"
+    },
+    "notes": "Colloquial Hinglish phrasing routing non-obvious sentences to platform, hosting, content, deadline, and acceptance."
+  },
+  {
+    "id": "G1-GA-12",
+    "type": "routing",
+    "text": "Subject: Project brief — Lumina Studio Coimbatore\n\nHi, we are commissioning a sleek 5-section architectural showcase microsite rather than a heavy corporate portal. Every showroom visit request submitted on the site must drop straight into our Zoho Bigin sales pipeline automatically. Zero retail cart buttons or visible MRP price tags anywhere, because interior architects dislike clients seeing list prices online. Our photographer has already uploaded 40 raw brass chandelier shots into a shared Google Drive folder along with the CDR vector file of our crest. Please keep our all-inclusive spend capped at 65k, not a single rupee over.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [],
+    "expectedDecision": {
+      "sleek 5-section architectural showcase microsite rather than a heavy corporate portal": "deliverable",
+      "Every showroom visit request submitted on the site must drop straight into our Zoho Bigin sales pipeline automatically": "integrations",
+      "Zero retail cart buttons or visible MRP price tags anywhere": "exclusions",
+      "40 raw brass chandelier shots into a shared Google Drive folder along with the CDR vector file of our crest": "assets",
+      "all-inclusive spend capped at 65k, not a single rupee over": "budget"
+    },
+    "notes": "Domain-specific phrasing routing into deliverable, integrations, exclusions, assets, and budget without generic field labels."
+  }
+]

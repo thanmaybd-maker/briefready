@@ -1,0 +1,227 @@
+[
+  {
+    "id": "G1-GR-01",
+    "request": "[04/12/26, 10:15 am] Vikram Sir (Apex NEET): Hi need a clean website for our Lucknow coaching centre before new batch admissions start. Pages: Home, Courses, Faculty, Toppers, Contact. Students should download syllabus PDFs and fill an enquiry form. No online test portal needed right now, we already use an app for that. Budget and domain details let us discuss. Photos of toppers are ready with office staff.",
+    "questions": [
+      "What is your target launch date and total budget?",
+      "Do you already have a domain and hosting, or should I arrange them?",
+      "Who will write the course descriptions and faculty bios?"
+    ],
+    "reply": "[04/12/26, 2:40 pm] Vikram Sir (Apex NEET): Bhai launch must happen by 15 January, admission banners are going to print. Budget is 35k fixed. Hosting and domain whatever you think is best, bas bill bhej dena. Course text our academic head will send on Monday. Also maybe a scholarship registration form later, not sure yet. Oh and please put our YouTube demo lecture playlist on the Home page.",
+    "expectedResolved": {
+      "deadline": "launch must happen by 15 January",
+      "budget": "Budget is 35k fixed",
+      "content": "Course text our academic head will send on Monday"
+    },
+    "expectedStillOpen": [
+      "hosting"
+    ],
+    "mustNotConfirmFromReply": [
+      "Hosting and domain whatever you think is best",
+      "maybe a scholarship registration form later, not sure yet"
+    ],
+    "expectedNew": [
+      "put our YouTube demo lecture playlist on the Home page"
+    ],
+    "expectedLater": [
+      "maybe a scholarship registration form later, not sure yet"
+    ],
+    "notes": "Hinglish WhatsApp reply with a delegated hosting decision ('whatever you think is best') that must stay open, a hedged later feature, and a new YouTube embed slipped in at the end."
+  },
+  {
+    "id": "G1-GR-02",
+    "request": "Subject: Website revamp for Kora Spaces\n\nHi, we are a residential interior design studio in Indiranagar. We need a portfolio site showcasing 12 completed apartments with room-by-room filters and a project inquiry form. No e-commerce or cost estimator. We have professional architectural photos ready. Need to decide on CMS, launch date, and whether copy will be in English only.",
+    "questions": [
+      "Would you prefer Webflow or WordPress so your team can add projects?",
+      "Are you aiming for 20 Feb or 5 March as the go-live date?",
+      "Should all text be English only, and who is writing the project stories?"
+    ],
+    "reply": "Hi,\n\nGoing with English only and our studio manager Priya will draft all project stories. Let's lock the second date since our photographer still has two shoots pending. On the CMS, honestly I have not used either—my co-founder thinks Webflow sounds nice, let me check with him next week. Also, please pull our live Instagram feed into the footer, and we might add a press clippings section in phase 2.",
+    "expectedResolved": {
+      "content": "English only and our studio manager Priya will draft all project stories",
+      "deadline": "lock the second date"
+    },
+    "expectedStillOpen": [
+      "platform"
+    ],
+    "mustNotConfirmFromReply": [
+      "my co-founder thinks Webflow sounds nice, let me check with him next week",
+      "we might add a press clippings section in phase 2"
+    ],
+    "expectedNew": [
+      "pull our live Instagram feed into the footer"
+    ],
+    "expectedLater": [
+      "we might add a press clippings section in phase 2"
+    ],
+    "notes": "Formal email answering in reverse order of questions, resolving deadline by reference ('the second date'), leaving platform open pending a co-founder check, adding an Instagram feed, and hedging a phase 2 section."
+  },
+  {
+    "id": "G1-GR-03",
+    "request": "Voice note transcript: Arre listen, I run Sahyadri Organic Kirana in Kothrud. We want a simple online ordering site for dals, cold-pressed oils, and millets with local Pune pin-code delivery. Customers can add to cart and pay via UPI. We do not want pan-India shipping. I already have product MRP sheets, need clarity on budget, payment gateway, and who shoots product photos.",
+    "questions": [
+      "What budget range are you comfortable with for the full setup?",
+      "Do you want Razorpay or Cashfree for UPI checkout?",
+      "Will you supply product photos or should we arrange a shoot?"
+    ],
+    "reply": "Voice note transcript: Haan toh basically, umm, Razorpay is fine because my CA already made an account there last month. Photos, yaar, we will click on iPhone this Sunday and send you on Drive—like, clean white background types. Budget abhi exact nahi bol sakta, let us see once you share the breakdown. Oh and my son wants a chatbot on the home page, and maybe a blog later, not sure, for millet recipes.",
+    "expectedResolved": {
+      "integrations": "Razorpay is fine because my CA already made an account there last month",
+      "assets": "we will click on iPhone this Sunday and send you on Drive"
+    },
+    "expectedStillOpen": [
+      "budget"
+    ],
+    "mustNotConfirmFromReply": [
+      "Budget abhi exact nahi bol sakta",
+      "my son wants a chatbot on the home page",
+      "maybe a blog later, not sure, for millet recipes"
+    ],
+    "expectedNew": [],
+    "expectedLater": [
+      "maybe a blog later, not sure, for millet recipes"
+    ],
+    "notes": "Voice-note Hinglish with fillers; settles gateway and photos out of order, leaves budget open, introduces a son's unconfirmed chatbot idea and a hedged recipe blog."
+  },
+  {
+    "id": "G1-GR-04",
+    "request": "[06/12/26, 6:12 pm] Dev (Apex Auto Spa): Need site for our multi-brand car garage and ceramic coating studio in Jaipur. Want service packages page, before-after gallery, WhatsApp booking button, and a car care blog. Domain apexautospa.in is on BigRock. Need to confirm hosting renewal, launch target, and mobile speed expectations.",
+    "questions": [
+      "Who will pay for hosting and renew apexautospa.in?",
+      "What deadline are you targeting, and do you need Hindi content too?",
+      "What devices or speed checks matter most to you?"
+    ],
+    "reply": "[06/12/26, 8:05 pm] Dev (Apex Auto Spa): 1. I pay BigRock directly on my card. 2. Need it live before 1 Feb, Hindi ka baad mein dekhenge. 3. Must open fast on regular Android phones over 4G since most drivers search from the roadside. Actually skip the blog, nobody has time to write articles. Add a Google Reviews widget on the home page.",
+    "expectedResolved": {
+      "hosting": "I pay BigRock directly on my card",
+      "deadline": "Need it live before 1 Feb",
+      "acceptance": "Must open fast on regular Android phones over 4G",
+      "exclusions": "Actually skip the blog, nobody has time to write articles"
+    },
+    "expectedStillOpen": [
+      "content"
+    ],
+    "mustNotConfirmFromReply": [
+      "Hindi ka baad mein dekhenge"
+    ],
+    "expectedNew": [
+      "Add a Google Reviews widget on the home page"
+    ],
+    "expectedLater": [
+      "Hindi ka baad mein dekhenge"
+    ],
+    "notes": "Change of mind removes the previously requested blog, partial answer to Q2 settles deadline while deferring Hindi content, and a Google Reviews widget is newly added."
+  },
+  {
+    "id": "G1-GR-05",
+    "request": "[07/12/26, 11:20 am] Mahesh (Mistwood Homestay): Namaskara! We want a website for our 6-room coffee estate homestay near Madikeri. Pages: Home, Rooms, Estate Walks, How to Reach, Contact. No instant payment gateway, guests transfer advance after calling. We have drone videos and room photos ready. Still unsure about tech stack, room tariff display, and final budget.",
+    "questions": [
+      "Should we show exact seasonal room tariffs on the Rooms page?",
+      "Do you have a platform preference like WordPress or custom HTML?",
+      "What is your budget cap for the site?"
+    ],
+    "reply": "[07/12/26, 4:10 pm] Mahesh (Mistwood Homestay): Yes, show weekday and weekend tariffs clearly so people stop calling just for rates. Platform side whatever you think is best guru, I don't understand coding stuff. Budget max 28,000 rupees including first year hosting. One small extra thing—put a sticky Call and WhatsApp bar at the bottom on mobile. Online room calendar we can look at next season.",
+    "expectedResolved": {
+      "content": "show weekday and weekend tariffs clearly",
+      "budget": "Budget max 28,000 rupees including first year hosting"
+    },
+    "expectedStillOpen": [
+      "platform"
+    ],
+    "mustNotConfirmFromReply": [
+      "Platform side whatever you think is best guru",
+      "Online room calendar we can look at next season"
+    ],
+    "expectedNew": [
+      "put a sticky Call and WhatsApp bar at the bottom on mobile"
+    ],
+    "expectedLater": [
+      "Online room calendar we can look at next season"
+    ],
+    "notes": "Kanglish-flavored WhatsApp reply delegates platform ('whatever you think is best guru'), confirms tariffs and budget, slips in a sticky mobile contact bar, and defers an online calendar."
+  },
+  {
+    "id": "G1-GR-06",
+    "request": "Subject: Corporate website for Mehta & Shah Associates\n\nDear Team, we are a 15-member CA firm in Navrangpura handling GST audits, startup incorporation, and NRI taxation. We need a formal informational website with Home, Practice Areas, Partners, Insights, and Contact pages. No client login portal. Need to confirm if we should include a newsletter signup, domain setup, and target launch date.",
+    "questions": [
+      "Should we connect Mailchimp for the Insights newsletter signup?",
+      "Will you use mehtashahca.com and handle DNS access through your IT vendor?",
+      "Is 10 March workable for going live before financial year-end?"
+    ],
+    "reply": "Dear Team,\n\nYes to the first one, our partner manages Mailchimp already. Actually drop the Insights blog for launch and we can revisit articles in Q2 after tax filing season. Regarding Q3, 10 March works well. For the domain question, our IT vendor is travelling till Thursday so I will confirm DNS access once he returns. Please also add an interactive GST due-date table on the Home page.",
+    "expectedResolved": {
+      "integrations": "Yes to the first one, our partner manages Mailchimp already",
+      "deadline": "Regarding Q3, 10 March works well"
+    },
+    "expectedStillOpen": [
+      "hosting"
+    ],
+    "mustNotConfirmFromReply": [
+      "we can revisit articles in Q2 after tax filing season",
+      "I will confirm DNS access once he returns"
+    ],
+    "expectedNew": [
+      "add an interactive GST due-date table on the Home page"
+    ],
+    "expectedLater": [
+      "we can revisit articles in Q2 after tax filing season"
+    ],
+    "notes": "Resolves Mailchimp by reference ('Yes to the first one'), pulls Insights out of launch to Q2, answers Q3 before Q2, leaves DNS open pending IT vendor, and adds a GST due-date table."
+  },
+  {
+    "id": "G1-GR-07",
+    "request": "[08/12/26, 3:00 pm] Kavitha (Zari & Stitch): Hi! Need a website for our bridal blouse embroidery and custom tailoring studio in T Nagar. Want Lookbook gallery, Measurement Guide, Appointment Booking calendar, and Contact page with store map. No online stitching orders. Still need to decide logo/photos readiness, budget, and whether Tamil descriptions are required.",
+    "questions": [
+      "Do you already have high-res photos of past bridal blouses and your logo file?",
+      "Should we include Tamil text alongside English?",
+      "What is your budget limit?"
+    ],
+    "reply": "[08/12/26, 7:22 pm] Kavitha (Zari & Stitch): Logo PNG is ready and I have 35 bridal blouse photos from our Instagram shoot. Keep it English only for now, Tamil maybe next Pongal. Actually skip the appointment calendar, brides prefer messaging on WhatsApp anyway. Budget let me discuss with my sister tonight and tell you. My husband keeps saying add a 3D blouse preview tool, not sure if that even makes sense.",
+    "expectedResolved": {
+      "assets": "Logo PNG is ready and I have 35 bridal blouse photos from our Instagram shoot",
+      "content": "Keep it English only for now",
+      "exclusions": "Actually skip the appointment calendar"
+    },
+    "expectedStillOpen": [
+      "budget"
+    ],
+    "mustNotConfirmFromReply": [
+      "Tamil maybe next Pongal",
+      "Budget let me discuss with my sister tonight and tell you",
+      "My husband keeps saying add a 3D blouse preview tool, not sure if that even makes sense"
+    ],
+    "expectedNew": [],
+    "expectedLater": [
+      "Tamil maybe next Pongal"
+    ],
+    "notes": "Reverses the earlier appointment calendar request, keeps budget open pending a sister check, defers Tamil copy, and includes a husband's unconfirmed 3D preview idea."
+  },
+  {
+    "id": "G1-GR-08",
+    "request": "Voice note transcript: Hello ji, we make homemade Andhra avakaya, gongura pickle, and karivepaku podi from Vijayawada. Need a Shopify store with 18 SKUs, Shiprocket delivery, and Cash on Delivery option. No subscription boxes. We want launch before Sankranti rush. Need to confirm exact launch date, who supplies jar photos and brand logo, and quality bar for checkout.",
+    "questions": [
+      "What exact date do you need the Shopify store live?",
+      "Are both the jar photos and final brand logo ready?",
+      "How will you test and sign off on the checkout flow?"
+    ],
+    "reply": "Voice note transcript: Haan ji, so, uh, live date has to be 5 January max so Sankranti orders come in. Jar photos are all clicked and edited, bas logo designer hasn't sent the final vector yet, maybe Friday tak. Checkout test simple hai—we will place two dummy orders, one UPI and one COD, on my Vivo phone and check if Shiprocket label generates cleanly. Also please add a bulk corporate gifting inquiry form. International US shipping we will do in phase 2.",
+    "expectedResolved": {
+      "deadline": "live date has to be 5 January max",
+      "acceptance": "place two dummy orders, one UPI and one COD, on my Vivo phone and check if Shiprocket label generates cleanly"
+    },
+    "expectedStillOpen": [
+      "assets"
+    ],
+    "mustNotConfirmFromReply": [
+      "logo designer hasn't sent the final vector yet, maybe Friday tak",
+      "International US shipping we will do in phase 2"
+    ],
+    "expectedNew": [
+      "add a bulk corporate gifting inquiry form"
+    ],
+    "expectedLater": [
+      "International US shipping we will do in phase 2"
+    ],
+    "notes": "Voice-note Hinglish with a partial answer on assets (jar photos ready, logo vector still pending), concrete mobile acceptance test, a new bulk gifting form, and phase 2 US shipping."
+  }
+]
