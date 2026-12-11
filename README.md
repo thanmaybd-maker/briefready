@@ -55,7 +55,7 @@ Checked from a fresh clone on Linux (Node 22, npm 10) and Windows (Node 24, npm 
 - **Ask the client:** up to seven ranked questions, ready for WhatsApp, email or Discord, with replies that fit each question.
 - **Merge the client's reply (Round 3):** answers, additions, removals, moves to later and corrections, each quoting the reply, shown beside the request and the reply; nothing applies until you tick it, and your own edits are kept.
 - **Launch scope and later phases (Round 3):** later items ("phase 2", "after launch", "if budget allows") are kept out of the launch checklist and every export.
-- **On-device AI (Round 3):** implied conflicts (a member dashboard with "no login") are flagged with both quotes, and a Device check measures the models on your own phone or laptop.
+- **On-device AI (Round 3):** implied conflicts (a member dashboard with "no login") are flagged with both quotes; the models run on up to four threads on the Round 3 site; a Device check measures them on your own phone or laptop.
 - **Hand it over:** copy the brief, an AI prompt, Markdown or SPEC.md, open it in ChatGPT, Claude, Gemini or Grok, or print a scope sign-off sheet.
 
 The complete list, with the tests that cover each feature: [docs/FEATURES.md](docs/FEATURES.md).
@@ -86,8 +86,8 @@ What is not met yet is listed on that page, as measured.
 
 ## Tests
 
-- `npm run verify`: 0 type errors; static check over 91 source files, 0 violations; 71 test files with 1,225 tests passed (1,219 passed and 6 skipped without access to huggingface.co); production build.
-- `npm run test:e2e`: 159 passed, 9 skipped, 0 failed across desktop (1440x900) and mobile (375x812). The 9 skips are desktop-only tests that set their own window sizes.
+- `npm run verify`: 0 type errors; static check over 93 source files, 0 violations; 73 test files with 1,239 tests passed (without access to huggingface.co the 6 real-model tests are skipped); production build.
+- `npm run test:e2e`: 161 passed, 9 skipped, 0 failed across desktop (1440x900) and mobile (375x812). The 9 skips are desktop-only tests that set their own window sizes.
 - Blind sets sealed before any Round 3 change, random-merge fuzzing (40,000 merges, 0 faults), large-paste timing and the axe accessibility scan: [docs/TESTING.md](docs/TESTING.md).
 
 ## Known limitations

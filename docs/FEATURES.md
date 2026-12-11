@@ -58,9 +58,10 @@ Tests: `src/ui/changes.test.ts`, `src/engine/__tests__/reply-letters.test.ts`, `
 - Accept or reject each change; Unclear changes start unticked; nothing applies without a click.
 - Hand-edited fields are kept unless you choose **Use client's answer** (**Keep my wording** is the default).
 - Each sent question shows **Answered** or **Still open**; the next message asks only what is still open.
+- No client at hand? An example reply built from the questions that were sent merges cleanly and leaves some questions open **(R3)**.
 - Several replies in a row, duplicate paste detection ("This reply is already merged"), and exact Undo.
 
-Tests: `src/engine/__tests__/reply.test.ts`, `reply-quality.test.ts`, `reply-critic.test.ts`, `reply-l8.test.ts`, `reply-l10.test.ts`, `reply-letters.test.ts`, `reply-nearcopy.test.ts`, `reply-edits.property.test.ts`, `contract-r3.test.ts`, `src/ai/__tests__/merge-replies.test.ts`, `src/ui/reply-merge.test.tsx`; e2e `reply-merge.spec.ts`, `reply-merge-real.spec.ts`, `reply-letters.spec.ts`, `hostile.spec.ts`.
+Tests: `src/engine/__tests__/reply.test.ts`, `sample-reply.test.ts`, `reply-quality.test.ts`, `reply-critic.test.ts`, `reply-l8.test.ts`, `reply-l10.test.ts`, `reply-letters.test.ts`, `reply-nearcopy.test.ts`, `reply-edits.property.test.ts`, `contract-r3.test.ts`, `src/ai/__tests__/merge-replies.test.ts`, `src/ui/reply-merge.test.tsx`; e2e `reply-merge.spec.ts`, `reply-merge-real.spec.ts`, `reply-letters.spec.ts`, `hostile.spec.ts`.
 
 ## 7. Launch scope and later phases (Improvement 2, R3)
 
@@ -76,6 +77,7 @@ Tests: `src/engine/__tests__/phase.test.ts`, `export-phase.test.ts`, `contract-r
 - The models add checks the rules missed, always with the source quote and never as Confirmed.
 - 22 requires/excludes rules catch implied conflicts (for example a personal dashboard with "no login"), and on-device NLI catches paraphrased ones; each is shown as Unclear with both quotes and one question **(R3)**.
 - Every AI-rescued clause is filed under one of the 12 decisions; a close call says "Filed under X - check" **(R3)**.
+- The models run on up to four threads where the site is cross-origin isolated, as the Round 3 site is; the Round 2 site on GitHub Pages could only use one **(R3)**.
 - AI status shows what is loaded. A failed model or gateway check is retried every 10 seconds, up to six times (15 seconds after a rate limit); if the models cannot run, the rules review still completes.
 
 Tests: `src/engine/__tests__/dependencies.test.ts`, `r3-l7-patterns.test.ts`, `ai-provenance.test.ts`, `src/ai/__tests__/dependency-nli.test.ts`, `merge.test.ts`, `pipeline-selftest.test.ts`, `context-pipeline.test.ts`, `stage3-qa.test.ts`, `local-decide.test.ts`, `local-decide-guards.test.ts`, `engine5-ai.test.ts`, `client-warmup.test.ts`, `src/ui/useLocalAi.test.ts`.
@@ -84,10 +86,10 @@ Tests: `src/engine/__tests__/dependencies.test.ts`, `r3-l7-patterns.test.ts`, `a
 
 - From AI status, **Run device check** measures this device with a fixed workload: model download size, cold and warm load, request times, memory and an output hash (the same hash as a laptop means the same answers).
 - A Round 2 or Round 3 settings profile, Start cold (clears the model cache), a Wi-Fi notice before the 120–250 MB download, live progress and Cancel.
-- The result names the exact build it ran on (`briefready-production@<commit>`) and copies as JSON or a short summary.
+- The result names the exact build it ran on (`briefready-production@<commit>`), the threads the models used and whether the page was cross-origin isolated, and copies as JSON or a short summary. Round 2 settings run on one thread, as the Round 2 site had to.
 - `scripts/phone-ram.ps1` reads Chrome's memory on an Android phone over USB.
 
-Tests: `src/ai/__tests__/bench-contract.test.ts`, `src/ui/device-check.test.tsx`; e2e `device-check.spec.ts`.
+Tests: `src/ai/__tests__/bench-contract.test.ts`, `src/ai/__tests__/bench-threads.test.ts`, `src/ui/device-check.test.tsx`; e2e `device-check.spec.ts`, `isolation.spec.ts`.
 
 ## 10. Cloud AI gateway (optional)
 
