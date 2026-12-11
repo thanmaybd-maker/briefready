@@ -200,6 +200,27 @@ describe('critic review C7-C8 (11 Dec): answers and references', () => {
     expect(tensions(run("My competitor's site has no login. We want customers to see their past orders."), 'accounts')).toEqual([]);
   });
 
+  it('a past tool named before "so … this time" does not hide the present ruling-out (L10)', () => {
+    expect(tensions(run('Patients should pick a visit slot online. We used a booking tool before and staff hated it, so no calendar or scheduling system this time.'), 'booking-calendar')).toHaveLength(1);
+    expect(tensions(run('Patients should pick a visit slot online. We tried a calendar app earlier and nobody liked it, so no calendar or scheduling system now.'), 'booking-calendar')).toHaveLength(1);
+  });
+
+  it('near misses stay quiet (tester report, 11 Dec): offline pay, a different place, a plain link, edits by email', () => {
+    const clashes = (r: Review) => r.findings.filter((f) => (f.kind === 'tension' || f.kind === 'conflict') && !f.dismissed);
+    expect(clashes(run('Sweet shop site with menu. Buyers pay on delivery by GPay. No online payment on the site.'))).toEqual([]);
+    expect(tensions(run('Tailor site. Show a map of our studio. My home address must stay private.'), 'map-address')).toEqual([]);
+    expect(tensions(run('Salon site. No third-party scripts. Just a button linking to our Google Maps page.'), 'third-party-script')).toEqual([]);
+    expect(tensions(run('Bakery site. Pure static site. The manager can change prices by messaging you on WhatsApp.'), 'self-editing')).toEqual([]);
+  });
+  it('the real conflicts beside those near misses still fire', () => {
+    const clashes = (r: Review) => r.findings.filter((f) => (f.kind === 'tension' || f.kind === 'conflict') && !f.dismissed);
+    expect(clashes(run('Sweet shop site. Buyers should pay online by GPay at checkout. No online payment on the site.'))).toHaveLength(1);
+    expect(tensions(run('Tailor site. Show a map of our studio. Our address must stay private.'), 'map-address')).toHaveLength(1);
+    expect(tensions(run('Tailor site. Show a map of our studio. My studio is in a back room of our house, so my home address must stay private.'), 'map-address')).toHaveLength(1);
+    expect(tensions(run('Salon site. No third-party scripts. Embed our Google Maps location on the contact page.'), 'third-party-script')).toHaveLength(1);
+    expect(tensions(run('Bakery site. Pure static site. The manager should be able to update prices herself.'), 'self-editing')).toHaveLength(1);
+  });
+
   it('a past project said after the ruling-out does not hide it', () => {
     const r = run('Staff should update menu prices themselves. We want a plain static site with no admin area, because our last WordPress site got hacked.');
     expect(tensions(r, 'self-editing')).toHaveLength(1);

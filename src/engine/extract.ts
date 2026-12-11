@@ -255,7 +255,8 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     }
 
     // A clause right after it in the same sentence that only doubts it ("..., I am not sure about it") hedges it too.
-    const hedge = hedgeFor(st, clause, phrase, c, hedges, c.kind === 'statement') ?? trailingDoubt(st, clause) ?? (c.decision !== 'exclusions' ? thirdPartyLead(st, clause, c) : null);
+    const hedge = hedgeFor(st, clause, phrase, c, hedges, c.kind === 'statement') ?? trailingDoubt(st, clause) ?? (c.decision !== 'exclusions' ? thirdPartyLead(st, clause, c) : null)
+      ?? trailingHedge(request, clause, c, hedges, cands) ?? lineHedge(request, sentence) ?? conditionDoubt(st, clause, sentence);
     const negated = EXCLUDABLE.has(c.decision) && isNegated(request, clause, phrase, c, negPre, negPost, negColonPost);
 
     if (negated) {
@@ -1093,6 +1094,17 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       : THIRD_PARTY_RE.test(clauseText) || ATTRIBUTED_RE.test(clauseText) ? 'Suggested by someone else; the client has not agreed to it yet.'
         : /\?\s*$/.test(clauseText) || /^\s*(?:can|could|would|will|do|does|is|are|should|what|which|how|where|who)\b/i.test(clauseText) ? 'Asked as a question, not settled.'
           : HEDGE_ONE.test(clauseText) ? 'Hedged, so hosting is not settled.' : null;
+    // "Don't host it on GoDaddy", "never on Wix hosting": the named host is ruled out; who hosts is still open.
+    const ruledOut = /\b(?:[Dd]o\s+not|[Dd]on['’]?t|[Nn]ever|[Nn]ot|[Aa]void|[Nn]o)\s+(?:want\s+(?:to\s+)?|(?:to\s+)?)(?:host(?:ed|ing)?|put|deploy(?:ed)?|keep|use)\b[^.,;!?]{0,30}?\b(?:on|with|at|via|in)\s+([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)/.exec(clauseText);
+    if (ruledOut && ruledOut[1]) {
+      const at = r.start + ruledOut.index;
+      const nameAt = r.start + ruledOut.index + ruledOut[0].length - ruledOut[1].length;
+      out.push({ decision: 'exclusions', value: ruledOut[1], start: at, end: nameAt + ruledOut[1].length, kind: 'statement', label: 'confirmed',
+        reason: `The client does not want ${ruledOut[1]} for hosting.` });
+      out.push({ decision: 'hosting', value: clauseText, start: r.start, end: r.end, kind: 'statement', label: 'unclear',
+        reason: `${ruledOut[1]} is ruled out, but not who hosts the project.` });
+      continue;
+    }
     const owned = !open && HOSTING_OWNER_RE.test(clauseText);
     out.push({
       decision: 'hosting', value: clauseText, start: r.start, end: r.end, kind: 'statement',
@@ -1400,6 +1412,67 @@ function hedgeFor(st: Structure, clause: Range, phrase: Range, c: Candidate, hed
     if (before.split(/\s+/).filter(Boolean).length <= 2 && !/[,]/.test(before)) lead = h;
   }
   return best ?? lead ?? conditionLead(st, clause, hedges);
+}
+
+/**
+ * "Blog (maybe).", "Gallery, maybe.", "Newsletter signup (optional)": a doubt that follows the item with nothing
+ * between them but punctuation, and nothing after it in the clause, is about that item (critic review, 11 Dec).
+ */
+function trailingHedge(text: string, clause: Range, c: Candidate, hedges: Range[], others: Candidate[]): Range | null {
+  let lo = 0;
+  let hi = hedges.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (hedges[mid]!.start < c.end) lo = mid + 1; else hi = mid; }
+  for (let i = lo; i < hedges.length; i++) {
+    const h = hedges[i]!;
+    if (h.start >= clause.end + 2) break;
+    // "Newsletter signup (optional)": the item's own last words may sit between it and the doubt, another item may not.
+    const gap = text.slice(c.end, h.start);
+    if (!/^[\s,(\[–—-]*$/.test(gap) && !/^\s+[\w-]+(?:\s+[\w-]+)?\s*[,(\[–—-]+\s*$/.test(gap)) continue;
+    if (h.start - c.end > 40 || others.some((o) => o !== c && o.start >= c.end && o.start < h.start)) continue;
+    const tail = text.slice(h.end, Math.max(h.end, clause.end));
+    if (/^[\s)\].!?,;:]*$/.test(tail) || /^\s*\)/.test(tail)) return h;
+  }
+  return null;
+}
+
+/** A line that is only a doubt ("Maybe", "Optional:") with the item on the next line: "Maybe\r\na blog". */
+const HEDGE_ONLY_LINE_RE = /(?:^|[.!?]\s+|\n)\s*((?:and\s+|or\s+)?(?:maybe|perhaps|possibly|probably|optional(?:ly)?|tentatively|ideally|if possible|not sure|maybe later|later))\s*[:,–—-]?[ \t]*\r?\n[ \t]*$/i;
+function lineHedge(text: string, sentence: Range): Range | null {
+  const before = text.slice(Math.max(0, sentence.start - 80), sentence.start);
+  const m = HEDGE_ONLY_LINE_RE.exec(before);
+  if (!m || !m[1]) return null;
+  const at = sentence.start - before.length + m.index + m[0].indexOf(m[1]);
+  return { start: at, end: at + m[1].length };
+}
+
+/**
+ * "Online payments only if it is free", "Unless it costs more, add a wishlist", "Agar budget ho toh blog bhi",
+ * "If our grant clears, a tracker too": an item that depends on money, approval or someone asking is not yet
+ * asked for. A condition about the visitor ("pay online if they want") is a feature rule and is left alone.
+ */
+const CONDITION_DOUBT_RE = /\b(?:only\s+if|unless|provided\s+(?:that\s+)?(?=it|the|we|our|there)|as\s+long\s+as|depending\s+on\s+(?:the\s+)?(?:budget|cost|price|funds?|funding)|agar\b[^.?!;]{0,50}?\b(?:toh|to|tho)\b|if\s+(?!(?:a\s+|the\s+|our\s+|any\s+)?(?:customers?|users?|visitors?|buyers?|guests?|patients?|students?|parents?|members?|people|they|you)\b)[^.?!;,]{0,50}?\b(?:allows?|permits?|clears?|crosses|approves?|approved|grows?|increases?|picks\s+up|works?\s+out|asks?\s+for\s+(?:it|them|this|that)|is\s+(?:free|cheap|affordable|possible|feasible|easy)|costs?|budget|grant|funding|money|afford))/i;
+const conditionMemo = new WeakMap<Structure, Map<string, Range | null>>();
+function conditionDoubt(st: Structure, clause: Range, sentence: Range): Range | null {
+  let memo = conditionMemo.get(st);
+  if (!memo) { memo = new Map(); conditionMemo.set(st, memo); }
+  const key = `${clause.start}:${sentence.start}`;
+  if (memo.has(key)) return memo.get(key)!;
+  const r = conditionDoubtUncached(st, clause, sentence);
+  memo.set(key, r);
+  return r;
+}
+function conditionDoubtUncached(st: Structure, clause: Range, sentence: Range): Range | null {
+  const text = st.text;
+  const own = CONDITION_DOUBT_RE.exec(text.slice(clause.start, clause.end));
+  if (own) return { start: clause.start + own.index, end: clause.start + own.index + own[0].length };
+  let lo = 0;
+  let hi = st.clauses.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (st.clauses[mid]!.end <= clause.start) lo = mid + 1; else hi = mid; }
+  const prev = lo > 0 ? st.clauses[lo - 1] : undefined;
+  if (!prev || prev.start < sentence.start) return null;
+  const pt = text.slice(prev.start, prev.end);
+  const lead = /^\s*(?:and\s+|but\s+|also\s+)?(?:only\s+if|if|unless|agar|provided|as\s+long\s+as)\b/i.test(pt) ? CONDITION_DOUBT_RE.exec(pt) : null;
+  return lead ? { start: prev.start + lead.index, end: prev.start + lead.index + lead[0].length } : null;
 }
 
 /** A clause that is nothing but a condition ("If budget allows", "Budget permitting", "If time permits"). */

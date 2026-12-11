@@ -7,6 +7,7 @@
  * classifier (extract.ts), handoff wording (interpret.ts), chrono day-first dates and the item lexicon
  * through `analyze` (the rules engine itself) on the clause.
  */
+import { originalRange, visible } from './invisible';
 import * as chrono from 'chrono-node';
 import { analyze } from './analyze';
 import { classifyMonetaryRole } from './extract';
@@ -25,6 +26,8 @@ export interface Range {
 export interface ReplyLine extends Range {
   /** Where the reply starts after any chat prefix, bullet, question number or field label. */
   bodyStart: number;
+  /** Where the line's own words start: after the chat prefix and bullet, before any question number. */
+  contentStart: number;
   /** The question number the line starts with ("2." "2)" "2 -" "Q2" "#2"), when there is one. */
   number?: number;
   /** The decision a field label names ("Budget: 40k"), when there is one. */
@@ -33,6 +36,7 @@ export interface ReplyLine extends Range {
 
 const TIMESTAMP_RE = /^\[?\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]?\s*(?:[-–]\s+)?|^\[\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*/i;
 const BULLET_RE = /^(?:[-*•·–]\s+)/;
+const REF_LEAD_RE = /^(?:regarding|re|about|for|on|as\s+for|coming\s+to|ref|reply\s+to|answer\s+to|answering)\s+(?:q|que|ques|question|#)\s*\.?\s*(\d{1,2})(?![\d\p{L}])/iu;
 const NUMBER_RE = /^(?:(?:q|que|question)\s*\.?\s*|#\s*)?(\d{1,2})(?=[^\d]|$)/i;
 
 const LABEL_DECISION: [RegExp, DecisionKey][] = [
@@ -72,7 +76,7 @@ export function parseLines(text: string): ReplyLine[] {
     at += body.slice(at).length - body.slice(at).trimStart().length;
     const bullet = BULLET_RE.exec(body.slice(at));
     if (bullet) at += bullet[0].length;
-    const line: ReplyLine = { start, end, bodyStart: start + at };
+    const line: ReplyLine = { start, end, bodyStart: start + at, contentStart: start + at };
     const n = readNumberMarker(body.slice(at));
     if (n) {
       line.number = n.number;
@@ -102,6 +106,13 @@ export function parseLines(text: string): ReplyLine[] {
 
 /** "2." "2)" "2:" "2 -" "Q2" "#2" at the start of a line. "2.5L" and "10 Dec" are not markers. */
 function readNumberMarker(s: string): { number: number; length: number } | null {
+  // "Regarding Q3, ...", "For Q2: ...": the question it answers, never a calendar quarter.
+  const ref = REF_LEAD_RE.exec(s);
+  if (ref) {
+    const tail = /^[\s,:.)\-–—]*/.exec(s.slice(ref[0].length))![0];
+    const length = ref[0].length + tail.length;
+    return length >= s.trimEnd().length ? null : { number: Number(ref[1]), length };
+  }
   const m = NUMBER_RE.exec(s);
   if (!m) return null;
   const prefixed = /^(?:q|que|question|#)/i.test(m[0]);
@@ -134,9 +145,22 @@ export function splitFragments(text: string, from: number, to: number): Fragment
   for (const m of body.matchAll(/;/g)) cuts.push(m.index + 1);
   for (const m of body.matchAll(/,/g)) {
     const next = body.slice(m.index + 1);
-    if (CLAUSE_START_RE.test(next.trimStart())) cuts.push(m.index + 1);
+    if (CLAUSE_START_RE.test(next.trimStart())) {
+      // "Referral rewards, perhaps next Ugadi": a tail that is only a doubt about when stays with the item it qualifies.
+      const tail = next.split(/[,.;!?]/)[0]!;
+      const left = body.slice(0, m.index);
+      if (/^\s*(?:maybe|perhaps|probably|possibly)\b/i.test(tail) && findLaterCue(tail) && !findLaterCue(left.split(/[,.;!?]/).pop()!) && itemAroundCue(tail, findLaterCue(tail)!) === '') continue;
+      cuts.push(m.index + 1);
+    } else {
+      // "English only for now, Kannada maybe next Ugadi": a doubt or a later cue after the comma starts a clause of its own.
+      const tail = next.split(/[,.;!?]/)[0]!;
+      const left = body.slice(0, m.index).split(/[.;!?]/).pop()!;
+      if (tail.trim() && !/\d/.test(tail) && (findHedge(tail) || findLaterCue(tail)) && !findHedge(left) && !findLaterCue(left)) cuts.push(m.index + 1);
+    }
   }
   for (const m of body.matchAll(/\s+(?=(?:but|however)\s)/gi)) cuts.push(m.index);
+  // "Budget sixty thousand — sorry, seventy", "55k—no wait, 65k": the words taken back end before the correction.
+  for (const m of body.matchAll(/\s*[—–]\s*(?=(?:no\s*,?\s*wait|wait\s*,?\s*no|sorry|i\s+mean|scratch\s+that|correction|make\s+(?:it|that)|actually)\b)|\s+-+\s*(?=(?:no\s*,?\s*wait|sorry|i\s+mean|scratch\s+that|actually)\b)|(?<=\w)-(?=(?:no\s*,?\s*wait|sorry|i\s+mean)\b)|\s+(?=(?:no\s*,?\s*wait|wait\s*,?\s*no|scratch\s+that)\b)/gi)) if (m.index > 0) cuts.push(m.index);
   for (const m of body.matchAll(/\s+(?=(?:and|also|so)\s+(?:we|i|they|it|our|my|please|let|can)\b)/gi)) cuts.push(m.index);
   // "yes to reviews and no to the newsletter": a second answer opens with its own yes or no and a preposition.
   for (const m of body.matchAll(/\s+(?=(?:and\s+|but\s+|also\s+)?(?:yes|yeah|yep|no|nope|nah)\s+(?:to|for|about)\s)/gi)) if (m.index > 0) cuts.push(m.index);
@@ -164,13 +188,17 @@ const DECISION_WORDS: [DecisionKey, RegExp][] = [
   ['exclusions', /\b(?:anything\s+(?:that\s+)?you\s+(?:do\s+not|don'?t)\s+want|out\s+of\s+scope|(?:do\s+not|don'?t)\s+want\b|not\s+(?:be\s+)?included|leave\s+out|exclude)\b/i],
   ['budget', /\b(?:budget|costs?|pric(?:e|es|ing)|spend|how\s+much|rupees?|inr|quote|afford|lakhs?|lacs?)\b|₹/i],
   ['deadline', /\b(?:deadline|launch\s+date|go[- ]?live|due\s+date|what\s+date|which\s+date|when\b|by\s+when|dates?\b|timeline|live\s+by|need\s+it\s+live|be\s+live)\b/i],
+  // Who writes the text, which language, who tests or signs off: the words of these questions beat "pages" in the same sentence.
+  ['content', /\b(?:who\s+(?:will\s+)?(?:write|writes|draft|drafts)\b|(?:the\s+)?(?:text|copy|wording)\b|languages?\b|translations?\b)/i],
+  ['integrations', /\b(?:gateways?|payment\s+providers?|crm|connect(?:ed|ing)?\b|integrat\w*)/i],
+  ['acceptance', /\b(?:test(?:s|ed|ing)?|check(?:s|ed|ing)?|sign[- ]?off|approve\s+(?:the\s+)?(?:site|website|design|final)|speed|how\s+(?:fast|quickly)|loads?\b|loading|devices?|phones)\b/i],
   ['pages', /\b(?:pages?|screens?|sitemap)\b/i],
   ['hosting', /\b(?:hosting|hosted|domain|ssl|servers?)\b/i],
   ['integrations', /\b(?:gateways?|payment\s+methods?|third[- ]party|integrat\w*|connect(?:ed|ing)?\b|apis?\b|courier|crm|razorpay|stripe|upi|paypal|zapier|mailchimp|calendly|google\s+maps|sms|shipping)\b/i],
   ['platform', /\b(?:platforms?|wordpress|webflow|shopify|wix|squarespace|tech(?:nology)?|stack|android|ios|iphone|framework|cms|react|flutter)\b/i],
   ['assets', /\b(?:logo|photos?|images?|pictures?|brand\w*|colou?rs?|fonts?|videos?|footage|graphics|artwork|illustrations?)\b/i],
   ['content', /\b(?:text|copy|content|wording|written|descriptions?|articles?|translations?|languages?)\b/i],
-  ['acceptance', /\b(?:sign[- ]?off|approv\w+|revisions?|rounds?\s+of\s+changes|acceptance|definition\s+of\s+done|finished|testing)\b/i],
+  ['acceptance', /\b(?:sign[- ]?off|approv\w+|revisions?|rounds?\s+of\s+changes|acceptance|definition\s+of\s+done|finished|testing|speed|loads?|loading|devices?|phones)\b/i],
   ['deliverable', /\bwhat\s+(?:exactly\s+)?(?:should|are\s+we|do\s+you\s+want\s+us\s+to)\s+(?:be\s+)?build|\btype\s+of\s+(?:site|website)|\bwhat\s+kind\s+of\s+(?:site|website|app)\b/i],
   ['features', /\b(?:do\s+you\s+want|should\s+(?:it|the|customers?|users?|visitors?)|include|support|features?|let\s+(?:customers?|users?)|option\s+to|ability|pay\b|payments?|checkout|cart|booking|login|search|blog|forms?|reviews?|discounts?|codes?|export|notifications?|chat)\b/i],
 ];
@@ -265,7 +293,7 @@ export const DELEGATE_RE = /\b(?:whatever\s+(?:you|u)\s+(?:think|feel|decide|pre
  * Doubt about the answer itself. "Will send" is a promise, not a hedge; "will confirm" is. Phase cues ("later",
  * "phase 2") are not here: they decide where an item goes, not whether it is wanted.
  */
-const TENTATIVE_RE = /\b(?:maybe|perhaps|probably|possibly|might|may\s+be|may\s+(?:need|want|add|have|include|also)|not\s+(?:sure|certain|decided|final|confirmed)|unsure|undecided|yet\s+to\s+(?:decide|confirm|finali[sz]e)|haven'?t\s+(?:decided|finali[sz]ed|confirmed)|have\s+not\s+(?:decided|finali[sz]ed|confirmed)|don'?t\s+know|do\s+not\s+know|no\s+idea|idk|i\s+(?:think|guess|suppose|feel)|(?:will|shall|need\s+to|have\s+to|let\s+me|going\s+to|gotta|must)\s+(?:check|confirm|ask|discuss|decide|think|revert|clarify|finali[sz]e)|(?:will|shall|let\s+me|i'?ll|we'?ll)\s+(?:let\s+you\s+know|get\s+back|come\s+back|update\s+you)|(?:check|checking|confirm|confirming|discuss|discussing|ask(?:ing)?)\s+(?:with|my|the|our|him|her|them)\b|depends|tbd|tbc|shayad|pata\s+nahi|we'?ll\s+see|will\s+see|if\s+possible|ideally|hopefully|(?:can|could|may|might)\s+(?:go|stretch|extend)\s+(?:up\s+)?to|up\s+to|at\s+most|not\s+more\s+than|approx(?:imately)?\.?|roughly|around(?=\s*(?:[₹$€£]|\d))|about(?=\s*(?:[₹$€£]|\d))|or\s+so|something\s+like)\b/i;
+const TENTATIVE_RE = /\b(?:maybe|perhaps|probably|possibly|might|may\s+be|may\s+(?:need|want|add|have|include|also)|not\s+(?:sure|certain|decided|final|confirmed)|unsure|undecided|yet\s+to\s+(?:decide|confirm|finali[sz]e)|haven'?t\s+(?:decided|finali[sz]ed|confirmed)|have\s+not\s+(?:decided|finali[sz]ed|confirmed)|don'?t\s+know|do\s+not\s+know|no\s+idea|idk|i\s+(?:think|guess|suppose|feel)|(?:will|shall|need\s+to|have\s+to|let\s+me|going\s+to|gotta|must)\s+(?:check|confirm|ask|discuss|decide|think|revert|clarify|finali[sz]e)|(?:will|shall|let\s+me|i'?ll|we'?ll)\s+(?:let\s+you\s+know|get\s+back|come\s+back|update\s+you)|(?:check|checking|confirm|confirming|discuss|discussing|ask(?:ing)?)\s+(?:with|my|the|our|him|her|them)\b|depends|tbd|tbc|shayad|pata\s+nahi|we'?ll\s+see|will\s+see|if\s+possible|ideally|hopefully|(?:can|could|may|might)\s+(?:go|stretch|extend)\s+(?:up\s+)?to|up\s+to|at\s+most|not\s+more\s+than|approx(?:imately)?\.?|roughly|around(?=\s*(?:[₹$€£]|\d))|about(?=\s*(?:[₹$€£]|\d))|or\s+so|something\s+like|let(?:'?s|\s+us)\s+(?:discuss|see|think|talk|wait|decide)|let\s+me\s+see|(?:will|shall|i'?ll|we'?ll)\s+tell\s+you\s+(?:after|once|when|later)|(?:pooch|puch|poochh|soch|dekh|check|confirm|baat|discuss|ask|puchh)\w*\s*(?:ke|kar|karke|krke|kr)\s+bata\w*|bata(?:unga|ungi|yenge|aunga|ayenge)|bata(?:ta|ti)\s+h(?:oon|un)|dekh(?:te|ege|enge|unga|ungi)(?:\s+h(?:ain|ai))?|still\s+(?:sketch\w*|work\w*\s+on|being\s+\w+|in\s+progress|design\w*|think\w*|decid\w*|figur\w*|draft\w*|finali[sz]\w*|wait\w*)|not\s+ready(?:\s+yet)?|pending|in\s+progress|work\s+in\s+progress|being\s+(?:designed|finali[sz]ed|worked\s+on|drafted|created))\b/i;
 
 export interface Hedge extends Range {
   text: string;
@@ -273,12 +301,29 @@ export interface Hedge extends Range {
 
 /** The first doubtful phrase in a clause (offsets are inside `s`). */
 export function findHedge(s: string): Hedge | null {
-  const m = TENTATIVE_RE.exec(s);
+  // "may\u200Bbe" reads as "maybe" to the client: match on the visible text, quote the original (tester report).
+  const v = visible(s);
+  const m = TENTATIVE_RE.exec(v.text);
   if (!m) return null;
   // "up to you" and "at most" before a non-amount are not doubt about the answer.
-  if (/^up\s+to$/i.test(m[0]) && /^\s+you\b/i.test(s.slice(m.index + m[0].length))) return null;
-  return { start: m.index, end: m.index + m[0].length, text: m[0] };
+  if (/^up\s+to$/i.test(m[0]) && /^\s+you\b/i.test(v.text.slice(m.index + m[0].length))) return null;
+  const r = originalRange(v, m.index, m.index + m[0].length);
+  return { start: r.start, end: r.end, text: s.slice(r.start, r.end) };
 }
+
+/**
+ * "Logo hasn't been sent yet", "still being designed", "yet to buy the domain", "abhi tak book nahi hua", "logo abhi
+ * baaki hai": the thing is not ready or not done, so the reply reports a status, not an answer (cross-model read-back).
+ */
+export const PENDING_RE = /\b(?:(?:(?:has|have|had|is|are|was|were)\s*n['’]?t|(?:has|have|is|are|was|were)\s+not|not)\s+(?:yet\s+)?(?:been\s+)?(?:sent|shared|given|finali[sz]ed|approved|received|decided|booked|bought|purchased|registered|made|done|ready|clicked|shot|written|delivered|designed|created|uploaded|confirmed|sorted|arranged|completed|prepared)\b|still\s+(?:being\s+[a-z]+|in\s+progress|pending|waiting|sketching|working\s+on|checking|deciding|finali[sz]ing|thinking|designing|writing|editing|preparing|shooting|figuring|making|drafting|discussing)\b|(?:is|are)\s+(?:still\s+)?pending\b|yet\s+to\s+(?:be\s+)?[a-z]+|abhi(?:\s+tak)?\b[^.!?;,]{0,30}?\b(?:nahi|nahin|nai)\b|baaki\s+(?:hai|he|h)\b|pending\s+(?:hai|he|h)\b)/i;
+
+/** "we can think about it after Diwali", "we'll look into it in phase 3", "dekhenge": a later item only to be considered. */
+export const CONSIDER_LATER_RE = /\b(?:(?:we|i|you)\s*(?:can|could|may|might|will|shall|'ll|’ll)\s+(?:also\s+|then\s+|maybe\s+)?(?:look\s+(?:at|into)|think\s+(?:about|of|over)|consider|re-?visit|discuss|explore|see|check|review|decide|talk\s+about|evaluate)|will\s+see|(?:dekh|soch)\s*(?:lenge|enge)|dekhenge|sochenge|baat\s+karenge)\b/i;
+
+/** "sharing them on Drive today", "will send the menu PDF tomorrow": the date is when material arrives, not the launch. */
+export const HANDOVER_RE = /\b(?:shar(?:e|es|ed|ing)|send(?:s|ing)?|sent|upload(?:s|ed|ing)?|giv(?:e|es|ing)|hand(?:s|ing)?\s+(?:it\s+|them\s+)?over|drop(?:s|ping)?\s+(?:it|them|off)|e-?mail(?:s|ed|ing)?|whatsapp(?:ed|ing)?|forward(?:s|ed|ing)?|bhej\w*)\b(?!\s+(?:me|us)\b)/i;
+/** Words that tie a date to the launch even inside a hand-over sentence. */
+export const STRICT_LAUNCH_RE = /\b(?:launch(?:ed|ing)?|go[- ]?live|live|deadline|due|release[ds]?|site\s+(?:open|opens|ready))\b/i;
 
 /** A cap or approximate amount: "up to 50k", "around 40k", "can go up to 1.5L". Not "budget is 40k". */
 export function isApproximateMoney(s: string): boolean {
@@ -296,15 +341,35 @@ export interface LaterCue extends Range {
 /** A real "later / phase 2 / next year / not now" cue in the clause (scope.ts traps already removed). */
 const LATER_LABEL_RE = /^(?:(?:stage|release|milestone|version|v)\s*(?:#|no\.?\s*)?(?:2|3|4|two|three|four|ii|iii|iv)|second\s+(?:stage|release|version)|next\s+(?:stage|release|version))\s*[:\-–—)]+\s*/i;
 
+/** Later wording scope.ts does not know: Hinglish, "next <festival>", "in Q2", "after the monsoon", "revisit". */
+const FESTIVAL = 'ugadi|diwali|deepavali|pongal|sankranti|holi|onam|navratri|dussehra|dasara|eid|christmas|raksha\\s+bandhan|durga\\s+puja|ganesh\\s+chaturthi|baisakhi|vishu|season|festival|quarter|semester|term|summer|winter|monsoon';
+const EXTRA_LATER: RegExp[] = [
+  /\bbaad\s+(?:mein|me|main)\b|\bbaadme\b|\bagle\s+(?:saal|sal|mahine|mahina|hafte|quarter|season)\b|\bage\s+(?:chalke|chalkar)\b/i,
+  new RegExp(`\\bnext\\s+(?:${FESTIVAL})\\b`, 'i'),
+  new RegExp(`\\bafter\\s+(?:the\\s+)?(?:${FESTIVAL}|rains?|exams?|festivities|harvest|elections?)\\b`, 'i'),
+  /\b(?:in|by|during|from|till|until)\s+Q[2-4]\b/i,
+  /\brevisit(?:ing)?\b/i,
+];
+
+/** "the later date", "the later one": a pick between dates, not a move to a later phase. */
+const LATER_PICK_RE = /^\s+(?:one|date|dates|option|choice|deadline|launch)\b/i;
+
 export function findLaterCue(s: string): LaterCue | null {
-  const cues = findCues(s).cues.filter((c) => c.side === 'later');
-  const c = cues.find((x) => !x.timing) ?? cues[0];
-  if (!c) {
+  const cues = findCues(s).cues.filter((c) => c.side === 'later' && !(/^later$/i.test(s.slice(c.start, c.end)) && LATER_PICK_RE.test(s.slice(c.end))));
+  // A wish-word like "wishlist" or "nice to have" yields to a plain later cue beside it ("Wishlist agle saal").
+  const c = cues.find((x) => !x.timing && !x.conditional) ?? cues.find((x) => !x.timing);
+  if (c) return { start: c.start, end: c.end, text: s.slice(c.start, c.end), conditional: Boolean(c.conditional), timing: false };
+  for (const re of EXTRA_LATER) {
+    const m = re.exec(s);
+    if (m) return { start: m.index, end: m.index + m[0].length, text: m[0], conditional: false, timing: false };
+  }
+  const t = cues[0];
+  if (!t) {
     // "Stage 2: reviews", "Release 3 - blog": a numbered label in front of the item is a later phase, whatever the project calls its phases.
     const label = LATER_LABEL_RE.exec(s);
     return label ? { start: 0, end: label[0].length, text: label[0].trim(), conditional: false, timing: false } : null;
   }
-  return { start: c.start, end: c.end, text: s.slice(c.start, c.end), conditional: Boolean(c.conditional), timing: Boolean(c.timing) };
+  return { start: t.start, end: t.end, text: s.slice(t.start, t.end), conditional: Boolean(t.conditional), timing: Boolean(t.timing) };
 }
 
 /** "Not in the first version", "not for now", "for now no X": out of the launch scope, not a later phase. */
@@ -312,7 +377,7 @@ export const LAUNCH_QUALIFIER_RE = /\b(?:for\s+now|at\s+the\s+moment|right\s+now
 
 /* ----------------------------------------------------------------------------------------- exclusion */
 
-const EXCL_LEAD_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|please|pls|yes|haan|but|however|then|plus)\b[\s,]*)*(?:(?:we|i)\s+)?(?:(?:don'?t|do\s+not|dont)\s+(?:need|want|require)|no\s+need\s+(?:for|of|to\s+(?:add|have|include|build|make))|(?:skip|drop|remove|exclude|avoid|cancel|ignore|scrap|without|leave\s+out|forget(?:\s+about)?)|(?:not|no|nahi)(?!\s+(?:later|more|less|sure|decided|yet|idea|clue|rush|hurry|problem|worries|issue|doubt|matter|thanks)\b)(?:\s+(?:to|for|about)(?!\s+(?:now|the\s+(?:moment|time\s+being|first|initial)|first|initial|this\s+time|launch|start(?:ers)?|v1|mvp)\b))?)(?![\p{L}\p{N}'’])[\s,:-]*/iu;
+const EXCL_LEAD_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|please|pls|yes|haan|but|however|then|plus|maybe|perhaps|probably|possibly)\b[\s,]*)*(?:(?:we|i)\s+)?(?:(?:don'?t|do\s+not|dont)\s+(?:need|want|require)|no\s+need\s+(?:for|of|to\s+(?:add|have|include|build|make))|(?:skip|drop|remove|exclude|avoid|cancel|ignore|scrap|without|leave\s+out|forget(?:\s+about)?)|(?:not|no|nahi)(?!\s+(?:later|more|less|sure|decided|yet|idea|clue|rush|hurry|problem|worries|issue|doubt|matter|thanks)\b)(?:\s+(?:to|for|about)(?!\s+(?:now|the\s+(?:moment|time\s+being|first|initial)|first|initial|this\s+time|launch|start(?:ers)?|v1|mvp)\b))?)(?![\p{L}\p{N}'’])[\s,:-]*/iu;
 const EXCL_TRAIL_RE = /\s+(?:(?:is|are|will\s+be|should\s+be|can\s+be|would\s+be)\s+)?(?:not\s+(?:needed|required|necessary|wanted|included|in\s+(?:the\s+)?(?:first|initial)\s+(?:version|release|launch|phase)|for\s+now|at\s+launch|this\s+time|in\s+scope)|(?:isn|aren)'?t\s+(?:needed|required|necessary)|skipped|dropped|out\s+of\s+scope|nahi\s+chahiye|nahin\s+chahiye|mat\s+\w+)\b/i;
 const OBJ_NOISE_LEAD_RE = /^(?:(?:a|an|the|any|our|my|more|extra|that|this|these|those|need\s+for|a\s+need\s+for|the\s+need\s+for|to\s+(?:add|have|include|build|make)|to)\s+)+/i;
 const OBJ_NOISE_TRAIL_RE = /\s*(?:[,.;!]|\b(?:for\s+now|at\s+launch|in\s+the\s+first\s+(?:version|release|launch|phase)|in\s+first\s+(?:version|release|launch|phase)|for\s+the\s+first\s+(?:version|release|launch|phase)|at\s+the\s+moment|right\s+now|this\s+time|to\s+start\s+with|initially|yet|please|pls|thanks|thank\s+you|needed|required|necessary|is\s+fine|is\s+ok|as\s+of\s+now|too|also|as\s+well|for\s+the\s+moment|in\s+v1)\b)\s*$/i;
@@ -412,8 +477,52 @@ export function findMoney(s: string): MoneyHit[] {
     const role = trailing ? 'installment' : classifyMonetaryRole(s, text, s.slice(end));
     out.push({ start: m.index, end, text, amount: value, role, hasCurrency: Boolean(cur) || hasRupeeWord, isRange });
   }
+  for (const w of findWordMoney(s)) if (!out.some((o) => w.start < o.end && o.start < w.end)) out.push(w);
+  return out.sort((a, b) => a.start - b.start);
+}
+
+const WORD_NUM: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14,
+  fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const WORD_UNIT = 'one|two|three|four|five|six|seven|eight|nine';
+const WORD_NUM_RE = `(?:half\\s+an?|dedh|dhai|(?:${WORD_UNIT}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\\s-]+(?:${WORD_UNIT}))?)`;
+const WORD_MONEY_RE = new RegExp(`\\b(${WORD_NUM_RE})(\\s+and\\s+(?:a\\s+)?half)?\\s+(thousand|hazaar|lakhs?|lacs?|crores?)(?:\\s?(?:rupees?|rs\\.?|inr)(?![\\p{L}]))?`, 'giu');
+const WORD_MULT: Record<string, number> = { thousand: 1e3, hazaar: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7 };
+
+/** "thirty thousand rupees", "twenty five thousand", "two and a half lakh", "dedh lakh". */
+function findWordMoney(s: string): MoneyHit[] {
+  const out: MoneyHit[] = [];
+  for (const m of s.matchAll(WORD_MONEY_RE)) {
+    const words = m[1]!.toLowerCase().split(/[\s-]+/);
+    let n = 0;
+    if (words[0] === 'dedh') n = 1.5;
+    else if (words[0] === 'dhai') n = 2.5;
+    else if (words[0] === 'half') n = 0.5;
+    else for (const w of words) n += WORD_NUM[w] ?? 0;
+    if (m[2]) n += 0.5;
+    const value = n * (WORD_MULT[m[3]!.toLowerCase()] ?? 1);
+    if (!(value > 0)) continue;
+    const end = m.index + m[0].length;
+    const after = s.slice(end);
+    const hasRupeeWord = /(?:rupees?|rs\.?|inr)\s*$/i.test(m[0]);
+    if (!hasRupeeWord && NOT_MONEY_AFTER_RE.test(after)) continue;
+    const trailing = /^\s?(?:upfront|in\s+advance|advance|deposit)\b/i.test(after);
+    const role = trailing ? 'installment' : classifyMonetaryRole(s, m[0], after);
+    out.push({ start: m.index, end, text: m[0], amount: value, role, hasCurrency: hasRupeeWord, isRange: false });
+  }
   return out;
 }
+
+/** "25k, no wait, actually 30k": when the client corrects themselves between two amounts, the last one stands. */
+const CORRECTION_RE = /\b(?:no\s*,?\s*wait|wait\s*,?\s*no|actually|sorry|i\s+mean|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|no\s+no|rather|change\s+(?:it\s+)?to)\b/i;
+export function lastCorrectedMoney(s: string, hits: MoneyHit[]): MoneyHit | undefined {
+  let chosen: MoneyHit | undefined;
+  for (let i = 1; i < hits.length; i++) if (CORRECTION_RE.test(s.slice(hits[i - 1]!.end, hits[i]!.start))) chosen = hits[i];
+  return chosen;
+}
+/** A clause that opens by taking back what came before ("Actually make it 45k", "no wait, 30k"). */
+export const CORRECTION_LEAD_RE = /^\W*(?:no\s*,?\s*(?:wait|actually|sorry|make|it'?s|i\s+mean)|actually|wait|sorry|i\s+mean|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|rather)\b/i;
 
 /* -------------------------------------------------------------------------------------------- dates */
 
@@ -436,7 +545,7 @@ export function findDates(s: string, now: Date): DateHit[] {
     if (/^(?:the|a|an|per|every|each)\s+(?:second|sec|minute|min|hour|hr|day|week|month|year|night|weekend)s?$/i.test(raw)) continue;
     if (/^(?:last|past|previous)\s|^yesterday$/i.test(raw)) continue;
     if (/^\d\s?d$/i.test(raw)) continue;
-    if (/^(?:\d+|an?|one|two|three)\s*(?:minutes?|mins?|hours?|hrs?|seconds?)\b/i.test(raw)) continue;
+    if (/^(?:(?:in|within|after|for|under|over|every)\s+)?(?:\d+(?:\.\d+)?|an?|one|two|three)\s*(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|ms)\b/i.test(raw)) continue;
     const isRelativeOffset = /^(?:in\s+|within\s+)?(?:\d+|an?|one|two|three|four|five|six|seven|ten|fourteen)\s+(?:days?|weeks?|months?)\b/i.test(raw) || /\bfrom now\b/i.test(raw);
     const certainDay = r.start.isCertain('day') || r.start.isCertain('weekday');
     if (!isRelativeOffset && !certainDay && !r.start.isCertain('month')) continue;
@@ -457,6 +566,80 @@ export function isHandoffClause(s: string): boolean {
 
 /** Wording that ties a date to the launch itself. */
 export const LAUNCH_WORDS_RE = /\b(?:launch(?:ed|ing)?|go[- ]?live|live|deadline|due|deliver(?:y|ed)?|ready|finish(?:ed)?|complete(?:d)?|release|open(?:ing)?|by|before|latest|go\s+with|let'?s\s+(?:go|do)|stick\s+(?:to|with)|final|real|need\s+it|want\s+it|date)\b/i;
+
+/* ------------------------------------------------------------------------------------- speed, options, many answers */
+
+const SPEED_VERB_RE = /\b(?:open|opens|opening|load|loads|loading|loaded|khul\w*|render\w*|respond\w*|responsive|fast|quick\w*|slow)\b/i;
+const SPEED_UNIT_RE = /\b\d+(?:\.\d+)?\s*(?:s|sec|secs|second|seconds|ms|milliseconds?)\b/i;
+const SPEED_NET_RE = /\b(?:[2-5]g|slow\s+(?:internet|network|connection)|low[- ]end\s+(?:phones?|devices?)|cheap\s+phones?)\b/i;
+
+/** "must open in 3 seconds on 4G", "3 second mein khulni chahiye": a performance requirement in the client's own words. */
+export function isSpeedRequirement(s: string): boolean {
+  return SPEED_VERB_RE.test(s) && (SPEED_UNIT_RE.test(s) || SPEED_NET_RE.test(s));
+}
+
+export interface PickOption {
+  value: string;
+  /** ISO day, for date options. */
+  iso?: string;
+}
+
+const OPT_LEAD_VERB = /\b(?:use|using|prefer|want|like|pick|choose|select|go\s+with|going\s+with|need|have|add|include|take|between|launch\s+on|on|from|for|with|be|is|are|do|does|did|should|shall|can|will|would)\s+/gi;
+
+/** The alternatives a sent question offers ("Razorpay or PayU?", "on 3 March or 17 March?"), in the order it gives them; [] unless there are two or more. */
+export function questionOptions(question: string, now: Date): PickOption[] {
+  const text = question.replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!/\bor\b|\//i.test(text)) return [];
+  const dates = findDates(text, now).filter((d) => d.certainDay && !d.isRange && !d.isRelativeOffset);
+  if (dates.length >= 2) return dates.map((d) => ({ value: `${d.text} (${d.iso})`, iso: d.iso }));
+  // The part after the last colon holds the list when there is one: "Which gateway: Razorpay, PayU or Stripe?"
+  let list = text.replace(/[?!.]+$/, '');
+  const colon = list.lastIndexOf(':');
+  if (colon >= 0 && /\bor\b|\//i.test(list.slice(colon + 1))) list = list.slice(colon + 1);
+  const sepAt = list.search(/\s*,\s*|\s+or\s+|\s*\/\s*/i);
+  if (sepAt < 0) return [];
+  let head = list.slice(0, sepAt);
+  const rest = list.slice(sepAt);
+  let cut = 0;
+  for (const m of head.matchAll(OPT_LEAD_VERB)) cut = m.index + m[0].length;
+  head = head.slice(cut).trim();
+  if (cut === 0 && head.split(/\s+/).length > 3) head = head.split(/\s+/).slice(-2).join(' ');
+  const parts = [head, ...rest.split(/\s*,\s*|\s+or\s+|\s*\/\s*/i)];
+  const out: PickOption[] = [];
+  for (const raw of parts) {
+    const v = raw.replace(/^(?:and|or|either|whether|between)\s+/i, '').replace(/^(?:a|an|the|our|your)\s+/i, '').split(/\s+(?:for|in|on|at|as|to|with)\s+/i)[0]!.replace(/[\s,.;:!?-]+$/g, '').trim();
+    if (!v || !/[\p{L}\p{N}]/u.test(v) || v.split(/\s+/).length > 4) continue;
+    out.push({ value: `${v[0]!.toUpperCase()}${v.slice(1)}` });
+  }
+  return out.length >= 2 ? out : [];
+}
+
+const MULTI_AFFIRM = '(?:yes|yeah|yep|yup|ya|haan|han|ok|okay|sure|done|confirmed|locked|agreed|approved|fine|final|finalised|finalized|correct|good|sorted|go\\s+ahead|theek\\s+hai|thik\\s+hai|ho\\s+gaya|great|perfect)';
+const MULTI_DENY = '(?:no|nope|nah|nahi|nahin|skip|drop|not\\s+needed|not\\s+required|cancel)';
+const MULTI_FILL = '(?:to|for|on|and|aur|both|all|the|these|those|are|is|was|were|please|pls|thanks|thank\\s+you|then|so|questions?|ques|que|q|no|number|numbers|nos?|point|points)';
+
+/**
+ * "#2 and #3 yes, locked", "2 & 3 done", "Yes to 1 and 3", "Q2, Q3 confirmed": one line that gives the same answer to
+ * several numbered questions. Returns the question numbers and whether the answer is no; null for anything else
+ * (a line with any other word or amount in it, or a mix of yes and no, is read the ordinary way).
+ */
+export function readManyAnswers(line: string): { numbers: number[]; no: boolean } | null {
+  const t = line.trim();
+  if (!t) return null;
+  const numbers: number[] = [];
+  let rest = t.replace(/(?:\b(?:q|que|ques|question|no\.?|number)\s*\.?\s*|#\s*)?(?<![\d.])(\d{1,2})(?![\d.]*\d|[\p{L}%])/giu, (_m, n: string) => { numbers.push(Number(n)); return ' '; });
+  if (!numbers.length) return null;
+  const yes = new RegExp(`\\b${MULTI_AFFIRM}(?![\\p{L}])`, 'giu');
+  const deny = new RegExp(`\\b${MULTI_DENY}(?![\\p{L}])`, 'giu');
+  const hasYes = new RegExp(`\\b${MULTI_AFFIRM}(?![\\p{L}])`, 'iu').test(rest) || /(?:👍|✅|✔️)/u.test(rest);
+  const hasNo = new RegExp(`\\b${MULTI_DENY}(?![\\p{L}])`, 'iu').test(rest.replace(new RegExp(`\\b(?:no\\.?|number)\\s*$`, 'i'), ''));
+  if (hasYes === hasNo) return null;
+  rest = rest.replace(yes, ' ').replace(deny, ' ').replace(new RegExp(`\\b${MULTI_FILL}(?![\\p{L}])`, 'giu'), ' ').replace(/[\p{Extended_Pictographic}\uFE0F\u200D&+,;:.\-–—/#!()\s]+/gu, '');
+  if (rest) return null;
+  const uniq = [...new Set(numbers)];
+  if (uniq.length < 1 || (uniq.length < 2 && !/^(?:yes|yeah|yep|ok|okay|sure|no|nope)\s+(?:to|for)\b/i.test(t))) return null;
+  return { numbers: uniq, no: hasNo };
+}
 
 /* ------------------------------------------------------------------------------------ engine reading */
 
@@ -488,7 +671,7 @@ export function engineItems(clause: string, now: Date): EngineItem[] {
 
 /* --------------------------------------------------------------------------------------- phrases */
 
-const LEAD_FILLER_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|yes|yeah|yep|yup|ya|haan|sure|please|pls|can\s+you|could\s+you|would\s+you|will\s+you|we\s+(?:want|need|would\s+like|also\s+need|also\s+want)|i\s+(?:want|need|would\s+like)|let'?s|add|include|have|go\s+with|going\s+with|with|just|only|one\s+more\s+thing|forgot\s+to\s+(?:say|mention)|forgot|by\s+the\s+way|another\s+thing|also\s+add|and\s+also)\b[\s,:.-]*)+/i;
+const LEAD_FILLER_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|yes|yeah|yep|yup|ya|haan|sure|please|pls|(?:do\s+)?you\s+(?:want|need)|would\s+you\s+like|(?:should|shall|do)\s+we\s+(?:add|have|include|need)|can\s+you|could\s+you|would\s+you|will\s+you|we\s+(?:want|need|would\s+like|also\s+need|also\s+want)|i\s+(?:want|need|would\s+like)|let'?s|add|include|have|go\s+with|going\s+with|with|just|only|one\s+more\s+thing|forgot\s+to\s+(?:say|mention)|forgot|by\s+the\s+way|another\s+thing|also\s+add|and\s+also)\b[\s,:.-]*)+/i;
 const TRAIL_FILLER_RE = /(?:\s*[,.;!?]+|\s+(?:(?:is|are|will\s+be|would\s+be)\s+(?:fine|ok|okay|good|great|needed|required|necessary|enough|sufficient|perfect|alright|all\s+right)|for\s+now|at\s+launch|please|pls|thanks|thank\s+you|too|also|as\s+well|both|only\s+for\s+now|we\s+forgot\s+to\s+mention\s+it|right\s+now|as\s+of\s+now|in\s+the\s+first\s+(?:version|release|launch)|to\s+start\s+with|initially))+\s*$/i;
 
 /** The client's own words for what they want, without the yes/please/is-fine wrapping. */
@@ -511,10 +694,14 @@ export function capitalise(s: string): string {
 
 /** The item a "later" clause is about: the words around the cue minus the verbs that connect them. */
 export function itemAroundCue(s: string, cue: Range): string {
-  const connectors = /\b(?:is|are|will\s+be|can\s+be|should\s+be|would\s+be|to\s+be|also|can|could|will|should|let'?s|we'?ll|put|move|keep|do|have|leave|push|park|hold|wait|for|till|until|and|only|just|but|so|the|a|an|our|my|that|this|it)\b/gi;
-  const strip = (x: string) => x.replace(connectors, ' ').replace(/[\s,;:.\-–—]+/g, ' ').trim();
-  const left = strip(s.slice(0, cue.start));
+  const connectors = /\b(?:is|are|will\s+be|can\s+be|should\s+be|would\s+be|to\s+be|also|can|could|will|should|let'?s|we'?ll|put|move|keep|do|have|leave|push|park|hold|wait|for|till|until|and|only|just|but|so|the|a|an|our|my|that|this|it|we|i|you|they|shall|may|might|would)\b/gi;
+  const hedgeWords = /\b(?:maybe|perhaps|probably|possibly|shayad|hopefully|ideally|i\s+(?:think|guess|suppose)|not\s+sure)\b/gi;
+  const verbTail = /\s+(?:(?:we|i|you)\s+)?(?:can|will|shall|could|may|might|would|should|'ll)\s+(?:also\s+)?(?:look\s+at|do|add|include|build|think\s+(?:about|of)|consider|revisit|discuss|take\s+up|plan|see|check|review|make|put|handle)\s*$/i;
+  const verbLead = /^\s*(?:let'?s\s+)?(?:revisit|look\s+at|think\s+about|discuss|consider|take\s+up|review)\s+/i;
+  const strip = (x: string) => x.replace(connectors, ' ').replace(hedgeWords, ' ').replace(/[\s,;:.\-–—]+/g, ' ').trim();
+  const dangling = /\s+(?:in|for|by|till|until|from|during|on|at|to|after)\s*$/i;
+  const left = strip(s.slice(0, cue.start).replace(dangling, '').replace(verbTail, '').replace(verbLead, ' '));
   if (left && /[\p{L}\p{N}]/u.test(left)) return left;
-  const right = strip(s.slice(cue.end).replace(/^[\s:,-]+(?:for\s+)?/i, ''));
+  const right = strip(s.slice(cue.end).replace(/^[\s:,-]+(?:for\s+)?/i, '').replace(verbLead, ' '));
   return right;
 }

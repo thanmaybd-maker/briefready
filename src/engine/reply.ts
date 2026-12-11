@@ -14,8 +14,10 @@ import { rebaseDraft } from './draft';
 import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
 import {
   type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
-  inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, itemAroundCue, leadingAffirm, overlapCount,
-  parseLines, readExclusion, readPolarObject, splitFragments, tokens, DELEGATE_RE, LAUNCH_WORDS_RE,
+  inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, isSpeedRequirement, itemAroundCue, lastCorrectedMoney,
+  PENDING_RE, CONSIDER_LATER_RE, HANDOVER_RE, STRICT_LAUNCH_RE,
+  leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
+  CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE,
 } from './reply-read';
 import type {
   ChangeKind, Conversation, DecisionKey, DocText, Draft, EditChoice, Finding, FindingRelation, Label, ReplyAnalysis, ReplyChange,
@@ -81,6 +83,12 @@ interface Cand {
   forLaunchOnly?: boolean;
   /** Numeric or ISO form of a single value, for spotting "same as before". */
   scalar?: string;
+  /** What the clause was before a doubt turned it unclear (an unclear clause that names its own item still answers for itself). */
+  origRole?: Role;
+  /** The item is moved to a later phase, whether or not the client is sure. */
+  phaseLater?: boolean;
+  /** The clause names an item, amount or date of its own, not only a pronoun for the clause beside it. */
+  own?: boolean;
 }
 
 interface Ctx {
@@ -127,17 +135,42 @@ const PROJECT_PRICE: FindingRelation = { polarity: 'include', phase: 'current', 
 const LAUNCH_DATE: FindingRelation = { polarity: 'include', phase: 'current', milestoneRole: 'launch' };
 const INCLUDE: FindingRelation = { polarity: 'include', phase: 'current' };
 
-const REQUEST_VERB_LEAD = /^(?:(?:and|also|oh|plus|one\s+more\s+thing|btw)\b[\s,:-]*)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:also\s+)?)?(?:(?:please|pls)\s+)?(?:add|include|build|make|create|put|need|needs|want|wants|would\s+like|also\s+need|also\s+want|should\s+(?:also\s+)?(?:get|have)|must\s+have|forgot|let'?s\s+add)\b/i;
-const REQUEST_VERB_ANY = /\b(?:(?:also|please|pls)\s+(?:add|include|need|want)|can\s+you\s+(?:please\s+)?(?:also\s+)?add|(?:we|i)\s+(?:also\s+)?(?:need|want)|(?:should|must|needs?\s+to)\s+(?:also\s+)?(?:get|have|see|be\s+able)|(?:we|i)\s+forgot|add(?:ing)?\s+(?:a|an|the|some)\b|(?:and|also)\s+(?:a|an)\b)/i;
+const REQUEST_VERB_LEAD = /^(?:(?:and|also|oh|plus|one\s+more\s+thing|btw|maybe|perhaps|probably|possibly|hmm+|ok(?:ay)?|so|then)\b[\s,:-]*)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:also\s+)?)?(?:(?:please|pls)\s+)?(?:add|include|build|make|create|put|pull|show|display|embed|place|need|needs|want|wants|would\s+like|also\s+need|also\s+want|should\s+(?:also\s+)?(?:get|have)|must\s+have|forgot|let'?s\s+add)\b/i;
+const REQUEST_VERB_ANY = /\b(?:(?:also|please|pls)\s+(?:add|include|need|want)|can\s+you\s+(?:please\s+)?(?:also\s+)?add|(?:we|i)\s+(?:also\s+)?(?:need|want)|(?:should|must|needs?\s+to)\s+(?:also\s+)?(?:get|have|see|be\s+able)|(?:we|i)\s+forgot|add(?:ing)?\s+(?:a|an|the|some)\b|(?:and|also)\s+(?:a|an)\b|(?:we|you|u)\s+(?:should|can|could|must)\s+(?:also\s+)?(?:add|include|put|pull|show|display|embed|place)\b|(?:suggest\w*|says?|said)\s+(?:that\s+)?(?:we\s+)?(?:should\s+)?(?:add|include|put|pull|show|display|embed|place)\b)/i;
 const SUBJECT_LEAD = /^(?:(?:the\s+)?(?:[\w-]+\s+){0,3}?(?:should|must|can|will|need(?:s)?\s+to|want(?:s)?\s+to)\s+(?:also\s+)?(?:get|have|see|be\s+able\s+to|include|show)\s+)/i;
 const SELF_LEAD = /^(?:(?:we|i)\s+(?:will|'ll|shall|can|would)\s+)/i;
 
 /** "Phase 1:", "Stage one -", "V1:", "Launch:" in front of an item: a launch label, not part of the item's name. */
 const LAUNCH_LABEL_RE = /^(?:(?:phase|stage|release|milestone|version)\s*(?:#|no\.?\s*)?(?:1|one|i|a)|v1|mvp|launch|first\s+(?:phase|version|release|launch)|initial\s+(?:version|release|launch))\s*(?:[:\-–—)]+|\.(?=\s))\s*/i;
 
-function valueFrom(fr: Fragment): string {
+/** "put", "pull", "show" … in front of the thing asked for, with any "my cousin says" or "we can" before it. */
+const ADD_LEAD_RE = /^(?:.{0,40}?\b(?:says?|said|suggests?|suggested|thinks?|feels?|told\s+me)\s+(?:that\s+)?)?(?:(?:we|you|u|i)\s+(?:should|can|could|must|will|shall|'ll|would\s+like\s+to|want\s+to|need\s+to)\s+(?:also\s+)?)?(?:(?:also|please|pls|and|then)\s+)*(add|include|put|pull|show|display|embed|place)\s+/i;
+/** What a request is not asking the site for: "show me", "put it live", "add me to the group", "place the order". */
+const NOT_A_FEATURE_RE = /^(?:me|us|you|him|her|them|it|this|that|these|those|everything|all|both|more\s+details|my\s+(?:number|email|name)|ourselves)\b|\bon\s+hold\b|\bin\s+touch\b|^orders?\b(?!\s+(?:form|button|page|tracking|status|history|confirmation|summary|email))/i;
+const NOT_A_FEATURE_SHOW_RE = /^(?:mock-?ups?|prototypes?|samples?|demo|previews?|drafts?|proposal|quote|estimate|progress|updates?)\b/i;
+const DETERMINER_RE = /^(?:(?:a|an|the|some|our|my|your|their|his|her)\s+)/i;
+
+/** The thing an explicit request asks for ("put a sticky bar at the bottom" -> "sticky bar at the bottom"), null when the verb is not a request for it. */
+function addObject(phrase: string): string | null {
+  const m = ADD_LEAD_RE.exec(phrase);
+  const verb = m?.[1]?.toLowerCase();
+  const rest = m ? phrase.slice(m[0].length) : phrase;
+  if (verb && /^(?:pull|place)$/.test(verb) && !DETERMINER_RE.test(rest)) return null;
+  const obj = rest.replace(DETERMINER_RE, '').replace(DETERMINER_RE, '').trim();
+  if (NOT_A_FEATURE_RE.test(obj) || ((verb === 'show' || verb === 'display') && NOT_A_FEATURE_SHOW_RE.test(obj))) return null;
+  return obj;
+}
+
+function valueFrom(fr: Fragment, maxWords = 0): string {
   let t = cleanPhrase(fr.text).replace(LAUNCH_LABEL_RE, '').replace(SUBJECT_LEAD, '').replace(SELF_LEAD, '');
-  t = t.replace(/^(?:(?:a|an|the|some)\s+)/i, '').replace(/[.!?]+$/g, '').trim();
+  const lead = ADD_LEAD_RE.exec(t);
+  if (lead) t = t.slice(lead[0].length);
+  t = t.replace(DETERMINER_RE, '').replace(/[.!?]+$/g, '').trim();
+  if (maxWords > 0) {
+    t = t.split(/,\s+|\s+(?:so\s+that|because|since)\s+/i)[0]!.trim();
+    const w = t.split(/\s+/);
+    if (w.length > maxWords) t = w.slice(0, maxWords).join(' ');
+  }
   return capitalise(t || fr.text.trim());
 }
 
@@ -173,22 +206,30 @@ function dateOptions(review: Review, now: Date): DateOption[] {
 type DateRef =
   | { by: 'other' }
   | { by: 'time'; which: 'earlier' | 'later' }
-  | { by: 'order'; which: 'first' | 'second' | 'third' | 'last' }
+  | { by: 'order'; index: number }
   | { by: 'words'; words: string[] };
 
-const REF_NOUN = '(?:one|date|dates|option|deadline|launch\\s+date)';
-const ORDER_WORDS: Record<string, 'first' | 'second' | 'third' | 'last'> = { first: 'first', '1st': 'first', former: 'first', second: 'second', '2nd': 'second', third: 'third', '3rd': 'third', last: 'last', latter: 'last' };
+const REF_NOUN = '(?:one|date|dates|option|choice|deadline|launch\\s+date)';
+const ORD_INDEX: Record<string, number> = {
+  first: 0, '1st': 0, former: 0, pehla: 0, pehli: 0, pahla: 0, pahli: 0, pehle: 0, pahle: 0,
+  second: 1, '2nd': 1, dusra: 1, doosra: 1, dusri: 1, doosri: 1, dusre: 1, doosre: 1,
+  third: 2, '3rd': 2, teesra: 2, teesri: 2, tisra: 2, fourth: 3, '4th': 3, chautha: 3,
+  last: -1, latter: -1, aakhri: -1, akhri: -1,
+};
+const ORD = Object.keys(ORD_INDEX).join('|');
 const REF_GENERIC = new Set(['date', 'dates', 'one', 'deadline', 'real', 'right', 'correct', 'actual', 'final', 'proper', 'official', 'new', 'old', 'original', 'exact', 'main', 'real', 'true', 'earlier', 'later']);
 const REF_VERB = '(?:go(?:ing)?\\s+with|use|take|pick|choose|select|stick\\s+(?:to|with)|keep|let\'?s\\s+(?:go\\s+with|use|do|take)|we\\s+(?:will|\'ll)\\s+(?:go\\s+with|use)|going\\s+for|go\\s+for)';
 
-/** "the later date", "the second one", "the event date", "go with the Diwali one": which of the open dates the clause points at. */
+/** "the later date", "the second one", "pehla wala", "option 2", "the event date", "go with the Diwali one": which of the alternatives the clause points at. */
 function readDateReference(s: string): DateRef | null {
   const t = s.toLowerCase().replace(/[’‘]/g, "'");
   if (new RegExp(`\\b(?:the\\s+)?other\\s+${REF_NOUN}\\b`).test(t)) return { by: 'other' };
   const time = new RegExp(`\\b(?:the\\s+)?(earlier|earliest|sooner|soonest|later|latest)\\s+${REF_NOUN}\\b|\\b${REF_VERB}\\s+(?:the\\s+)?(earlier|earliest|sooner|soonest|later|latest)\\s*[.!]*$`).exec(t);
   if (time) return { by: 'time', which: /^(?:earlier|earliest|sooner|soonest)$/.test((time[1] ?? time[2])!) ? 'earlier' : 'later' };
-  const order = new RegExp(`\\b(?:the\\s+)?(first|second|third|1st|2nd|3rd|last)\\s+${REF_NOUN}\\b|\\b(?:the\\s+)?(former|latter)\\b`).exec(t);
-  if (order) return { by: 'order', which: ORDER_WORDS[(order[1] ?? order[2])!]! };
+  const order = new RegExp(`\\b(?:the\\s+)?(${ORD})\\s+(?:(?:wala|waala|wali|vala)\\b|${REF_NOUN}\\b)|\\b${REF_VERB}\\s+(?:the\\s+)?(${ORD})\\s*[.!]*$|\\b(?:the\\s+)?(former|latter)\\b`).exec(t);
+  if (order) return { by: 'order', index: ORD_INDEX[(order[1] ?? order[2] ?? order[3])!]! };
+  const num = /\b(?:option|choice|number|no\.?|#)\s*(\d)\b(?!\s*(?:[:.]\s*)?\d)/.exec(t);
+  if (num) return { by: 'order', index: Number(num[1]) - 1 };
   const named = new RegExp(`\\b(?:the|that|this|your|our|my)\\s+((?:[\\p{L}\\p{N}'-]+\\s+){0,3}?)${REF_NOUN}\\b`, 'u').exec(t)
     ?? new RegExp(`\\b${REF_VERB}\\s+(?:the|that|this|your|our|my)\\s+([\\p{L}\\p{N}'-]+(?:\\s+[\\p{L}\\p{N}'-]+)?)\\s*[.!]*$`, 'u').exec(t);
   if (named) {
@@ -205,20 +246,35 @@ function pickDate(ref: DateRef, options: DateOption[]): DateOption | 'ambiguous'
     const sorted = [...options].sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0));
     return ref.which === 'earlier' ? sorted[0]! : sorted[sorted.length - 1]!;
   }
-  if (ref.by === 'order') {
-    const i = ref.which === 'last' ? options.length - 1 : ref.which === 'first' ? 0 : ref.which === 'second' ? 1 : 2;
-    return options[i] ?? 'ambiguous';
-  }
+  if (ref.by === 'order') return options[ref.index < 0 ? options.length - 1 : ref.index] ?? 'ambiguous';
   if (!ref.words.length) return 'ambiguous';
   const hits = options.filter((o) => overlapCount(ref.words, tokens(o.segment)) > 0);
   if (hits.length === 1) return hits[0]!;
   return hits.length > 1 ? 'ambiguous' : null;
 }
 
+/** The index of the option a reference picks among the question's own options; 'ambiguous' when it names none or several. */
+function pickOption(ref: DateRef, opts: { value: string; iso?: string }[]): number | 'ambiguous' | null {
+  if (ref.by === 'other') return 'ambiguous';
+  if (ref.by === 'time') {
+    if (opts.some((o) => !o.iso)) return 'ambiguous';
+    let at = 0;
+    opts.forEach((o, i) => { const better = ref.which === 'earlier' ? o.iso! < opts[at]!.iso! : o.iso! > opts[at]!.iso!; if (better) at = i; });
+    return at;
+  }
+  if (ref.by === 'order') {
+    const i = ref.index < 0 ? opts.length - 1 : ref.index;
+    return i >= 0 && i < opts.length ? i : 'ambiguous';
+  }
+  if (!ref.words.length) return null;
+  const hits = opts.map((o, i) => [i, overlapCount(ref.words, tokens(o.value))] as const).filter(([, n]) => n > 0);
+  return hits.length === 1 ? hits[0]![0] : hits.length > 1 ? 'ambiguous' : null;
+}
+
 /** A clause that only doubts the rest of its sentence ("not final", "I guess"): it carries no answer of its own. */
 const PURE_DOUBT_RE = /^(?:(?:but|and|though)\s+)?(?:not\s+(?:yet\s+)?(?:final(?:i[sz]ed)?|sure|decided|confirmed|fixed)(?:\s+yet)?|tbd|tbc|i\s+(?:think|guess|suppose)|maybe|probably|perhaps|not\s+100%(?:\s+sure)?)[\s.!]*$/i;
 /** "Can you add a blog?" asks for something; "Can we do 15 January?" only proposes it. */
-const REPLY_REQUEST_Q_RE = /^\W*(?:\d+[.)]\s*)?(?:(?:also|and|so|plus|ok(?:ay)?|hi|hey|one\s+more\s+thing)[,\s]+)*(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+)?(?:also\s+)?(?:add|include|make|build|create|put|set\s+up|design|do|give)\b/i;
+const REPLY_REQUEST_Q_RE = /^\W*(?:\d+[.)]\s*)?(?:(?:also|and|so|plus|ok(?:ay)?|hi|hey|one\s+more\s+thing)[,\s]+)*(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+)?(?:also\s+)?(?:add|include|make|build|create|put|pull|show|display|embed|place|set\s+up|design|do|give)\b/i;
 const CONDITION_RE = /\b(?:if|unless|provided\s+that|as\s+long\s+as|only\s+if|in\s+case)\b(?!\s+(?:you|u)\s+(?:can|could|want|like|think|prefer|need|have)\b)(?!\s+any)/i;
 const COULD_RE = /\bcould\s+(?:be|do|go|work|try|consider|have|maybe)\b/i;
 const CHOICE_RE = /\b(?:whichever|either)\b/i;
@@ -239,11 +295,9 @@ function sentenceRanges(text: string, from: number, to: number): Range[] {
 }
 
 /** Why a reply sentence only proposes, doubts or attributes its answer; null when it states it. */
-function sentenceDoubt(text: string, sentences: Range[], i: number, c: Cand): string | null {
+function sentenceDoubt(text: string, sentences: Range[], i: number, c: Cand, hedge: string | null): string | null {
   const sent = text.slice(sentences[i]!.start, sentences[i]!.end).trim();
-  // A doubt elsewhere in the sentence about when ("phase 2, maybe next year") does not undo a deferral.
-  const hedge = c.role === 'defer' ? null : findHedge(sent);
-  if (hedge) return `Tentative wording ("${hedge.text}"), so it is shown but not applied.`;
+  if (hedge) return `Tentative wording ("${hedge}"), so it is shown but not applied.`;
   if (/\?$/.test(sent) && !REPLY_REQUEST_Q_RE.test(sent)) return 'Asked as a question, so it is shown but not applied.';
   const cond = CONDITION_RE.exec(sent);
   if (cond) return `Depends on a condition ("${sent.slice(cond.index, cond.index + 40).split(/[,.;]/)[0]}"), so it is shown but not applied.`;
@@ -258,6 +312,21 @@ function sentenceDoubt(text: string, sentences: Range[], i: number, c: Cand): st
   return null;
 }
 
+/** A yes or no to a sent question, valued with the item the question names; null when the question names none. */
+function answerToQuestion(bound: SentQ, no: boolean, range: Range, ctx: Ctx): Cand | null {
+  const d = questionDecision(bound, 'stored');
+  const items = bound.text ? engineItems(bound.text, ctx.now).filter((i) => i.kind !== 'exclusion') : [];
+  // The thing asked about, not the site it goes on: "Should the site include a blog?" is about the blog.
+  const subject = items.find((i) => i.decision === d && i.decision !== 'deliverable') ?? items.find((i) => i.decision !== 'deliverable') ?? items[0];
+  if (!d || !subject) return null;
+  const value = capitalise(cleanPhrase(subject.text));
+  return {
+    decision: no ? 'exclusions' : subject.decision, role: no ? 'remove' : 'value', value, range, item: value,
+    relation: no ? { polarity: 'exclude', phase: 'current' } : INCLUDE, qid: bound.id,
+    reason: `${no ? 'No' : 'Yes'} to "${bound.text}".`, forLaunchOnly: false, own: true,
+  };
+}
+
 /** Reads one clause into candidates (usually zero or one). `numbered` is the question its line number points at. */
 function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined, ctx: Ctx): Cand[] {
   const s = fr.text;
@@ -270,6 +339,8 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   const bareYes = isBareYes(s);
   const delegating = DELEGATE_RE.test(s);
   if (/^(?:(?:oh|and|so)\s+)?(?:we|i)\s+forgot\b/i.test(s)) return [];
+  // "For the domain question", "Regarding your second point": a lead-in that names the question, not an answer.
+  if (/^\W*(?:(?:and|so|also|now|ok(?:ay)?)\s+)?(?:for|regarding|re|about|on|as\s+for|coming\s+to|with\s+regard\s+to)\s+(?:the\s+|your\s+|that\s+)?(?:[\w-]+\s+){0,3}?(?:question|point|query|part|bit)s?\W*$/i.test(s)) return [];
   if (!bound && !bareYes) {
     const lex = lexicalQuestion(cleanPhrase(s), ctx.qs);
     if (lex) { bound = lex; how = 'lexical'; }
@@ -283,24 +354,60 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     if (how === 'numbered' || (qDecision === d) || (lenient && how === 'lexical')) return bound.id;
     return undefined;
   };
-  const tentative = (c: Cand): Cand => (hedge && c.role !== 'remove' ? { ...c, role: 'unclear', reason: `Tentative wording ("${hedge.text}"), so it is shown but not applied.` } : c);
+  const tentative = (c: Cand): Cand => (hedge && c.role !== 'remove' ? { ...c, origRole: c.role, role: 'unclear', reason: `Tentative wording ("${hedge.text}"), so it is shown but not applied.` } : c);
 
   // A yes or no with no subject of its own takes it from the question it answers.
   if (bareYes || isBareNo(s) || (leadingAffirm(s) && delegating)) {
     if (!bound || how === 'sole' && ctx.qs.length > 1 || delegating) return [];
     if (how === 'lexical') return [];
-    const d = qDecision;
-    const subject = bound.text ? engineItems(bound.text, ctx.now).find((i) => i.kind !== 'exclusion') : undefined;
-    if (!d || !subject) return [];
-    const no = isBareNo(s);
-    const value = capitalise(cleanPhrase(subject.text));
-    return [{
-      decision: no ? 'exclusions' : subject.decision, role: no ? 'remove' : 'value', value, range, item: value,
-      relation: no ? { polarity: 'exclude', phase: 'current' } : INCLUDE, qid: bound.id,
-      reason: `${no ? 'No' : 'Yes'} to "${bound.text}".`, forLaunchOnly: false,
-    }];
+    const one = answerToQuestion(bound, isBareNo(s), range, ctx);
+    return one ? [one] : [];
   }
   if (delegating && !/\d/.test(s)) return [];
+
+  // A pick by position among the options the sent question offered ("the second date", "pehla wala", "option 2").
+  if (!findDates(s, ctx.now).length && !findMoney(s).length) {
+    const ref = readDateReference(s);
+    const withOpts = ref ? ctx.qs.map((q) => ({ q, opts: q.text ? questionOptions(q.text, ctx.now) : [] })).filter((x) => x.opts.length >= 2) : [];
+    const src = withOpts.find((x) => x.q.id === bound?.id) ?? (how !== 'numbered' && withOpts.length === 1 ? withOpts[0] : undefined);
+    const decisionOf = (x: { q: SentQ; opts: { iso?: string }[] }): DecisionKey => (x.opts.every((o) => o.iso) ? 'deadline' : (questionDecision(x.q, 'text') ?? 'features'));
+    if (ref && !src && withOpts.length > 1 && how !== 'numbered' && (ref.by === 'order' || ref.by === 'time') && dateOptions(ctx.review, ctx.now).length < 2) {
+      const cleaned = capitalise(cleanPhrase(s).replace(/[.!?]+$/g, ''));
+      return [{
+        decision: decisionOf(withOpts[0]!), role: 'unclear', value: cleaned, range, item: tokens(cleaned).join(' '), relation: INCLUDE, own: true,
+        reason: `"${cleaned}" could point at the options of more than one question, so it is shown but not applied.`,
+      }];
+    }
+    if (ref && src) {
+      const dated = src.opts.every((o) => o.iso);
+      const decision = decisionOf(src);
+      const at = pickOption(ref, src.opts);
+      const cleaned = capitalise(cleanPhrase(s).replace(/[.!?]+$/g, ''));
+      if (!line.labelDecision || line.labelDecision === decision) {
+        if (typeof at !== 'number' || decision === 'budget' || decision === 'exclusions' || (decision === 'deadline' && !dated)) {
+          if (at !== null || ref.by !== 'words') {
+            return [{
+              decision, role: 'unclear', value: cleaned, range, item: decision === 'deadline' ? 'deadline' : tokens(cleaned).join(' '), relation: dated ? LAUNCH_DATE : INCLUDE,
+              qid: src.q.id, reason: `"${cleaned}" points at one of the ${src.opts.length} options in "${src.q.text}", but not clearly which.`, own: true,
+            }];
+          }
+        } else {
+          const opt = src.opts[at]!;
+          return [tentative({
+            decision, role: 'value', value: opt.value, range, item: dated ? 'deadline' : tokens(opt.value).join(' '), relation: dated ? LAUNCH_DATE : INCLUDE,
+            ...(opt.iso ? { scalar: opt.iso } : {}), qid: src.q.id, own: true,
+            reason: `The client picks "${opt.value}" by position ("${cleaned}") among the options in "${src.q.text}".`,
+          })];
+        }
+      }
+    }
+  }
+
+  // A reply about speed in its own words is acceptance, whatever else is open.
+  if (isSpeedRequirement(s) && (want === undefined || want === 'acceptance')) {
+    const value = capitalise(cleanPhrase(s).replace(/[.!?]+$/g, ''));
+    return [tentative({ decision: 'acceptance', role: 'value', value, range, item: tokens(value).join(' '), relation: INCLUDE, reason: 'The client states how fast the site must be.', qid: qidFor('acceptance', true), own: true })];
+  }
 
   // A pick by reference ("go with the event date", "the later date", "the second one") among dates the request left open.
   if (!findDates(s, ctx.now).length && !findMoney(s).length && (want === undefined || want === 'deadline')) {
@@ -323,7 +430,8 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   }
 
   // Money
-  const money = findMoney(s).find((m) => m.role === 'project_price' || want === 'budget' || /^\s*$/.test(s.replace(m.text, '').replace(/[\s.,!:-]|(?:total|only|approx|about|around|budget|is|of|rs|inr)\b/gi, '')));
+  const moneyHits = findMoney(s);
+  const money = lastCorrectedMoney(s, moneyHits) ?? moneyHits.find((m) => m.role === 'project_price' || want === 'budget' || /^\s*$/.test(s.replace(m.text, '').replace(/[\s.,!:-]|(?:total|only|approx|about|around|budget|is|of|rs|inr)\b/gi, '')));
   if (money && !(money.role === 'turnover' || money.role === 'installment' || money.role === 'operating_cost')) {
     const approx = isApproximateMoney(s) || money.isRange;
     const c: Cand = {
@@ -337,8 +445,11 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   // Dates
   const date = findDates(s, ctx.now)[0];
   if (date) {
-    if (isHandoffClause(s) || /\b(?:photos?|images?|logos?|copy|content|text|footage|videos?)\b/i.test(s) && !LAUNCH_WORDS_RE.test(s)) {
-      const d: DecisionKey = /\b(?:photos?|images?|logos?|footage|videos?|brand)\b/i.test(s) ? 'assets' : 'content';
+    if (isHandoffClause(s) || (HANDOVER_RE.test(s) && !STRICT_LAUNCH_RE.test(s)) || /\b(?:photos?|images?|logos?|copy|content|text|footage|videos?)\b/i.test(s) && !LAUNCH_WORDS_RE.test(s)) {
+      const photo = /\b(?:photos?|images?|pics?|pictures?|shots?|logos?|footage|videos?|brand|banners?)\b/i;
+      const sent = sentenceRanges(ctx.text, line.bodyStart, line.end).find((x) => fr.start >= x.start && fr.start < x.end);
+      const d: DecisionKey = qDecision === 'assets' || qDecision === 'content' ? qDecision
+        : photo.test(s) || (sent ? photo.test(ctx.text.slice(sent.start, sent.end)) : false) ? 'assets' : 'content';
       return [tentative({ decision: d, role: 'value', value: valueFrom(fr), range, item: tokens(s).join(' '), relation: INCLUDE, reason: 'The client says when they will hand this over.', qid: qidFor(d, true) })];
     }
     if (want === 'deadline' || LAUNCH_WORDS_RE.test(s) || tokens(s.replace(date.text, '')).length <= 1) {
@@ -380,17 +491,23 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
 
   // Later
   const later = findLaterCue(s);
-  if (later && !later.conditional && !later.timing) {
+  // "A recipe blog we could consider next year": a time word next to a feature is when the feature comes, not the launch.
+  const itemLater = Boolean(later && later.timing && !later.conditional && !STRICT_LAUNCH_RE.test(s)
+    && engineItems(s, ctx.now).some((i) => i.kind !== 'exclusion' && ['features', 'pages', 'integrations'].includes(i.decision)));
+  if (later && !later.conditional && (!later.timing || itemLater)) {
     const around = itemAroundCue(s, later);
     const items = engineItems(around || s, ctx.now).filter((i) => i.kind !== 'exclusion');
     const eng = items[0];
-    const item = capitalise(cleanPhrase(eng && around ? around : around || (bound?.text ? (engineItems(bound.text, ctx.now)[0]?.text ?? '') : '')));
+    // "4. Not now" to "Do you want a wishlist?": the deferred thing is the item the question names, not the question.
+    const asked = bound?.text ? engineItems(bound.text, ctx.now).filter((i) => i.kind !== 'exclusion') : [];
+    const askedItem = asked.find((i) => ['features', 'pages', 'integrations'].includes(i.decision)) ?? asked[0];
+    const item = capitalise(cleanPhrase(eng && around ? around : around || (askedItem ? askedItem.value : '')).replace(/^(?:a|an|the)\s+(?=\S)/i, ''));
     if (item && /[\p{L}]/u.test(item)) {
       const d: DecisionKey = eng && ['deliverable', 'pages', 'features', 'integrations'].includes(eng.decision) ? eng.decision
         : qDecision && ['deliverable', 'pages', 'features', 'integrations'].includes(qDecision) ? qDecision : 'features';
       const c: Cand = {
         decision: d, role: 'defer', value: item, range, item, relation: { polarity: 'include', phase: 'later' },
-        reason: `The client moves "${item}" to a later phase.`, qid: qidFor(d, true),
+        reason: `The client moves "${item}" to a later phase.`, qid: qidFor(d, true), phaseLater: true, own: true,
       };
       return [tentative(c)];
     }
@@ -405,9 +522,10 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     for (const p of pieces) {
       const ei = engineItems(p.text, ctx.now)[0];
       const d: DecisionKey = ei && ei.decision !== 'exclusions' ? ei.decision : 'features';
-      const value = valueFrom(p);
+      if (addObject(cleanPhrase(p.text)) === null) continue;
+      const value = valueFrom(p, 9);
       if (!/[\p{L}]/u.test(value) || tokens(value).length === 0) continue;
-      out.push(tentative({ decision: d, role: 'add', value, range: { start: p.start, end: p.end }, item: tokens(value).join(' '), relation: INCLUDE, reason: `The client asks for "${value}", which the request did not mention.` }));
+      out.push(tentative({ decision: d, role: 'add', value, range: { start: p.start, end: p.end }, item: value, relation: INCLUDE, own: true, reason: `The client asks for "${value}", which the request did not mention.` }));
     }
     if (out.length) return out;
   }
@@ -591,23 +709,77 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       unmatched.push(spanOf(doc, replyText, { start: line.start, end: line.end }));
       continue;
     }
-    const lineCands: { cand: Cand; frag: Fragment }[] = [];
-    let pending: Fragment | null = null;
-    for (const fr of frags) {
-      const cands = readFragment(fr, line, numbered, ctx);
-      if (cands.length) { for (const cand of cands) lineCands.push({ cand, frag: fr }); pending = null; continue; }
-      pending = fr;
-      unmatched.push(spanOf(doc, replyText, fr));
+    let lineCands: { cand: Cand; frag: Fragment }[] = [];
+    // "#2 and #3 yes, locked": one line, the same answer to each question it names.
+    const many = readManyAnswers(replyText.slice(line.contentStart, line.end));
+    if (many && many.numbers.every((n) => n >= 1 && n <= qs.length)) {
+      const whole: Fragment = { start: line.contentStart, end: line.end, text: replyText.slice(line.contentStart, line.end) };
+      const cands = many.numbers.map((n) => answerToQuestion(qs[n - 1]!, many.no, whole, ctx)).filter((c): c is Cand => c !== null);
+      if (cands.length) lineCands = cands.map((cand) => ({ cand, frag: whole }));
     }
-    void pending;
+    const fragInfo: { frag: Fragment; cands: Cand[] }[] = [];
+    if (!lineCands.length) {
+      for (const fr of frags) {
+        const cands = readFragment(fr, line, numbered, ctx);
+        fragInfo.push({ frag: fr, cands });
+        if (cands.length) { for (const cand of cands) lineCands.push({ cand, frag: fr }); continue; }
+        unmatched.push(spanOf(doc, replyText, fr));
+      }
+    }
     // Doubt is read per sentence, not per clause: "1. 15 January, I guess", "Budget could be 50k", "Add a blog if
     // time permits", "My brother says budget is 80k", "Don't want the gallery. Actually maybe keep it." (critic review).
+    // A hedge in another clause of the sentence doubts this clause only when that clause answers nothing of its own:
+    // "Keep it English only, Kannada maybe next Ugadi" keeps the English and doubts the Kannada.
     const sentences = sentenceRanges(replyText, line.bodyStart, line.end);
+    const carriesAnswer = (fi: { frag: Fragment; cands: Cand[] }): boolean => fi.cands.length > 0 && (
+      fi.cands.some((c) => c.own || ['add', 'remove', 'defer'].includes(c.origRole ?? c.role))
+      || engineItems(fi.frag.text, now).some((i) => i.kind !== 'exclusion') || findDates(fi.frag.text, now).length > 0 || findMoney(fi.frag.text).length > 0);
     for (const lc of lineCands) {
       if (lc.cand.role === 'unclear') continue;
       const si = sentences.findIndex((r) => lc.frag.start >= r.start && lc.frag.start < r.end);
-      const why = si >= 0 ? sentenceDoubt(replyText, sentences, si, lc.cand) : null;
-      if (why) lc.cand = { ...lc.cand, role: 'unclear', reason: why };
+      let hedge: string | null = null;
+      if (si >= 0 && lc.cand.role !== 'defer') {
+        // A doubt elsewhere in the sentence about when ("phase 2, maybe next year") does not undo a deferral.
+        const inSentence = fragInfo.filter((fi) => fi.frag.start >= sentences[si]!.start && fi.frag.start < sentences[si]!.end);
+        const hedged = inSentence.filter((fi) => findHedge(fi.frag.text));
+        if (hedged.length) {
+          // A second amount or date for a single-valued decision is a rival answer, not a separate one: "40k, maybe 45k" doubts both.
+          const rival = (fi: { cands: Cand[] }) => SINGLE_VALUED.includes(lc.cand.decision) && fi.cands.some((c) => c.decision === lc.cand.decision);
+          const doubting = hedged.find((fi) => fi.frag === lc.frag || !carriesAnswer(fi) || rival(fi));
+          if (doubting) hedge = findHedge(doubting.frag.text)!.text;
+        } else {
+          const h = findHedge(replyText.slice(sentences[si]!.start, sentences[si]!.end).trim());
+          if (h) hedge = h.text;
+        }
+      }
+      let why = si >= 0 ? sentenceDoubt(replyText, sentences, si, lc.cand, hedge) : null;
+      // "Gift vouchers we can think about after Diwali": later, and only to be considered. Read in the clause itself:
+      // "Need it live before 1 Feb, Hindi baad mein dekhenge" keeps the date (cross-model read-back, re-score).
+      const consider = !why && lc.cand.role !== 'remove' ? CONSIDER_LATER_RE.exec(lc.frag.text) : null;
+      if (consider) why = lc.cand.role === 'defer' ? `Only to be considered later ("${consider[0]}"), so it is shown as later but not confirmed.`
+        : `Only being considered ("${consider[0]}"), so it is shown but not applied.`;
+      // "Banner photos are shot, but the logo hasn't been sent yet", "Domain abhi tak book nahi hua": a status that is
+      // still pending answers nothing yet. It doubts its own clause, and a clause of the same sentence about the same
+      // decision; "Budget 50k, but the domain isn't booked yet" keeps the budget (cross-model read-back).
+      if (!why && si >= 0 && !['remove', 'defer'].includes(lc.cand.role)) {
+        const own = PENDING_RE.exec(lc.frag.text);
+        const pendingFrag = own ? null : fragInfo.find((fi) => fi.frag !== lc.frag && fi.frag.start >= sentences[si]!.start && fi.frag.start < sentences[si]!.end
+          && PENDING_RE.test(fi.frag.text) && (fi.cands.length === 0 || fi.cands.some((x) => x.decision === lc.cand.decision)));
+        const p = own ?? (pendingFrag ? PENDING_RE.exec(pendingFrag.frag.text) : null);
+        if (p) why = `Still pending ("${p[0]}"), so it is shown but not applied.`;
+      }
+      if (why) lc.cand = { ...lc.cand, origRole: lc.cand.role, role: 'unclear', reason: why };
+    }
+    // "budget is 40k. Actually make it 45k": a clause that opens by taking back the one before settles on the later amount.
+    for (let j = 1; j < lineCands.length; j++) {
+      const later = lineCands[j]!;
+      if (later.cand.role === 'unclear' || !SINGLE_VALUED.includes(later.cand.decision) || !CORRECTION_LEAD_RE.test(later.frag.text)) continue;
+      for (let i = 0; i < j; i++) {
+        const earlier = lineCands[i]!;
+        if (earlier.cand.decision === later.cand.decision && earlier.frag !== later.frag && earlier.cand.role !== 'unclear') {
+          earlier.cand = { ...earlier.cand, origRole: earlier.cand.role, role: 'unclear', reason: "The client corrects this in the next words, so it is shown but not applied." };
+        }
+      }
     }
     // One change per decision and quote; two readings of the same decision on one line merge into the first.
     for (const { cand } of lineCands) {
@@ -627,7 +799,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       const after: ReplyChange['after'] = {
         value: cand.value,
         label: unclear ? 'unclear' : 'confirmed',
-        ...(kind === 'defers' ? { phase: 'later' as const } : {}),
+        ...(kind === 'defers' || (unclear && cand.phaseLater) ? { phase: 'later' as const } : {}),
       };
       let change: ReplyChange = {
         id, decision: cand.decision, kind, before: beforeOf(review, draft, cand.decision), after, quotes: [quote],
@@ -653,6 +825,7 @@ function relationFor(ch: ReplyChange): FindingRelation {
   if (ch.decision === 'deadline') return LAUNCH_DATE;
   if (ch.decision === 'budget') return PROJECT_PRICE;
   if (ch.kind === 'removes') return { polarity: 'exclude', phase: 'current' };
+  if (ch.kind === 'unclear' && ch.after.phase === 'later') return { polarity: 'include', phase: 'later' };
   const evidence = /\b(?:payments?|checkout|gateway|upi|cards?)\b/i.test(ch.after.value ?? '') && ch.decision === 'features' ? { userPaymentEvidence: true } : {};
   if (ch.kind === 'defers') return { polarity: 'include', phase: 'later', ...evidence };
   return { ...INCLUDE, ...evidence };
