@@ -33,9 +33,15 @@ export function ScopeHistory({ appliedReplies, draft }: ScopeHistoryProps) {
                   {reply.summaries.map((s) => (
                     <li key={s.id} className="scope-history__item">
                       <strong>{META[s.decision].title}:</strong>{' '}
-                      <span>{s.beforeValue ?? TO_BE_CONFIRMED}</span>
-                      {' → '}
-                      <span>{s.afterValue ?? TO_BE_CONFIRMED}</span>
+                      {s.kind === 'defers' ? (
+                        <span>Moved &ldquo;{s.afterValue ?? TO_BE_CONFIRMED}&rdquo; to Later (phase 2)</span>
+                      ) : (
+                        <>
+                          <span>{s.beforeValue ?? TO_BE_CONFIRMED}</span>
+                          {' → '}
+                          <span>{s.afterValue ?? TO_BE_CONFIRMED}</span>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>

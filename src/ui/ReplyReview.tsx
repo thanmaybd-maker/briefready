@@ -7,6 +7,7 @@ import {
   type EditChoice,
   type ReplyAnalysis,
   type ReplyChange,
+  type SourceSpan,
 } from '../engine';
 import type { StoredAppliedReply } from '../utils/storage';
 import { buildDocumentRuns, type DocumentSpanInput } from '../utils/ledgerRuns';
@@ -47,6 +48,17 @@ function spanLabelForKind(kind: ChangeKind): DocumentSpanInput['label'] {
   if (kind === 'resolves' || kind === 'changes') return 'conflict';
   if (kind === 'unclear') return 'unclear';
   return 'confirmed';
+}
+
+function relevantRequestQuotes(c: ReplyChange): SourceSpan[] {
+  const req = c.before.quotes.filter((q) => q.doc === 'request');
+  if (c.kind !== 'defers') return req;
+  const words = (c.after.value ?? '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3);
+  if (words.length === 0) return [];
+  return req.filter((q) => words.some((w) => q.text.toLowerCase().includes(w)));
 }
 
 export function ReplyReview({
@@ -122,8 +134,7 @@ export function ReplyReview({
   const requestSpanInputs = useMemo<DocumentSpanInput[]>(() => {
     const out: DocumentSpanInput[] = [];
     for (const c of analysis.changes) {
-      for (const q of c.before.quotes) {
-        if (q.doc !== 'request') continue;
+      for (const q of relevantRequestQuotes(c)) {
         out.push({
           itemId: c.id,
           start: q.start,
@@ -232,7 +243,10 @@ export function ReplyReview({
             ) : (
               earlier.summaries.map((s) => (
                 <li key={s.id}>
-                  <strong>{META[s.decision].title}:</strong> {s.beforeValue ?? TO_BE_CONFIRMED} → {s.afterValue ?? TO_BE_CONFIRMED}
+                  <strong>{META[s.decision].title}:</strong>{' '}
+                  {s.kind === 'defers'
+                    ? `Moved “${s.afterValue ?? TO_BE_CONFIRMED}” to Later (phase 2)`
+                    : `${s.beforeValue ?? TO_BE_CONFIRMED} → ${s.afterValue ?? TO_BE_CONFIRMED}`}
                 </li>
               ))
             )}
@@ -397,7 +411,8 @@ export function ReplyReview({
                   const isSelected = activeChangeId === c.id;
                   const choice = choices[c.id] ?? 'keep-mine';
                   const chip = statusChipText(c, questionNumById);
-                  const reqQuote = c.before.quotes.find((q) => q.doc === 'request');
+                  const reqQuotes = relevantRequestQuotes(c);
+                  const reqQuote = reqQuotes[0];
                   const repQuote = c.quotes[0];
 
                   return (
@@ -424,20 +439,30 @@ export function ReplyReview({
                         <span className={`reply-kind-chip reply-kind-chip--${c.kind}`}>{chip}</span>
                       </div>
 
-                      <div className="reply-change-diff">
-                        <span className="reply-change-diff__before">
-                          <span className="reply-change-diff__label">Before:</span>{' '}
-                          {c.before.value ?? TO_BE_CONFIRMED}
-                        </span>
-                        <span className="reply-change-diff__arrow" aria-hidden="true">→</span>
-                        <span className="reply-change-diff__after">
-                          <span className="reply-change-diff__label">After:</span>{' '}
-                          {c.after.value ?? TO_BE_CONFIRMED}
-                          {c.after.phase === 'later' ? (
+                      {c.kind === 'defers' ? (
+                        <div className="reply-change-diff reply-change-diff--defer">
+                          <span className="reply-change-diff__after">
+                            <span className="reply-change-diff__label">Move to later:</span>{' '}
+                            {c.after.value ?? TO_BE_CONFIRMED}
                             <span className="tag-inline">Later (phase 2)</span>
-                          ) : null}
-                        </span>
-                      </div>
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="reply-change-diff">
+                          <span className="reply-change-diff__before">
+                            <span className="reply-change-diff__label">Before:</span>{' '}
+                            {c.before.value ?? TO_BE_CONFIRMED}
+                          </span>
+                          <span className="reply-change-diff__arrow" aria-hidden="true">→</span>
+                          <span className="reply-change-diff__after">
+                            <span className="reply-change-diff__label">After:</span>{' '}
+                            {c.after.value ?? TO_BE_CONFIRMED}
+                            {c.after.phase === 'later' ? (
+                              <span className="tag-inline">Later (phase 2)</span>
+                            ) : null}
+                          </span>
+                        </div>
+                      )}
 
                       <p className="reply-change-card__reason">{c.reason}</p>
 
@@ -453,18 +478,16 @@ export function ReplyReview({
                               “{q.text}” (in reply)
                             </button>
                           ))}
-                          {c.before.quotes
-                            .filter((q) => q.doc === 'request')
-                            .map((q) => (
-                              <button
-                                key={`req-${q.start}-${q.end}`}
-                                type="button"
-                                className="quote-pill-btn"
-                                onClick={() => highlightInColumn('request', c.id, q.start, q.end)}
-                              >
-                                “{q.text}” (in request)
-                              </button>
-                            ))}
+                          {reqQuotes.map((q) => (
+                            <button
+                              key={`req-${q.start}-${q.end}`}
+                              type="button"
+                              className="quote-pill-btn"
+                              onClick={() => highlightInColumn('request', c.id, q.start, q.end)}
+                            >
+                              “{q.text}” (in request)
+                            </button>
+                          ))}
                         </div>
                       ) : null}
 

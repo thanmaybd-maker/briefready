@@ -2,11 +2,12 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { cleanup, render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { analyze, analyzeReply, createDraft, recordSentQuestions, type Review } from '../engine';
+import { analyze, analyzeReply, createDraft, recordSentQuestions, type ReplyAnalysis, type Review } from '../engine';
 import { MOCK_REPLY, MOCK_REQUEST, mockReplyScenario } from '../engine/__fixtures__/reply-mock';
 import { App } from './App';
 import { ProofLedger } from './ProofLedger';
 import { ReplyReview } from './ReplyReview';
+import { ScopeHistory } from './ScopeHistory';
 import { appReducer, deriveReview, INITIAL_STATE } from './state';
 
 function cloneJson<T>(v: T): T {
@@ -337,5 +338,79 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
     expect(onApply).toHaveBeenCalledTimes(1);
     expect(onApply.mock.calls[0]![0]).toEqual([confirmed!.id]);
     expect(onApply.mock.calls[0]![0]).not.toContain(unclear!.id);
+  });
+
+  it('B3: Moves-to-later card and ScopeHistory show only the item and Later (phase 2), never unrelated launch Before values', () => {
+    const scenario = mockReplyScenario();
+    const deferOnly: ReplyAnalysis = {
+      replyIndex: 1,
+      text: '2B',
+      unmatched: [],
+      stillOpenQuestionIds: [],
+      changes: [
+        {
+          id: 'reply-1:features:0-2',
+          decision: 'features',
+          kind: 'defers',
+          before: {
+            value: 'Menu; Online cake orders',
+            label: 'confirmed',
+            findingIds: ['f-1'],
+            quotes: [],
+          },
+          after: { value: 'Blog', label: 'confirmed', phase: 'later' },
+          quotes: [{ doc: 'reply-1', start: 0, end: 2, text: '2B' }],
+          reason: 'Moves Blog to Later (phase 2).',
+          touchesEditedField: false,
+          defaultAccept: true,
+        },
+      ],
+    };
+
+    render(
+      <ReplyReview
+        requestText={MOCK_REQUEST}
+        draft={scenario.draft}
+        analysis={deferOnly}
+        appliedReplies={[]}
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const card = document.querySelector('.reply-change-card--defers') as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(card.textContent).toContain('Blog');
+    expect(card.textContent).toContain('Later (phase 2)');
+    expect(card.textContent).not.toContain('Menu; Online cake orders');
+    expect(card.textContent).not.toContain('Before:');
+
+    cleanup();
+    render(
+      <ScopeHistory
+        draft={scenario.draft}
+        appliedReplies={[
+          {
+            replyIndex: 1,
+            analysis: deferOnly,
+            acceptedIds: ['reply-1:features:0-2'],
+            choices: {},
+            changedDecisions: ['features'],
+            summaries: [
+              {
+                id: 'reply-1:features:0-2',
+                decision: 'features',
+                kind: 'defers',
+                beforeValue: 'Menu; Online cake orders',
+                afterValue: 'Blog',
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    const history = document.querySelector('.scope-history') as HTMLElement;
+    expect(history.textContent).toContain('Moved “Blog” to Later (phase 2)');
+    expect(history.textContent).not.toContain('Menu; Online cake orders');
   });
 });

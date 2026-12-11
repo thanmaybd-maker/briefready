@@ -56,6 +56,13 @@ test('a reply in the message\'s own "1A, 2C" format merges', async ({ page, cont
   await expect(changes.getByRole('button', { name: `“${blogPick}” (in reply)` }).first()).toBeVisible();
   await expect(changes.getByText(new RegExp(`picks [A-H] for question ${blog.n}: "Later, after launch"`)).first()).toBeVisible();
 
+  // B3: Moves-to-later card shows only the deferred item and its new phase, never existing launch features.
+  const deferCard = changes.locator('.reply-change-card--defers');
+  await expect(deferCard).toContainText(/Blog/i);
+  await expect(deferCard).toContainText('Later (phase 2)');
+  await expect(deferCard).not.toContainText(/Online cake orders/i);
+  await expect(deferCard).not.toContainText('Before:');
+
   // "Please quote first" keeps the budget open: shown, not ticked.
   await page.getByRole('button', { name: /Apply 2 changes/i }).click();
   await expect(page.getByText('Brief updated from reply 1')).toBeVisible();
