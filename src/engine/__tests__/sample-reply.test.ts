@@ -90,3 +90,46 @@ describe('sampleReply', () => {
     expect(sampleReply(conv, review, none, { now: NOW })).toBeNull();
   });
 });
+
+describe('sampleReply, critic audit C1 and C8', () => {
+  it('picks one of the client\'s own dates for a "which date" question instead of inventing one', () => {
+    const { conv, review, draft } = sent('Need a website for my dental clinic. Launch on 10 Jan or 25 Jan. Budget 50k. No blog.');
+    const text = sampleReply(conv, review, draft, { now: NOW })!;
+    expect(text).toBeTruthy();
+    expect(text).not.toMatch(/22 December/);
+    const a = analyzeReply(conv, review, draft, text, { now: NOW });
+    const deadline = a.changes.find((c) => c.decision === 'deadline');
+    if (deadline) expect(deadline.after?.value ?? '').toMatch(/10 Jan|25 Jan/);
+  });
+
+  it('works when the sent message was not recorded with its options: it types the option instead of a letter', () => {
+    const request = 'Need a 5 page website for my boutique in Jaipur. Budget is 40k. No blog. Launch by 25 January please.';
+    const review = analyze(request, { now: NOW });
+    const draft = recordSentQuestions(createDraft(review));
+    const conv = { request, replies: [] };
+    const text = sampleReply(conv, review, draft, { now: NOW });
+    expect(text).toBeTruthy();
+    expect(text).not.toMatch(/^\d+[A-Z]$/m);
+    const a = analyzeReply(conv, review, draft, text!, { now: NOW });
+    expect(a.changes.length).toBeGreaterThanOrEqual(1);
+    expect(a.changes.every((c) => APPLIES.has(c.kind))).toBe(true);
+    expect(a.unmatched).toEqual([]);
+  });
+});
+
+describe('presetReplies, critic audit C10', () => {
+  it('a logo-source question quoting "clean" or "simple" gets source options, not style options', () => {
+    const opts = presetReplies({ decision: 'assets', text: 'You wrote "a clean simple logo". Who will provide the logo and images, and when?' });
+    expect(opts.join(' ')).toMatch(/logo|stock/i);
+    expect(opts.join(' ')).not.toMatch(/white space|colourful/i);
+  });
+
+  it('a "what does that look like" question still gets style options', () => {
+    const opts = presetReplies({ decision: 'assets', text: 'You wrote "modern". What does that look like to you? Please share two or three websites you like.' });
+    expect(opts.join(' ')).toMatch(/white space|colourful/i);
+  });
+
+  it('curly quotes give the client\'s own alternatives too', () => {
+    expect(presetReplies({ decision: 'deadline', text: 'You mentioned “10 Jan” and “25 Jan”. Which date is the real deadline?' }).slice(0, 2)).toEqual(['10 Jan', '25 Jan']);
+  });
+});

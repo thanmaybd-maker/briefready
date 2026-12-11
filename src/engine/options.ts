@@ -53,9 +53,19 @@ const BY_DECISION: Partial<Record<DecisionKey, readonly string[]>> = {
   acceptance: ['I approve it in writing at the end', 'Two rounds of changes, then sign-off', 'I review a preview link'],
   exclusions: ['Nothing else for now', 'I will list what is not included', 'Not sure yet'],
 };
-const STYLE_WORD = /\b(?:modern|clean|minimal\w*|sleek|simple|premium|luxur\w*|elegant|fun|playful|bold|professional|corporate|fresh|contemporary)\b/i;
+/**
+ * Style options only when the question asks what a look means. The client's quoted words do not count: "Who will provide
+ * the logo?" after quoting "a clean simple logo" still asks for sources (critic audit C10).
+ */
+const STYLE_ASK = /\blooks?\s+like\b|\b(?:style|feel|vibe|aesthetic)\b/i;
+const withoutQuotes = (t: string) => t.replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d/g, ' ');
 const ASSETS_STYLE = ['Clean and minimal, lots of white space', 'Bold and colourful', 'I will send 2–3 sites I like'];
 const ASSETS_SOURCE = ['I will send my logo, photos and colours', 'Please create the logo and photos', 'Use stock images for now'];
+
+/** "You mentioned "10 Jan" and "25 Jan". Which date is the real deadline?": its options are the client's own. */
+export function isWhichOneQuestion(text: string): boolean {
+  return WHICH_ONE_RE.test(text);
+}
 
 /** A question about one item's place in the scope: at launch, later, or not at all; needed or not; include or drop. */
 export function isItemQuestion(text: string): boolean {
@@ -66,7 +76,7 @@ export function isItemQuestion(text: string): boolean {
 function quotedAlternatives(text: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
-  for (const m of text.matchAll(/"([^"\n]{1,60})"/g)) {
+  for (const m of text.matchAll(/["\u201c]([^"\u201d\n]{1,60})["\u201d]/g)) {
     const t = m[1]!.trim();
     if (t && !seen.has(t.toLowerCase())) {
       seen.add(t.toLowerCase());
@@ -91,7 +101,7 @@ export function presetReplies(q: QuestionLike): string[] {
     return alts.length >= 2 ? [...alts, q.decision === 'deadline' ? 'Not sure yet' : 'Not sure, please recommend'] : [];
   }
   if (OPEN_FORM_RE.test(t) || !q.decision) return [];
-  if (q.decision === 'assets') return [...(STYLE_WORD.test(t) ? ASSETS_STYLE : ASSETS_SOURCE)];
+  if (q.decision === 'assets') return [...(STYLE_ASK.test(withoutQuotes(t)) ? ASSETS_STYLE : ASSETS_SOURCE)];
   return [...(BY_DECISION[q.decision] ?? [])];
 }
 
