@@ -12,6 +12,9 @@ BriefReady by Thanmay BD is a free browser-only web tool for freelancers and sma
 - Walks through open questions one at a time (guided review), with local example answers and Gemini suggestions. Nothing Gemini suggests is saved or marked Confirmed unless a person chooses it, and a Gemini finding is shown only when its quote occurs in the request word for word.
 - Runs on-device models with every review (public ONNX models from Hugging Face, loaded while the person types, run in a Web Worker). They only add suggestions for a person to accept; they never confirm anything on their own.
 - Shows one plain page with the brief, Copy brief, Copy as AI prompt (a build prompt for AI app builders), and the open points, which can be answered one by one or settled with Let AI decide (marked for checking, with Undo).
+- Merges the client's reply (Round 3): paste what the client wrote back and BriefReady lists what the reply answers, changes, adds, removes or defers, each quoting the reply word for word. Answers the client only hedged, asked back, made conditional or attributed to someone else are shown but not applied, and nothing changes until a person accepts it.
+- Separates launch scope from later phases (Round 3): items the client puts in "phase 2", "after launch", "next year" or similar go to a Later list instead of the launch brief, in the brief and in every export (SPEC.md, client message, print sheet).
+- Flags implied conflicts (Round 3): when one wanted feature needs something the client ruled out elsewhere (for example "customers see their past orders" with "nobody should have to sign up"), it raises one Unclear check quoting both sides and one question. 22 written rules run in the browser; an on-device language model checks paraphrased cases and can only add checks for a person to confirm.
 
 ## Limits
 
