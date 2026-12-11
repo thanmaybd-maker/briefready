@@ -669,7 +669,22 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
   }
 
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  for (const r of chrono.en.GB.parse(text, now, { forwardDate: true })) {
+  // Speaker prefixes are blanked (same length) before dates are read: a chat export's message time
+  // ("12/12/26, 9:43 pm - Riya:") is never a deadline, and the parser glued "1 Feb." across the line break onto the
+  // next message's time ("Feb.\n12/12"), so the real deadline was lost to a feature (critic audit C3, 12 Dec).
+  // Dates are read line by line (soft wraps are already joined): across a hard break the parser returned "Feb.\n  "
+  // without its day.
+  let dateText = text;
+  for (const sp of st.speakers) dateText = dateText.slice(0, sp.start) + ' '.repeat(sp.end - sp.start) + dateText.slice(sp.end);
+  const dateResults: Pick<chrono.ParsedResult, 'index' | 'text' | 'start' | 'end'>[] = [];
+  let lineStart = 0;
+  for (const line of dateText.split('\n')) {
+    for (const r of chrono.en.GB.parse(line, now, { forwardDate: true })) {
+      dateResults.push({ index: r.index + lineStart, text: r.text, start: r.start, end: r.end });
+    }
+    lineStart += line.length + 1;
+  }
+  for (const r of dateResults) {
     const rawDate = r.text.trim();
     if (/^(?:right\s+)?now$/i.test(rawDate)) continue;
     // "book a tractor by the hour", "3,000 visitors a month", "before the HR Tech Expo": a rate or acronym, not a date.

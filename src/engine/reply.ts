@@ -9,6 +9,7 @@
  *
  * The AI never creates a Confirmed value here: every finding comes from a rule reading the client's own words.
  */
+import { blankChatNotices } from './chat-notices';
 import { buildReview, hasInvalidConfirmedRelation } from './build';
 import { rebaseDraft } from './draft';
 import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
@@ -903,7 +904,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   // on in the client's own words ("3A 45k") is also read as "3. 45k"; the pick counts only when those words do not
   // answer the question themselves. Without picks, `reading` is the reply itself and nothing below changes.
   const pickLines = new Map<number, { picks: Pick[]; pure: boolean }>();
-  let reading = replyText;
+  let reading = blankChatNotices(replyText);
   const sentOptions = cleanSentOptions(draft.sentOptions);
   if (sentOptions) {
     for (const line of parseLines(replyText)) {

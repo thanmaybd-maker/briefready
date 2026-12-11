@@ -37,6 +37,8 @@ const DESIGN_RE = /\b(?:blue|white|black|red|green|yellow|orange|purple|violet|p
 const INFINITIVE_RE = /\bto\s+(?!(?:the|our|my|your|a|an|each|every|all)\b)[a-z]+/i;
 /** A list whose introducer is itself negated ("we don't want: …") is left to the lexicon and the exclusion rules. */
 const NEGATED_INTRO_RE = /\b(?:no|not|never|without|don'?t|doesn'?t|won'?t|nahi|nahin|nobody|nothing)\b[^.;:\n]{0,30}$/i;
+/** "go live by 20 January", "live before 1 Feb", "ready by Diwali": a launch phrase, never a buildable thing (critic audit C3). */
+const LAUNCH_PHRASE_RE = /^(?:(?:and|or|also|plus|&)\s+)*(?:(?:go(?:es|ing)?|be|is|are|should\s+be|must\s+be|get(?:ting)?)\s+)?(?:live|launch(?:ed|es|ing)?|ready|delivered|up\s+and\s+running|completed?|finished|done)(?:\s+(?:by|before|on|in|until|till|within|from|after|around|latest|asap|soon|next|this|end)\b|\s*$)/i;
 const LEAD_DROP_RE = /^(?:(?:and|or|also|plus|&)\s+)*(?:(?:a|an|the|some|our|my)\s+)?/i;
 const PP_RE = /\s+(?:with|via|through|using|for|from|on|in|of|by|to|showing|that|which)\s+/i;
 const ADJ_ONLY_RE = /^(?:fast|quick|cheap|good|simple|clean|modern|nice|beautiful|responsive|easy|minimal|professional|elegant|colou?rful|attractive|premium|affordable|secure|safe|mobile[- ]friendly|seo[- ]friendly|bright|dark|light|big|small|basic|proper|neat|fresh|cool|classy)$/i;
@@ -106,6 +108,7 @@ function acceptElement(text: string, el: Piece, taken: Candidate[], speakers: Ra
   const words = s.split(/\s+/).filter(Boolean);
   if (!words.length || words.length > 8) return null;
   if (LEAD_SKIP_RE.test(s) || FINITE_VERB_RE.test(s) || /[?:]/.test(s) || DESIGN_RE.test(s) || INFINITIVE_RE.test(s)) return null;
+  if (LAUNCH_PHRASE_RE.test(s)) return null;
   if (words.length === 1 && (ADJ_ONLY_RE.test(s) || !HEAD_NOUN_RE.test(s))) return null;
   if (/^\d+(?:[.,]\d+)?$/.test(s) || /^(?:₹|rs\.?|inr|\$)/i.test(s)) return null;
   if (overlapsAny(speakers, el.start, el.end)) return null;

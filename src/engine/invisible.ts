@@ -3,7 +3,7 @@
  * "maybe" to a regex) while the client still reads "maybe" (tester report, 11 Dec). Patterns that decide doubt or
  * negation run on the visible text, and every offset is mapped back so quotes stay exact substrings of the original.
  */
-const INVISIBLE_ONE = /[­​-‏⁠-⁤﻿]/;
+const INVISIBLE_ONE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 
 export interface VisibleText {
   /** The text without invisible characters. */

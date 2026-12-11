@@ -4,6 +4,7 @@
  */
 import { buildReview } from './build';
 import { extract, renumber } from './extract';
+import { blankChatNotices } from './chat-notices';
 import { foldPaste, unwrapForReading } from './segment';
 import type { Finding, Review } from './types';
 
@@ -18,7 +19,8 @@ export function analyze(request: string, options: AnalyzeOptions = {}): Review {
   // and hard CRLF breaks become a single LF. Every quote span is then remapped to its exact UTF-16
   // offsets and sliced verbatim from the original request, so evidence stays 100% verbatim while
   // CRLF inputs behave identically to LF inputs.
-  const unwrapped = unwrapForReading(text);
+  // WhatsApp export notices (encryption banner, deleted and media placeholders) are blanked first; same length.
+  const unwrapped = unwrapForReading(blankChatNotices(text));
   // Pasted text is folded too (curly quotes, odd spaces, invisible marks), so "don’t" and "If\u200b there"
   // read like typed text; the folding map is composed with the line-break map.
   const folded = foldPaste(unwrapped.text);
