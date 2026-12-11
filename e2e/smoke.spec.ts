@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, isAllowedFaviconRequest, test } from './fixtures';
 
 test('loads under CSP with no console errors and sends no request text across full paste -> review -> edit -> copy flow', async ({
   page,
@@ -37,14 +37,7 @@ test('loads under CSP with no console errors and sends no request text across fu
   const availabilityChecks = requests.filter((r) => r.url === `${origin}/api/refine` && r.method === 'GET' && r.postData === null);
   const readinessChecks = requests.filter((r) => r.url === `${origin}/api/refine?check=1` && r.method === 'GET' && r.postData === null);
   // Chrome fetches the tab icon asynchronously on some builds; ignore bodiless same-origin favicon GETs.
-  const faviconChecks = requests.filter(
-    (r) =>
-      r.resourceType === 'other' &&
-      r.url.startsWith(`${origin}/`) &&
-      r.url.endsWith('/favicon.svg') &&
-      r.method === 'GET' &&
-      r.postData === null,
-  );
+  const faviconChecks = requests.filter((r) => isAllowedFaviconRequest(r, origin));
   const nonFontOrExternal = requests.filter(
     (r) => !availabilityChecks.includes(r) && !readinessChecks.includes(r) && !faviconChecks.includes(r) &&
       (!r.url.startsWith(`${origin}/assets/`) || !/\.woff2?$/i.test(r.url) || r.method !== 'GET' || r.postData !== null),
@@ -88,4 +81,10 @@ test.describe('compulsory local models', () => {
     await expect(page.locator('#brief-deliverable')).toHaveValue('Website');
     expect(pageErrors).toEqual([]);
   });
+});
+
+test('shared console-error guard catches unexpected console.error', async ({ page }) => {
+  test.fail(true, 'The shared fixture guard must fail this test when console.error is logged.');
+  await page.goto('/');
+  await page.evaluate(() => console.error('forced-test-error'));
 });

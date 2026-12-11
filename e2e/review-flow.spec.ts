@@ -10,32 +10,36 @@ async function review(page: Page) {
   await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeFocused();
 }
 
-test('with every AI unreachable, "Let AI decide all" still answers every point in one update, no flicker', async ({ page }) => {
-  const aiCalls: string[] = [];
-  await page.route('**/api/refine**', (route) => {
-    aiCalls.push(route.request().method());
-    return route.abort('internetdisconnected');
+test.describe('intentional AI-unreachable simulation', () => {
+  test.use({ allowedConsoleErrors: [/^Failed to load resource: net::ERR_INTERNET_DISCONNECTED$/] });
+
+  test('with every AI unreachable, "Let AI decide all" still answers every point in one update, no flicker', async ({ page }) => {
+    const aiCalls: string[] = [];
+    await page.route('**/api/refine**', (route) => {
+      aiCalls.push(route.request().method());
+      return route.abort('internetdisconnected');
+    });
+    await review(page);
+    const before = await page.locator('.open-item').count();
+    expect(before).toBeGreaterThan(2);
+    // Record every change in the open list: answers must land together, not trickle in one by one.
+    await page.evaluate(() => {
+      const w = window as Window & { __openCounts?: number[] };
+      w.__openCounts = [document.querySelectorAll('.open-item').length];
+      new MutationObserver(() => {
+        const n = document.querySelectorAll('.open-item').length;
+        if (w.__openCounts!.at(-1) !== n) w.__openCounts!.push(n);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.getByRole('button', { name: 'Let AI decide all', exact: true }).click();
+    await expect(page.locator('.open-item')).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: /decided by BriefReady’s rules/ })).toBeVisible();
+    const counts = await page.evaluate(() => (window as Window & { __openCounts?: number[] }).__openCounts);
+    expect(counts).toEqual([before, 0]);
+    // With no AI reachable the label says who really chose: the built-in rules, never "AI".
+    await expect(page.getByText('Chosen by BriefReady’s rules · check it').first()).toBeVisible();
+    expect(aiCalls.length).toBeGreaterThan(0);
   });
-  await review(page);
-  const before = await page.locator('.open-item').count();
-  expect(before).toBeGreaterThan(2);
-  // Record every change in the open list: answers must land together, not trickle in one by one.
-  await page.evaluate(() => {
-    const w = window as Window & { __openCounts?: number[] };
-    w.__openCounts = [document.querySelectorAll('.open-item').length];
-    new MutationObserver(() => {
-      const n = document.querySelectorAll('.open-item').length;
-      if (w.__openCounts!.at(-1) !== n) w.__openCounts!.push(n);
-    }).observe(document.body, { childList: true, subtree: true });
-  });
-  await page.getByRole('button', { name: 'Let AI decide all', exact: true }).click();
-  await expect(page.locator('.open-item')).toHaveCount(0);
-  await expect(page.getByRole('status').filter({ hasText: /decided by BriefReady’s rules/ })).toBeVisible();
-  const counts = await page.evaluate(() => (window as Window & { __openCounts?: number[] }).__openCounts);
-  expect(counts).toEqual([before, 0]);
-  // With no AI reachable the label says who really chose: the built-in rules, never "AI".
-  await expect(page.getByText('Chosen by BriefReady’s rules · check it').first()).toBeVisible();
-  expect(aiCalls.length).toBeGreaterThan(0);
 });
 
 test('Proceed walks Brief → What changed → Client questions → Send, and every answer shows up everywhere', async ({ page, context }) => {

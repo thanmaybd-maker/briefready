@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from './fixtures';
+import { expect, isAllowedFaviconRequest, test } from './fixtures';
 
 const POTTERY_REQUEST =
   'Build a website for our pottery studio. Include a workshop calendar. No online payments. Maybe add a shop later. Launch by 12 March. Our flyer says 19 March for launch.';
@@ -67,7 +67,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
         return;
       }
       // Chrome fetches the tab icon asynchronously on some builds; ignore bodiless same-origin favicon GETs.
-      if (r.resourceType() === 'other' && r.url().endsWith('/favicon.svg') && r.method() === 'GET' && r.postData() === null) {
+      if (isAllowedFaviconRequest(r, 'http://localhost:4173')) {
         return;
       }
       if (trackInteraction && r.resourceType() !== 'font') {

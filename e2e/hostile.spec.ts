@@ -249,91 +249,97 @@ test.describe('Reliability Gates R1, R3, R4 — Hostile journeys, accessibility 
     expect(errors).toEqual([]);
   });
 
-  test('R4 offline / model failure / cloud 429 completes full rules journey, 320px 0 overflow, 44px hit boxes, keyboard journey & axe R3 audit', async ({
-    page,
-    context,
-  }, testInfo) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    // 15. Offline / 429 simulation + Worker error
-    await page.route('**/api/refine**', (route) =>
-      route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"busy"}' }),
-    );
-    await page.route('https://huggingface.co/**', (route) => route.abort('failed'));
-
-    // 16. Keyboard-only + narrow 320px viewport check
-    if (testInfo.project.name === 'mobile') {
-      await page.setViewportSize({ width: 320, height: 568 });
-    }
-    await page.goto('/');
-
-    const checkAxe = async (label: string) => {
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) => {
-            const finite = document.documentElement
-              .getAnimations({ subtree: true })
-              .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
-            const timer = window.setTimeout(resolve, 350);
-            Promise.all(finite.map((a) => a.finished.catch(() => {}))).finally(() => {
-              window.clearTimeout(timer);
-              resolve();
-            });
-          }),
-      );
-      const results = await new AxeBuilder({ page })
-        .disableRules(['color-contrast-enhanced'])
-        .analyze();
-      expect(results.violations, `Axe violations on ${label}`).toEqual([]);
-    };
-
-    const checkWidthAndTargets = async (label: string) => {
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow, `Horizontal overflow on ${label}`).toBeLessThanOrEqual(0);
-    };
-
-    await checkAxe('landing');
-    await checkWidthAndTargets('landing');
-
-    // Keyboard journey from composer
-    await page.getByLabel('Client request').focus();
-    await page.keyboard.type('Build a modern website with a contact form. No blog.');
-    await page.getByRole('button', { name: 'Review request', exact: true }).click();
-
-    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
-    await checkAxe('guided-brief');
-    await checkWidthAndTargets('guided-brief');
-
-    // Open full editor and check all tabs with axe + 320px overflow + 44px touch targets
-    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
-    await checkAxe('editor-brief');
-    await checkWidthAndTargets('editor-brief');
-
-    await page.getByRole('tab', { name: /Checklist/i }).click();
-    await checkAxe('editor-checklist');
-    await checkWidthAndTargets('editor-checklist');
-
-    const badTargets = await page.evaluate(() => {
-      const btns = Array.from(document.querySelectorAll<HTMLElement>('#checklist-section button'));
-      return btns
-        .filter((b) => b.offsetParent !== null)
-        .map((b) => {
-          const r = b.getBoundingClientRect();
-          return { text: b.textContent?.trim(), w: Math.round(r.width), h: Math.round(r.height) };
-        })
-        .filter((m) => m.w < 44 || m.h < 44);
+  test.describe('intentional 429 & offline route simulation', () => {
+    test.use({
+      allowedConsoleErrors: [/^Failed to load resource: the server responded with a status of 429/i],
     });
-    expect(badTargets, 'All visible Checklist buttons must meet 44x44 px').toEqual([]);
 
-    await page.getByRole('tab', { name: /Client questions/i }).click();
-    await checkAxe('editor-questions');
-    await checkWidthAndTargets('editor-questions');
+    test('R4 offline / model failure / cloud 429 completes full rules journey, 320px 0 overflow, 44px hit boxes, keyboard journey & axe R3 audit', async ({
+      page,
+      context,
+    }, testInfo) => {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      // 15. Offline / 429 simulation + Worker error
+      await page.route('**/api/refine**', (route) =>
+        route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"busy"}' }),
+      );
+      await page.route('https://huggingface.co/**', (route) => route.abort('failed'));
 
-    await page.getByRole('tab', { name: /Findings/i }).click();
-    await checkAxe('editor-findings');
-    await checkWidthAndTargets('editor-findings');
+      // 16. Keyboard-only + narrow 320px viewport check
+      if (testInfo.project.name === 'mobile') {
+        await page.setViewportSize({ width: 320, height: 568 });
+      }
+      await page.goto('/');
 
-    // Even with AI off / cloud 429, Copy brief still succeeds
-    await page.getByRole('button', { name: 'Copy brief' }).click();
-    await expect(page.getByText('Brief copied')).toBeVisible();
+      const checkAxe = async (label: string) => {
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              const finite = document.documentElement
+                .getAnimations({ subtree: true })
+                .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+              const timer = window.setTimeout(resolve, 350);
+              Promise.all(finite.map((a) => a.finished.catch(() => {}))).finally(() => {
+                window.clearTimeout(timer);
+                resolve();
+              });
+            }),
+        );
+        const results = await new AxeBuilder({ page })
+          .disableRules(['color-contrast-enhanced'])
+          .analyze();
+        expect(results.violations, `Axe violations on ${label}`).toEqual([]);
+      };
+
+      const checkWidthAndTargets = async (label: string) => {
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `Horizontal overflow on ${label}`).toBeLessThanOrEqual(0);
+      };
+
+      await checkAxe('landing');
+      await checkWidthAndTargets('landing');
+
+      // Keyboard journey from composer
+      await page.getByLabel('Client request').focus();
+      await page.keyboard.type('Build a modern website with a contact form. No blog.');
+      await page.getByRole('button', { name: 'Review request', exact: true }).click();
+
+      await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+      await checkAxe('guided-brief');
+      await checkWidthAndTargets('guided-brief');
+
+      // Open full editor and check all tabs with axe + 320px overflow + 44px touch targets
+      await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+      await checkAxe('editor-brief');
+      await checkWidthAndTargets('editor-brief');
+
+      await page.getByRole('tab', { name: /Checklist/i }).click();
+      await checkAxe('editor-checklist');
+      await checkWidthAndTargets('editor-checklist');
+
+      const badTargets = await page.evaluate(() => {
+        const btns = Array.from(document.querySelectorAll<HTMLElement>('#checklist-section button'));
+        return btns
+          .filter((b) => b.offsetParent !== null)
+          .map((b) => {
+            const r = b.getBoundingClientRect();
+            return { text: b.textContent?.trim(), w: Math.round(r.width), h: Math.round(r.height) };
+          })
+          .filter((m) => m.w < 44 || m.h < 44);
+      });
+      expect(badTargets, 'All visible Checklist buttons must meet 44x44 px').toEqual([]);
+
+      await page.getByRole('tab', { name: /Client questions/i }).click();
+      await checkAxe('editor-questions');
+      await checkWidthAndTargets('editor-questions');
+
+      await page.getByRole('tab', { name: /Findings/i }).click();
+      await checkAxe('editor-findings');
+      await checkWidthAndTargets('editor-findings');
+
+      // Even with AI off / cloud 429, Copy brief still succeeds
+      await page.getByRole('button', { name: 'Copy brief' }).click();
+      await expect(page.getByText('Brief copied')).toBeVisible();
+    });
   });
 });

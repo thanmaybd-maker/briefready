@@ -81,7 +81,10 @@ test('Full editor supports presets + separate custom wording on any field and wa
 });
 
 test.describe('cloud-disabled Let AI decide uses on-device models honestly', () => {
-  test.use({ localAi: true });
+  test.use({
+    localAi: true,
+    allowedConsoleErrors: [/^Failed to load resource: net::ERR_FAILED$/],
+  });
 
   test('with cloud gateway blocked, Let AI decide runs local model worker and tags On-device AI', async ({ page }) => {
     await page.addInitScript(() => {

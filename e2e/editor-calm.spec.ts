@@ -1,5 +1,7 @@
 import { expect, test, type Page } from './fixtures';
 
+test.use({ allowedConsoleErrors: [/^Failed to load resource: net::ERR_INTERNET_DISCONNECTED$/] });
+
 /**
  * The Full Editor in four calm steps (owner's acceptance, 9 Dec): Brief holds the 12 scoping decisions and
  * no checklist rows, Checklist holds the checklist, and on every step the forward action is the one
