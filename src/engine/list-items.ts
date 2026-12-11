@@ -18,7 +18,8 @@ const INTRO_RE = new RegExp(
     String.raw`\bmust[- ]haves?\s*:`,
     String.raw`\b(?:launch|v1|version\s+(?:1|one)|phase\s*(?:1|one|i)|first\s+(?:version|release)|mvp)\s+(?:needs?|must\s+have|should\s+have|includes?|will\s+have|has)\b\s*:?`,
     String.raw`\b(?:for|in)\s+(?:the\s+)?(?:first\s+(?:version|release)|launch|v1|phase\s*(?:1|one)|mvp|now)\s*[:,]`,
-    String.raw`\b(?:phase\s*(?:2|two|ii)|v2|version\s+(?:2|two)|later|after\s+launch|future)\s*[:—–]`,
+    // "Phase 2 after we raise funds:": a short qualifier may sit between the phase and the colon (critic audit C4).
+    String.raw`\b(?:phase\s*(?:2|two|ii)|v2|version\s+(?:2|two)|later|after\s+launch|future)(?:\s+[\w'-]+){0,5}\s*[:—–]`,
     String.raw`\b(?:features?|pages?|requirements?|scope|must\s+include|should\s+include|it\s+should\s+have|it\s+needs|needs?|wants?)\s*:`,
     String.raw`\b(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+|only\s+|must\s+)?(?:need|want|require|include)\b(?:\s+the\s+following)?\s*:?`,
     String.raw`\b(?:for\s+now|to\s+start(?:\s+with)?|initially|abhi|at\s+launch|for\s+(?:v1|launch|the\s+launch))\s*,?\s*(?:(?:we|i)\s+)?(?:just|only|bas)?\s*(?:put|add|build|make|include|show|give|need|want|create)\b(?:\s+(?:us|me))?`,
