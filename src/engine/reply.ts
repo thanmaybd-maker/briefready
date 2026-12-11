@@ -137,6 +137,20 @@ const PROJECT_PRICE: FindingRelation = { polarity: 'include', phase: 'current', 
 const LAUNCH_DATE: FindingRelation = { polarity: 'include', phase: 'current', milestoneRole: 'launch' };
 const INCLUDE: FindingRelation = { polarity: 'include', phase: 'current' };
 
+/** Decisions that hold a list of items: a numbered line naming any such item can answer a question about another one. */
+const LIST_DECISIONS = new Set<DecisionKey>(['deliverable', 'pages', 'features', 'integrations', 'exclusions']);
+/** A line's reading can answer the question its number points at (critic audit C6). */
+function fitsQuestion(qDecision: DecisionKey | undefined, d: DecisionKey): boolean {
+  return !qDecision || qDecision === d || (LIST_DECISIONS.has(qDecision) && LIST_DECISIONS.has(d));
+}
+/** Words that only agree ("Sab theek hai, go ahead", "all good, proceed") without saying what. */
+const VAGUE_WORDS = new Set(['sab', 'sabkuch', 'kuch', 'theek', 'thik', 'sahi', 'badhiya', 'accha', 'achha', 'acha', 'hai', 'h', 'hain', 'ji', 'haan', 'han', 'bilkul', 'chalega', 'chalo', 'go', 'ahead', 'proceed', 'carry', 'on', 'continue', 'ok', 'okay', 'fine', 'good', 'great', 'perfect', 'cool', 'nice', 'all', 'everything', 'looks', 'look', 'sounds', 'sound', 'is', 'its', "it's", 'thats', "that's", 'yes', 'yeah', 'yep', 'yup', 'sure', 'done', 'please', 'pls', 'kar', 'karo', 'kardo', 'do', 'aage', 'badho', 'then', 'so']);
+const VAGUE_CORE = new Set(['theek', 'thik', 'sahi', 'badhiya', 'accha', 'achha', 'acha', 'chalega', 'ahead', 'proceed', 'ok', 'okay', 'fine', 'good', 'great', 'perfect', 'cool', 'nice', 'yes', 'yeah', 'yep', 'yup', 'sure', 'done', 'haan', 'ji', 'bilkul']);
+function isVagueAgreement(s: string): boolean {
+  const words = s.toLowerCase().replace(/’/g, "'").match(/[\p{L}']+/gu) ?? [];
+  return words.length > 0 && words.length <= 8 && words.every((w) => VAGUE_WORDS.has(w)) && words.some((w) => VAGUE_CORE.has(w));
+}
+
 const REQUEST_VERB_LEAD = /^(?:(?:and|also|oh|plus|one\s+more\s+thing|btw|maybe|perhaps|probably|possibly|hmm+|ok(?:ay)?|so|then)\b[\s,:-]*)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:also\s+)?)?(?:(?:please|pls)\s+)?(?:add|include|build|make|create|put|pull|show|display|embed|place|need|needs|want|wants|would\s+like|also\s+need|also\s+want|should\s+(?:also\s+)?(?:get|have)|must\s+have|forgot|let'?s\s+add)\b/i;
 const REQUEST_VERB_ANY = /\b(?:(?:also|please|pls)\s+(?:add|include|need|want)|can\s+you\s+(?:please\s+)?(?:also\s+)?add|(?:we|i)\s+(?:also\s+)?(?:need|want)|(?:should|must|needs?\s+to)\s+(?:also\s+)?(?:get|have|see|be\s+able)|(?:we|i)\s+forgot|add(?:ing)?\s+(?:a|an|the|some)\b|(?:and|also)\s+(?:a|an)\b|(?:we|you|u)\s+(?:should|can|could|must)\s+(?:also\s+)?(?:add|include|put|pull|show|display|embed|place)\b|(?:suggest\w*|says?|said)\s+(?:that\s+)?(?:we\s+)?(?:should\s+)?(?:add|include|put|pull|show|display|embed|place)\b)/i;
 const SUBJECT_LEAD = /^(?:(?:the\s+)?(?:[\w-]+\s+){0,3}?(?:should|must|can|will|need(?:s)?\s+to|want(?:s)?\s+to)\s+(?:also\s+)?(?:get|have|see|be\s+able\s+to|include|show)\s+)/i;
@@ -373,7 +387,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   const weak = bound ? undefined : lexicalQuestion(cleanPhrase(s), ctx.qs, 1);
   const qidFor = (d: DecisionKey, lenient: boolean): string | undefined => {
     if (!bound) return lenient ? weak?.id : undefined;
-    if (how === 'numbered' || (qDecision === d) || (lenient && how === 'lexical')) return bound.id;
+    if ((how === 'numbered' && fitsQuestion(qDecision, d)) || (qDecision === d) || (lenient && how === 'lexical')) return bound.id;
     return undefined;
   };
   const tentative = (c: Cand): Cand => (hedge && c.role !== 'remove' ? { ...c, origRole: c.role, role: 'unclear', reason: `Tentative wording ("${hedge.text}"), so it is shown but not applied.` } : c);
@@ -386,6 +400,14 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     return one ? [one] : [];
   }
   if (delegating && !/\d/.test(s)) return [];
+  // "2. Sab theek hai, go ahead": it agrees but does not say what, so nothing is applied and the question stays open.
+  if (bound && isVagueAgreement(s)) {
+    if (!qDecision || qDecision === 'deadline' || qDecision === 'budget') return [];
+    return [{
+      decision: qDecision, role: 'unclear', value: capitalise(cleanPhrase(s)), range, item: tokens(s).join(' '), relation: INCLUDE,
+      reason: `"${s.trim()}" agrees but does not say what, so nothing is applied and the question stays open.`,
+    }];
+  }
   // "No fixed date yet", "no hard deadline": nothing is ruled out; the date or amount stays open.
   const noFixed = NO_FIXED_RE.exec(s);
   if (noFixed && !findDates(s, ctx.now).length && !findMoney(s).length) {
@@ -564,7 +586,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   // Generic: an item the client names, from the engine's own vocabulary
   const addCue = REQUEST_VERB_LEAD.test(s) || REQUEST_VERB_ANY.test(s);
   const items = engineItems(s, ctx.now).filter((i) => i.kind !== 'exclusion' && i.decision !== 'exclusions');
-  if (addCue && !(bound && how === 'numbered')) {
+  if (addCue && !(bound && how === 'numbered' && (!qDecision || LIST_DECISIONS.has(qDecision)))) {
     const pieces = splitList(fr);
     const out: Cand[] = [];
     for (const p of pieces) {
@@ -583,6 +605,12 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   if (!bound && !items.length && !line.labelDecision) return [];
   const value = valueFrom(fr);
   if (tokens(value).length === 0) return [];
+  if (how === 'numbered' && bound && !fitsQuestion(qDecision, useD)) {
+    return [{
+      decision: useD, role: 'unclear', origRole: 'add', value, range, item: tokens(value).join(' '), relation: INCLUDE, own: true,
+      reason: `Answer ${line.number} names "${value}", which does not answer question ${line.number}. It is shown but not applied, and the question stays open.`,
+    }];
+  }
   return [tentative({
     decision: useD, role: 'value', value, range, item: tokens(value).join(' '), relation: INCLUDE, reason: bound ? `The client answers "${bound.text || META[useD].title}".` : `The client states ${META[useD].title.toLowerCase()}.`,
     qid: bound && (how === 'numbered' || how === 'sole' || qDecision === useD || how === 'lexical') ? bound.id : undefined,
@@ -683,6 +711,10 @@ function resolveKind(c: Cand, review: Review): Resolved {
   if (unclearRel.length) return { kind: 'answers', supersedes: ids(unclearRel) };
   const ct = tokens(c.item);
   const confirmedRel = rel.filter(isConfirmedFinding);
+  // "No blog" in the request, "Actually add a blog too" in the reply: the client now wants what they ruled out, which is
+  // a change of their earlier decision, never a restatement of it (critic audit C6).
+  const reversed = liveFindings(review).filter((f) => isConfirmedFinding(f) && (f.isExclusion || f.kind === 'exclusion' || f.decision === 'exclusions') && related(c, f));
+  if (reversed.length && c.relation.polarity !== 'exclude') return { kind: 'changes', supersedes: ids([...reversed, ...confirmedRel]) };
   if (!c.qid && c.role !== 'add' || c.role === 'add') {
     const all = liveFindings(review).filter((f) => isConfirmedFinding(f) && related(c, f));
     const union = new Set(all.flatMap(findingTokens));
@@ -1041,6 +1073,10 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         if (same.length === 1) cand.qid = same[0]!.id;
       }
       const { kind, supersedes } = resolveKind(cand, review);
+      // The reply asks for something the request ruled out: say so, rather than "which the request did not mention".
+      if (kind === 'changes' && cand.role === 'add' && supersedes.some((sid) => review.findings.some((f) => f.id === sid && (f.isExclusion || f.kind === 'exclusion' || f.decision === 'exclusions')))) {
+        cand.reason = `The client now asks for "${cand.value}", which the request ruled out.`;
+      }
       const relation = relationFor({ decision: cand.decision, kind: cand.role === 'remove' ? 'removes' : cand.role === 'defer' ? 'defers' : 'answers', after: { value: cand.value } } as ReplyChange);
       const quote = spanOf(doc, replyText, cand.range);
       let id = `${doc}:${cand.decision}:${cand.range.start}-${cand.range.end}`;
