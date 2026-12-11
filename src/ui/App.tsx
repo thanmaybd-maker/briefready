@@ -25,6 +25,14 @@ import { useLocalAi, useLocalAiSettled } from './useLocalAi';
 import { useReadiness } from './useReadiness';
 import { AiStatus } from './AiStatus';
 import { markIntroSeen, REPLAY_INTRO_EVENT } from '../intro/show';
+import { SavedBriefsDrawer } from './SavedBriefsDrawer';
+import {
+  deleteSavedBrief,
+  loadSavedBriefs,
+  mergeSavedBriefs,
+  upsertSavedBrief,
+  type SavedBriefEntry,
+} from './savedBriefs';
 
 const DeviceCheckPanel = lazy(() =>
   import('./DeviceCheckPanel').then((m) => ({ default: m.DeviceCheckPanel })),
@@ -98,6 +106,8 @@ export function App() {
   const [finishOpenSeq, setFinishOpenSeq] = useState(0);
   const [printSheetActive, setPrintSheetActive] = useState(false);
   const [pendingReplyIsExample, setPendingReplyIsExample] = useState(false);
+  const [savedBriefs, setSavedBriefs] = useState<SavedBriefEntry[]>(() => loadSavedBriefs());
+  const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
   // Local models are part of every review: they preload while typing and refine each result.
   const localAi = useLocalAi({ composerText: state.composerText, reviewed: state.reviewed, aiEnhanced: state.aiEnhanced, dispatch });
   const readiness = useReadiness();
@@ -197,6 +207,39 @@ export function App() {
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       window.print();
     }
+  };
+
+  const handleSaveCurrentBrief = () => {
+    if (!state.reviewed || !state.draft) return;
+    const saved = upsertSavedBrief({
+      v: 1,
+      savedAt: new Date().toISOString(),
+      request: state.reviewed.text,
+      draft: state.draft,
+      findingChanges: state.reviewed.findingChanges,
+      view: state.view === 'guide' ? 'review' : state.view,
+      conversation: state.conversation ?? { request: state.reviewed.text, replies: [] },
+      appliedReplies: state.appliedReplies,
+      replyChangedDecisions: state.replyChangedDecisions,
+      activeLedgerDoc: state.activeLedgerDoc,
+    });
+    setSavedBriefs(saved.entries);
+    if (!saved.ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
+  };
+
+  const handleLoadSavedBrief = (entry: SavedBriefEntry) => {
+    setSavedDrawerOpen(false);
+    setPendingReplyIsExample(false);
+    dispatch({ type: 'RESTORE_SESSION', session: entry.session });
+  };
+
+  const handleDeleteSavedBrief = (id: string) => {
+    setSavedBriefs(deleteSavedBrief(id));
+  };
+
+  const handleImportSavedBriefs = (entries: SavedBriefEntry[]) => {
+    const merged = mergeSavedBriefs(entries);
+    setSavedBriefs(merged.entries);
   };
 
   const hasReviewed = Boolean(state.reviewed);
@@ -558,6 +601,16 @@ export function App() {
             <DeviceCheckPanel onClose={() => dispatch({ type: 'CLOSE_DEVICE_CHECK' })} />
           </Suspense>
         ) : null}
+        <SavedBriefsDrawer
+          open={savedDrawerOpen}
+          entries={savedBriefs}
+          canSaveCurrent={Boolean(state.reviewed && state.draft)}
+          onSaveCurrent={handleSaveCurrentBrief}
+          onLoadEntry={handleLoadSavedBrief}
+          onDeleteEntry={handleDeleteSavedBrief}
+          onImportEntries={handleImportSavedBriefs}
+          onClose={() => setSavedDrawerOpen(false)}
+        />
         {state.replyToast ? (
           <div className="reply-toast" role="status" aria-live="polite">
             <span className="reply-toast__msg">{state.replyToast.message}</span>
@@ -1049,13 +1102,23 @@ export function App() {
       <footer className="colophon">
         <div className="container colophon__inner">
           <span>Confirmed details carry verbatim quotes; open items remain To be confirmed.</span>
-          <button
-            type="button"
-            className="btn btn--link colophon__replay"
-            onClick={(e) => window.dispatchEvent(new CustomEvent(REPLAY_INTRO_EVENT, { detail: e.currentTarget }))}
-          >
-            Replay intro
-          </button>
+          <div className="colophon__actions">
+            <button
+              type="button"
+              className="btn btn--link colophon__replay"
+              aria-expanded={savedDrawerOpen}
+              onClick={() => setSavedDrawerOpen((prev) => !prev)}
+            >
+              {savedBriefs.length > 0 ? `Saved briefs (${savedBriefs.length})` : 'Saved briefs'}
+            </button>
+            <button
+              type="button"
+              className="btn btn--link colophon__replay"
+              onClick={(e) => window.dispatchEvent(new CustomEvent(REPLAY_INTRO_EVENT, { detail: e.currentTarget }))}
+            >
+              Replay intro
+            </button>
+          </div>
         </div>
       </footer>
     </div>
