@@ -247,7 +247,8 @@ export function Questions({
                 </label>
                 <textarea
                   id={`q-edit-${q.id}`}
-                  className="field-textarea field-textarea--compact"
+                  className="field-textarea field-textarea--compact question-row__textarea"
+                  rows={Math.max(2, Math.ceil(q.text.length / 40))}
                   value={q.text}
                   onChange={(e) => onEditQuestion(q.id, e.target.value)}
                 />

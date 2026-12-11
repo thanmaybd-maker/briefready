@@ -564,7 +564,7 @@ export function AskPage({
               id="ask-add-question"
               type="text"
               className="field-input"
-              placeholder="Add another custom question for the client…"
+              placeholder="Add a custom question…"
               value={newQuestionText}
               onChange={(e) => setNewQuestionText(e.target.value)}
             />
@@ -664,7 +664,7 @@ export function AskPage({
               id="ask-add-question"
               type="text"
               className="field-input"
-              placeholder="Add another custom question for the client…"
+              placeholder="Add a custom question…"
               value={newQuestionText}
               onChange={(e) => setNewQuestionText(e.target.value)}
             />
@@ -677,6 +677,11 @@ export function AskPage({
           <pre className="send__preview" tabIndex={0} role="region" aria-labelledby={previewLabelId}>{message}</pre>
           <p className="ask__foot">
             {log.length ? <button type="button" className="btn btn--link" onClick={undo}>Undo last</button> : null}
+            {!showReplyPromptCard ? (
+              <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}>
+                Paste client reply
+              </button>
+            ) : null}
             {!hasAppliedReplies && toSend > 0 ? (
               <button type="button" className="btn btn--link" onClick={handleReviewRemaining}>
                 Review remaining questions

@@ -1319,6 +1319,10 @@
   gap: var(--space-xs);
 }
 
+.question-row__textarea {
+  field-sizing: content;
+}
+
 .question-row--excluded {
   opacity: 0.65;
 }
@@ -2559,8 +2563,8 @@
   .brief-page__title { font-size: var(--text-display-s); }
   .bp-row { grid-template-columns: 1fr; gap: 4px; }
   .brief-page__actions, .brief-callout__actions { width: 100%; }
-  .brief-page__actions .copy-btn, .brief-callout__actions .btn { flex: 1 1 auto; }
-  .brief-page__actions .btn { width: 100%; }
+  .brief-page__actions .copy-btn, .brief-page__actions .ai-handoff, .brief-callout__actions .btn { flex: 1 1 auto; }
+  .brief-page__actions .ai-handoff, .brief-page__actions .btn { width: 100%; }
 }
 
 /* ============================================================
@@ -2924,7 +2928,8 @@
   .ring__val { font-size: var(--text-sm); }
   .qcard { padding: var(--space-md); }
   .qcard__text { font-size: var(--text-xl); }
-  .qcard__actions .btn, .send__actions .btn, .step-page__foot .btn { flex: 1 1 100%; }
+  .qcard__actions .btn, .send__actions .btn, .send__actions .ai-handoff, .step-page__foot .btn { flex: 1 1 100%; }
+  .send__actions .ai-handoff > .btn { width: 100%; }
   .step-page__foot .btn--primary { min-inline-size: 0; order: -1; }
   .btn kbd { display: none; }
 }
