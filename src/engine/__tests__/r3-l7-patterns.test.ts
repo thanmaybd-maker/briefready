@@ -69,3 +69,32 @@ describe('an exclusion qualified by how it is built does not conflict with the t
     expect(conflicts(r).length + r.findings.filter((f) => on(f) && f.kind === 'exclusion' && /booking/i.test(f.value)).length).toBeGreaterThan(0);
   });
 });
+
+describe('noise the on-device AI used to fill: festival deadlines and visitor posts (A2 clean-case read-back)', () => {
+  it('a deadline named by a festival the list did not know is read as the deadline', () => {
+    for (const fest of ['Akshaya Tritiya', 'Dhanteras', 'Vishu', 'Guru Nanak Jayanti']) {
+      const r = run(`Jewellery catalogue site with weight and price for each piece. Must be live before ${fest}.`);
+      // Festival dates move every year, so the deadline is quoted and kept Unclear (as for Diwali) until confirmed.
+      const d = r.findings.filter((f) => on(f) && f.decision === 'deadline');
+      expect(d.map((f) => f.spans.map((s) => s.text).join(' ')).join(' | '), fest).toContain(fest);
+    }
+  });
+
+  it('"Need by Diwali" with no subject is the launch deadline; "photos needed by Diwali" is not', () => {
+    const r = run('Catalogue website for our ornaments. Need by Diwali.');
+    expect(r.findings.filter((f) => on(f) && f.decision === 'deadline').map((f) => f.spans[0]?.text)).toEqual(['by Diwali']);
+    const p = run('Catalogue website for our ornaments. Photos needed by Diwali from the shoot.');
+    expect(p.findings.filter((f) => on(f) && f.decision === 'deadline' && f.spans.some((s) => /Diwali/.test(s.text)) && f.relation?.milestoneRole === 'launch')).toEqual([]);
+  });
+
+  it('"no one posting on our site" is an exclusion the rules state themselves', () => {
+    const r = run('Website for our CA firm with services and a contact form. We do not want visitors posting comments or questions publicly.');
+    const x = r.findings.filter((f) => on(f) && f.kind === 'exclusion' && f.value === 'Visitor posts and comments');
+    expect(x).toHaveLength(1);
+  });
+
+  it('visitors posting, wanted, is a feature', () => {
+    const r = run('Temple trust site with event photos. Members posting their own stories from the festival would be lovely to have.');
+    expect(r.findings.some((f) => on(f) && f.value === 'Visitor posts and comments' && f.kind !== 'exclusion')).toBe(true);
+  });
+});

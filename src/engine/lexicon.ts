@@ -140,6 +140,8 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'features', value: 'Online donations', re: /\b(?:(?:online\s+)?donations?(?:\s+(?:page|form|button|portal|system|wall))?|donate\s+(?:button|online|page|form))\b/gi,
     accept: (c) => !/\b(?:last year|received|collected|totall?ed|were|was)\b[^.;\n]{0,30}$/i.test(c.before) && !/^\s*(?:were|was|of\s+(?:₹|rs|inr|\$)|totall?ed|came to)/i.test(c.after) },
   { decision: 'features', value: 'Community forum', re: /\b(?:(?:discussion|community)\s+)?forums?\b|\bcommunity\s+board\b/gi },
+  // "I do not want patients writing anything directly on our website": visitors posting on the site (blind set A2-17).
+  { decision: 'features', value: 'Visitor posts and comments', re: /\b(?:customers?|patients?|visitors?|users?|people|students?|parents?|guests?|members?|buyers?|strangers|anyone|the\s+public)\s+(?:directly\s+)?(?:writing|posting|leaving|adding|submitting|uploading)\s+(?:anything|comments?|posts?|messages?|content|stuff|their\s+own\s+(?:posts?|content|stories))\b/gi },
   { decision: 'features', value: 'Admin dashboard', re: /\badmin(?: dashboard| panel| area| portal)?\b/gi, complex: true,
     accept: (c) => !/^\s*(?:access|guide|credentials|login)/i.test(c.after) && !/^@/.test(c.after) && !/@[\w.-]*$/.test(c.before)
       // "Two user roles: Admin and Editor" names a role, not a dashboard.

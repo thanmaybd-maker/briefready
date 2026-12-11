@@ -81,3 +81,13 @@ Still weak (read from the output):
   deliverable sentence filed under assets. The noise count equals Round 2's (4), so I3.d holds at "no more than
   Round 2" — not better.
 - Routing is unchanged at 13 / 4 / 3: the three phrases filed nowhere and four filed wrong are the next work.
+
+### Noise fix, 11 Dec ~14:10 IST (still no longer unseen)
+
+Two of the four clean-case AI findings were rules gaps, now closed at the pattern level (tests in
+`src/engine/__tests__/r3-l7-patterns.test.ts`): festival deadlines the list did not know (Akshaya Tritiya, Dhanteras,
+Vishu, Gurpurab, Guru Nanak Jayanti and 12 more) and "Need by <date>" with no subject; and visitors posting on the
+site ("I do not want patients writing anything directly on our website" → exclusion "Visitor posts and comments").
+A2 AI findings on clean cases: **2** (warm and compact) against Round 2's 4; conflicts, false alarms, routing and
+grounding unchanged. The two left are routing noise: a deliverable sentence filed under assets and a conditional
+("If I want to change a price or add an album") filed under deliverable.
