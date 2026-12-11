@@ -75,6 +75,16 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
     await expect(sentStatus.locator('.reply-sent-status__row', { hasText: /budget/i })).toContainText('Answered');
     await expect(sentStatus.locator('.reply-sent-status__row', { hasText: /blog/i })).toContainText('Still open');
 
+    // B2: user can jump straight back into remaining question cards from Ready to send.
+    await page.getByRole('button', { name: /Review \d+ remaining questions?/i }).click();
+    await expect(page.getByRole('heading', { name: 'Client questions', exact: true })).toBeVisible();
+    await expect(page.getByText(/Question 1 of \d+/)).toBeVisible();
+    while (await page.getByRole('button', { name: /Ask the client/i }).isVisible().catch(() => false)) {
+      await page.getByRole('button', { name: /Ask the client/i }).click();
+      await page.waitForTimeout(260);
+    }
+    await expect(page.getByRole('heading', { name: 'Ready to send', exact: true })).toBeVisible();
+
     // The brief now carries the answers.
     await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();

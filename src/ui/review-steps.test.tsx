@@ -66,5 +66,34 @@ describe('AskPage brief readiness (B1)', () => {
 
     expect(screen.getByRole('heading', { name: 'Ready to send' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Brief readiness 100 percent' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Review \d+ remaining questions?/i })).toBeNull();
+  });
+
+  it('offers a button back to remaining question cards after a reply merge when open questions remain (B2)', async () => {
+    const user = userEvent.setup();
+    const review = analyze(BAKERY_REQUEST);
+    const baseDraft = createDraft(review);
+    const openCount = baseDraft.questions.filter((q) => q.included && q.text.trim()).length;
+
+    render(
+      <AskPage
+        draft={baseDraft}
+        review={review}
+        dispatch={vi.fn()}
+        hasAppliedReplies={true}
+        answeredQuestions={[{ id: 'q-answered-extra', text: 'What is the domain?', decision: 'hosting' }]}
+      />,
+    );
+
+    const backBtn = screen.getByRole('button', {
+      name: new RegExp(`Review ${openCount} remaining ${openCount === 1 ? 'question' : 'questions'}`, 'i'),
+    });
+    await user.click(backBtn);
+
+    expect(screen.getByRole('heading', { name: 'Client questions' })).toBeTruthy();
+    expect(screen.getByText(`Question 1 of ${openCount}`)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Ask the client/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /I know this/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Drop it/i })).toBeTruthy();
   });
 });

@@ -4196,6 +4196,18 @@
   gap: var(--space-xs);
 }
 
+.reply-sent-status__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.reply-sent-status__head .send__label {
+  margin: 0;
+}
+
 .reply-sent-status__list {
   list-style: none;
   margin: 0;

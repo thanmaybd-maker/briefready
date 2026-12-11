@@ -439,6 +439,16 @@ export function AskPage({
     copy('msg', channel === 'whatsapp' ? 'WhatsApp client message' : 'Email client message', message);
   };
 
+  const handleReviewRemaining = () => {
+    const remaining = openQuestions(draft);
+    if (!remaining.length) return;
+    setDeck(remaining);
+    setIndex(0);
+    setLog([]);
+    setAnswering(false);
+    setAnswer('');
+  };
+
   return (
     <section className="step-page pane-sheet ask" aria-labelledby="ask-heading">
       <Stepper current="ask" dispatch={dispatch} />
@@ -623,7 +633,18 @@ export function AskPage({
           ) : null}
           {hasAppliedReplies && sentStatusRows.length > 0 ? (
             <div className="reply-sent-status" role="region" aria-label="Sent question status">
-              <p className="send__label">Sent questions status</p>
+              <div className="reply-sent-status__head">
+                <p className="send__label">Sent questions status</p>
+                {toSend > 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--small"
+                    onClick={handleReviewRemaining}
+                  >
+                    Review {toSend} remaining {toSend === 1 ? 'question' : 'questions'}
+                  </button>
+                ) : null}
+              </div>
               <ul className="reply-sent-status__list">
                 {sentStatusRows.map((q) => (
                   <li key={q.id} className="reply-sent-status__row">
@@ -656,6 +677,11 @@ export function AskPage({
           <pre className="send__preview" tabIndex={0} role="region" aria-labelledby={previewLabelId}>{message}</pre>
           <p className="ask__foot">
             {log.length ? <button type="button" className="btn btn--link" onClick={undo}>Undo last</button> : null}
+            {!hasAppliedReplies && toSend > 0 ? (
+              <button type="button" className="btn btn--link" onClick={handleReviewRemaining}>
+                Review remaining questions
+              </button>
+            ) : null}
             <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
           </p>
         </div>
