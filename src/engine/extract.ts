@@ -1409,6 +1409,10 @@ function conditionLead(st: Structure, clause: Range, hedges: Range[]): Range | n
 
 const NEW_POSITIVE_CLAUSE_RE = /^\s*(?:and\s+|but\s+|so\s+)?(?:we|they|people|customers|buyers|users|clients|students|parents|guests|patients|visitors|members|devotees|i|you|our\s+\w+|the\s+\w+)\s+(?:will|can|could|would|should|just|already|usually|always|currently|use|call|message|pay|order|contact|book|prefer|reach|text|email|send|come|go)\b/i;
 
+const LOCATIVE_LEAD_RE = /\b(?:on|onto|at|across|throughout|inside|within)\s+(?:the\s+|our\s+|my\s+|your\s+|their\s+|this\s+|that\s+|a\s+|an\s+)?(?:new\s+|own\s+|main\s+|whole\s+)?$/i;
+/** "No login for the app": the app is what the login would be for. "Not looking for a website" still excludes it. */
+const FOR_DELIVERABLE_LEAD_RE = /(?<!\b(?:looking|searching|asking|paying|budget|need|needs|want|wants|requirement|request))\s+for\s+(?:the\s+|our\s+|my\s+|this\s+)(?:new\s+|own\s+)?$/i;
+
 function isNegated(
   text: string,
   clause: Range,
@@ -1421,6 +1425,12 @@ function isNegated(
   const isLabelPostNegation = (n: Range) => /:\s*$/.test(text.slice(n.start, n.end));
   for (const n of pre) {
     if (n.end <= c.start && n.start >= clause.start) {
+      // "I do not want patients writing anything directly on our website", "no pop-ups on the site": a thing named
+      // after a place preposition is where the ruled-out thing would happen, not what is ruled out (blind set A2-17).
+      // "Hold off on booking" keeps its negation: nothing stands between the cue and the preposition.
+      const gap = text.slice(n.end, c.start);
+      const place = LOCATIVE_LEAD_RE.exec(gap) ?? (c.decision === 'deliverable' ? FOR_DELIVERABLE_LEAD_RE.exec(gap) : null);
+      if (place && /\w/.test(gap.slice(0, place.index))) continue;
       // Colon labels like "**Not needed:** shop" or "Out of scope: payments" apply to items after ':' in this clause.
       if (isLabelPostNegation(n) && n.start < clause.start) continue;
       // Double negation ("cannot launch without payments", "do not skip SEO") is mandatory, never an exclusion.
@@ -1552,6 +1562,11 @@ function groupAlternatives(request: string, st: Structure, items: { f: Finding; 
 }
 
 /** An item both excluded and asked for ("No login ... we need login") is a conflict: neither side is confirmed. */
+/** A word that limits an exclusion to one way of building it ("custom", "our own", "home-made", "from scratch"). */
+const BUILD_QUALIFIER_RE = /\b((?:custom|bespoke|home-?made|in-house|hand-?coded|(?:my|our)\s+own)\b[\w\s-]*)$/i;
+
+const BUILT_HEAD_RE = /^\s+(?:engine|system|module|platform|software|plugin|solution|portal|tool|widget|backend|app)\b/i;
+
 function resolveIncludeExclude(request: string, st: Structure, findings: Finding[]): Finding[] {
   const removed = new Set<Finding>();
   const added: Finding[] = [];
@@ -1584,6 +1599,20 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
       return true;
     });
     if (!asked.length) continue;
+    // "Do not build any custom booking engine ... embed Calendly on the Book Now page": a qualified exclusion rules
+    // out one way of building the thing, not the thing. The exclusion keeps the client's words; nothing conflicts.
+    const xs = x.spans[0];
+    const qual = xs ? BUILD_QUALIFIER_RE.exec(request.slice(Math.max(xClause?.start ?? 0, xs.start - 24), xs.end)) : null;
+    if (xs && qual) {
+      const from = Math.max(xClause?.start ?? 0, xs.start - 24) + qual.index + (qual[1] ? qual[0].indexOf(qual[1]) : 0);
+      // "custom booking engine": keep the head noun that names what would be built.
+      const head = BUILT_HEAD_RE.exec(request.slice(xs.end, xs.end + 24));
+      const to = xs.end + (head ? head[0].length : 0);
+      const phrase = request.slice(from, to).trim();
+      x.value = phrase.charAt(0).toUpperCase() + phrase.slice(1);
+      x.spans = [span(request, { start: from, end: to })];
+      continue;
+    }
     // "Actually skip the online store" after asking for one: the later, revised word stands. The exclusion stays
     // Confirmed and what it takes back goes; without a revision cue the client is asked which is right.
     const xSentence = x.spans[0] ? rangeAt(st.sentences, x.spans[0].start) : null;

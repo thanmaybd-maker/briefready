@@ -103,6 +103,24 @@ const CASES: { id: string; fire: string; quiet: string; answered?: string }[] = 
     answered: 'WhatsApp chat button using a separate business number. Do not show my personal number.',
   },
   {
+    id: 'offline-live',
+    fire: 'The site must load fully on the expo laptop with the internet switched off. The home page should show our latest Instagram posts as they come.',
+    quiet: 'Show a gallery of past events. It must work offline at expos.',
+    answered: 'Show our latest Instagram posts, and when the expo laptop is offline show the last saved posts. It must work offline.',
+  },
+  {
+    id: 'heavy-media',
+    fire: 'Most buyers are on slow data, so every page must open quickly on a 2G connection. The home page should have a full-screen HD video of our weavers.',
+    quiet: 'Every page must open quickly on 2G. Use small photos of the weavers.',
+    answered: 'A background video of the weavers on desktop, with a still photo on slow connections. Pages must open quickly on 2G.',
+  },
+  {
+    id: 'sync-without-server',
+    fire: 'Write notes on your phone and continue the same notes on your laptop. Nothing a user types is ever stored on our servers.',
+    quiet: 'Notes stay inside the browser on one device. Nothing is stored on our servers.',
+    answered: 'Continue the same notes on your laptop through end-to-end encrypted sync. Nothing readable is stored on our servers.',
+  },
+  {
     id: 'map-address',
     fire: 'Add a Google map with directions to our kitchen. I bake from home so do not show my home address.',
     quiet: 'No map needed. Do not show my address.',
@@ -120,6 +138,39 @@ describe('dependency table', () => {
     for (const r of DEPENDENCIES) for (const x of [r.want, r.rulesOut, r.unless]) expect(x?.global ?? false).toBe(false);
   });
 });
+
+describe('Round 3 L7 patterns (blind set A2 read-back; new wording, not A2 sentences)', () => {
+  it('"must not load anything from outside companies" rules out an embedded map', () => {
+    const r = run('Please put a Google Map of our shop on the contact page. Our auditor says the site must not load anything from outside servers.');
+    const f = tensions(r, 'third-party-script')[0];
+    expect(f?.spans.map((s) => s.text).join(' | ')).toMatch(/Google Map.*\|.*must not load anything from outside servers/);
+  });
+
+  it('"every script, font and image should come from our own server" rules out a chat widget', () => {
+    const r = run('Add a live chat bubble for buyers. Every script, font and icon should come from our own server.');
+    expect(tensions(r, 'third-party-script')).toHaveLength(1);
+  });
+
+  it('own-server wording alone, with no third-party feature, stays quiet', () => {
+    const r = run('Simple brochure site for a law firm. Every script, font and image should come from our own server.');
+    expect(tensions(r, 'third-party-script')).toEqual([]);
+  });
+
+  it('a heavy video is set against the named connection speed, not a passing description', () => {
+    const r = run('Most visitors are farmers on cheap phones and patchy signal, so every page must open on a 3G connection. Put a looping HD drone video behind the home page banner.');
+    const f = tensions(r, 'heavy-media')[0]!;
+    expect(f.spans[1]!.text).toMatch(/3G/);
+  });
+
+  it('a ruling-out said twice in one sentence is quoted whole', () => {
+    const text = 'Buyers must pay online by UPI when they order. We are cash on delivery only, I do not want any payment gateway near the money.';
+    const r = run(text);
+    const f = tensions(r, 'online-payments')[0]!;
+    expect(f.spans[1]!.text).toMatch(/cash on delivery only.*payment gateway/);
+    expect(verifyGrounding(text, r.findings, r.brief).ok).toBe(true);
+  });
+});
+
 
 describe.each(CASES)('rule $id', ({ id, fire, quiet, answered }) => {
   it('fires: one Unclear tension quoting both clauses exactly, with one question', () => {

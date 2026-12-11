@@ -25,6 +25,8 @@ export interface DependencyRule {
   want: RegExp;
   rulesOut: RegExp;
   unless?: RegExp;
+  /** Ruling-out wording to prefer when several clauses match (default: an explicit negation). */
+  strongOut?: RegExp;
   /** The one question for the client, quoting the wanted clause and the ruling-out clause. */
   ask: (want: string, out: string) => string;
 }
@@ -41,8 +43,8 @@ export const DEPENDENCIES: DependencyRule[] = [
     title: 'Personal data without accounts',
     decision: 'features',
     needs: 'customer accounts or a login',
-    want: re(String.raw`\b(?:(?:see|view|check|track|access|manage|download)\s+(?:all\s+)?(?:their|your|his|her)\s+(?:own\s+)?(?:past\s+|previous\s+|old\s+)?(?:orders?|order\s+history|purchases?|bookings?|appointments?|progress|results?|marks|grades|attendance|invoices?|receipts?|subscriptions?|applications?|fees?|certificates?|courses?)|(?:past|previous)\s+orders|(?:order|purchase|booking)\s+history|saved\s+(?:addresses|address|cards?|details|carts?|items|preferences|favou?rites)|reuse\s+(?:their\s+|saved\s+)(?:\w+\s+)?(?:addresses|address|details|cards?)|wish\s?lists?|(?:personal|individual|member(?:s'?)?|customer|client|student|patient|user|parent|private)\s+(?:\w+\s+)?(?:dashboard|portal|account|area|zone|profile|space)|my\s+account\s+(?:page|area|section)|(?:members|subscribers|students|paying\s+customers|enrolled\s+students)[\s-]+only\s+(?:content|videos?|area|section|downloads?|courses?|pages?)|(?:loyalty|reward)\s+points)`),
-    rulesOut: re(String.raw`\b(?:no\s+(?:user\s+|customer\s+|member\s+)?(?:login|log-?ins?|logins|sign[\s-]?ins?|sign[\s-]?ups?|signups|registrations?|accounts?|passwords?|user\s+accounts)\b|without\s+(?:a\s+|an\s+|any\s+)?(?:login|logging\s+in|log-?in|sign(?:ing)?[\s-]?(?:in|up)|accounts?|registration|registering|passwords?)\b|(?:nobody|no\s+one|no-one)\s+(?:should|must|will|has\s+to|needs?\s+to|wants?\s+to)\s+(?:have\s+to\s+|need\s+to\s+)?(?:create|make|open|register|sign\s+up|log\s*in|remember)|${NO_VERB}\s+(?:want\s+to\s+|wish\s+to\s+)?(?:make|force|ask|require|expect|want)\s+(?:\w+\s+){0,2}?(?:to\s+)?(?:create|make|open|register|sign\s+up|log\s*in)|(?:customers|users|visitors|people|guests|buyers|patients|students|parents|donors|members)\s+${NO_VERB}\s+(?:have\s+to\s+|need\s+to\s+|want\s+to\s+)?(?:create|make|open|register|sign\s+up|log\s*in)|(?:hate|hates)\s+(?:creating|making|having)\s+(?:an?\s+)?(?:accounts?|logins?|passwords?)|login[\s-]free|account[\s-]free|guest\s+checkout\s+only)`),
+    want: re(String.raw`\b(?:(?:see|view|check|track|access|manage|download)\s+(?:all\s+)?(?:their|your|his|her)\s+(?:own\s+)?(?:past\s+|previous\s+|old\s+)?(?:orders?|order\s+history|purchases?|bookings?|appointments?|progress|results?|marks|grades|(?:test\s+|exam\s+)?scores|report\s+cards?|attendance|homework|remarks|invoices?|receipts?|subscriptions?|applications?|fees?|dues|certificates?|courses?)|(?:past|previous)\s+orders|(?:order|purchase|booking)\s+history|saved\s+(?:addresses|address|cards?|details|carts?|items|preferences|favou?rites)|reuse\s+(?:their\s+|saved\s+)(?:\w+\s+)?(?:addresses|address|details|cards?)|wish\s?lists?|(?:personal|individual|member(?:s'?)?|customer|client|student|patient|user|parent|private)\s+(?:\w+\s+)?(?:dashboard|portal|account|area|zone|profile|space)|my\s+account\s+(?:page|area|section)|(?:members|subscribers|students|paying\s+customers|enrolled\s+students)[\s-]+only\s+(?:content|videos?|area|section|downloads?|courses?|pages?)|(?:loyalty|reward)\s+points)`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:user\s+|customer\s+|member\s+)?(?:login|log-?ins?|logins|sign[\s-]?ins?|sign[\s-]?ups?|signups|registrations?|accounts?|passwords?|user\s+accounts)\b|without\s+(?:a\s+|an\s+|any\s+)?(?:login|logging\s+in|log-?in|sign(?:ing)?[\s-]?(?:in|up)|accounts?|registration|registering|passwords?)\b|(?:nobody|no\s+one|no-one)\s+(?:should|must|will|has\s+to|needs?\s+to|wants?\s+to)\s+(?:have\s+to\s+|need\s+to\s+)?(?:create|make|open|register|sign\s+up|log\s*in|remember)|${NO_VERB}\s+(?:want\s+to\s+|wish\s+to\s+)?(?:make|force|ask|require|expect|want)\s+(?:\w+\s+){0,4}?(?:to\s+)?(?:create|make|open|register|sign\s+up|log\s*in)|(?:customers|users|visitors|people|guests|buyers|patients|students|parents|donors|members)\s+${NO_VERB}\s+(?:have\s+to\s+|need\s+to\s+|want\s+to\s+)?(?:create|make|open|register|sign\s+up|log\s*in)|(?:hate|hates)\s+(?:creating|making|having)\s+(?:an?\s+)?(?:accounts?|logins?|passwords?)|login[\s-]free|account[\s-]free|guest\s+checkout\s+only)`),
     unless: re(String.raw`\b(?:magic\s+link|private\s+link|access\s+link|login\s+link|e-?mailed\s+link|link\s+(?:by|via|over|on)\s+(?:e-?mail|sms|whatsapp)|unique\s+(?:link|url)|shareable\s+link|one[\s-]time\s+(?:link|code|pin|password)|otp|passcode|access\s+code|sso|oauth|(?:order|booking|reference|tracking)\s+(?:number|id|code)\s+(?:and|\+|with)\s+(?:their\s+)?(?:phone|mobile|e-?mail)|(?:look\s*up|lookup|find|check)\s+(?:their\s+|an?\s+|the\s+)?(?:orders?|bookings?)\s+(?:by|with|using)\s+(?:their\s+)?(?:phone|mobile|e-?mail|order\s+(?:number|id))|tracking\s+link|(?:members?|customers?|users?|students?|patients?|parents?|clients?)\s+(?:can\s+|will\s+|must\s+|should\s+|need\s+to\s+)?(?:log\s*in|sign\s*in)\b|log\s*in\s+(?:only\s+)?for\s+(?:members?|customers?|students?|patients?|clients?))`),
     ask: (a, b) => `You wrote "${a}" and "${b}". Customers usually need an account to come back to their own orders and details. How should they access them without one: simple accounts, or a private (magic) link sent by email or WhatsApp?`,
   },
@@ -61,8 +63,8 @@ export const DEPENDENCIES: DependencyRule[] = [
     title: 'Online booking without a booking calendar',
     decision: 'features',
     needs: 'a booking calendar',
-    want: re(String.raw`\b(?:(?:book|schedule|reserve|pick|choose|select)\s+(?:an?\s+|their\s+|the\s+|a\s+free\s+)?(?:\w+\s+)?(?:appointments?|slots?|time\s?slots?|tables?|sessions?|classes|consultations?|demos?|visits?|check-?ups?|rooms?|seats?|tours?|test\s+drives?)|(?:online|appointment|table|slot|class|room)\s+(?:bookings?|reservations?|scheduling)|book\s+online|available\s+(?:slots|times|dates)|reservations?\s+(?:system|form|online)|booking\s+(?:system|calendar|form|engine|widget|page))`),
-    rulesOut: re(String.raw`\b(?:no\s+(?:online\s+)?(?:calendars?|scheduling|booking|bookings|appointments?|reservations?)(?:\s+(?:system|tool|software|app|widget|feature|module|calendar|engine|page|form)s?)?\b|${NO_VERB}\s+(?:want|need|use|have|take)\s+(?:a\s+|an\s+|any\s+)?(?:online\s+)?(?:calendars?|scheduling|booking|appointment|reservation)s?(?:\s+(?:system|tool|software|app|widget|feature))?|without\s+(?:a\s+|an\s+|any\s+)?(?:calendar|scheduling|booking)\b|(?:bookings?|appointments?|reservations?)\s+(?:only\s+)?(?:by|via|over|through|on)\s+(?:phone|call|calls|walk-?in)(?:\s+only)?|walk-?ins?\s+only|call\s+(?:us\s+)?to\s+book)`),
+    want: re(String.raw`\b(?:(?:book|schedule|reserve|pick|choose|select)\s+(?:an?\s+|their\s+|the\s+|a\s+free\s+)?(?:\w+\s+){0,3}?(?:appointments?|slots?|time\s?slots?|tables?|sessions?|classes|consultations?|demos?|visits?|check-?ups?|rooms?|seats?|tours?|test\s+drives?)|(?:online|appointment|table|slot|class|room)\s+(?:bookings?|reservations?|scheduling)|book\s+online|available\s+(?:slots|times|dates)|reservations?\s+(?:system|form|online)|booking\s+(?:system|calendar|form|engine|widget|page))`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:online\s+)?(?:calendars?|scheduling|booking|bookings|appointments?|reservations?)(?:\s+(?:system|tool|software|app|widget|feature|module|calendar|engine|page|form)s?)?\b|${NO_VERB}\s+(?:want|need|use|have|take)\s+(?:a\s+|an\s+|any\s+)?(?:online\s+)?(?:calendars?|scheduling|booking|appointment|reservation)s?(?:\s+(?:system|tool|software|app|widget|feature))?|without\s+(?:a\s+|an\s+|any\s+)?(?:calendar|scheduling|booking)\b|(?:bookings?|appointments?|reservations?)\s+(?:only\s+)?(?:by|via|over|through|on)\s+(?:phone|call|calls|walk-?in)(?:\s+only)?|walk-?ins?\s+only|call\s+(?:us\s+)?to\s+book|(?:not|never|won'?t|don'?t|do\s+not)\s+(?:be\s+)?pay(?:ing)?\s+for\s+(?:a[n]y\s+)?(?:\w+\s+)?(?:software|plugins?|subscriptions?|tools?|apps?))`),
     unless: re(String.raw`\b(?:calendly|cal\.com|setmore|acuity|simplybook|zoho\s+bookings|square\s+appointments)`),
     ask: (a, b) => `You wrote "${a}" and "${b}". Letting people pick a slot online needs some kind of booking calendar behind it. Should we add a simple booking form with nothing for staff to learn, or keep bookings by phone or WhatsApp only?`,
   },
@@ -71,7 +73,7 @@ export const DEPENDENCIES: DependencyRule[] = [
     title: 'Self-editing without an editor',
     decision: 'features',
     needs: 'an editor or CMS',
-    want: re(String.raw`\b(?:(?:staff|team|employees|teachers|owner|manager|admins?|we|i|they|(?:the|our|my)\s+(?:\w+\s+)?(?:staff|team|owner|manager|employees))\s+(?:(?:should|must|will|need\s+to|want\s+to|would\s+like\s+to)\s+)?(?:be\s+able\s+to|can)\s+(?:update|edit|change|add|manage|upload|post|publish|remove|maintain)\s+(?:the\s+|our\s+|new\s+|their\s+)?(?:\w+\s+){0,2}?(?:menus?|prices?|products?|content|text|pages?|blog\s+posts?|posts|photos|images|listings?|events?|news|notices?|courses?|jobs?|properties|offers|specials|items|stock|inventory|schedules?|timetables?|galler(?:y|ies)|announcements?)|(?:update|edit|change|manage|add)\s+(?:the\s+|our\s+|new\s+)?(?:\w+\s+){0,3}?(?:menus?|prices?|products?|content|text|pages?|posts|photos|images|listings?|events?|news|items|specials|offers|it|everything)\s+(?:\w+\s+){0,2}?(?:ourselves|themselves|myself|on\s+(?:our|their|my)\s+own)|without\s+(?:calling|asking|contacting|needing|paying)\s+(?:me|us|you|a\s+developer|developers|the\s+developer)|self[\s-]editable|easy\s+(?:for\s+(?:us|me|them)\s+)?to\s+(?:update|edit)|content\s+management)`),
+    want: re(String.raw`\b(?:(?:staff|team|employees|teachers|owner|manager|admins?|we|i|they|(?:the|our|my)\s+(?:\w+\s+)?(?:staff|team|owner|manager|employees))\s+(?:(?:should|must|will|need\s+to|want\s+to|would\s+like\s+to)\s+)?(?:be\s+able\s+to|can)\s+(?:update|edit|change|add|manage|upload|post|publish|remove|maintain)\s+(?:the\s+|our\s+|new\s+|their\s+)?(?:\w+\s+){0,2}?(?:menus?|prices?|products?|content|text|pages?|blog\s+posts?|posts|photos|images|listings?|events?|news|notices?|courses?|jobs?|properties|offers|specials|items|stock|inventory|schedules?|timetables?|galler(?:y|ies)|announcements?)|(?:update|edit|change|manage|add)\s+(?:the\s+|our\s+|new\s+)?(?:\w+\s+){0,3}?(?:menus?|prices?|products?|content|text|pages?|posts|photos|images|listings?|events?|news|items|specials|offers|timings?|times|hours|dates|calendars?|notices?|circulars?|rates|fees|results|schedules?|timetables?|it|everything)\s+(?:\w+\s+){0,2}?(?:ourselves|themselves|myself|himself|herself|on\s+(?:our|their|my|his|her)\s+own)|without\s+(?:calling|asking|contacting|needing|paying)\s+(?:me|us|you|a\s+developer|developers|the\s+developer)|self[\s-]editable|easy\s+(?:for\s+(?:us|me|them)\s+)?to\s+(?:update|edit)|content\s+management)`),
     rulesOut: re(String.raw`\b(?:${STATIC_SITE}|no\s+(?:admin(?:\s+(?:panel|area|section|login|dashboard|backend))?|cms|back-?\s?end|database|server(?:-side)?|dynamic\s+(?:pages|content))\b|without\s+(?:a\s+|an\s+|any\s+)?(?:admin(?:\s+(?:panel|area))?|cms|back-?\s?end|database|server)\b)`),
     unless: re(String.raw`\b(?:decap|netlify\s+cms|tina\s?cms|sanity|contentful|strapi|storyblok|prismic|headless\s+cms|google\s+sheets?|airtable|notion|firebase\s+console|(?:edit|update|manage)\s+(?:it\s+|things\s+|them\s+|everything\s+)?(?:in|via|through|from)\s+(?:a\s+|the\s+)?(?:google\s+sheet|spreadsheet|console|github)|(?:send|e-?mail|whatsapp)\s+(?:you|us|the\s+developer)\s+(?:the\s+)?(?:changes|updates|new\s+prices))`),
     ask: (a, b) => `You wrote "${a}" and "${b}". Changing content yourselves needs some kind of editor, and a plain static site has none. Is a simple editor that keeps the site static fine (for example a Google Sheet or a headless CMS), or will every change come to us?`,
@@ -92,7 +94,7 @@ export const DEPENDENCIES: DependencyRule[] = [
     decision: 'integrations',
     needs: 'a third-party script or service',
     want: re(String.raw`\b(?:live\s+chat|chat\s+(?:widget|bubble|box|window)|chat\s?bots?|tawk(?:\.to)?|intercom|crisp|zendesk|freshchat|tidio|google\s+maps?|embedded\s+(?:google\s+)?map|maps?\s+embed|calendly|(?:instagram|insta|facebook|youtube|tiktok|linkedin)\s+(?:feed|embed|widget)|embed(?:ded)?\s+(?:our\s+)?(?:youtube|instagram|vimeo)\s+(?:videos?|posts?|reels?|feed)|re-?captcha|google\s+reviews?\s+(?:widget|feed|embed)|disqus|social\s+(?:login|sign[\s-]?in)|(?:log|sign)\s*in\s+with\s+(?:google|facebook|apple|gmail)|google\s+translate\s+widget)`),
-    rulesOut: re(String.raw`\b(?:no\s+(?:third[\s-]?party|external|outside)\s+(?:scripts?|plugins?|services?|tools?|trackers?|code|widgets?|embeds?|dependencies|javascript|js|apis?|content|calls|anything)|(?:everything|all\s+(?:of\s+it|code|assets|scripts))\s+(?:must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+)?self[\s-]?hosted|(?:fully|completely|100%)\s+self[\s-]?hosted|without\s+(?:a[n]y\s+)?(?:external|third[\s-]?party)\s+(?:requests|connections|dependencies|scripts?|plugins?|services?)|(?:must|should|has\s+to|needs?\s+to)\s+(?:run|work|load)\s+(?:with\s+no|without)\s+(?:a[n]y\s+)?(?:third[\s-]?party|external)|${NO_VERB}\s+(?:load|use|allow|include|embed|want)\s+(?:a[n]y\s+)?(?:third[\s-]?party|external|outside)\s+(?:scripts?|code|services?|plugins?|tools?|widgets?|anything))`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:third[\s-]?party|external|outside)\s+(?:scripts?|plugins?|services?|tools?|trackers?|code|widgets?|embeds?|dependencies|javascript|js|apis?|content|calls|anything)|(?:everything|all\s+(?:of\s+it|code|assets|scripts))\s+(?:must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+)?self[\s-]?hosted|(?:fully|completely|100%)\s+self[\s-]?hosted|without\s+(?:a[n]y\s+)?(?:external|third[\s-]?party)\s+(?:requests|connections|dependencies|scripts?|plugins?|services?)|(?:must|should|has\s+to|needs?\s+to)\s+(?:run|work|load)\s+(?:with\s+no|without)\s+(?:a[n]y\s+)?(?:third[\s-]?party|external)|${NO_VERB}\s+(?:load|use|allow|include|embed|want)\s+(?:a[n]y\s+)?(?:third[\s-]?party|external|outside)\s+(?:scripts?|code|services?|plugins?|tools?|widgets?|anything)|${NO_VERB}\s+(?:load|use|pull|fetch|call|include)\s+(?:a[n]y\s*thing|a[n]y\s+(?:scripts?|code|files?|content|resources?))\s+from\s+(?:a[n]y\s+)?(?:outside|external|third[\s-]?party|other)\s+(?:companies|company|servers?|sites?|websites?|domains?|services?|sources?|providers?|parties)|(?:every|each|all)\s+(?:of\s+the\s+)?(?:scripts?|fonts?|images?|files?|assets?)(?:[\s,]+(?:and\s+)?(?:scripts?|fonts?|images?|files?|assets?|icons?))*\s+(?:should|must|has\s+to|have\s+to|needs?\s+to|will)\s+(?:come|load|be\s+(?:served|loaded|hosted))\s+from\s+(?:our|my)\s+own\s+(?:server|servers|hosting|domain|site))`),
     unless: re(String.raw`\b(?:self[\s-]?hosted\s+(?:live\s+)?(?:chat|maps?|comments|captcha)|chatwoot|openstreetmap|leaflet)`),
     ask: (a, b) => `You wrote "${a}" and "${b}". That feature normally loads a script from another company's servers. Is a self-hosted version acceptable, or should it be left out of the launch?`,
   },
@@ -101,8 +103,8 @@ export const DEPENDENCIES: DependencyRule[] = [
     title: 'Analytics without cookies or tracking',
     decision: 'integrations',
     needs: 'cookies or a tracking script',
-    want: re(String.raw`\b(?:(?:google|web|site|visitor|traffic|website)\s+analytics|analytics\s+(?:dashboard|tracking|to\s+(?:see|track|know|measure))|track\s+(?:how\s+many\s+)?(?:visitors|traffic|visits|clicks|conversions|where\s+(?:visitors|customers|people)\s+come\s+from)|visitor\s+(?:stats|statistics|counts?|tracking)|conversion\s+tracking|(?:facebook|meta|google\s+ads|linkedin|tiktok)\s+(?:pixel|tag)|heat\s?maps?|retargeting|remarketing|hotjar)`),
-    rulesOut: re(String.raw`\b(?:no\s+(?:cookies|cookie\s+banners?|tracking|trackers|tracking\s+(?:scripts?|pixels?|cookies)|analytics|data\s+tracking)\b|cookie[\s-]?(?:free|less)\b|${NO_VERB}\s+(?:want\s+to\s+)?(?:track\s+(?:visitors|users|people|anyone)|use\s+cookies|set\s+cookies|store\s+cookies)|${NO_VERB}\s+want\s+(?:a[n]y\s+)?(?:cookies|tracking|trackers)|without\s+(?:a[n]y\s+)?(?:cookies|tracking)\b)`),
+    want: re(String.raw`\b(?:(?:google|web|site|visitor|traffic|website)\s+analytics|analytics\s+(?:dashboard|tracking|to\s+(?:see|track|know|measure))|track\s+(?:\w+\s+){0,3}?(?:visitors?|traffic|visits|users?|clicks|conversions)|track\s+where\s+(?:visitors|customers|people)\s+come\s+from|(?:returning|repeat|unique)\s+visitors|how\s+many\s+(?:visitors|people|users)\s+(?:return|come\s+back)|visitor\s+(?:stats|statistics|counts?|tracking)|conversion\s+tracking|(?:facebook|meta|google\s+ads|linkedin|tiktok)\s+(?:pixel|tag)|heat\s?maps?|retargeting|remarketing|hotjar)`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:cookies|tracking|trackers|tracking\s+(?:scripts?|pixels?|cookies)|analytics|data\s+tracking)\b|cookie[\s-]?(?:free|less)\b|${NO_VERB}\s+(?:want\s+to\s+)?(?:track\s+(?:visitors|users|people|anyone)|use\s+cookies|set\s+cookies|store\s+cookies)|${NO_VERB}\s+want\s+(?:a[n]y\s+)?(?:cookies|tracking|trackers)|without\s+(?:a[n]y\s+)?(?:cookies|tracking)\b)`),
     unless: re(String.raw`\b(?:plausible|fathom|umami|simple\s+analytics|cookie[\s-]?(?:free|less)\s+analytics|server[\s-]?(?:side\s+)?(?:logs?|analytics)|privacy[\s-]friendly\s+analytics|matomo)`),
     ask: (a, b) => `You wrote "${a}" and "${b}". Visitor tracking normally needs cookies or a tracking script. Is cookie-free analytics fine (for example Plausible), or should analytics be left out?`,
   },
@@ -111,8 +113,8 @@ export const DEPENDENCIES: DependencyRule[] = [
     title: 'Online payment without a payment gateway',
     decision: 'features',
     needs: 'a payment gateway',
-    want: re(String.raw`\b(?:(?:pay|paying|payments?)\s+(?:\w+\s+){0,3}?online|online\s+(?:payments?|donations?|checkout)|accept\s+(?:card|upi|online|credit\s+card|debit\s+card)\s+payments?|(?:pay|paying)\s+(?:\w+\s+){0,3}?(?:by|with|via|using|through)\s+(?:card|cards|upi|stripe|razorpay|paypal|gpay|google\s+pay|phonepe|paytm|net\s?banking)|stripe|razorpay|paypal|paytm|instamojo|cashfree|ccavenue|payu|payment\s+gateway|(?:pay|collect|take)\s+(?:a\s+)?(?:deposit|advance|booking\s+fee)\s+online|checkout)`),
-    rulesOut: re(String.raw`\b(?:no\s+(?:online\s+)?(?:payments?|payment\s+(?:gateway|integration|processing)|gateways?|card\s+payments?|checkout|transactions)\b(?!\s+(?:fees?|charges?))|(?:cash|cod|cash\s+on\s+delivery|bank\s+transfers?)\s+only|only\s+(?:cash|cod|cash\s+on\s+delivery|bank\s+transfers?|offline\s+payments?)|(?:${NO_VERB}|not)\s+(?:want\s+to\s+)?(?:take|accept|collect|handle|process|want|need)\s+(?:a[n]y\s+)?(?:online\s+|card\s+|digital\s+)?payments?|payments?\s+(?:will\s+be\s+|are\s+|happen\s+)?(?:only\s+)?(?:offline|in\s+person|in-store|at\s+the\s+(?:store|shop|clinic|counter|venue))|not\s+taking\s+(?:a[n]y\s+)?(?:online\s+)?payments)`),
+    want: re(String.raw`\b(?:(?:pay|paying|payments?)\s+(?:\w+\s+){0,3}?online|online\s+(?:payments?|donations?|checkout)|accept\s+(?:card|upi|online|credit\s+card|debit\s+card)\s+payments?|(?:pay|paying)\s+(?:\w+\s+){0,5}?(?:by|with|via|using|through)\s+(?:card|cards|upi|stripe|razorpay|paypal|gpay|google\s+pay|phonepe|paytm|net\s?banking)|stripe|razorpay|paypal|paytm|instamojo|cashfree|ccavenue|payu|payment\s+gateway|(?:pay|collect|take)\s+(?:a\s+)?(?:deposit|advance|booking\s+fee)\s+online|checkout)`),
+    rulesOut: re(String.raw`\b(?:no\s+(?:online\s+)?(?:payments?|payment\s+(?:gateway|integration|processing)|gateways?|card\s+payments?|checkout|transactions)\b(?!\s+(?:fees?|charges?))|(?:cash|cod|cash\s+on\s+delivery|bank\s+transfers?)\s+only|only\s+(?:cash|cod|cash\s+on\s+delivery|bank\s+transfers?|offline\s+payments?)|strictly\s+(?:cash|cod|cash\s+on\s+delivery|offline)|(?:${NO_VERB}|not)\s+(?:want\s+to\s+)?(?:take|accept|collect|handle|process|want|need)\s+(?:a[n]y\s+)?(?:online\s+|card\s+|digital\s+)?payments?|payments?\s+(?:will\s+be\s+|are\s+|happen\s+)?(?:only\s+)?(?:offline|in\s+person|in-store|at\s+the\s+(?:store|shop|clinic|counter|venue))|not\s+taking\s+(?:a[n]y\s+)?(?:online\s+)?payments)`),
     unless: re(String.raw`\b(?:upi\s+qr|qr\s+code|scan\s+(?:and|&)\s+pay|payment\s+link)`),
     ask: (a, b) => `You wrote "${a}" and "${b}". Taking payment on the site needs a payment gateway. Should customers pay online at launch, or only offline (cash, UPI QR code or bank transfer)?`,
   },
@@ -121,7 +123,7 @@ export const DEPENDENCIES: DependencyRule[] = [
     title: 'Second language with single-language content',
     decision: 'content',
     needs: 'text in each language',
-    want: re(String.raw`\b(?:${LANGS}\s+(?:and|&|\+)\s+(?:english|${LANGS})|english\s+(?:and|&|\+)\s+${LANGS}|(?:two|2|three|3|multiple|several|both)\s+languages|bi-?lingual|multi-?lingual|multi-?language|(?:must|should|will|to|can)\s+(?:also\s+)?(?:show|appear|be\s+shown|be\s+available|be\s+displayed|read)\s+in\s+${LANGS}|language\s+(?:switcher|toggle|selector)|translat(?:e|ed|ions?)\s+(?:into|to|in)\s+${LANGS}|${LANGS}\s+(?:version|translation))`),
+    want: re(String.raw`\b(?:${LANGS}\s+(?:and|&|\+)\s+(?:english|${LANGS})|english\s+(?:and|&|\+)\s+${LANGS}|(?:two|2|three|3|multiple|several|both)\s+languages|bi-?lingual|multi-?lingual|multi-?language|(?:must|should|will|to|can)\s+(?:also\s+)?(?:show|appear|be\s+shown|be\s+available|be\s+displayed|read)\s+in\s+${LANGS}|language\s+(?:switcher|toggle|selector)|translat(?:e|ed|ions?)\s+(?:into|to|in)\s+${LANGS}|${LANGS}\s+(?:version|translation)|(?:read|speak|understand|know)\s+only\s+${LANGS}|only\s+(?:read|speak|understand|know)\s+${LANGS}|${LANGS}[\s-]speaking\s+(?:audience|customers|parents|users|people|families|visitors)|(?:do\s+not|don'?t|cannot|can'?t)\s+(?:read|understand)\s+english)`),
     rulesOut: re(String.raw`\b(?:english[\s-]only|only\s+(?:in\s+)?english|(?:just|only)\s+english|single[\s-]language|one\s+language\s+only|no\s+(?:translations?|other\s+languages|regional\s+languages|multilingual|multi-?language|language\s+(?:switcher|toggle|options?))\b|${NO_VERB}\s+(?:need|want|have|provide|write|supply|afford|do)\s+(?:a[n]y\s+)?(?:translations?|other\s+languages|(?:the\s+)?${LANGS}\s+(?:text|version|content|copy))|(?:text|content|copy)\s+(?:will\s+be\s+|is\s+)?(?:only\s+)?in\s+english\s+only)`),
     unless: re(String.raw`\b(?:google\s+translate|auto[\s-]?translat|machine\s+translat)`),
     ask: (a, b) => `You wrote "${a}" and "${b}". A second language needs its own text and a way to switch between them. Is the second language needed at launch, and who will write or check that text?`,
@@ -197,10 +199,42 @@ export const DEPENDENCIES: DependencyRule[] = [
     title: 'Map with a private address',
     decision: 'features',
     needs: 'your address on a map',
-    want: re(String.raw`\b(?:(?:google\s+)?maps?\s+(?:with\s+)?(?:directions|location|pin)|(?:show|mark|pin)\s+(?:our|the|my)\s+(?:location|address|shop|store|clinic|studio)\s+on\s+(?:a|the)\s+map|location\s+map|locate\s+us|directions\s+to\s+(?:our|the|my)\s+(?:shop|store|clinic|office|place|home|kitchen|studio)|store\s+locator)`),
-    rulesOut: re(String.raw`\b(?:${NO_VERB}\s+(?:want\s+to\s+)?(?:show|share|publish|display|list|reveal|put)\s+(?:our|my|the)\s+(?:home\s+|exact\s+|full\s+)?(?:address|location)|(?:home|exact|full|our|my)\s+(?:address|location)\s+(?:must|should)\s+(?:stay|be|remain)\s+(?:private|hidden|secret)|no\s+(?:address|location)\s+(?:on\s+the\s+(?:site|website)|shown|public|listed)|keep\s+(?:our|my|the)\s+(?:home\s+)?(?:address|location)\s+(?:private|hidden|off\s+the\s+site))`),
+    want: re(String.raw`\b(?:(?:google\s+)?maps?\s+(?:with\s+)?directions|maps?\s+(?:with|showing|of|to)\s+(?:our|my)\s+(?:\w+\s+)?(?:location|address|office|shop|store|clinic|studio|place|restaurant|salon)|(?:show|mark|pin)\s+(?:our|my)\s+(?:\w+\s+)?(?:location|address|shop|store|clinic|studio|office)\s+on\s+(?:a|the)\s+map|locate\s+us|directions\s+to\s+(?:our|my|us)\b|store\s+locator)`),
+    rulesOut: re(String.raw`\b(?:${NO_VERB}\s+(?:want\s+to\s+)?(?:show|share|publish|display|list|reveal|put)\s+(?:our|my|the)\s+(?:home\s+|exact\s+|full\s+)?(?:address|location)|${NO_VERB}\s+want\s+(?:our|my|the)\s+(?:home\s+|exact\s+|full\s+|office\s+)?(?:address|location)|(?:home|exact|full|our|my)\s+(?:address|location)\s+(?:must|should)\s+(?:stay|be|remain)\s+(?:private|hidden|secret)|no\s+(?:address|location)\s+(?:on\s+the\s+(?:site|website)|shown|public|listed)|keep\s+(?:our|my|the)\s+(?:home\s+)?(?:address|location)\s+(?:private|hidden|off\s+the\s+site))`),
     ask: (a, b) => `You wrote "${a}" and "${b}". A map with directions shows where you are. Should the map show only the area without an exact pin, or should we leave it out?`,
   },
+  {
+    id: 'offline-live',
+    title: 'Live content on an offline screen',
+    decision: 'features',
+    needs: 'an internet connection',
+    want: re(String.raw`\b(?:(?:latest|live|new|newest|fresh|real[\s-]time)\s+(?:\w+\s+){0,2}?(?:instagram|facebook|twitter|social(?:\s+media)?|youtube|news|posts?|feeds?|updates|prices|stock|scores|reviews|tweets)|as\s+(?:they|it)\s+(?:come|comes|happen|happens|update|updates|change|changes)|auto[\s-]?(?:refresh(?:ing)?|updat(?:e|ing)))`),
+    rulesOut: re(String.raw`\b(?:(?:work|works|working|run|runs|running|load|loads|open|opens|usable)\s+(?:\w+\s+){0,4}?offline|with\s+(?:the\s+)?(?:internet|wi-?fi|network)\s+(?:switched|turned)\s+off|without\s+(?:an?\s+|any\s+)?(?:internet|wi-?fi|network)(?:\s+connection)?|no\s+(?:internet|wi-?fi|network)\s+(?:connection|access|at\s+all)|offline[\s-]only)`),
+    unless: re(String.raw`\b(?:(?:last|latest)\s+(?:saved|cached|downloaded)|cache[sd]?\s+(?:posts|copy|version)|when\s+(?:back\s+)?online|sync(?:s|ed)?\s+when)`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". New posts and live data need an internet connection. Should the screen show the last saved copy while offline and refresh when it reconnects, or does it need to stay online?`,
+  },
+  {
+    id: 'heavy-media',
+    title: 'Heavy video on slow connections',
+    decision: 'acceptance',
+    needs: 'a fast connection',
+    want: re(String.raw`\b(?:(?:full[\s-]screen|background|autoplay(?:ing)?|hd|4k|high[\s-]res(?:olution)?|high[\s-]definition|cinematic)\s+(?:\w+\s+){0,2}?(?:videos?|footage|video\s+background|reels?)|video\s+(?:background|playing\s+in\s+the\s+background)|(?:lots|plenty|loads)\s+of\s+(?:videos?|animations?))`),
+    rulesOut: re(String.raw`\b(?:2g|3g|edge\s+network|slow\s+(?:internet|connections?|networks?|data|mobile\s+data|phones)|weak\s+(?:signal|network|connections?)|(?:old|cheap|low[\s-]end|basic)\s+(?:phones|mobiles|devices|smartphones)|(?:every|each)\s+page\s+(?:small|light|tiny|under\s+\d))`),
+    strongOut: /\b(?:2g|3g|edge)\b/i,
+    unless: re(String.raw`\b(?:(?:image|photo|picture|poster)\s+(?:instead|on\s+(?:slow|mobile|2g|3g))|only\s+on\s+(?:wi-?fi|fast|desktop)|tap\s+to\s+play|(?:no|without)\s+autoplay)`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Full-screen HD video is too heavy for slow connections. Should the video play only on fast connections, with a still photo on slow ones, or should we use photos instead?`,
+  },
+  {
+    id: 'sync-without-server',
+    title: 'Cross-device use with no server storage',
+    decision: 'features',
+    needs: 'data stored where both devices can reach it',
+    want: re(String.raw`\b(?:(?:continue|resume|pick\s+up|carry\s+on|sync|open|access|see)\s+(?:\w+\s+){0,4}?(?:on|from|across)\s+(?:your|their|another|a\s+different|any|other|both)\s+(?:\w+\s+)?(?:laptops?|phones?|devices?|computers?|tablets?)|across\s+(?:all\s+)?(?:their\s+|your\s+)?devices|sync(?:ed|ing|s)?\s+(?:between|across)\s+(?:\w+\s+){0,2}?(?:devices|phone|laptop))`),
+    rulesOut: re(String.raw`\b(?:(?:never|not|nothing|no\s+data|no\s+notes?)\s+(?:\w+\s+){0,8}?(?:sent\s+to|stored\s+on|saved\s+on|uploaded\s+to|leaves?|goes?\s+to)\s+(?:our|the|a|a[n]y)\s+(?:own\s+)?(?:servers?|cloud)|(?:stays?|kept|stored|saved|lives?)\s+(?:only\s+)?(?:inside|on|in)\s+(?:the|your|their|each)\s+(?:own\s+)?(?:device|phone|browser|computer)|no\s+(?:server|cloud)\s+(?:storage|sync|backend|copy))`),
+    unless: re(String.raw`\b(?:end[\s-]to[\s-]end\s+encrypt|encrypted\s+(?:sync|backup)|(?:qr|export|import)\s+(?:code\s+)?(?:to\s+)?(?:move|transfer|copy))`),
+    ask: (a, b) => `You wrote "${a}" and "${b}". Continuing on another device needs the data stored somewhere both devices can reach. Is an end-to-end encrypted sync that only the user can read acceptable, or should notes stay on one device?`,
+  },
+
 ];
 
 /** A clause or the phrase around a match, so a quote stays readable. */
@@ -210,6 +244,8 @@ function quoteRange(st: Structure, text: string, clause: Range, m: Range): Range
   const p = trimRange(text, phraseAround(st, clause, m.start, m.end));
   return p.end - p.start >= m.end - m.start ? p : m;
 }
+
+const EXPLICIT_OUT_RE = /\b(?:no|not|never|without|nothing|none|nobody)\b|n't\b/i;
 
 const WANT_NEGATED_RE = /\b(?:no|not|never|without|don'?t|do\s+not|won'?t|will\s+not|skip|avoid|neither|nor|instead\s+of|rather\s+than|except|other\s+than)\b[^,;:.!?]*$/i;
 
@@ -224,10 +260,9 @@ function contextAt(st: Structure, contexts: ClauseContext[], pos: number): Claus
   return i >= 0 ? contexts[i] : undefined;
 }
 
-/** Every place a rule's regex matches, one per clause, in reading order. */
-function hits(st: Structure, text: string, rx: RegExp): Hit[] {
-  const out: Hit[] = [];
-  const seen = new Set<number>();
+/** Every clause a rule's regex matches, in reading order; within a clause the first `prefer` match wins, else the first. */
+function hits(st: Structure, text: string, rx: RegExp, prefer?: RegExp): Hit[] {
+  const byClause = new Map<number, { clause: Range; match: Range; strong: boolean }>();
   for (const s of st.sentences) {
     const body = text.slice(s.start, s.end);
     const g = new RegExp(rx.source, 'gi');
@@ -236,12 +271,14 @@ function hits(st: Structure, text: string, rx: RegExp): Hit[] {
       const start = s.start + m.index;
       const match = { start, end: start + m[0].length };
       const clause = rangeAt(st.clauses, start) ?? s;
-      if (seen.has(clause.start)) continue;
-      seen.add(clause.start);
-      out.push({ clause, match, quote: quoteRange(st, text, clause, match) });
+      const strong = Boolean(prefer && prefer.test(m[0]));
+      const had = byClause.get(clause.start);
+      if (!had || (strong && !had.strong)) byClause.set(clause.start, { clause, match, strong });
     }
   }
-  return out;
+  return [...byClause.values()]
+    .sort((a, b) => a.match.start - b.match.start)
+    .map(({ clause, match }) => ({ clause, match, quote: quoteRange(st, text, clause, match) }));
 }
 
 function overlaps(a: Range, b: Range): boolean {
@@ -267,13 +304,16 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
       return !WANT_NEGATED_RE.test(text.slice(h.clause.start, h.match.start));
     });
     if (!wants.length) continue;
-    const outs = hits(st, text, rule.rulesOut).filter((h) => {
+    const outs = hits(st, text, rule.rulesOut, rule.strongOut ?? EXPLICIT_OUT_RE).filter((h) => {
       const role = roleAt(roles, h.match.start);
       if (role && (role.role === 'question' || role.role === 'tentative')) return false;
       const ctx = contextAt(st, contexts, h.match.start);
       return !(ctx && ctx.phaseCue === 'historical');
     });
     if (!outs.length) continue;
+    // The clearest ruling-out clause first: an explicit negation (or the rule's own strong wording), then reading order.
+    const strong = (h: Hit) => (rule.strongOut ?? EXPLICIT_OUT_RE).test(text.slice(h.match.start, h.match.end));
+    outs.sort((a, b) => Number(strong(b)) - Number(strong(a)) || a.match.start - b.match.start);
     let pair: [Hit, Hit] | null = null;
     for (const w of wants) {
       const o = outs.find((x) => !overlaps(x.match, w.match));
@@ -281,6 +321,16 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
     }
     if (!pair) continue;
     let [w, o] = pair;
+    // Said twice in one sentence ("we are strictly cash on delivery, I don't want any payment gateway"): quote both
+    // parts, so the ruling-out side reads in full. Only contiguous text, never the wanted clause.
+    const sent = rangeAt(st.sentences, o.match.start);
+    if (sent && !overlaps(w.quote, o.quote)) {
+      for (const x of outs) {
+        if (x === o || x.match.start < sent.start || x.match.start >= sent.end) continue;
+        const u = { start: Math.min(o.quote.start, x.quote.start), end: Math.max(o.quote.end, x.quote.end) };
+        if (u.end - u.start <= 220 && !overlaps(u, w.quote)) o = { ...o, quote: u };
+      }
+    }
     // Same clause: quote the two matches themselves so the quotes do not overlap.
     if (overlaps(w.quote, o.quote)) {
       w = { ...w, quote: w.match };

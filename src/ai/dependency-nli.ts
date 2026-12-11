@@ -43,7 +43,17 @@ export const DEPENDENCY_HYPOTHESES: Record<string, { want: string[]; needs: stri
   'running-costs': { want: ['Customers get automatic text messages.', 'Customers get WhatsApp reminders.'], needs: ['The business pays a monthly fee.'] },
   'whatsapp-number': { want: ['Visitors can message the business on WhatsApp.'], needs: ['The phone number is shown on the website.'] },
   'map-address': { want: ['The website shows a map with the location.'], needs: ['The address is shown on the website.'] },
+  'offline-live': { want: ['The page shows the newest posts automatically.'], needs: ['The site is connected to the internet.'] },
+  'heavy-media': { want: ['The page plays a large video.'], needs: ['The site uses a fast internet connection.'] },
+  'sync-without-server': { want: ['Users continue their work on another device.'], needs: ['The data is stored on a server.'] },
 };
+
+/**
+ * Rules the NLI check never runs for. 'map-address': on blind set A2 the model read "a map of the plot locations" +
+ * "no address of my office" and "a map image ... our address is public anyway" as conflicts (2 false alarms in 2 clean
+ * map cases), while the rules catch the real ones; maps are named in plain words, so the rules suffice.
+ */
+export const NLI_RULES_OFF = new Set(['map-address']);
 
 /** Lower bound of MiniLM similarity for a clause to be worth an NLI check. */
 export const DEPENDENCY_SIM_MIN = 0.25;
@@ -95,7 +105,7 @@ export async function findDependencyConflicts(inp: DependencyNliInputs): Promise
   const clauses: ClauseReading[] = review.clauses ?? [];
   if (!text.trim() || clauses.length < 2) return [];
   const raised = new Set(review.findings.filter((f) => f.kind === 'tension' && f.dependency && !f.dismissed).map((f) => f.dependency!));
-  const rules = DEPENDENCIES.filter((r) => DEPENDENCY_HYPOTHESES[r.id] && !raised.has(r.id) && !(r.unless && r.unless.exec(text)));
+  const rules = DEPENDENCIES.filter((r) => DEPENDENCY_HYPOTHESES[r.id] && !NLI_RULES_OFF.has(r.id) && !raised.has(r.id) && !(r.unless && r.unless.exec(text)));
   if (!rules.length) return [];
 
   const need = [...new Set(rules.flatMap((r) => [...DEPENDENCY_HYPOTHESES[r.id]!.want, ...DEPENDENCY_HYPOTHESES[r.id]!.needs]))].filter((h) => !hypCache.has(h));
