@@ -1,9 +1,21 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { SAMPLES } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { shake } from '../utils/motion';
 
 const COMPOSER_HINT = 'Paste the message exactly as the client sent it: chat, email or notes. Messy is fine.';
+const MAX_IMPORT_BYTES = 512_000;
+const TEXT_EXT_RE = /\.(txt|md|eml)$/i;
+
+async function readFileAsText(file: File): Promise<string> {
+  if (typeof file.text === 'function') return file.text();
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read file.'));
+    reader.readAsText(file);
+  });
+}
 
 interface ComposerProps {
   composerText: string;
@@ -51,6 +63,56 @@ export function Composer({
   onCopiedSourceText,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const importChatFile = async (file: File) => {
+    const looksText = TEXT_EXT_RE.test(file.name) || file.type.startsWith('text/');
+    if (!looksText || file.size > MAX_IMPORT_BYTES) {
+      setImportStatus(null);
+      setImportError('Please choose a plain text file (.txt, .md, or .eml) under 500 KB.');
+      return;
+    }
+    try {
+      const content = await readFileAsText(file);
+      if (!content.trim()) {
+        setImportStatus(null);
+        setImportError('That file appears to be empty.');
+        return;
+      }
+      setImportError(null);
+      onChangeText(content);
+      setImportStatus(`Loaded ${file.name}`);
+      inputRef.current?.focus();
+    } catch {
+      setImportStatus(null);
+      setImportError('Could not read that file. Try pasting the text instead.');
+    }
+  };
+
+  const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) void importChatFile(file);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    if (!dragOver) setDragOver(true);
+  };
+
+  const handleDragLeave = () => {
+    if (dragOver) setDragOver(false);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) void importChatFile(file);
+  };
 
   const handleSubmit = () => {
     if (!composerText.trim()) {
@@ -101,7 +163,13 @@ export function Composer({
   const fieldError = blankError ?? tooLongError;
 
   return (
-    <section className="pane-composer" aria-label="Request composer">
+    <section
+      className={`pane-composer${dragOver ? ' composer--drag-over' : ''}`}
+      aria-label="Request composer"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <div className="composer">
         <div className="composer__label-row">
           <label htmlFor="client-request-input" className="composer__label">
@@ -224,7 +292,32 @@ export function Composer({
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className="btn btn--quiet btn--small"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Import .txt chat
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".txt,.md,.eml,text/plain"
+            className="visually-hidden"
+            aria-label="Import text chat file"
+            onChange={handleFileInputChange}
+          />
         </div>
+        {importStatus ? (
+          <p className="composer__import-status" role="status">
+            {importStatus}
+          </p>
+        ) : null}
+        {importError ? (
+          <p className="field-helper field-helper--error" role="alert">
+            {importError}
+          </p>
+        ) : null}
       </div>
     </section>
   );
