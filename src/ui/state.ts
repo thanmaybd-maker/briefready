@@ -739,15 +739,19 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return d ? { ...state, draft: recordSentQuestions(d, (q) => clientOptions(q, d)) } : state;
     }
 
-    case 'OPEN_REPLY_PANEL':
-      return state.reviewed && state.draft
-        ? {
-            ...state,
-            replyPanelOpen: true,
-            pendingReplyAnalysis: null,
-            copyFeedback: IDLE_COPY,
-          }
-        : state;
+    case 'OPEN_REPLY_PANEL': {
+      if (!state.reviewed || !state.draft) return state;
+      const d = state.draft;
+      const needsSnapshot = !d.sentOptions || !d.sentQuestionIds;
+      const nextDraft = needsSnapshot ? recordSentQuestions(d, (q) => clientOptions(q, d)) : d;
+      return {
+        ...state,
+        draft: nextDraft,
+        replyPanelOpen: true,
+        pendingReplyAnalysis: null,
+        copyFeedback: IDLE_COPY,
+      };
+    }
 
     case 'CLOSE_REPLY_PANEL':
       return {

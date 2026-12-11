@@ -113,6 +113,7 @@ export function App() {
   const readiness = useReadiness();
   const localSettled = useLocalAiSettled(localAi, state.reviewed?.text ?? null);
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
+  const savedBriefsBtnRef = useRef<HTMLButtonElement>(null);
   const prevViewRef = useRef(state.view);
   const didHydrateRef = useRef(false);
   useEffect(() => {
@@ -209,8 +210,8 @@ export function App() {
     }
   };
 
-  const handleSaveCurrentBrief = () => {
-    if (!state.reviewed || !state.draft) return;
+  const handleSaveCurrentBrief = (): boolean => {
+    if (!state.reviewed || !state.draft) return false;
     const saved = upsertSavedBrief({
       v: 1,
       savedAt: new Date().toISOString(),
@@ -225,6 +226,7 @@ export function App() {
     });
     setSavedBriefs(saved.entries);
     if (!saved.ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
+    return saved.ok;
   };
 
   const handleLoadSavedBrief = (entry: SavedBriefEntry) => {
@@ -240,6 +242,13 @@ export function App() {
   const handleImportSavedBriefs = (entries: SavedBriefEntry[]) => {
     const merged = mergeSavedBriefs(entries);
     setSavedBriefs(merged.entries);
+    if (!merged.ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
+    return { ok: merged.ok, addedCount: merged.addedCount };
+  };
+
+  const handleCloseSavedDrawer = () => {
+    setSavedDrawerOpen(false);
+    window.requestAnimationFrame(() => savedBriefsBtnRef.current?.focus());
   };
 
   const hasReviewed = Boolean(state.reviewed);
@@ -268,6 +277,10 @@ export function App() {
     setReviewBoxOpen(false);
     setFinishedReview(false);
   }, [hasReviewed]);
+
+  useEffect(() => {
+    if (state.replyPanelOpen) setSavedDrawerOpen(false);
+  }, [state.replyPanelOpen]);
 
   useEffect(() => {
     if (state.view !== 'editor') {
@@ -590,7 +603,13 @@ export function App() {
             <span className="masthead__subtitle">Evidence-first project brief review</span>
           </div>
           <div className="masthead__actions">
-            <AiStatus readiness={readiness} onOpenDeviceCheck={() => dispatch({ type: 'OPEN_DEVICE_CHECK' })} />
+            <AiStatus
+              readiness={readiness}
+              onOpenDeviceCheck={() => {
+                setSavedDrawerOpen(false);
+                dispatch({ type: 'OPEN_DEVICE_CHECK' });
+              }}
+            />
           </div>
         </div>
       </header>
@@ -609,7 +628,7 @@ export function App() {
           onLoadEntry={handleLoadSavedBrief}
           onDeleteEntry={handleDeleteSavedBrief}
           onImportEntries={handleImportSavedBriefs}
-          onClose={() => setSavedDrawerOpen(false)}
+          onClose={handleCloseSavedDrawer}
         />
         {state.replyToast ? (
           <div className="reply-toast" role="status" aria-live="polite">
@@ -1070,7 +1089,10 @@ export function App() {
                   type="button"
                   className="btn btn--quiet"
                   disabled={stale}
-                  onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
+                  onClick={() => {
+                    setSavedDrawerOpen(false);
+                    dispatch({ type: 'OPEN_REPLY_PANEL' });
+                  }}
                 >
                   Merge reply
                 </button>
@@ -1104,10 +1126,17 @@ export function App() {
           <span>Confirmed details carry verbatim quotes; open items remain To be confirmed.</span>
           <div className="colophon__actions">
             <button
+              ref={savedBriefsBtnRef}
               type="button"
               className="btn btn--link colophon__replay"
               aria-expanded={savedDrawerOpen}
-              onClick={() => setSavedDrawerOpen((prev) => !prev)}
+              onClick={() => {
+                setSavedDrawerOpen((prev) => {
+                  const next = !prev;
+                  if (next) dispatch({ type: 'CLOSE_DEVICE_CHECK' });
+                  return next;
+                });
+              }}
             >
               {savedBriefs.length > 0 ? `Saved briefs (${savedBriefs.length})` : 'Saved briefs'}
             </button>

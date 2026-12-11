@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent 
 import { SAMPLES } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { shake } from '../utils/motion';
+import { MAX_REQUEST_CHARS } from './state';
 
 const COMPOSER_HINT = 'Paste the message exactly as the client sent it: chat, email or notes. Messy is fine.';
 const MAX_IMPORT_BYTES = 512_000;
@@ -67,27 +68,47 @@ export function Composer({
   const [dragOver, setDragOver] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ name: string; content: string } | null>(null);
+
+  const applyImportedContent = (name: string, content: string) => {
+    setImportError(null);
+    setPendingImport(null);
+    onChangeText(content);
+    const tooLongNote =
+      content.length > MAX_REQUEST_CHARS
+        ? ` (${content.length.toLocaleString('en-US')} chars — over the ${MAX_REQUEST_CHARS.toLocaleString('en-US')}-character review limit)`
+        : '';
+    setImportStatus(`Loaded ${name}${tooLongNote}`);
+    inputRef.current?.focus();
+  };
 
   const importChatFile = async (file: File) => {
     const looksText = TEXT_EXT_RE.test(file.name) || file.type.startsWith('text/');
     if (!looksText || file.size > MAX_IMPORT_BYTES) {
       setImportStatus(null);
+      setPendingImport(null);
       setImportError('Please choose a plain text file (.txt, .md, or .eml) under 500 KB.');
       return;
     }
     try {
-      const content = await readFileAsText(file);
+      const raw = await readFileAsText(file);
+      const content = raw.replace(/^\uFEFF/, '');
       if (!content.trim()) {
         setImportStatus(null);
+        setPendingImport(null);
         setImportError('That file appears to be empty.');
         return;
       }
-      setImportError(null);
-      onChangeText(content);
-      setImportStatus(`Loaded ${file.name}`);
-      inputRef.current?.focus();
+      if (hasEdits || composerText.trim().length > 0) {
+        setImportError(null);
+        setImportStatus(null);
+        setPendingImport({ name: file.name, content });
+        return;
+      }
+      applyImportedContent(file.name, content);
     } catch {
       setImportStatus(null);
+      setPendingImport(null);
       setImportError('Could not read that file. Try pasting the text instead.');
     }
   };
@@ -103,7 +124,9 @@ export function Composer({
     if (!dragOver) setDragOver(true);
   };
 
-  const handleDragLeave = () => {
+  const handleDragLeave = (e: DragEvent<HTMLElement>) => {
+    const related = e.relatedTarget as Node | null;
+    if (related && e.currentTarget.contains(related)) return;
     if (dragOver) setDragOver(false);
   };
 
@@ -115,6 +138,7 @@ export function Composer({
   };
 
   const handleSubmit = () => {
+    setPendingImport(null);
     if (!composerText.trim()) {
       onReview(false);
       inputRef.current?.focus();
@@ -132,6 +156,9 @@ export function Composer({
   };
 
   const handleClearClick = () => {
+    setImportStatus(null);
+    setImportError(null);
+    setPendingImport(null);
     if (hasEdits && !confirmingClear) {
       onRequestClear();
       return;
@@ -152,6 +179,9 @@ export function Composer({
   const handleSampleChange = (sampleId: string) => {
     const found = SAMPLES.find((s) => s.id === sampleId);
     if (!found) return;
+    setImportStatus(null);
+    setImportError(null);
+    setPendingImport(null);
     if (hasEdits || composerText.trim()) {
       onRequestLoadSample(found.text);
     } else {
@@ -184,7 +214,12 @@ export function Composer({
           name="clientRequest"
           className="field-textarea"
           value={composerText}
-          onChange={(e) => onChangeText(e.target.value)}
+          onChange={(e) => {
+            if (importStatus) setImportStatus(null);
+            if (importError) setImportError(null);
+            if (pendingImport) setPendingImport(null);
+            onChangeText(e.target.value);
+          }}
           onKeyDown={handleKeyDown}
           placeholder="Paste one client message, email, or chat thread here…"
           aria-invalid={fieldError ? 'true' : undefined}
@@ -269,6 +304,28 @@ export function Composer({
                 Yes, load sample
               </button>
               <button type="button" className="btn btn--quiet" onClick={onCancelLoadSample}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {pendingImport ? (
+          <div className="notice-well notice-well--warn" role="region" aria-label="Confirm file import">
+            <span>
+              {hasEdits
+                ? `Replace your current draft edits with ${pendingImport.name}?`
+                : `Replace the request you typed with ${pendingImport.name}?`}
+            </span>
+            <div className="notice-well__actions">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => applyImportedContent(pendingImport.name, pendingImport.content)}
+              >
+                Yes, load file
+              </button>
+              <button type="button" className="btn btn--quiet" onClick={() => setPendingImport(null)}>
                 Cancel
               </button>
             </div>

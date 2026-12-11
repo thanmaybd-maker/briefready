@@ -377,12 +377,25 @@ export function AskPage({
     const onKey = (e: KeyboardEvent) => {
       if (answering || leaving || !card) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
+      if (
+        target &&
+        (target.tagName === 'TEXTAREA' ||
+          target.tagName === 'INPUT' ||
+          target.isContentEditable ||
+          (typeof target.closest === 'function' && Boolean(target.closest('[role="dialog"], .device-check'))))
+      ) {
+        return;
+      }
       const k = e.key.toLowerCase();
+      if (k === 'z' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+        e.preventDefault();
+        undo();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (k === 'k') { e.preventDefault(); act('keep'); }
       else if (k === 'd') { e.preventDefault(); act('drop'); }
       else if (k === 'a') { e.preventDefault(); setAnswering(true); }
-      else if (k === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

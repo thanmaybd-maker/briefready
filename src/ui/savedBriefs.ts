@@ -33,13 +33,49 @@ function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
+function isValidDraftField(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.key === 'string' &&
+    typeof val.title === 'string' &&
+    (val.value === null || typeof val.value === 'string')
+  );
+}
+
+function isValidDraftQuestion(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.id === 'string' &&
+    typeof val.text === 'string' &&
+    typeof val.included === 'boolean'
+  );
+}
+
 function isValidStoredSession(val: unknown): val is StoredSession {
   if (!isRecord(val)) return false;
-  if (val.v !== 1 || typeof val.request !== 'string' || !val.request.trim()) return false;
-  if (!isRecord(val.draft) || !Array.isArray(val.draft.fields) || !Array.isArray(val.draft.questions)) {
+  if (val.v !== 1 || typeof val.savedAt !== 'string' || typeof val.request !== 'string' || !val.request.trim()) {
     return false;
   }
-  if (!Array.isArray(val.findingChanges)) return false;
+  if (
+    !isRecord(val.draft) ||
+    !Array.isArray(val.draft.fields) ||
+    !val.draft.fields.every(isValidDraftField) ||
+    !Array.isArray(val.draft.questions) ||
+    !val.draft.questions.every(isValidDraftQuestion)
+  ) {
+    return false;
+  }
+  if (val.draft.checklist !== undefined) {
+    if (
+      !Array.isArray(val.draft.checklist) ||
+      !val.draft.checklist.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.text === 'string')
+    ) {
+      return false;
+    }
+  }
+  if (!Array.isArray(val.findingChanges) || !val.findingChanges.every((fc) => isRecord(fc) && typeof fc.id === 'string')) {
+    return false;
+  }
   return true;
 }
 
@@ -51,8 +87,14 @@ function isValidSavedEntry(val: unknown): val is SavedBriefEntry {
     typeof val.title === 'string' &&
     typeof val.savedAt === 'string' &&
     typeof val.confirmedCount === 'number' &&
+    Number.isFinite(val.confirmedCount) &&
+    val.confirmedCount >= 0 &&
     typeof val.openCount === 'number' &&
+    Number.isFinite(val.openCount) &&
+    val.openCount >= 0 &&
     typeof val.replyCount === 'number' &&
+    Number.isFinite(val.replyCount) &&
+    val.replyCount >= 0 &&
     isValidStoredSession(val.session)
   );
 }
@@ -175,8 +217,11 @@ export function parseBackupJson(
   }
 
   if (isRecord(parsed) && parsed.format === 'briefready-backup' && Array.isArray(parsed.entries)) {
+    if (parsed.entries.length === 0) {
+      return { ok: false, error: 'That backup file contains no saved briefs.' };
+    }
     const valid = parsed.entries.filter(isValidSavedEntry);
-    if (valid.length === 0 && parsed.entries.length > 0) {
+    if (valid.length === 0) {
       return { ok: false, error: 'No valid saved briefs found in that backup file.' };
     }
     return { ok: true, entries: valid };

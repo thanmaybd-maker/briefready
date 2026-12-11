@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { parseBackupJson, serializeBackup, type SavedBriefEntry } from './savedBriefs';
 
+const MAX_BACKUP_BYTES = 2_000_000;
+
+async function readFileAsText(file: File): Promise<string> {
+  if (typeof file.text === 'function') return file.text();
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read file.'));
+    reader.readAsText(file);
+  });
+}
+
 interface SavedBriefsDrawerProps {
   open: boolean;
   entries: SavedBriefEntry[];
   canSaveCurrent: boolean;
-  onSaveCurrent: () => void;
+  onSaveCurrent: () => boolean | void;
   onLoadEntry: (entry: SavedBriefEntry) => void;
   onDeleteEntry: (id: string) => void;
-  onImportEntries: (entries: SavedBriefEntry[]) => void;
+  onImportEntries: (entries: SavedBriefEntry[]) => boolean | { ok: boolean; addedCount?: number } | void;
   onClose: () => void;
 }
 
@@ -82,7 +94,12 @@ export function SavedBriefsDrawer({
 
   const handleSave = () => {
     setErrorMessage(null);
-    onSaveCurrent();
+    const saved = onSaveCurrent();
+    if (saved === false) {
+      setStatusMessage(null);
+      setErrorMessage('Could not save to browser storage (storage may be full or blocked).');
+      return;
+    }
     setStatusMessage('Saved current brief to this browser.');
   };
 
@@ -92,6 +109,7 @@ export function SavedBriefsDrawer({
     if (downloadBackupJson('briefready-saved-briefs.json', content)) {
       setStatusMessage(`Exported ${entries.length} brief${entries.length === 1 ? '' : 's'} as JSON.`);
     } else {
+      setStatusMessage(null);
       setErrorMessage('Could not start the JSON download in this browser.');
     }
   };
@@ -102,13 +120,30 @@ export function SavedBriefsDrawer({
     if (!file) return;
     setStatusMessage(null);
     setErrorMessage(null);
-    const raw = await file.text();
+    if (file.size > MAX_BACKUP_BYTES) {
+      setErrorMessage('Backup file is larger than 2 MB.');
+      return;
+    }
+    let raw: string;
+    try {
+      raw = (await readFileAsText(file)).replace(/^\uFEFF/, '');
+    } catch {
+      setErrorMessage('Could not read that backup file.');
+      return;
+    }
     const result = parseBackupJson(raw);
     if (!result.ok) {
       setErrorMessage(result.error);
       return;
     }
-    onImportEntries(result.entries);
+    const importedResult = onImportEntries(result.entries);
+    const storageFailed =
+      importedResult === false ||
+      (typeof importedResult === 'object' && importedResult !== null && !importedResult.ok);
+    if (storageFailed) {
+      setErrorMessage('Loaded backup entries, but could not persist to browser storage.');
+      return;
+    }
     setStatusMessage(`Imported ${result.entries.length} brief${result.entries.length === 1 ? '' : 's'}.`);
   };
 
@@ -213,7 +248,11 @@ export function SavedBriefsDrawer({
                   type="button"
                   className="btn btn--quiet btn--small"
                   aria-label={`Delete ${entry.title}`}
-                  onClick={() => onDeleteEntry(entry.id)}
+                  onClick={() => {
+                    setErrorMessage(null);
+                    onDeleteEntry(entry.id);
+                    setStatusMessage('Removed saved brief.');
+                  }}
                 >
                   Delete
                 </button>

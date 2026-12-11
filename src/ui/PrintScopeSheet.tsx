@@ -40,7 +40,7 @@ export function PrintScopeSheet({
           <h1 className="print-sheet__title">{draft.title || 'Project brief'}</h1>
         </div>
         <div className="print-sheet__meta">
-          <span>Readiness: {review.readiness.confirmed} / 12 confirmed</span>
+          <span>Readiness: {confirmedFields.length} / 12 confirmed</span>
           <span>Still open: {openFields.length}</span>
         </div>
       </header>
@@ -127,11 +127,19 @@ export function PrintScopeSheet({
                 {r.summaries.length === 0
                   ? 'checked reply with no brief value changes'
                   : r.summaries
-                      .map((s) =>
-                        s.kind === 'defers'
-                          ? `${META[s.decision].title}: Moved “${s.afterValue ?? TO_BE_CONFIRMED}” to Later (phase 2)`
-                          : `${META[s.decision].title}: ${s.beforeValue ?? TO_BE_CONFIRMED} → ${s.afterValue ?? TO_BE_CONFIRMED}`,
-                      )
+                      .map((s) => {
+                        const label = META[s.decision].title;
+                        if (s.kind === 'defers') {
+                          return `${label}: Moved “${s.afterValue ?? TO_BE_CONFIRMED}” to Later (phase 2)`;
+                        }
+                        if (s.kind === 'removes') {
+                          return `${label}: Removed “${s.beforeValue ?? s.afterValue ?? TO_BE_CONFIRMED}”`;
+                        }
+                        if (s.kind === 'adds') {
+                          return `${label}: Added “${s.afterValue ?? TO_BE_CONFIRMED}”`;
+                        }
+                        return `${label}: ${s.beforeValue ?? TO_BE_CONFIRMED} → ${s.afterValue ?? TO_BE_CONFIRMED}`;
+                      })
                       .join('; ')}
               </li>
             ))}

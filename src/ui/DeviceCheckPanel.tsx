@@ -64,10 +64,25 @@ export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
 
   const abortRef = useRef<AbortController | null>(null);
   const manualRef = useRef<HTMLTextAreaElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => () => {
-    abortRef.current?.abort();
+  useEffect(() => {
+    headingRef.current?.focus();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !running) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, running]);
 
   useEffect(() => {
     if (!manualCopy || !manualRef.current) return;
@@ -160,7 +175,9 @@ export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
     <section className="device-check pane-sheet" role="region" aria-labelledby="device-check-heading">
       <header className="device-check__head">
         <div>
-          <h2 id="device-check-heading" className="device-check__title">On-device AI device check</h2>
+          <h2 id="device-check-heading" ref={headingRef} tabIndex={-1} className="device-check__title">
+            On-device AI device check
+          </h2>
           <p className="device-check__note">
             Measures how fast the on-device AI runs on this device. Uses about 120–250 MB of data the first time. Use Wi-Fi.
           </p>
