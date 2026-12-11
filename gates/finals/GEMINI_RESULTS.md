@@ -106,7 +106,7 @@ is therefore still **not met**; it is met only as "no more noise than Round 2".
 
 ### What is still weak (read from the output, not only the totals)
 
-- I1: 7 of 41 expected resolutions are still missed or filed under the wrong decision (for example "Checkout test
+- I1: 12 of 41 expected resolutions are still missed (7) or filed under the wrong decision (5) (for example "Checkout test
   simple hai — we will place two dummy orders…" stays Unclear instead of answering acceptance; "#2 and #3 yes,
   locked" resolves budget but not the page list).
 - I2: 5 of 50 launch requirements missed; 5 of 18 exclusions missed ("strictly no X on the website" and "do not list
