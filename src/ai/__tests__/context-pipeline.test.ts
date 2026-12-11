@@ -24,6 +24,7 @@ import {
   threeWaySoftmax,
 } from '../stage2-nli';
 import { DEFAULT_NEURAL_CONFIG, type NeuralBundle } from '../types';
+import { REAL_MODELS } from './real-models';
 
 const NOW = new Date('2026-12-06T10:00:00Z');
 const LABELS = { contradiction: 0, entailment: 1, neutral: 2 };
@@ -482,7 +483,7 @@ describe('Deliverable 1 + 6: billing rescue guard and in-memory diagnostics', ()
     expect(trace.some((t) => t.stage === 'rescue' && t.reason === 'billing_terms')).toBe(true);
   });
 
-  describe('real ONNX pipeline', () => {
+  describe.skipIf(!REAL_MODELS)('real ONNX pipeline', () => {
     const pipe = new NeuralEnsemblePipeline({ memoryProfile: 'compact' });
     afterAll(async () => {
       await pipe.dispose();

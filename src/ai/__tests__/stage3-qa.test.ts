@@ -9,6 +9,7 @@ import {
   type QaWindow,
 } from '../stage3-qa';
 import { DEFAULT_NEURAL_CONFIG } from '../types';
+import { REAL_MODELS } from './real-models';
 
 const NOW = new Date('2026-12-06T10:00:00Z');
 
@@ -421,7 +422,7 @@ describe('locateSpanInWindow — strict window locality, duplicate & role guards
   });
 });
 
-describe('Stage3Qa — real ONNX inference tail-window locality smoke test', () => {
+describe.skipIf(!REAL_MODELS)('Stage3Qa — real ONNX inference tail-window locality smoke test', () => {
   const qa = new Stage3Qa(DEFAULT_NEURAL_CONFIG.models.qa);
 
   afterAll(async () => {

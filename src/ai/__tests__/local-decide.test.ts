@@ -2,8 +2,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { analyze, createDraft } from '../../engine';
 import { NeuralEnsemblePipeline } from '../pipeline';
 import { decidable, decideOpenPoints, excludedText } from '../../ui/decide';
+import { REAL_MODELS } from './real-models';
 
-describe('real on-device ONNX inference for "Let AI decide" (cloud disabled)', () => {
+describe.skipIf(!REAL_MODELS)('real on-device ONNX inference for "Let AI decide" (cloud disabled)', () => {
   const pipe = new NeuralEnsemblePipeline({ memoryProfile: 'warm' });
 
   afterAll(async () => {
