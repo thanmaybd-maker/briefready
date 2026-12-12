@@ -726,6 +726,11 @@ export function AskPage({
               Add question
             </button>
           </form>
+          {showReplyPromptCard ? (
+            <button type="button" className="btn btn--secondary" onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}>
+              Paste client reply
+            </button>
+          ) : null}
           <p className="ask__foot">
             {log.length ? <button type="button" className="btn btn--link" disabled={Boolean(leaving)} onClick={undo}>Undo last</button> : null}
             <span className="guided__muted">Tapping a reply saves it as your answer. Questions you keep go to the client.</span>

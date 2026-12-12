@@ -96,6 +96,7 @@ function ledgerReturnLabel(returnId: string | null): string {
 }
 
 export function App() {
+  const [fromClient, setFromClient] = useState(false);
   const [clientShare, setClientShare] = useState<{
     payload: ClientSharePayload | null;
     invalid: boolean;
@@ -149,7 +150,7 @@ export function App() {
           <ClientCheckView
             mode="standalone"
             payload={clientShare.payload}
-            onExitStandalone={clearClientShareFromUrl}
+            onExitStandalone={() => { setFromClient(true); clearClientShareFromUrl(); }}
           />
         </main>
       </div>
@@ -158,6 +159,7 @@ export function App() {
 
   return (
     <BriefReadyWorkspace
+      fromClient={fromClient}
       invalidClientHash={clientShare.invalid}
       onDismissInvalidClientHash={clearClientShareFromUrl}
     />
@@ -189,13 +191,17 @@ function currentSession(state: AppState): StoredSession | null {
 }
 
 function BriefReadyWorkspace({
+  fromClient,
   invalidClientHash,
   onDismissInvalidClientHash,
 }: {
+  fromClient: boolean;
   invalidClientHash: boolean;
   onDismissInvalidClientHash: () => void;
 }) {
-  const [state, dispatch] = useReducer(appReducer, INITIAL_STATE, initialWorkspace);
+  // Leaving a standalone link opens a blank workspace. Keep any previous draft private until resumed.
+  const [resume, setResume] = useState(() => fromClient ? loadSession().data : null);
+  const [state, dispatch] = useReducer(appReducer, INITIAL_STATE, () => resume ? INITIAL_STATE : initialWorkspace());
   // Derived from the previous render (React's "storing information from previous renders" pattern).
   const [tabMotion, setTabMotion] = useState<{ tab: ResultsTab; dir: 'next' | 'prev' }>({
     tab: state.activeTab,
@@ -266,13 +272,15 @@ function BriefReadyWorkspace({
   }), [state]);
 
   useEffect(() => {
-    if (updating.current) return;
+    if (updating.current || (resume && !state.reviewed)) return;
+    if (resume) setResume(null);
     const session = currentSession(state);
     const ok = session && shouldPersistSession(state.conversation, state.draft)
       ? saveSession(session)
       : clearSession();
     if (ok !== state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok });
   }, [
+    resume,
     state.activeLedgerDoc,
     state.appliedReplies,
     state.conversation,
@@ -820,6 +828,11 @@ function BriefReadyWorkspace({
                 Paste the client’s message below. BriefReady separates confirmed scope from open questions and links
                 every line back to the original wording.
               </p>
+              {resume && !state.composerText ? (
+                <button type="button" className="btn btn--secondary" onClick={() => dispatch({ type: 'RESTORE_SESSION', session: resume })}>
+                  Resume previous brief
+                </button>
+              ) : null}
               <div className="opening__composer">{composerNode}</div>
             </div>
 

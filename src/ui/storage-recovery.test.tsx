@@ -187,6 +187,8 @@ it('restores the exact outgoing answer key even before the first reply arrives',
   saveSession({ ...session, draft: shared, view: 'ask' });
   render(<StrictMode><App /></StrictMode>);
   const saved = loadSession().data?.draft;
+  fireEvent.click(screen.getByRole('button', { name: 'Paste client reply' }));
+  expect(screen.getByLabelText(/Paste the client's reply/i)).toBeTruthy();
   expect(saved?.sentScopeId).toBe(shared.sentScopeId);
   expect(saved?.sentOptions).toEqual(shared.sentOptions);
   const analysis = analyzeReply({ request, replies: [] }, review, saved!, reply);
@@ -197,4 +199,17 @@ it('restores the exact outgoing answer key even before the first reply arrives',
 it('rejects a malformed scope reference in stored draft data', () => {
   window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...session, draft: { ...draft, sentScopeId: {} } }));
   expect(loadSession().data).toBeNull();
+});
+
+it('opens a clean composer from the standalone link and lets the sender resume the saved draft', () => {
+  const shared = recordSentQuestions(draft, q => clientOptions(q, draft));
+  saveSession({ ...session, draft: shared, view: 'ask' });
+  window.history.replaceState(null, '', encodeClientShareHash(buildClientSharePayload(shared, analyze(request))));
+  render(<StrictMode><App /></StrictMode>);
+  fireEvent.click(screen.getByRole('button', { name: /Open BriefReady workspace/i }));
+  expect((screen.getByLabelText('Client request') as HTMLTextAreaElement).value).toBe('');
+  expect(loadSession().data?.draft.sentScopeId).toBe(shared.sentScopeId);
+  fireEvent.click(screen.getByRole('button', { name: 'Resume previous brief' }));
+  expect(screen.getByRole('button', { name: 'Paste client reply' })).toBeTruthy();
+  expect(loadSession().data?.draft.sentOptions).toEqual(shared.sentOptions);
 });
