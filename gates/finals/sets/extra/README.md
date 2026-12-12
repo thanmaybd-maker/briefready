@@ -72,7 +72,7 @@ What it shows, honestly:
   tests named in `docs/FEATURES.md`.
 - Matching is literal, so the counts are an upper bound on misses.
 
-# Fresh blind launch/later set L3 (written 12 Dec 2026, 12:05 IST, inside the Round 3 window)
+# Fresh blind launch/later set L3 (written and first scored 12 Dec 2026, about 11:50 IST, inside the Round 3 window)
 
 Measures Improvement 2 (launch scope vs later phases vs ruled out) on requests nobody tuned on: "Phase 1 / Phase 2"
 headings (including "Phase-2"), sequences in both orders, contrast inside a sentence, Hinglish, WhatsApp exports,
@@ -101,3 +101,37 @@ Inside the window, on requests nobody tuned on, unsupported launch confirmations
 headline number moved the right way or held. Against the Round 2 submission, missed launch items fell from 21 to 9
 and later items found rose from 0 to 21. Matching is span overlap or literal, so the counts are an upper bound on
 misses.
+
+## After fixes (no longer unseen, so not an accuracy claim)
+
+The failures were read after the first run was committed (`9730f4b`, 11:51 IST). Every fix is a pattern with its own
+test in new wording (`src/engine/__tests__/phase-list-patterns.test.ts`), never a sentence from the set.
+
+| Build | Launch items missed | Later items shown as launch | Later items found | Must-not-confirm shown as launch | Quoted nowhere | Grounding failures |
+|---|---:|---:|---:|---:|---:|---:|
+| after fixes (12 Dec) | 0/46 | 0/25 | 25/25 | 2/27 | 0 | 0 |
+
+The two remaining must-not-confirm hits are by design and are counted, not hidden: "I will share price list
+tomorrow" is confirmed as who supplies the content (the client), and "Launch is Saturday" is confirmed as the deadline
+(the scorer counts any confirmed finding, not only scope items). Before the fix, the same handoff also confirmed a
+"Price list" feature, and a Saturday written on a Saturday was dated that same day; both are fixed.
+
+What the failures showed, and what was fixed:
+
+- List labels the reader did not know: "Version 1:", "Version 1 (launch):", the Hinglish "hume chahiye:" and the
+  verb-last "a, b aur c chahiye" (which also lost the first letters of "sirf" and became one item named after the list).
+- The last item after "and" was dropped when the list did not repeat "a" or "the" ("an enquiry form and clinic timings").
+- A bracketed "(next year)" in the middle of a list also moved the item before it to Later; "then X later" stayed in
+  launch with "Then ... later" in its name.
+- "only after we cross 100 orders" and "can come after Diwali" were not read as later; "Later" inside a business name
+  ("Dinner Later") moved the Website itself to Later.
+- "Baad mein, next year, X add karenge" and "X page can come after Diwali" lost their item.
+- Shop and clinic hours ("clinic timings", "opening hours") were not an item at all.
+
+The same later-reading fixes, and a second batch found by reading the spent Gemini sets (a "- Phase 2:" bullet carried
+Phase 2 to the bullets after it; "Right now launch needs X" read as how things work today; a platform named only for a
+later app was confirmed for launch), raised later items found from 9 to 14 of 16 (g1-L) and from 5 to 12 of 14 (g2-L),
+and cut missed launch items on g1-L from 5 to 1 of 28 (`71ab079`, `89b1160`). On the spent set L2, later items found went from 15 to 14 of 15: the old build listed the
+fragment "To 200 students" as a later item, which happened to overlap the expected phrase "once we grow to 200
+students"; the whole phrase is now read as the condition, so the fragment is gone.
+
