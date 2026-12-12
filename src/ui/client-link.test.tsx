@@ -110,6 +110,7 @@ describe('Unified Round 3 Client Scope-Check Link & Scope Boundary Pushback', ()
 
     expect(screen.getByRole('heading', { name: /Launch, Later & Not Included/i })).toBeTruthy();
     expect(screen.getByText(/Later · Phase 2/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Copy polite WhatsApp boundary reply/i })).toBeTruthy();
+    expect(screen.getByText(/Client asking for extra features mid-project\?/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Copy scope reminder/i })).toBeTruthy();
   });
 });

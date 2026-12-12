@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
 import { briefPlainText, briefPrompt, laterEntries, scopeOf, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
-import { buildEmailUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
+import { buildEmailUrl, buildGmailComposeUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { prefersReducedMotion } from '../utils/motion';
 import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
 import { AiHandoffMenu } from './AiHandoffMenu';
@@ -313,19 +313,47 @@ export function ChangesPage({
           </div>
         </div>
         {showBoundaryTools ? (
-          <div className="scope-pushback-bar">
-            <span className="scope-pushback-bar__text">
-              Need to remind the client about Phase 2 or exclusions when new asks arrive on WhatsApp?
-            </span>
-            <button
-              type="button"
-              className="btn btn--secondary btn--small"
-              data-done={copied === 'pushback' ? 'true' : undefined}
-              onClick={() => copy('pushback', 'WhatsApp scope boundary reply', pushbackMsg)}
-            >
-              {copied === 'pushback' ? 'Copied' : 'Copy polite WhatsApp boundary reply'}
-            </button>
-          </div>
+          <details className="scope-pushback-details">
+            <summary className="scope-pushback-details__summary">
+              Client asking for extra features mid-project? Ready-made scope reminder
+            </summary>
+            <div className="scope-pushback-details__body">
+              <p className="scope-pushback-bar__text">
+                Use this later if your client asks for Phase 2 or out-of-scope extras mid-build — separate from your initial Client Questions.
+              </p>
+              <pre className="scope-pushback-details__preview">{pushbackMsg}</pre>
+              <div className="scope-pushback-details__actions">
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--small"
+                  data-done={copied === 'pushback' ? 'true' : undefined}
+                  onClick={() => copy('pushback', 'scope reminder', pushbackMsg)}
+                >
+                  {copied === 'pushback' ? 'Copied' : 'Copy scope reminder'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--small"
+                  onClick={() => {
+                    openExternalHandoff(buildWhatsAppUrl(pushbackMsg).url);
+                    copy('pushback', 'WhatsApp scope reminder', pushbackMsg);
+                  }}
+                >
+                  WhatsApp
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--small"
+                  onClick={() => {
+                    openExternalHandoff(buildGmailComposeUrl(`Scope reminder: ${draft.title || 'Project brief'} (${scopeId})`, pushbackMsg).url);
+                    copy('pushback', 'Gmail scope reminder', pushbackMsg);
+                  }}
+                >
+                  Gmail
+                </button>
+              </div>
+            </div>
+          </details>
         ) : null}
       </section>
 
@@ -537,15 +565,22 @@ export function AskPage({
     copy('msg', 'client message', message);
   };
 
-  const handleSendVia = (channel: 'whatsapp' | 'email') => {
+  const handleSendVia = (channel: 'whatsapp' | 'gmail' | 'email') => {
     dispatch({ type: 'RECORD_SENT_QUESTIONS' });
     setCopiedClientOnce(true);
+    const subject = `Questions about ${draft.title || 'your project brief'}`;
     const target =
       channel === 'whatsapp'
         ? buildWhatsAppUrl(message)
-        : buildEmailUrl(`Questions about ${draft.title || 'your project brief'}`, message);
+        : channel === 'gmail'
+          ? buildGmailComposeUrl(subject, message)
+          : buildEmailUrl(subject, message);
     openExternalHandoff(target.url);
-    copy('msg', channel === 'whatsapp' ? 'WhatsApp client message' : 'Email client message', message);
+    copy(
+      'msg',
+      channel === 'whatsapp' ? 'WhatsApp client message' : channel === 'gmail' ? 'Gmail client message' : 'Email client message',
+      message,
+    );
   };
 
   const handleCopyClientLink = () => {
@@ -554,12 +589,23 @@ export function AskPage({
     copy('link', 'client scope link', clientShareUrl);
   };
 
-  const handleShareLinkWhatsApp = () => {
+  const handleShareLinkVia = (channel: 'whatsapp' | 'gmail' | 'email') => {
     dispatch({ type: 'RECORD_SENT_QUESTIONS' });
     setCopiedClientOnce(true);
     const invite = buildClientWhatsAppShareText(clientShareUrl, sharePayload);
-    openExternalHandoff(buildWhatsAppUrl(invite).url);
-    copy('link', 'WhatsApp client link invite', invite);
+    const subject = `Scope check: ${sharePayload.title} (${sharePayload.scopeId})`;
+    const target =
+      channel === 'whatsapp'
+        ? buildWhatsAppUrl(invite)
+        : channel === 'gmail'
+          ? buildGmailComposeUrl(subject, invite)
+          : buildEmailUrl(subject, invite);
+    openExternalHandoff(target.url);
+    copy(
+      'link',
+      channel === 'whatsapp' ? 'WhatsApp client link invite' : channel === 'gmail' ? 'Gmail client link invite' : 'Email client link invite',
+      invite,
+    );
   };
 
   const handleReviewRemaining = () => {
@@ -710,6 +756,9 @@ export function AskPage({
             <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('whatsapp')}>
               WhatsApp
             </button>
+            <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('gmail')}>
+              Gmail
+            </button>
             <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('email')}>
               Email
             </button>
@@ -853,9 +902,23 @@ export function AskPage({
             <button
               type="button"
               className="btn btn--quiet btn--small"
-              onClick={handleShareLinkWhatsApp}
+              onClick={() => handleShareLinkVia('whatsapp')}
             >
               WhatsApp link
+            </button>
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              onClick={() => handleShareLinkVia('gmail')}
+            >
+              Gmail link
+            </button>
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              onClick={() => handleShareLinkVia('email')}
+            >
+              Email link
             </button>
             <button
               type="button"

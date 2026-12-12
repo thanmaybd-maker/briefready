@@ -2,8 +2,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ warmup: vi.fn(), cloud: vi.fn() }));
-vi.mock('../ai/localClient', () => ({ localClient: () => ({ warmup: mocks.warmup }) }));
+const mocks = vi.hoisted(() => ({ warmup: vi.fn(), dispose: vi.fn(), cloud: vi.fn() }));
+vi.mock('../ai/localClient', () => ({ localClient: () => ({ warmup: mocks.warmup, dispose: mocks.dispose }) }));
 vi.mock('../ai/cloud', () => ({ checkCloudReadiness: mocks.cloud }));
 vi.mock('../ai/browserAi', () => ({ browserAiReady: async () => false }));
 
@@ -15,6 +15,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('Worker', class {});
   mocks.warmup.mockReset();
+  mocks.dispose.mockReset();
   mocks.cloud.mockReset().mockResolvedValue({ gateway: true, unverified: false, providers: [{ name: 'gemini', state: 'ready' }] });
 });
 afterEach(() => {
@@ -29,13 +30,17 @@ const flush = async (ms: number) => {
 };
 
 describe('readiness on entry keeps trying until everything is ready', () => {
-  it('retries the on-device models after a failed start and ends ready', async () => {
+  it('retries the on-device models after a failed start, disposes wedged worker, and ends ready', async () => {
     mocks.warmup.mockRejectedValueOnce(new Error('download dropped')).mockResolvedValue(good);
     const { result } = renderHook(() => useReadiness());
     await flush(READINESS_DELAY_MS + 10);
-    expect(result.current.local).toMatchObject({ state: 'failed', detail: 'download dropped', retrying: true });
+    expect(result.current.local).toMatchObject({ state: 'failed', detail: 'download dropped', retrying: true, retryingNow: false });
+    expect(typeof result.current.local.nextRetryAt).toBe('number');
     await flush(LOCAL_RETRY_MS[0]! + 10);
     expect(result.current.local.state).toBe('done');
+    expect(result.current.local.retryingNow).toBe(false);
+    expect(result.current.local.nextRetryAt).toBeNull();
+    expect(mocks.dispose).toHaveBeenCalledTimes(1);
     expect(mocks.warmup).toHaveBeenCalledTimes(2);
   });
 

@@ -28,6 +28,8 @@ import { useReadiness } from './useReadiness';
 import { AiStatus } from './AiStatus';
 import { markIntroSeen, REPLAY_INTRO_EVENT } from '../intro/show';
 import { SavedBriefsDrawer } from './SavedBriefsDrawer';
+import { ReplyReview } from './ReplyReview';
+import { reloadOnceForChunkError } from './chunkReload';
 import {
   deleteSavedBrief,
   loadSavedBriefs,
@@ -37,10 +39,12 @@ import {
 } from './savedBriefs';
 
 const DeviceCheckPanel = lazy(() =>
-  import('./DeviceCheckPanel').then((m) => ({ default: m.DeviceCheckPanel })),
-);
-const ReplyReview = lazy(() =>
-  import('./ReplyReview').then((m) => ({ default: m.ReplyReview })),
+  import('./DeviceCheckPanel')
+    .then((m) => ({ default: m.DeviceCheckPanel }))
+    .catch((err) => {
+      reloadOnceForChunkError();
+      throw err;
+    }),
 );
 
 function revealLedgerSpan(offset?: number): void {

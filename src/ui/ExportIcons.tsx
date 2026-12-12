@@ -1,44 +1,35 @@
 /**
- * Crisp inline target-app icons for export buttons so users immediately see where each copy action goes:
- * - client: WhatsApp, Discord, Email
+ * Compact, realistic destination brand icons so users see at a glance where each export goes:
+ * - client: WhatsApp + Gmail
  * - brief: Structured Markdown / Brief Document
  * - prompt: ChatGPT, Claude, Gemini (+ more AI chats)
  */
 export type ExportIconKind = 'client' | 'brief' | 'prompt';
 
-function WhatsAppGlyph() {
+export function WhatsAppGlyph() {
   return (
     <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="WhatsApp" aria-hidden="true" focusable="false">
       <path
-        fill="currentColor"
-        d="M8 1.5a6.4 6.4 0 0 0-5.48 9.7l-.72 2.9 2.96-.76A6.4 6.4 0 1 0 8 1.5Zm0 1.3a5.1 5.1 0 0 1 0 10.2c-.9 0-1.76-.24-2.5-.68l-.2-.12-1.73.44.44-1.68-.13-.22A5.1 5.1 0 0 1 8 2.8Zm-2.1 2.7c-.18 0-.4.07-.6.3-.2.22-.77.75-.77 1.82s.79 2.1.9 2.25c.11.14 1.52 2.4 3.74 3.26 1.85.73 2.22.58 2.62.55.4-.04 1.3-.53 1.48-1.05.18-.52.18-.96.13-1.05-.05-.1-.2-.16-.42-.27-.22-.1-1.3-.64-1.5-.71-.2-.08-.35-.11-.5.1-.14.22-.57.72-.7.86-.13.15-.26.17-.48.06-.22-.1-.93-.34-1.77-1.1-.66-.58-1.1-1.3-1.23-1.52-.13-.22-.01-.34.1-.45.1-.1.22-.25.33-.38.1-.13.14-.22.22-.36.07-.15.03-.28-.02-.38-.06-.11-.5-1.22-.7-1.66-.17-.43-.36-.37-.5-.37Z"
+        fill="#25D366"
+        d="M8 1.2a6.7 6.7 0 0 0-5.82 10.02L1.3 14.7l3.56-.93A6.7 6.7 0 1 0 8 1.2Z"
+      />
+      <path
+        fill="#FFFFFF"
+        d="M11.35 9.48c-.18-.09-1.08-.53-1.25-.59-.17-.06-.29-.09-.41.09s-.47.59-.58.71c-.11.12-.21.14-.39.05-.18-.09-.77-.28-1.46-.9-.54-.48-.91-1.08-1.02-1.26-.11-.18-.01-.28.08-.37.08-.08.18-.21.27-.32.09-.1.12-.18.18-.3.06-.12.03-.23-.01-.32-.05-.09-.41-.99-.57-1.36-.15-.36-.3-.31-.41-.31h-.35c-.12 0-.32.05-.49.23-.17.18-.64.63-.64 1.53s.66 1.77.75 1.89c.09.12 1.29 1.97 3.13 2.76.44.19.78.3 1.05.38.44.14.84.12 1.15.07.35-.05 1.08-.44 1.23-.87.15-.43.15-.8.1-.87-.04-.08-.17-.12-.35-.21Z"
       />
     </svg>
   );
 }
 
-function DiscordGlyph() {
+export function GmailGlyph() {
   return (
-    <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="Discord" aria-hidden="true" focusable="false">
-      <path
-        fill="currentColor"
-        d="M12.7 3.7a10.5 10.5 0 0 0-2.6-.8l-.3.6a9.8 9.8 0 0 0-3.6 0l-.3-.6c-.9.15-1.8.43-2.6.8C1.7 6.1 1.3 8.4 1.5 10.7c1.1.82 2.2 1.3 3.2 1.6l.66-1.07c-.38-.14-.74-.32-1.08-.53l.26-.2a7.5 7.5 0 0 0 6.92 0l.26.2c-.34.2-.7.39-1.08.53l.66 1.07c1-.3 2.1-.78 3.2-1.6.26-2.7-.43-5-1.8-7ZM6.1 9.4c-.58 0-1.05-.54-1.05-1.2s.46-1.2 1.05-1.2 1.06.54 1.05 1.2c0 .66-.46 1.2-1.05 1.2Zm3.8 0c-.58 0-1.05-.54-1.05-1.2s.46-1.2 1.05-1.2 1.06.54 1.05 1.2c0 .66-.46 1.2-1.05 1.2Z"
-      />
-    </svg>
-  );
-}
-
-function MailGlyph() {
-  return (
-    <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="Mail" aria-hidden="true" focusable="false">
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M2.2 3.8h11.6a.8.8 0 0 1 .8.8v6.8a.8.8 0 0 1-.8.8H2.2a.8.8 0 0 1-.8-.8V4.6a.8.8 0 0 1 .8-.8Zm0 .7 5.8 4 5.8-4"
-      />
+    <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="Gmail" aria-hidden="true" focusable="false">
+      <rect x="1.5" y="2.8" width="13" height="10.4" rx="1.4" fill="#FFFFFF" />
+      <path fill="#4285F4" d="M1.5 11.9V4.8l2.8 2.1v6.3H2.6c-.6 0-1.1-.5-1.1-1.3Z" />
+      <path fill="#34A853" d="M14.5 11.9V4.8l-2.8 2.1v6.3h1.7c.6 0 1.1-.5 1.1-1.3Z" />
+      <path fill="#FBBC04" d="M11.7 6.9V3.2l1.1-.4c.9-.3 1.7.4 1.7 1.3v.7l-2.8 2.1Z" />
+      <path fill="#EA4335" d="M4.3 6.9V3.2l3.7 2.8 3.7-2.8v3.7L8 9.7 4.3 6.9Z" />
+      <path fill="#C5221F" d="M1.5 4.8v-.7c0-.9.8-1.6 1.7-1.3l1.1.4v3.7L1.5 4.8Z" />
     </svg>
   );
 }
@@ -61,13 +52,14 @@ function BriefDocGlyph() {
 function ChatGptGlyph() {
   return (
     <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="ChatGPT" aria-hidden="true" focusable="false">
-      <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.25" />
-      <circle cx="8" cy="3.6" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="11.8" cy="5.8" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="11.8" cy="10.2" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="8" cy="12.4" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="4.2" cy="10.2" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="4.2" cy="5.8" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M8 1.6a2.6 2.6 0 0 1 2.4 1.6 2.6 2.6 0 0 1 2.9 2.4 2.6 2.6 0 0 1-.2 3.7 2.6 2.6 0 0 1-2.5 3.1 2.6 2.6 0 0 1-3.7 1.4 2.6 2.6 0 0 1-3.8-1.4 2.6 2.6 0 0 1-1.3-3.6 2.6 2.6 0 0 1 1.4-3.7A2.6 2.6 0 0 1 8 1.6ZM6.1 6.9 8 5.8l1.9 1.1v2.2L8 10.2 6.1 9.1V6.9Z"
+      />
     </svg>
   );
 }
@@ -77,10 +69,10 @@ function ClaudeGlyph() {
     <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="Claude" aria-hidden="true" focusable="false">
       <path
         fill="none"
-        stroke="currentColor"
-        strokeWidth="1.45"
+        stroke="#D97757"
+        strokeWidth="1.5"
         strokeLinecap="round"
-        d="M8 1.8v12.4M1.8 8h12.4M3.6 3.6l8.8 8.8M12.4 3.6 3.6 12.4"
+        d="M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2M5.2 2.1l5.6 11.8M10.8 2.1 5.2 13.9"
       />
     </svg>
   );
@@ -90,8 +82,8 @@ function GeminiGlyph() {
   return (
     <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="Gemini" aria-hidden="true" focusable="false">
       <path
-        fill="currentColor"
-        d="M8 1.3c.65 3.6 2.9 5.85 6.7 6.7-3.8.85-6.05 3.1-6.7 6.7-.65-3.6-2.9-5.85-6.7-6.7C5.1 7.15 7.35 4.9 8 1.3Z"
+        fill="#4285F4"
+        d="M8 1.1c.7 3.85 3.05 6.2 6.9 6.9-3.85.7-6.2 3.05-6.9 6.9-.7-3.85-3.05-6.2-6.9-6.9 3.85-.7 6.2-3.05 6.9-6.9Z"
       />
     </svg>
   );
@@ -103,8 +95,7 @@ export function ExportIconCluster({ kind }: { kind: ExportIconKind }) {
     return (
       <span className="btn-dest-icons" aria-hidden="true">
         <WhatsAppGlyph />
-        <DiscordGlyph />
-        <MailGlyph />
+        <GmailGlyph />
       </span>
     );
   }

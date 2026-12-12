@@ -10,8 +10,14 @@ import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { mountIntro } from './intro/mount';
 import { REPLAY_INTRO_EVENT } from './intro/show';
+import { reloadOnceForChunkError } from './ui/chunkReload';
 
 document.documentElement.classList.add('js');
+
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  reloadOnceForChunkError();
+});
 
 const rootEl = document.getElementById('root');
 if (rootEl) {

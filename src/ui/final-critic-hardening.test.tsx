@@ -25,7 +25,9 @@ import {
 } from './clientLink';
 import { ClientCheckView } from './ClientCheckView';
 import { DeviceCheckPanel } from './DeviceCheckPanel';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ExportBar } from './ExportBar';
+import { ExportIconCluster } from './ExportIcons';
 import { GuidedReview } from './GuidedReview';
 import { PrintScopeSheet } from './PrintScopeSheet';
 import { Questions } from './Questions';
@@ -430,5 +432,71 @@ describe('B18 — Final Brutal Critic Audit Hardening (TDD)', () => {
     state = appReducer(state, { type: 'CLEAR_AI_REVIEW' });
     expect(state.draft?.fields.find((f) => f.key === 'budget')?.value).toBe(budgetAfterReply);
     expect(state.appliedReplies.length).toBe(1);
+  });
+
+  it('17. buildGmailComposeUrl and buildEmailUrl keep full #client= URLs across all samples without truncation', () => {
+    for (const s of SAMPLES) {
+      const rev = analyze(s.text);
+      const draft = createDraft(rev);
+      const payload = buildClientSharePayload(draft, rev);
+      const url = `https://briefready-finals.pages.dev/${encodeClientShareHash(payload)}`;
+      const invite = buildClientWhatsAppShareText(url, payload);
+
+      const gmail = handoff.buildGmailComposeUrl(`Scope check: ${payload.title}`, invite);
+      const mail = handoff.buildEmailUrl(`Scope check: ${payload.title}`, invite);
+      expect(gmail.truncated).toBe(false);
+      expect(mail.truncated).toBe(false);
+      expect(gmail.url).toContain('https://mail.google.com/mail/?view=cm');
+      expect(decodeURIComponent(gmail.url)).toContain(url);
+      expect(decodeURIComponent(mail.url)).toContain(url);
+    }
+  });
+
+  it('18. ExportIconCluster kind="client" shows WhatsApp + Gmail without Discord', () => {
+    const { container } = render(<ExportIconCluster kind="client" />);
+    const brands = Array.from(container.querySelectorAll('svg[data-brand]')).map((el) =>
+      el.getAttribute('data-brand'),
+    );
+    expect(brands).toEqual(['WhatsApp', 'Gmail']);
+    expect(brands).not.toContain('Discord');
+  });
+
+  it('19. ErrorBoundary shows update-reload recovery for Failed to fetch dynamically imported module', () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Broken = (): never => {
+      throw new TypeError('Failed to fetch dynamically imported module: https://briefready-finals.pages.dev/assets/ReplyReview-old.js');
+    };
+    render(
+      <ErrorBoundary>
+        <Broken />
+      </ErrorBoundary>,
+    );
+    expect(screen.getByRole('heading', { name: 'BriefReady was updated' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reload latest version' })).toBeTruthy();
+    errSpy.mockRestore();
+  });
+
+  it('20. ClientCheckView offers Send via Gmail and Email app alongside Send on WhatsApp', async () => {
+    const user = userEvent.setup();
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const payload: ClientSharePayload = {
+      v: 1,
+      scopeId: '#12AB',
+      title: 'Bakery website',
+      launch: ['Website'],
+      later: [],
+      excluded: [],
+      questions: [],
+    };
+    render(<ClientCheckView mode="standalone" payload={payload} />);
+    await user.click(screen.getByRole('button', { name: /Confirm Launch vs Phase 2 scope/i }));
+    await user.click(screen.getByRole('button', { name: 'Send via Gmail' }));
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining('https://mail.google.com/mail/?view=cm'),
+      '_blank',
+      'noopener,noreferrer',
+    );
+    await user.click(screen.getByRole('button', { name: 'Email app' }));
+    expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('mailto:?'), '_blank', 'noopener,noreferrer');
   });
 });

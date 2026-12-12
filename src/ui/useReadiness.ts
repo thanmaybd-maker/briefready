@@ -19,8 +19,22 @@ export interface LocalProgressInfo {
 }
 
 export interface Readiness {
-  local: { state: 'checking' | 'done' | 'off' | 'failed'; report: LocalReadiness | null; detail?: string; retrying?: boolean; progress?: LocalProgressInfo | null };
-  cloud: { state: 'checking' | 'done'; result: CloudReadiness | null; retrying?: boolean };
+  local: {
+    state: 'checking' | 'done' | 'off' | 'failed';
+    report: LocalReadiness | null;
+    detail?: string;
+    retrying?: boolean;
+    retryingNow?: boolean;
+    nextRetryAt?: number | null;
+    progress?: LocalProgressInfo | null;
+  };
+  cloud: {
+    state: 'checking' | 'done';
+    result: CloudReadiness | null;
+    retrying?: boolean;
+    retryingNow?: boolean;
+    nextRetryAt?: number | null;
+  };
   chrome: boolean | null;
   refresh?: () => void;
 }
@@ -89,10 +103,28 @@ export function useReadiness(): Readiness {
       const retry = attempt < LOCAL_RETRY_MS.length;
       const failed = (report: LocalReadiness | null, detail: string | undefined) => {
         stopProgress();
-        set((r) => ({ ...r, local: { state: 'failed', report, retrying: retry, progress: null, ...(detail ? { detail } : {}) } }));
-        if (retry) later(() => runLocal(attempt + 1), LOCAL_RETRY_MS[attempt]!);
+        const delay = LOCAL_RETRY_MS[attempt]!;
+        set((r) => ({
+          ...r,
+          local: {
+            state: 'failed',
+            report,
+            retrying: retry,
+            retryingNow: false,
+            nextRetryAt: retry ? Date.now() + delay : null,
+            progress: null,
+            ...(detail ? { detail } : {}),
+          },
+        }));
+        if (retry) later(() => runLocal(attempt + 1), delay);
       };
       const client = localClient();
+      if (attempt > 0) {
+        set((r) => ({ ...r, local: { ...r.local, retryingNow: true, nextRetryAt: null } }));
+        if (latest.local.report === null && typeof client.dispose === 'function') {
+          client.dispose();
+        }
+      }
       stopProgress();
       if (typeof client.onProgress === 'function') {
         unsubProgress = client.onProgress((ev) => {
@@ -110,7 +142,10 @@ export function useReadiness(): Readiness {
         .then((report) => {
           if (localOk(report)) {
             stopProgress();
-            set((r) => ({ ...r, local: { state: 'done', report, retrying: false, progress: null } }));
+            set((r) => ({
+              ...r,
+              local: { state: 'done', report, retrying: false, retryingNow: false, nextRetryAt: null, progress: null },
+            }));
           } else {
             failed(report, report ? undefined : 'the self-test returned no report');
           }
@@ -120,12 +155,24 @@ export function useReadiness(): Readiness {
 
     const runCloud = (attempt: number) => {
       if (!live) return;
+      if (attempt > 0) {
+        set((r) => ({ ...r, cloud: { ...r.cloud, retryingNow: true, nextRetryAt: null } }));
+      }
       void checkCloudReadiness(undefined, controller.signal).then((raw) => {
         if (!live) return;
         const merged = mergeCloudResult(latest.cloud.result, raw);
         const retry = cloudShaky(merged) && attempt < CLOUD_RETRY_MS.length;
         const waitMs = merged.rateLimited ? 15_000 : CLOUD_RETRY_MS[attempt]!;
-        set((r) => ({ ...r, cloud: { state: 'done', result: merged, retrying: retry } }));
+        set((r) => ({
+          ...r,
+          cloud: {
+            state: 'done',
+            result: merged,
+            retrying: retry,
+            retryingNow: false,
+            nextRetryAt: retry ? Date.now() + waitMs : null,
+          },
+        }));
         if (retry) later(() => runCloud(attempt + 1), waitMs);
       });
     };
@@ -134,10 +181,10 @@ export function useReadiness(): Readiness {
       if (!live) return;
       clearTimers();
       if (localAllowed && latest.local.state !== 'done') {
-        set((r) => ({ ...r, local: { ...r.local, state: 'checking', retrying: false } }));
+        set((r) => ({ ...r, local: { ...r.local, state: 'checking', retrying: false, retryingNow: false, nextRetryAt: null } }));
         runLocal(0);
       }
-      set((r) => ({ ...r, cloud: { ...r.cloud, state: 'checking', retrying: false } }));
+      set((r) => ({ ...r, cloud: { ...r.cloud, state: 'checking', retrying: false, retryingNow: false, nextRetryAt: null } }));
       runCloud(0);
     };
 

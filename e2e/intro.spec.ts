@@ -217,7 +217,7 @@ test.describe('Intro timing and replay', () => {
     await expect(page.locator('.brief-page__status--done')).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
     await page.getByRole('button', { name: /^Proceed:/ }).click();
-    await expect(page.getByRole('button', { name: 'Copy message for the client', exact: true }).locator('.btn-dest-icons svg')).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Copy message for the client', exact: true }).locator('.btn-dest-icons svg')).toHaveCount(2);
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);

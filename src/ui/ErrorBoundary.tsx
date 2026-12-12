@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { copyText } from '../utils/clipboard';
 import { clearSession, loadSession } from '../utils/storage';
+import { isChunkLoadError } from './chunkReload';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -50,17 +51,34 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   public override render(): ReactNode {
     if (this.state.errorMessage) {
+      const chunkErr = isChunkLoadError(this.state.errorMessage);
       return (
         <main className="container desk">
           <div className="notice-well notice-well--error" role="alert">
             <div>
-              <h2>Something interrupted the workspace</h2>
-              <p>{this.state.errorMessage}</p>
+              <h2>{chunkErr ? 'BriefReady was updated' : 'Something interrupted the workspace'}</h2>
+              <p>
+                {chunkErr
+                  ? 'A newer version was deployed while this tab was open. Reload to load the latest files (your saved draft stays safe).'
+                  : this.state.errorMessage}
+              </p>
             </div>
             <div className="notice-well__actions">
-              <button type="button" className="btn btn--primary" onClick={this.handleReset}>
-                Return to workspace
-              </button>
+              {chunkErr ? (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => {
+                    if (typeof window !== 'undefined') window.location.reload();
+                  }}
+                >
+                  Reload latest version
+                </button>
+              ) : (
+                <button type="button" className="btn btn--primary" onClick={this.handleReset}>
+                  Return to workspace
+                </button>
+              )}
               {this.state.savedRequest ? (
                 <button
                   type="button"

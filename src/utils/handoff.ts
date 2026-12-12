@@ -38,43 +38,50 @@ export function buildAiAssistantUrl(
   }
 }
 
-export function buildWhatsAppUrl(message: string): { url: string; truncated: boolean } {
+function clipPreservingUrl(message: string, maxChars: number): { body: string; truncated: boolean } {
   const clean = message.trim();
-  if (clean.length <= LINK_BODY_MAX_CHARS) {
-    return { url: `https://wa.me/?text=${encodeURIComponent(clean)}`, truncated: false };
-  }
+  if (clean.length <= maxChars) return { body: clean, truncated: false };
   const urlMatch = /https?:\/\/\S+/.exec(clean);
-  if (urlMatch && urlMatch[0].length + 2 < LINK_BODY_MAX_CHARS) {
+  if (urlMatch && urlMatch[0].length + 2 < maxChars) {
     const shareUrl = urlMatch[0];
-    const headBudget = LINK_BODY_MAX_CHARS - shareUrl.length - 2;
+    const headBudget = maxChars - shareUrl.length - 2;
     const head = clean.slice(0, urlMatch.index).trimEnd();
     const shortHead =
       head.length > headBudget
         ? `${head.slice(0, Math.max(0, headBudget - 1)).trimEnd()}…`
         : head;
-    const combined = shortHead ? `${shortHead}\n${shareUrl}` : shareUrl;
-    return { url: `https://wa.me/?text=${encodeURIComponent(combined)}`, truncated: true };
+    return { body: shortHead ? `${shortHead}\n${shareUrl}` : shareUrl, truncated: true };
   }
-  const clipped = `${clean.slice(0, LINK_BODY_MAX_CHARS - 1).trimEnd()}…`;
-  return { url: `https://wa.me/?text=${encodeURIComponent(clipped)}`, truncated: true };
+  return { body: `${clean.slice(0, maxChars - 1).trimEnd()}…`, truncated: true };
+}
+
+export function buildWhatsAppUrl(message: string): { url: string; truncated: boolean } {
+  const { body, truncated } = clipPreservingUrl(message, LINK_BODY_MAX_CHARS);
+  return { url: `https://wa.me/?text=${encodeURIComponent(body)}`, truncated };
 }
 
 export function buildEmailUrl(
   subject: string,
   body: string,
 ): { url: string; truncated: boolean } {
-  const cleanBody = body.trim();
   const cleanSubject = subject.trim() || 'Quick questions about your project brief';
-  if (cleanBody.length <= LINK_BODY_MAX_CHARS) {
-    return {
-      url: `mailto:?subject=${encodeURIComponent(cleanSubject)}&body=${encodeURIComponent(cleanBody)}`,
-      truncated: false,
-    };
-  }
-  const clipped = `${cleanBody.slice(0, LINK_BODY_MAX_CHARS - 1).trimEnd()}…`;
+  const clipped = clipPreservingUrl(body, LINK_BODY_MAX_CHARS);
   return {
-    url: `mailto:?subject=${encodeURIComponent(cleanSubject)}&body=${encodeURIComponent(clipped)}`,
-    truncated: true,
+    url: `mailto:?subject=${encodeURIComponent(cleanSubject)}&body=${encodeURIComponent(clipped.body)}`,
+    truncated: clipped.truncated,
+  };
+}
+
+/** Zero-domain web email handoff: opens Gmail compose pre-filled with subject, message, and full link. */
+export function buildGmailComposeUrl(
+  subject: string,
+  body: string,
+): { url: string; truncated: boolean } {
+  const cleanSubject = subject.trim() || 'Quick questions about your project brief';
+  const clipped = clipPreservingUrl(body, LINK_BODY_MAX_CHARS);
+  return {
+    url: `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(cleanSubject)}&body=${encodeURIComponent(clipped.body)}`,
+    truncated: clipped.truncated,
   };
 }
 

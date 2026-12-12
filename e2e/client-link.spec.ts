@@ -18,7 +18,9 @@ test.describe('Unified Round 3 — Client Scope-Check Link & What Changed Summar
 
     await page.getByRole('button', { name: /^Proceed: see what changed/i }).click();
     await expect(page.getByRole('heading', { name: /Launch, Later & Not Included/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Copy polite WhatsApp boundary reply/i })).toBeVisible();
+    await page.getByText(/Client asking for extra features mid-project/i).click();
+    await expect(page.getByRole('button', { name: /Copy scope reminder/i })).toBeVisible();
+    await expect(page.locator('.scope-pushback-details__preview')).toContainText(/Launch scope/i);
 
     await page.getByRole('button', { name: /^Proceed:/i }).click();
     await page.getByRole('button', { name: 'Preview as client' }).click();

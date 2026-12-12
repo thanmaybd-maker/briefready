@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../utils/clipboard';
-import { buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
+import { buildEmailUrl, buildGmailComposeUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import {
   buildClientReplyText,
   type ClientSharePayload,
@@ -68,10 +68,17 @@ export function ClientCheckView({
     }
   };
 
-  const handleSendWhatsApp = async () => {
+  const handleSendVia = async (channel: 'whatsapp' | 'gmail' | 'email') => {
     const msg = effectiveReplyText.trim();
     if (!msg) return;
-    const opened = openExternalHandoff(buildWhatsAppUrl(msg).url);
+    const subject = `Scope confirmation: ${payload.title || 'Project brief'} (${payload.scopeId})`;
+    const target =
+      channel === 'whatsapp'
+        ? buildWhatsAppUrl(msg)
+        : channel === 'gmail'
+          ? buildGmailComposeUrl(subject, msg)
+          : buildEmailUrl(subject, msg);
+    const opened = openExternalHandoff(target.url);
     const copiedRes = await copyText(msg);
     if (copiedRes === 'copied') {
       setManualText(null);
@@ -251,9 +258,25 @@ export function ClientCheckView({
             type="button"
             className="btn btn--quiet"
             disabled={!effectiveReplyText.trim()}
-            onClick={() => void handleSendWhatsApp()}
+            onClick={() => void handleSendVia('whatsapp')}
           >
             Send on WhatsApp
+          </button>
+          <button
+            type="button"
+            className="btn btn--quiet"
+            disabled={!effectiveReplyText.trim()}
+            onClick={() => void handleSendVia('gmail')}
+          >
+            Send via Gmail
+          </button>
+          <button
+            type="button"
+            className="btn btn--quiet"
+            disabled={!effectiveReplyText.trim()}
+            onClick={() => void handleSendVia('email')}
+          >
+            Email app
           </button>
         </div>
       </div>

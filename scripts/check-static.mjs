@@ -36,6 +36,7 @@ const ALLOWED_HANDOFF_ORIGINS = [
   'https://gemini.google.com/',
   'https://grok.com/',
   'https://wa.me/',
+  'https://mail.google.com/',
 ];
 
 function walk(dir, out = []) {

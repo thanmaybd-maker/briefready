@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { ProviderStatus } from '../ai/cloud';
 import type { LocalModelCheck } from '../ai/types';
 import type { Readiness } from './useReadiness';
@@ -44,7 +45,24 @@ export function AiStatus({
   const cloudSummary = cloud.state === 'checking' ? 'checking cloud AI' : !cloud.result?.gateway ? 'no cloud AI' : `${usable.length} cloud AI ${usable.length === 1 ? 'provider' : 'providers'}`;
   const rulesOnly = !checking && localReady === 0 && usable.length === 0;
   const tone = checking ? 'checking' : problems ? 'warn' : rulesOnly ? 'idle' : 'ok';
-  const retryingAny = Boolean(local.retrying || cloud.retrying);
+  const retryingAny = Boolean(local.retrying || cloud.retrying || local.retryingNow || cloud.retryingNow);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const nextLocalAt = local.nextRetryAt ?? null;
+  const nextCloudAt = cloud.nextRetryAt ?? null;
+
+  useEffect(() => {
+    if (!nextLocalAt && !nextCloudAt) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, [nextLocalAt, nextCloudAt]);
+
+  const countdownSuffix = (retryingNow?: boolean, retrying?: boolean, targetAt?: number | null, fallbackSecs = 10): string => {
+    if (retryingNow) return ' · Retrying now…';
+    if (!retrying) return '';
+    const secs = targetAt ? Math.max(1, Math.ceil((targetAt - nowMs) / 1000)) : fallbackSecs;
+    return ` · Retrying in ${secs}s…`;
+  };
 
   return (
     <details className={`ai-status ai-status--${tone}`}>
@@ -83,23 +101,23 @@ export function AiStatus({
             </li>
           ) : checks.length ? checks.map((c) => (
             <li key={c.stage} className={`ai-status__row ai-status__row--${c.state === 'failed' ? 'bad' : 'ok'}`}>
-              <span>{MODEL_NAME[c.stage]}</span><span>{modelLine(c)}{c.state === 'failed' && local.retrying ? ' · Trying again in 10s…' : ''}</span>
+              <span>{MODEL_NAME[c.stage]}</span><span>{modelLine(c)}{c.state === 'failed' ? countdownSuffix(local.retryingNow, local.retrying, nextLocalAt, 10) : ''}</span>
             </li>
           )) : (
-            <li className="ai-status__row ai-status__row--bad"><span>On-device models</span><span>Could not start{local.detail ? `: ${local.detail}` : ''}{local.retrying ? ' · Trying again in 10s…' : ''}</span></li>
+            <li className="ai-status__row ai-status__row--bad"><span>On-device models</span><span>Could not start{local.detail ? `: ${local.detail}` : ''}{countdownSuffix(local.retryingNow, local.retrying, nextLocalAt, 10)}</span></li>
           )}
           {cloud.state === 'checking' ? (
             <li className="ai-status__row"><span>Cloud AI</span><span>Checking…</span></li>
           ) : !cloud.result?.gateway ? (
             <li className="ai-status__row"><span>Cloud AI</span><span>Not set up for this site</span></li>
           ) : rateLimitedPending ? (
-            <li className="ai-status__row"><span>Cloud AI</span><span>Status check busy{cloud.retrying ? ' · Retrying in 15s…' : ''}</span></li>
+            <li className="ai-status__row"><span>Cloud AI</span><span>Status check busy{countdownSuffix(cloud.retryingNow, cloud.retrying, nextCloudAt, 15)}</span></li>
           ) : providers.map((p) => {
             const bad = p.state !== 'ready' && p.state !== 'not-configured' && p.state !== 'unverified';
             return (
               <li key={p.name} className={`ai-status__row ai-status__row--${p.state === 'ready' ? 'ok' : p.state === 'not-configured' || p.state === 'unverified' ? 'idle' : 'bad'}`}>
                 <span>{PROVIDER_NAME[p.name] ?? p.name}{p.model ? <span className="ai-status__model"> {p.model}</span> : null}</span>
-                <span>{PROVIDER_STATE[p.state]}{bad && cloud.retrying ? ' · Retrying in 10s…' : ''}</span>
+                <span>{PROVIDER_STATE[p.state]}{bad ? countdownSuffix(cloud.retryingNow, cloud.retrying, nextCloudAt, 10) : ''}</span>
               </li>
             );
           })}
@@ -121,8 +139,8 @@ export function AiStatus({
               </button>
             ) : null}
             {refresh ? (
-              <button type="button" className="btn btn--quiet" onClick={refresh} disabled={checking}>
-                {checking ? 'Checking…' : 'Refresh AI status'}
+              <button type="button" className="btn btn--quiet" onClick={refresh} disabled={checking || Boolean(local.retryingNow || cloud.retryingNow)}>
+                {checking || local.retryingNow || cloud.retryingNow ? 'Checking…' : 'Refresh AI status'}
               </button>
             ) : null}
           </div>
