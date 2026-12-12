@@ -131,7 +131,7 @@ What the failures showed, and what was fixed:
 The same later-reading fixes, and a second batch found by reading the spent Gemini sets (a "- Phase 2:" bullet carried
 Phase 2 to the bullets after it; "Right now launch needs X" read as how things work today; a platform named only for a
 later app was confirmed for launch), raised later items found from 9 to 14 of 16 (g1-L) and from 5 to 12 of 14 (g2-L),
-and cut missed launch items on g1-L from 5 to 1 of 28 (`71ab079`, `89b1160`). On the spent set L2, later items found went from 15 to 14 of 15: the old build listed the
+and cut missed launch items on g1-L from 5 to 1 of 28 (`71ab079`, `89b1160`), then to 0 when a long last list item was kept (`665c127`, KF-47). On the spent set L2, later items found went from 15 to 14 of 15: the old build listed the
 fragment "To 200 students" as a later item, which happened to overlap the expected phrase "once we grow to 200
 students"; the whole phrase is now read as the condition, so the fragment is gone.
 
