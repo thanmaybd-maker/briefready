@@ -122,7 +122,14 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   // "requires an online product catalogue", "a catalogue website": the catalogue site is the thing to build.
   { decision: 'deliverable', value: 'Catalogue website', re: /\b(?:(?:online|digital|web)\s+(?:product\s+)?catalog(?:ue)?s?|catalog(?:ue)?\s+(?:web ?site|site))\b/gi },
   { decision: 'deliverable', value: 'Website', re: /\b(?:web ?sites?|micro-?sites?|site)\b/gi,
-    accept: (c) => !/\bon-$|\bweb ?$/i.test(c.before) && !(/^sites?$/i.test(c.match) && (/\b(?:construction|building|job|work|camp|dump|landfill|mining|crash|crime|historic|heritage|unesco|burial|archaeological|testing|vaccination|launch|project|field)\s*$/i.test(c.before) || /^\s*(?:safety|visit|inspection|manager|supervisor|engineer|survey|work|plan|office|map)\b/i.test(c.after))) },
+    accept: (c) => !/\bon-$|\bweb ?$/i.test(c.before) && !(/^sites?$/i.test(c.match) && (/\b(?:construction|building|job|work|camp|dump|landfill|mining|crash|crime|historic|heritage|unesco|burial|archaeological|testing|vaccination|launch|project|field)\s*$/i.test(c.before) || /^\s*(?:safety|visit|inspection|manager|supervisor|engineer|survey|work|plan|office|map)\b/i.test(c.after)
+      // A place, not a website: "recording the workshop on site", "an off-site server", "engineers work at site".
+      || /\b(?:on|off|at)[-\s]+$/i.test(c.before)
+      // Somebody else's website the work only points to or copies from: "the booking form on the booking
+      // company's site", "copy the hours from their site". "on our company's site" and an agency's
+      // "a booking button on their site" stay the website to build.
+      || (/\b(?:from\s+(?:the\s+)?(?:(?:[\w-]+\s+){0,2}?[\w-]+['’]s|their|his|her|its)|(?:on|via|through|at)\s+(?:the\s+)?(?:[\w-]+\s+){0,2}?[\w-]+['’]s)\s+$/i.test(c.before)
+        && !/\b(?:our|my)\s+(?:[\w-]+\s+){0,2}?[\w-]+['’]s\s+$/i.test(c.before)))) },
   { decision: 'deliverable', value: 'Web dashboard', re: /\b(?:(?:internal|custom|online|web|analytics|reporting|sales|inventory|stock|operations?|management)\s+){1,3}dashboard\b/gi,
     accept: (c) => /\b(?:need|want|build|create|develop|make|design|require|looking for|commission)\s+(?:(?:a|an|the|our|one)\s+)?$/i.test(c.before) },
   { decision: 'deliverable', value: 'Web dashboard', re: /\b[A-Za-z][\w-]*(?:\s+[A-Za-z][\w-]*){0,2}\s+dashboard\b/gi,
