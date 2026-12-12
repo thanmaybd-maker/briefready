@@ -28,6 +28,15 @@ import type { NeuralDependencyCandidate, NliThreeWay } from './types';
 // Keep these checks deterministic. Sentence similarity cannot compare exact amounts, times,
 // permissions or workarounds. Do not spend the phone's inference budget on unvalidated pairs.
 const EXACT_DEPENDENCIES = {
+  'publish-permission': { want: ['The contractor publishes the pages.'], needs: ['The contractor can publish.'] },
+  'live-service': { want: ['The display pulls live information.'], needs: ['The device can reach the service.'] },
+  'ad-rights': { want: ['The recording plays in a paid advert.'], needs: ['Advertising use is permitted.'] },
+  'local-edits': { want: ['Edits appear on another device.'], needs: ['The changes can leave the browser.'] },
+  'visitor-contact': { want: ['Visitors receive individual reminders.'], needs: ['The intended recipients can be identified.'] },
+  'asset-deadline': { want: ['The final artwork includes supplied material.'], needs: ['The material is available before delivery.'] },
+  'hourly-budget': { want: ['Coverage lasts the entire event.'], needs: ['The budget covers the hours worked.'] },
+  'form-capacity': { want: ['One form collects the responses.'], needs: ['The form accepts enough responses.'] },
+  'collection-window': { want: ['The report covers the full collection period.'], needs: ['The period finishes before the report is due.'] },
   'inventory-feed': { want: ['Stock counts change as soon as an item sells.'], needs: ['Each sale is reported immediately.'] },
   'draft-transfer': { want: ['Users resume unfinished forms on another device.'], needs: ['The draft can move between devices.'] },
   'repeat-customers': { want: ['The report counts returning customers.'], needs: ['Purchases can be linked to the same customer.'] },

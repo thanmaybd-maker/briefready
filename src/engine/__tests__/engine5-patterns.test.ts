@@ -132,6 +132,19 @@ describe('money that is not this project\'s price does not unsettle a stated bud
   it('a per-unit price next to the budget', () => {
     expect(settled('Budget: ₹50,000 for the website. Our classes cost ₹1,200 per month.')).toEqual({ budget: 'confirmed', values: ['₹50,000'] });
   });
+  it.each([
+    'The project budget is $600 and the designer charges $100 per illustration.',
+    'The project budget is $600 and the artist quoted $150 per poster.',
+    'The project budget is $600 and filming is $50 an hour.',
+    'The rate is $30 per hour and the total budget is $600.',
+    'The production budget is $600 and translation costs $10 per page.',
+    'The project budget is $600 plus a quote of $4 per printed card.',
+  ])('keeps the total separate from a production rate in %s', text => {
+    expect(settled(text)).toEqual({ budget: 'confirmed', values: ['$600'] });
+  });
+  it('does not misread per our agreement as a unit price', () => {
+    expect(settled('The project budget is $600 per our agreement.')).toEqual({ budget: 'confirmed', values: ['$600'] });
+  });
   it('a consultation fee next to the budget', () => {
     expect(settled('Consultation fee is ₹500. Budget ₹1 lakh for the app.')).toEqual({ budget: 'confirmed', values: ['₹1 lakh'] });
   });

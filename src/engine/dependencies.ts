@@ -368,7 +368,12 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
     if (ruleAnswered(rule, text)) continue;
     const wants = hits(st, text, rule.want).filter((h) => {
       const role = roleAt(roles, h.match.start);
-      if (role && role.role !== null) {
+      // A required observation period *after launch* is a timing anchor for the report.
+      // Restrict this exception to explicit requests with no hedge or alternative.
+      const duration = rule.id === 'collection-window'
+        && /^\s*(?:please\s+)?(?:(?:we|i)\s+(?:need|require)|(?:base|build)\s+(?:the|our)\s+(?:report|findings|analysis)\s+on|collect)\s*$/i.test(text.slice(h.clause.start, h.match.start))
+        && /^\s*[.!]?\s*$/.test(text.slice(h.match.end, h.clause.end));
+      if (role && role.role !== null && !(duration && role.role === 'tentative')) {
         const directQuestion = rule.allowRequestQuestion && role.role === 'question'
           && /^\s*(?:can|could|would)\s+(?:you|we|it|the\s+\w+)\b/i.test(text.slice(h.clause.start, h.clause.end));
         // 'Without a scale, measure ...' contains a constraint and an explicit positive request.
@@ -379,7 +384,7 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
       if (isReference(text, h.clause, h.match)) return false;
       if (rule.wantVeto && rule.wantVeto.test(text.slice(h.clause.start, h.clause.end))) return false;
       const ctx = contextAt(st, contexts, h.match.start);
-      if (ctx && (ctx.phaseCue === 'later' || ctx.phaseCue === 'historical')) return false;
+      if (ctx && ((!duration && ctx.phaseCue === 'later') || ctx.phaseCue === 'historical')) return false;
       return !WANT_NEGATED_RE.test(text.slice(h.clause.start, h.match.start));
     });
     if (!wants.length) continue;

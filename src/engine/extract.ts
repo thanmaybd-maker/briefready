@@ -133,7 +133,7 @@ const INSTALLMENT_ROLE_RE =
 const OPERATING_COST_ROLE_RE =
   /\b(?:each|apiece|a piece|per (?:ticket|item|unit|person|head|night|plate|kg|piece|class|session|seat|guest|day|week|month|year|user|hour|hr)|tickets?|admission|entry fee|entrance|priced at|prices? (?:is|are|at|of|from|start)|sells? (?:for|at)|selling|mrp|menu|products? (?:cost|at|from|range)|costs? (?=₹|rs|inr|\$|€|£)|rent|lease|salar(?:y|ies)|wages?|emi|loan|electricity|payroll|expenses?|inventory|retail[- ]value|stock\s+value|asset\s+value|insurance|permits?|damage\s+protection|protection\s+(?:plan|add-?on)|add-?on|retainer|ad spend|advertising|marketing spend|monthly spend|annual spend|operating costs?|overhead|(?:a|per) (?:day|week|month|year)|daily|weekly|monthly|yearly|annually|free (?:shipping|delivery)|minimum order|min\.? order|orders? (?:over|above|under|below)|discount|coupon|voucher|cashback|(?:hosting|server|domain|ssl|maintenance|plugin|subscription|plan|tool|licen[cs]e)s?\s+(?:costs?|is|are|fees?|charges?|at|starts?)|\/(?:day|week|wk|month|mo|year|yr|hour|hr))\b/i;
 const RATE_AFTER_MONEY_RE =
-  /^\s*(?:\/|per|a)\s*(?:day|week|wk|month|mo|year|yr|hour|hr|night|user|seat|person|guest|unit|item|ticket|sku|copy|copies|print|piece|head|plate|class|session|visit)\b/i;
+  /^\s*(?:\/|per\s+|an?\s+)(?:day|week|wk|month|mo|year|yr|hour|hr|night|user|seat|person|guest|unit|item|ticket|sku|copy|copies|print|piece|head|plate|class|session|visit|page|tile|slide|post|poster|image|illustration|photo|video|clip|design|reel|word|minute|(?:printed\s+)?card)\b/i;
 /** A fee the client charges its own customers ("Consultation fee is ₹500"), not what this project costs. */
 const SERVICE_FEE_RE =
   /\b(?:consult(?:ation)?|registration|entry|entrance|joining|admission|membership|course|class(?:es)?|tuition|delivery|service|booking|cancellation|late|session|appointment|visit|ticket|cover|subscription|monthly|annual)\s+(?:fees?|charges?|rates?|prices?|costs?)\b/i;
@@ -512,7 +512,7 @@ export function classifyMonetaryRole(clauseText: string, rawMoney = '', afterMon
   if (labelNorm && /^(?:rent|salary|expenses|operating cost|operating costs|monthly rent|ad spend|monthly spend)$/i.test(labelNorm)) {
     return 'operating_cost';
   }
-  const isRate = RATE_AFTER_MONEY_RE.test(afterMoney) || /\/(?:day|week|wk|month|mo|year|yr|hour|hr|page)\b/i.test(rawMoney);
+  const isRate = RATE_AFTER_MONEY_RE.test(afterMoney) || /(?:\/|\bper\s+)\s*(?:day|week|wk|month|mo|year|yr|hour|hr|page)\b/i.test(rawMoney);
   if (isRate) return 'operating_cost';
   const hasExplicitBudgetPhrase =
     /\b(?:total\s+budget|project\s+budget|our\s+budget|budget\s*(?:is|of|:|cap|range)|(?:sanctioned|allocated|approved|allotted|earmarked)\s+(?:fund|funds|amount|budget|grant|money)|hard\s+(?:fixed\s+)?(?:budget\s+)?cap|fixed\s+(?:budget|fee)\s+(?:cap\s+)?for\s+(?:this|the)\s+(?:build|project|site|website|app|work)|approved\s+a\s+[^,.;]{0,20}?\bfixed\s+fee\s+for\s+(?:this|the)\s+(?:build|project))\b/i.test(clauseText);

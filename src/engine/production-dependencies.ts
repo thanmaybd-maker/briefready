@@ -7,7 +7,7 @@ const ask = (question: string) => (a: string, b: string) => `You wrote "${a}" an
 const CLOCK = /\b(\d{1,2})(?::([0-5]\d))?\s*([ap]m)?\b/gi;
 const WEEKDAY = /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 function minutes(clause: string): number | undefined {
-  const times = [...clause.matchAll(CLOCK)].filter(m => m[2] || m[3]);
+  const times = [...clause.replace(/\bnoon\b/gi, '12 pm').matchAll(CLOCK)].filter(m => m[2] || m[3]);
   if (times.length !== 1) return;
   const [, hour, minute, period] = times[0]!;
   const h = Number(hour);
@@ -47,6 +47,73 @@ function exceedsCap(request: string, ceiling: string): boolean {
   return cents.every(Number.isSafeInteger) && cents[1]! + cents[2]! > cents[0]!;
 }
 
+const PHOTO = /\b(?:portraits?|headshots?|photos?|photographs?|pictures?|images?)\b/i;
+function missingAssets(job: string, handoff: string): boolean {
+  const sameKind = [PHOTO, /\blogos?\b/i, /\billustrations?\b/i, /\b(?:copy|manuscript|text)\b/i]
+    .some(kind => kind.test(job) && kind.test(handoff));
+  return sameKind && eventAfterDeadline(handoff, job);
+}
+
+// Require the work, its rate and the budget to describe the same activity.
+// Multiplying both sides by 60 avoids rounding fractional hours to whole hours.
+const WORK_RANGE = /\b(?:film(?:ing)?|record(?:ing)?|video coverage|photograph(?:y|ing)?)\b[^.!?;\n]{0,65}\bfrom\s+((?:\d{1,2}(?::\d{2})?\s*(?:[ap]m)?|noon))\s*(?:to|until|[-–])\s*(\d{1,2}(?::\d{2})?\s*(?:[ap]m)?|noon)\b/i;
+const HOURLY = new RegExp(MONEY.source + String.raw`\s*(?:per|an|/)\s*(?:hour|hr)\b[^.!?;\n]{0,60}?` + MONEY.source, 'i');
+function hourlyOverrun(work: string, out: string, text: string): boolean {
+  // "and I have …" can start a second clause. Keep the same sentence and
+  // match each price separately so the finding quotes both adjacent clauses.
+  const first = text.indexOf(out);
+  if (first < 0 || first !== text.lastIndexOf(out)) return false;
+  const charge = text.slice(first, first + 220).split(/[.!?;](?:\s|$)|\n/)[0]!;
+  const range = work.match(WORK_RANGE);
+  const prices = [...charge.matchAll(MONEY)];
+  if (!range || prices.length !== 2 || !HOURLY.test(charge)) return false;
+  const [rate, total] = prices;
+  if (!rate || !total || rate[1]!.toLowerCase() !== total[1]!.toLowerCase()) return false;
+  const photo = /\bphotograph/i;
+  const video = /\b(?:filming|recording|video coverage|videography)\b/i;
+  const [scope, other] = photo.test(work) ? [photo, video] : [video, photo];
+  const budgetClause = charge.slice(rate.index! + rate[0].length);
+  if (!scope.test(budgetClause) || other.test(charge) || !/\b(?:total|budget|cap|have|limit)\b/i.test(charge)) return false;
+  if (/\b(?:excluding|except|skip(?:ping)?|minus|unpaid)\b[^.!?;\n]{0,26}\bbreaks?\b/i.test(text)) return false;
+  if (/\b(?:discount|overtime|flat fee|editing|editor|travel|venue|transport|free|additional|extra)\b/i.test(work + ' ' + charge)) return false;
+  const start = minutes(range[1]!);
+  const end = minutes(range[2]!);
+  if (start === undefined || end === undefined || end <= start) return false;
+  const cents = (m: RegExpMatchArray) => Math.round(Number(m[2]!.replaceAll(',', '')) * 100);
+  const bill = cents(rate) * (end - start);
+  const budget = cents(total) * 60;
+  return Number.isSafeInteger(bill) && Number.isSafeInteger(budget) && bill > budget;
+}
+
+const TARGET = /\b(?:collect|receive|capture|need|gather|expect|obtain)\s+(?:at least )?(\d[\d,]*)\s+(?:\w+\s+){0,2}(?:responses|entries|replies|submissions|registrations)\b/i;
+const CAPACITY = /\b(?:stops? (?:taking|accepting)|limits?|caps?|maximum of|accepts? only|allows? only)\b[^.!?;\n\d]{0,45}(\d[\d,]*)\s+(?:(?:responses|entries|replies|submissions|registrations) )?(?:per|a|each) month\b/i;
+function formOverrun(want: string, out: string): boolean {
+  if (!/\b(?:form|responses|entries|replies|submissions|registrations)\b/i.test(out)) return false;
+  if (!/\bform\b/i.test(want) || !/\b(?:this|one|a single|each|per) month\b/i.test(want)) return false;
+  if (/\b(?:additional|second|another|other|extra|upgraded|alternate|different)\b/i.test(want + ' ' + out)) return false;
+  const target = Number(want.match(TARGET)?.[1]?.replaceAll(',', ''));
+  const capacity = Number(out.match(CAPACITY)?.[1]?.replaceAll(',', ''));
+  return Number.isSafeInteger(target) && Number.isSafeInteger(capacity) && target > capacity;
+}
+
+const COLLECTION = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:full|complete|whole)\s+days?\s+of\s+(?:survey\s+)?(?:data|responses|feedback|entries|collection|replies)\s+after\s+(?:the\s+)?(?:launch|opening|start)\b/i;
+function collectionOverrun(want: string, report: string, text: string): boolean {
+  if (!/\bsame week\b/i.test(report) || /\b(?:preliminary|draft|partial|interim|next|following)\b/i.test(report)) return false;
+  const count = want.match(COLLECTION)?.[1]?.toLowerCase();
+  if (!count) return false;
+  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  const days = Number(count) || words.indexOf(count);
+  const weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const start = text.match(/\b(?:launch(?:es)?|opens?|starts?)\s+(?:on\s+)?(\w+day)\b/i)?.[1]?.toLowerCase();
+  const end = report.match(WEEKDAY)?.[0].toLowerCase();
+  if (!end) return false;
+  // Even the earliest possible launch this week gives at most six full days.
+  if (!start) return days > 6;
+  const from = weekdays.indexOf(start);
+  const to = weekdays.indexOf(end);
+  return from >= 0 && to >= from && days > to - from;
+}
+
 const DURATION = /\b(\d+(?:\.\d+)?)\s*[- ]?\s*(minutes?|mins?|seconds?|secs?|s)\b/gi;
 const SLOT = /\b\d+(?:\.\d+)?\s*[- ]?\s*(?:minutes?|mins?|seconds?|secs?|s)\s+(?:ad |radio |airtime )?slot\b/i;
 function overflowsSlot(text: string): boolean {
@@ -70,6 +137,39 @@ function overflowsSlot(text: string): boolean {
 
 export const PRODUCTION_DEPENDENCIES: DependencyRule[] = [
   {
+    id: 'asset-deadline', title: 'Required assets arrive after delivery', decision: 'deadline',
+    needs: 'the approved material before delivery',
+    want: /\b(?:finished|final|deliver|send|print|publish)\b[^.!?;\n]{0,60}\b(?:with|including|using)\b[^.!?;\n]{0,45}\bby\s+(?:noon|\d{1,2}(?::\d{2})?\s*(?:[ap]m)?)\b/i,
+    rulesOut: /\b(?:release|send|share|supply|provide|arrives?|available)\b[^.!?;\n]{0,70}\bat\s+(?:noon|\d{1,2}(?::\d{2})?\s*(?:[ap]m)?)\b/i,
+    wantVeto: /\b(?:draft|placeholder|temporary|sample|optional)\b/i,
+    pairVeto: (want, out) => !missingAssets(want, out),
+    ask: ask('Can we get the material earlier or move the final delivery time?'),
+  },
+  {
+    id: 'hourly-budget', title: 'Coverage costs more than the budget', decision: 'budget',
+    needs: 'a budget covering the requested hours',
+    want: WORK_RANGE, rulesOut: new RegExp(MONEY.source, 'i'),
+    wantVeto: /\b(?:part of|(?:first|last) (?:\w+ )?hours?|only|optional)\b/i,
+    pairVeto: (want, out, text) => !hourlyOverrun(want, out, text),
+    ask: ask('Can we shorten the coverage or increase the budget to cover all the hours?'),
+  },
+  {
+    id: 'form-capacity', title: 'Monthly response target exceeds the form limit', decision: 'features',
+    needs: 'a form that can accept enough responses in one month',
+    want: TARGET, rulesOut: CAPACITY,
+    unless: /\b(?:another|a second|an extra|additional|backup)\s+(?:form|channel)|\bupgrade the plan\b/i,
+    pairVeto: (want, out) => !formOverrun(want, out),
+    ask: ask('Can we increase the form limit, use a second channel or extend collection?'),
+  },
+  {
+    id: 'collection-window', title: 'Report due before data collection ends', decision: 'deadline',
+    needs: 'the full collection period before the final report',
+    want: COLLECTION,
+    rulesOut: /\b(?:finished|final|completed)\s+(?:report|findings|analysis)\b[^.!?;\n]{0,80}\bsame week\b/i,
+    pairVeto: (want, out, text) => !collectionOverrun(want, out, text),
+    ask: ask('Can we submit preliminary findings first and complete the report when collection ends?'),
+  },
+  {
     id: 'print-bleed', title: 'Full bleed on an untrimmed sheet', decision: 'deliverable',
     needs: 'borderless printing or trimming',
     want: /\b(?:full[ -]bleed|edge[ -]to[ -]edge|(?:to|reach)\s+all\s+(?:four\s+)?edges\s+of\s+(?:the\s+)?(?:paper|page|sheet))\b/i,
@@ -80,8 +180,8 @@ export const PRODUCTION_DEPENDENCIES: DependencyRule[] = [
   {
     id: 'footage-deadline', title: 'Footage available after delivery', decision: 'deadline',
     needs: 'footage recorded before delivery',
-    want: /\b(?:include|use footage|feature|make sure)\b[^.!?;\n]{0,105}\bat\s+\d{1,2}(?::\d{2})?\s*(?:[ap]m)?\b/i,
-    rulesOut: /\b(?:film|reel|video|edit|cut|footage)\b[^.!?;\n]{0,65}\bby\s+\d{1,2}(?::\d{2})?\s*(?:[ap]m)?\b/i,
+    want: /\b(?:include|use footage|feature|make sure)\b[^.!?;\n]{0,105}\bat\s+(?:noon|\d{1,2}(?::\d{2})?\s*(?:[ap]m)?)\b/i,
+    rulesOut: /\b(?:film|reel|video|edit|cut|footage)\b[^.!?;\n]{0,65}\bby\s+(?:noon|\d{1,2}(?::\d{2})?\s*(?:[ap]m)?)\b/i,
     pairVeto: (event, delivery) => !eventAfterDeadline(event, delivery),
     ask: ask('Can we deliver the final cut after the event or use earlier footage for this version?'),
   },

@@ -142,6 +142,10 @@ const CASES: { id: string; fire: string; quiet: string; answered?: string }[] = 
 ];
 
 describe('dependency table', () => {
+  it.each(['Maybe we need', 'Later we want', 'Do not collect', 'Our accountant says we need'])('does not turn a tentative or excluded collection period into a firm one: %s', (lead) => {
+    const result = run(lead + ' eight full days of responses after launch. Deliver the finished report by Friday of the same week.');
+    expect(result.findings.some((f) => f.dependency === 'collection-window')).toBe(false);
+  });
   it('has at least 15 rules with unique ids, and every rule is tested below', () => {
     expect(DEPENDENCIES.length).toBeGreaterThanOrEqual(15);
     const ids = DEPENDENCIES.map((r) => r.id);

@@ -62,15 +62,17 @@ export const DATA_DEPENDENCIES: DependencyRule[] = [
   },
   {
     id: 'repeat-customers',
-    title: 'Repeat purchases from sales totals alone',
+    title: 'Repeat purchases without buyer identifiers',
     decision: 'features',
     needs: 'a way to link purchases by the same customer',
     want: phrases(
       /(?:repeat|returning)\s+(?:customers?|buyers?|shoppers?|purchase)\s+(?:rate|percentage|count|share)/,
       /(?:percentage|share|number|how many)\s+(?:of\s+)?(?:shoppers|buyers|customers)\s+(?:who\s+)?(?:came back|returned|bought again|made a second purchase)/,
       /(?:customer|buyer)\s+retention\s+rate/,
+      /(?:count|number of|how many|percentage of|share of)\s+(?:shoppers|buyers|customers|people)\s+(?:who\s+)?(?:bought|purchased|ordered|placed orders|shopped)(?:\s+\w+){0,4}\s+(?:more than once|(?:at least )?twice|multiple times)/,
     ),
     rulesOut: phrases(
+      /(?:nothing|no way to|cannot|can['’]?t|unable to)\s+(?:link|connect|tie|match)(?:s|ing)?\s+(?:the |those |these )?(?:purchases|orders|transactions|bills|receipts|sales)\s+(?:to|with)\s+(?:a |an |individual |each |the )?(?:person|buyer|customer|shopper|individual)s?/,
       /(?:only|just)\s+(?:aggregated?|monthly|weekly|annual|daily)\s+(?:(?:sales|revenue)\s+)?totals?/,
       /(?:all we have|only|limited to)[^.;!?]{0,38}?(?:total\s+(?:revenue|sales)\s+figure|sales totals?)/,
       /no\s+(?:underlying\s+)?(?:bills?\s+or\s+)?(?:customer|buyer|transaction)[ -](?:records?|histories|data|ids?)(?!\s+(?:breaches|leaks|loss|issues|errors|problems))/,
@@ -258,5 +260,91 @@ export const DATA_DEPENDENCIES: DependencyRule[] = [
     unless: phrases(/(?:preload|pre[ -]?download|cache|pre[ -]?install)\s+(?:the |all )?(?:videos?|audio|files?|content|media|tour)/, /(?:download|save)\s+(?:the |all )?(?:videos?|audio|files?|content|media|tour)\s+(?:in advance|before)/),
     pairVeto: (_want, limit) => /\b(?:after hours|outside (?:office|business|working) hours|overnight)\b/i.test(limit),
     ask: clarify('Can visitors download the media before arrival, or will there be a connection on site?'),
+  },
+  {
+    id: 'publish-permission',
+    title: 'Direct publishing with a restricted role',
+    decision: 'features',
+    needs: 'permission for the person doing the work to publish',
+    want: phrases(
+      /publish\s+(?:[\w-]+\s+){0,5}(?:pages?|listings?|posts?|articles?|content|site|website|products?)(?:\s+\w+){0,4}\s+yourself/,
+      /(?:put|take|push)\s+(?:[\w-]+\s+){0,5}(?:pages?|listings?|posts?|articles?|content|site|website|products?)\s+live(?:\s+\w+){0,4}\s+yourself/,
+      /(?:you (?:must|should|need to)|please|can you)\s+(?:directly\s+)?publish\s+(?:the |our |these )?(?:[\w-]+ ){0,2}(?:pages?|listings?|posts?|articles?|content|site|website|products?)/,
+    ),
+    rulesOut: phrases(
+      /only\s+(?:(?:the|an?|our|my)\s+)?(?:(?:store|site|shop|account|website)\s+)?(?:owners?|admins?|administrators?)\s+(?:can|may|are allowed to|is allowed to)\s+publish/,
+      /(?:publishing|publish)\s+(?:rights|access|permissions?)\s+(?:are|is)\s+(?:limited|restricted)\s+to\s+(?:the |our )?(?:owners?|admins?|administrators?)/,
+    ),
+    unless: phrases(/(?:grant|give)\s+you\s+(?:admin|publishing|publish)\s+(?:access|rights|permissions?)/, /(?:owner|admin|administrator)\s+will\s+publish/),
+    ask: clarify('Can you grant publishing access, or should I prepare a draft for the authorised person to publish?'),
+  },
+  {
+    id: 'live-service',
+    title: 'Live updates from a disconnected service',
+    decision: 'integrations',
+    needs: 'a connection to the service while updates are running',
+    want: phrases(
+      /(?:pull|fetch|refresh|load|retrieve|show|display)\s+(?:the\s+)?(?:latest|current|live|real[ -]?time)\s+(?:[\w-]+\s+){1,5}from\s+(?:an? |our |the |your )?(?:cloud|online|remote|external)\s+[\w-]+/,
+      /(?:poll|query|check)\s+(?:an? |our |the |your )?(?:cloud|online|remote|external)\s+(?:api|server|service|system)\s+every\s+(?:\w+\s+)?(?:seconds?|minutes?|hours?)/,
+    ),
+    rulesOut: phrases(
+      /(?:disconnected|isolated|cut off)\s+from\s+(?:the |all |any )?(?:networks?|internet)/,
+      /(?:no|without)\s+(?:network|internet)\s+(?:access|connections?|connectivity)/,
+      /(?:must|should|has to)\s+(?:remain|stay|be)\s+(?:completely\s+)?offline/,
+    ),
+    unless: phrases(/(?:allow|permit)\s+(?:a |one )?(?:network |restricted )?connection to/, /(?:when|while|once)\s+(?:back\s+)?online/, /(?:last|latest)\s+(?:cached|downloaded|saved)\s+(?:copy|value|data)/),
+    ask: clarify('Can the screen connect to that service, or should it show the last saved value while offline?'),
+  },
+  {
+    id: 'ad-rights',
+    title: 'Advertising use outside the stated licence',
+    decision: 'assets',
+    needs: 'permission to use the asset in advertising',
+    want: phrases(
+      /(?:songs?|tracks?|music|jingles?|photos?|images?|illustrations?|footage|clips?|artwork|logos?|fonts?)[^.;!?]{0,46}?\b(?:paid|sponsored|commercial)\s+(?:[\w-]+\s+){0,2}(?:ads?|adverts?|advertisements?|campaigns?|videos?|posts?|reels?)/,
+    ),
+    // A missing or unverified licence is not evidence of a restricted one.
+    rulesOut: phrases(
+      /(?:licen[cs]e|permission|rights)\s+(?:only (?:covers?|allows?)|(?:is |are )?limited to)\s+(?:personal|non[ -]?commercial|internal|in[ -]?store|private)\s+use/,
+      /(?:licen[cs](?:e|ed)|rights|permission)\s+(?:(?:is|are)\s+)?(?:for|covers?|allows?|limited to)\s+(?:personal|non[ -]?commercial|internal|in[ -]?store|private)\s+use\s+only/,
+      /only\s+(?:(?:have|got|hold|obtained)\s+)?(?:the\s+)?(?:rights?|permission|a licen[cs]e)\s+to\s+(?:play|show|display|use)\s+(?:it|this|them|the \w+)\s+(?:on (?:the |our )?premises|(?:in|inside|at) (?:our |the |my )?(?:shops?|stores?|offices?|venues?|branches?))/,
+      /(?:licen[cs]e|agreement|contract)\s+(?:explicitly\s+)?(?:excludes?|prohibits?|forbids?|does not (?:allow|cover))\s+(?:paid |commercial )?(?:ads?|advertising|commercial use)/,
+    ),
+    pairVeto: differentSubjects(/\b(song|track|jingle|music|photo|image|illustration|clip|footage|artwork|logo|font)s?\b/i),
+    unless: phrases(/(?:have|obtained|secured|grant)\s+(?:the\s+)?(?:advertising|commercial)\s+rights/, /(?:cleared|licensed)\s+for\s+(?:paid |commercial )?advertising/),
+    ask: clarify('Can you obtain permission for advertising, or should we use a different asset?'),
+  },
+  {
+    id: 'local-edits',
+    title: 'Automatic sync of browser-only edits',
+    decision: 'features',
+    needs: 'a way to send edits from one device to another',
+    want: phrases(
+      /(?:auto[ -]?sync|automatically sync|sync)\s+(?:[\w-]+\s+){0,3}(?:edits|changes|updates)\s+(?:between|across|to)\s+(?:my |your |their |all |other )?(?:devices|browsers|computers)/,
+      /(?:appear|show up|update|sync)\s+automatically\s+(?:when|once|after)\s+(?:I|they|we|users?)\s+(?:sign|log)\s+in\s+(?:on|from)\s+(?:my|their|another|a different)\s+(?:phone|tablet|laptop|computer|device)/,
+    ),
+    rulesOut: phrases(
+      /(?:edits?|changes?|updates?)\s+(?:must|should|can)\s+never\s+leave\s+(?:the |its )?(?:original |same )?(?:device|browser|computer)/,
+      /(?:edits?|changes?|updates?)\s+(?:must|should|have to)\s+(?:remain|stay|be kept)\s+(?:only|entirely|exclusively)\s+(?:inside|in|on)\s+(?:the |its |each )?(?:original |same )?(?:device|browser|computer)/,
+    ),
+    unless: phrases(/(?:encrypted|account|cloud)\s+sync\s+(?:is\s+)?(?:allowed|permitted)/, /(?:save|store)\s+(?:the |each )?(?:changes?|edits?)\s+(?:in|on)\s+(?:the |their )?account/),
+    pairVeto: (_want, _limit, text) => /\b(?:only use (?:one|a single)|same|single)\s+(?:device|phone|computer)\b/i.test(text),
+    ask: clarify('Can we sync edits through an account, or should each browser keep its own version?'),
+  },
+  {
+    id: 'visitor-contact',
+    title: 'Personal follow-ups from anonymous totals',
+    decision: 'features',
+    needs: 'a way to match each visitor to a contact address or number',
+    want: phrases(
+      /(?:email|text|message|send|contact)\s+(?:[\w-]+\s+){0,6}(?:(?:each|every|all)\s+(?:visitors?|customers?|shoppers?|buyers?|users?)|everyone|those|people)\s+who\s+(?:abandoned|left (?:an? |their |the )?(?:items?|cart|basket|checkout|site|shop|store)|visited|browsed|viewed|dropped out|started)/,
+      /(?:abandoned|unfinished)\s+(?:cart|basket|checkout)\s+(?:emails?|reminders?|messages?)\s+(?:for|to)\s+(?:last|previous|past|earlier)/,
+    ),
+    rulesOut: phrases(
+      /(?:only|just)\s+(?:(?:records?|data|information|statistics?|figures?)\b[^.;!?]{0,38}?\s+)?(?:an?\s+)?(?:anonymous|aggregated?)\s+(?:(?:daily|weekly|monthly|visit|visitor|traffic|checkout)\s+){0,2}(?:counts?|totals?|numbers?)/,
+      /no\s+(?:visitor|shopper|customer)\s+(?:contact details|email addresses|phone numbers|contact information)/,
+    ),
+    unless: phrases(/(?:opt[ -]?in|consented|verified)\s+(?:contact|mailing|email|phone)\s+list/, /(?:collect|request)\s+(?:their |customer )?(?:email addresses|phone numbers)\s+at checkout/),
+    ask: clarify('Do we have contact details for those visitors, or should reminders start with future visits?'),
   },
 ];

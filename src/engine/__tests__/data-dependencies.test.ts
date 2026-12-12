@@ -103,6 +103,41 @@ const scenarios = [
     compatible: 'Play local videos at the venue.',
     answer: 'Preload the videos before arrival.',
   },
+  {
+    id: 'publish-permission',
+    want: 'Please publish the landing pages yourself.',
+    limit: 'Only the site administrator can publish content.',
+    compatible: 'Prepare the pages for our administrator to publish.',
+    answer: 'We will grant you publishing access.',
+  },
+  {
+    id: 'live-service',
+    want: 'Fetch the latest queue length from the cloud dashboard every five minutes.',
+    limit: 'The display must remain disconnected from the network.',
+    compatible: 'Play the information slides stored on this device.',
+    answer: 'Allow a network connection to the dashboard.',
+  },
+  {
+    id: 'ad-rights',
+    want: 'Use this song in a sponsored video.',
+    limit: 'The song is licensed for personal use only.',
+    compatible: 'Play the song at home.',
+    answer: 'We have advertising rights for the song.',
+  },
+  {
+    id: 'local-edits',
+    want: 'Automatically sync profile changes between my devices.',
+    limit: 'Changes must never leave the original browser.',
+    compatible: 'Keep changes when I reload the same tab.',
+    answer: 'Encrypted sync is allowed.',
+  },
+  {
+    id: 'visitor-contact',
+    want: 'Text a follow-up to each shopper who left an item in their cart.',
+    limit: 'We have only anonymous visit totals.',
+    compatible: 'Count unfinished baskets by day.',
+    answer: 'We also have an opt-in contact list for those shoppers.',
+  },
 ];
 
 describe.each(scenarios)('$id', ({ id, want, limit, compatible, answer }) => {
@@ -138,6 +173,17 @@ it('has positive and negative controls for each new dependency', () => {
 });
 
 it.each([
+  ['ad-rights', 'Use our image in a paid ad. The licence is for personal use only.'],
+  ['ad-rights', 'Use our song in a paid ad. Our licence only covers internal use.'],
+  ['visitor-contact', 'Message everyone who visited our online store. Our only records are anonymous traffic totals.'],
+  ['repeat-customers', 'Show how many buyers placed orders at least twice. We cannot link orders to individual buyers.'],
+  ['repeat-customers', 'Count shoppers who purchased more than once. Nothing connects receipts to customers.'],
+  ['publish-permission', 'Put the revised listings live on our site yourself. Only an owner may publish listings.'],
+  ['live-service', 'Refresh the current timetable from the online schedule every hour. The screen is isolated from all networks.'],
+  ['ad-rights', 'Put this track in our paid video campaign. We only have permission to play it on the premises.'],
+  ['ad-rights', 'Use the photo in a commercial advertisement. The licence explicitly excludes advertising.'],
+  ['local-edits', 'When I edit a record on my laptop, it must show up automatically when I log in on my tablet. All edits must stay exclusively in the browser that created them.'],
+  ['visitor-contact', 'Email a coupon to every visitor who abandoned a basket. The only data available is an anonymous weekly count.'],
   ['draft-transfer', 'Drafts must remain on the original device only. No encrypted draft export allowed. Let users resume the form on another device.'],
   ['inventory-feed', 'Recalculate stock instantly after checkout. Sirf subah ko inventory report aati hai.'],
   ['draft-transfer', 'People can begin on a desktop then finish the application on a tablet. Form data must never leave the device.'],
@@ -160,6 +206,24 @@ it.each([
 });
 
 it.each([
+  ['local-edits', 'My changes should appear automatically when I sign in on my phone. Changes must never leave the original browser. I only use one device.'],
+  ['ad-rights', 'Use the logo in a paid ad. Our stock music is licensed for private use only.'],
+  ['ad-rights', 'Use a song in a paid ad. The licence no longer excludes advertising.'],
+  ['publish-permission', 'Only an administrator may publish pages. Please take the pages to our manager yourself.'],
+  ['visitor-contact', 'Only anonymous visit totals are available. Contact everyone who left a public review.'],
+  ['visitor-contact', 'We have only anonymous visit totals for last year. Email each customer who abandoned a basket in the future. We will collect customer email addresses at checkout.'],
+  ['repeat-customers', 'Count buyers who ordered twice. Our receipts are anonymous but have a stable customer ID.'],
+  ['repeat-customers', 'Count orders over two months. We cannot link orders to individual buyers.'],
+  ['publish-permission', 'Only the site administrator can publish pages. Please let our site administrator publish the pages.'],
+  ['publish-permission', 'Only the owner may publish. Please draft the content yourself and our owner will publish it.'],
+  ['live-service', 'Fetch the latest queue length from the cloud dashboard when online. During the show the display is isolated from all networks.'],
+  ['live-service', 'Refresh the latest queue number from a local sensor every hour. The display is isolated from the network.'],
+  ['ad-rights', 'Use this song in a sponsored video. The licence permits advertising and personal use.'],
+  ['ad-rights', 'Use this song in a sponsored video. The photos are licensed for personal use only.'],
+  ['ad-rights', 'Use the photo in a paid ad. We have not checked the licence yet.'],
+  ['local-edits', 'Changes must never leave the original browser. Show them automatically when I log in again on this device.'],
+  ['visitor-contact', 'We have only anonymous visit totals. Email the weekly totals to our manager.'],
+  ['visitor-contact', 'We retain a daily count and contact details for customers. Text a follow-up to each shopper who left an item in their cart.'],
   ['draft-transfer', 'Drafts are saved on the original device and backed up to the cloud. Let users resume the form on another device.'],
   ['automatic-debits', 'Each payment requires no manual approval. Charge members automatically each week.'],
   ['repeat-customers', 'Report repeat customer rate. There are no customer data leaks.'],
