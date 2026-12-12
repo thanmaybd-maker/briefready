@@ -256,6 +256,15 @@ export function ReplyReview({
           </ul>
         ) : null}
         <footer className="reply-review__foot">
+          {analysis.scopeConfirmation ? (
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => onApply([], {})}
+            >
+              Record confirmation
+            </button>
+          ) : null}
           <button type="button" className="btn btn--quiet" onClick={onCancel}>
             Back to brief
           </button>
@@ -614,14 +623,24 @@ export function ReplyReview({
       )}
 
       <footer className="reply-review__foot">
-        <button
-          type="button"
-          className="btn btn--primary"
-          disabled={acceptedIds.length === 0 || applying}
-          onClick={handleApplyClick}
-        >
-          Apply {acceptedIds.length} {acceptedIds.length === 1 ? 'change' : 'changes'}
-        </button>
+        {analysis.scopeConfirmation && analysis.changes.length === 0 ? (
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => onApply([], {})}
+          >
+            Record confirmation
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={acceptedIds.length === 0 || applying}
+            onClick={handleApplyClick}
+          >
+            Apply {acceptedIds.length} {acceptedIds.length === 1 ? 'change' : 'changes'}
+          </button>
+        )}
         <button type="button" className="btn btn--quiet" onClick={onCancel}>
           Cancel
         </button>

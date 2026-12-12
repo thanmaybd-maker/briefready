@@ -40,6 +40,7 @@ function isValidSavedEntry(val: unknown): val is SavedBriefEntry {
     val.id.trim().length > 0 &&
     typeof val.title === 'string' &&
     typeof val.savedAt === 'string' &&
+    Number.isFinite(Date.parse(val.savedAt)) &&
     typeof val.confirmedCount === 'number' &&
     Number.isFinite(val.confirmedCount) &&
     val.confirmedCount >= 0 &&
@@ -53,6 +54,10 @@ function isValidSavedEntry(val: unknown): val is SavedBriefEntry {
   );
 }
 
+function entryIdentity(session: StoredSession): string {
+  return session.projectId ? `id:${session.projectId}` : `req:${session.request}`;
+}
+
 function deriveEntryFromSession(session: StoredSession): SavedBriefEntry {
   const confirmedCount = session.draft.fields.filter(
     (f) => f.value !== null && f.value.trim() !== '',
@@ -64,9 +69,10 @@ function deriveEntryFromSession(session: StoredSession): SavedBriefEntry {
   const slug = Math.abs(
     Array.from(session.request).reduce((acc, ch) => ((acc * 31 + ch.charCodeAt(0)) | 0), 7),
   ).toString(36);
+  const id = session.projectId ? `sb-${session.projectId}` : `sb-${slug}-${savedAt}`;
 
   return {
-    id: `sb-${slug}-${savedAt}`,
+    id,
     title,
     savedAt,
     confirmedCount,
@@ -118,7 +124,8 @@ export function upsertSavedBrief(
   const existing = readSavedBriefs(storage);
   const nextEntry = deriveEntryFromSession(session);
   if (!existing) return { entries: [], saved: nextEntry, ok: false };
-  const filtered = existing.filter((e) => e.session.request !== session.request);
+  const identity = entryIdentity(session);
+  const filtered = existing.filter((e) => entryIdentity(e.session) !== identity);
   const entries = [nextEntry, ...filtered].slice(0, MAX_SAVED_BRIEFS);
   const ok = persistSavedBriefs(entries, storage);
   return { entries: ok ? entries : existing, saved: nextEntry, ok };
@@ -131,23 +138,24 @@ export function mergeSavedBriefs(
   const existing = readSavedBriefs(storage);
   const failed = { entries: existing ?? [], addedCount: 0, updatedCount: 0, ok: false };
   if (!existing) return failed;
-  const previous = new Map(existing.map((entry) => [entry.session.request, entry]));
-  const byRequest = new Map(previous);
+  const previous = new Map(existing.map((entry) => [entryIdentity(entry.session), entry]));
+  const byIdentity = new Map(previous);
   for (const item of imported) {
     if (!isValidSavedEntry(item)) continue;
-    const local = byRequest.get(item.session.request);
+    const identity = entryIdentity(item.session);
+    const local = byIdentity.get(identity);
     if (!local || Date.parse(item.savedAt) > Date.parse(local.savedAt)) {
-      byRequest.set(item.session.request, item);
+      byIdentity.set(identity, item);
     }
   }
-  const merged = Array.from(byRequest.values())
+  const merged = Array.from(byIdentity.values())
     .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))
     .slice(0, MAX_SAVED_BRIEFS);
   if (!persistSavedBriefs(merged, storage)) return failed;
   let addedCount = 0;
   let updatedCount = 0;
   for (const entry of merged) {
-    const old = previous.get(entry.session.request);
+    const old = previous.get(entryIdentity(entry.session));
     if (!old) addedCount++;
     else if (entry !== old) updatedCount++;
   }

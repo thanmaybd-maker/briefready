@@ -17,8 +17,10 @@ interface ClientCheckViewProps {
 
 export function ClientCheckView(props: ClientCheckViewProps) {
   // Hash navigation can replace a client link without unmounting the page.
-  // Keep typed answers, confirmation and clipboard state private to this exact snapshot.
-  return <ClientCheckForm key={JSON.stringify(props.payload)} {...props} />;
+  // Key by scope identity + title/counts so switching links resets typed answers and confirmation.
+  const p = props.payload;
+  const resetKey = `${p.scopeId}|${p.title}|${p.launch.length}|${p.later.length}|${p.excluded.length}|${p.questions.map((q) => q.id).join(',')}`;
+  return <ClientCheckForm key={resetKey} {...props} />;
 }
 
 function ClientCheckForm({
@@ -48,12 +50,8 @@ function ClientCheckForm({
   }, [copied]);
 
   const hasQuestions = payload.questions.length > 0;
-  const replyText = buildClientReplyText(payload, answers);
-  const effectiveReplyText = replyText.trim()
-    ? replyText
-    : !hasQuestions && scopeConfirmed
-      ? `Scope ${payload.scopeId} confirmed: Launch vs Phase 2 looks good.`
-      : '';
+  const replyText = buildClientReplyText(payload, answers, scopeConfirmed);
+  const effectiveReplyText = replyText;
   const answeredCount = payload.questions.filter((q) => (answers[q.id] ?? '').trim().length > 0).length;
 
   const resetFeedback = () => {

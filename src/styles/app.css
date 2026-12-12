@@ -4893,6 +4893,7 @@
   left: 0;
   z-index: 30;
   min-width: min(20rem, calc(100vw - 2 * var(--space-md)));
+  max-width: calc(100vw - 1.5rem);
   padding: var(--space-sm);
   border: var(--rule-hair) solid var(--color-rule-2);
   border-radius: var(--radius-card);
@@ -5321,7 +5322,13 @@
   .masthead,
   .colophon,
   #main-workspace,
+  #intro-root,
   .intro-root {
+    display: none !important;
+  }
+
+  body:has(.print-sheet) > :not(.print-sheet):not(#root),
+  body:has(.print-sheet) #intro-root {
     display: none !important;
   }
 

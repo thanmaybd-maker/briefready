@@ -52,6 +52,8 @@ interface Props {
   readiness?: Readiness;
   /** True once the local models finished (or had their fair wait), so the cloud refinement can start. */
   settled: boolean;
+  cloudAllowed?: boolean;
+  onSetCloudConsent?: (enabled: boolean) => void;
   onEditRequest: () => void;
 }
 
@@ -219,11 +221,14 @@ function BriefPage({
   localAi,
   readiness,
   settled,
+  cloudAllowed = true,
+  onSetCloudConsent,
   onEditRequest,
 }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const finishHeadingRef = useRef<HTMLHeadingElement>(null);
   const cloud = useCloudEnabled();
+  const cloudPermitted = cloud && cloudAllowed;
   const [additions, setAdditions] = useState<{ seq: number; items: CloudAddition[] } | null>(null);
   const [additionsBusy, setAdditionsBusy] = useState(false);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
@@ -235,6 +240,8 @@ function BriefPage({
   const [stage, setStage] = useState<DecideStage | null>(null);
   const [decidedNote, setDecidedNote] = useState<string | null>(null);
   const [mdDownloaded, setMdDownloaded] = useState(false);
+  const [handoffStatus, setHandoffStatus] = useState<string | null>(null);
+  const [handoffManual, setHandoffManual] = useState<string | null>(null);
 
   useEffect(() => {
     if (finishedReview) finishHeadingRef.current?.focus({ preventScroll: false });
@@ -245,7 +252,7 @@ function BriefPage({
   const reviewRef = useRef(review);
   reviewRef.current = review;
   useEffect(() => {
-    if (!cloud || !settled) { setAdditionsBusy(false); return; }
+    if (!cloudPermitted || !settled) { setAdditionsBusy(false); return; }
     const r = reviewRef.current;
     const controller = new AbortController();
     const found = r.findings.filter((f) => !f.dismissed && f.kind !== 'missing').map((f) => `${f.decision}: ${f.value}`).join('\n').slice(0, 4_000);
@@ -257,7 +264,7 @@ function BriefPage({
         if (!controller.signal.aborted) setAdditionsBusy(false);
       });
     return () => controller.abort();
-  }, [cloud, settled, reviewSeq]);
+  }, [cloudPermitted, settled, reviewSeq]);
 
   const excluded = useMemo(() => excludedText(review), [review]);
   const reviewChecklistById = useMemo(
@@ -407,8 +414,8 @@ function BriefPage({
   const open = draft.questions.filter((q) => q.included && q.text.trim());
   // A suggestion whose quote overlaps something already confirmed repeats it (often with invented detail), so it is not shown.
   const confirmedSpans = review.findings
-    .filter((f) => (f.label === 'confirmed' || f.userConfirmed) && !f.dismissed && f.kind !== 'missing')
-    .flatMap((f) => f.spans);
+    .filter((f) => (f.label === 'confirmed' || f.userConfirmed) && !f.dismissed && !f.supersededBy && f.kind !== 'missing')
+    .flatMap((f) => f.spans.filter((sp) => sp.doc === 'request'));
   const covered = (start: number, end: number) => confirmedSpans.some((sp) => sp.start < end && sp.end > start);
   // Every AI proposal, local or cloud, passes the same evidence check the rules use (src/engine/policy.ts):
   // a hedge, a question, background or someone else's idea is never offered as a requirement.
@@ -428,7 +435,8 @@ function BriefPage({
   const checking = localAi.phase === 'loading' || localAi.phase === 'checking' || additionsBusy;
 
   const decideOne = (q: DraftQuestion) => run(q.id, async (signal) => {
-    const [item] = await decideOpenPoints(review, [q], { cloud: await cloudNow(cloud), draft, signal });
+    const useCloud = cloudAllowed ? await cloudNow(cloud) : false;
+    const [item] = await decideOpenPoints(review, [q], { cloud: useCloud, draft, signal });
     if (item && !signal.aborted) {
       dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
       const by = item.source === 'Rules' ? 'BriefReady’s rules' : item.source;
@@ -447,7 +455,7 @@ function BriefPage({
     try {
       const tried = new Set<string>();
       let sim = draft;
-      const useCloud = await cloudNow(cloud);
+      const useCloud = cloudAllowed ? await cloudNow(cloud) : false;
       for (let round = 0; round < 3; round++) {
         const next = decidable(sim.questions).filter((q) => !tried.has(q.id));
         if (!next.length) break;
@@ -488,6 +496,8 @@ function BriefPage({
     [review.findings],
   );
 
+  const stillOpenCount = open.length > 0 ? Math.max(0, Math.min(open.length, 12 - decided.length)) : 0;
+
   return (
     <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
       <Stepper current="review" dispatch={dispatch} />
@@ -495,13 +505,13 @@ function BriefPage({
         <div>
           <h2 id="guided-heading" ref={headingRef} tabIndex={-1} className="brief-page__title">Your brief</h2>
           <p className="brief-page__sub">
-            {decided.length} decided · {open.length ? `${open.length} still open` : 'nothing left open'}
+            {decided.length} decided · {stillOpenCount ? `${stillOpenCount} still open` : 'nothing left open'}
           </p>
         </div>
         <div className="brief-page__actions">
           <CopyButton primary label="Copy brief" iconKind="brief" text={() => briefPlainText(draft, review)} />
           <CopyButton label="Copy as AI prompt" iconKind="prompt" text={() => briefPrompt(draft, review)} />
-          <AiHandoffMenu draft={draft} review={review} />
+          <AiHandoffMenu draft={draft} review={review} onStatus={setHandoffStatus} onManualCopy={setHandoffManual} />
           <button
             type="button"
             className="btn btn--secondary"
@@ -514,6 +524,30 @@ function BriefPage({
           </button>
         </div>
       </header>
+      {onSetCloudConsent ? (
+        <div className="brief-consent">
+          <label className="check-target-inline">
+            <input
+              type="checkbox"
+              checked={cloudAllowed}
+              onChange={(e) => onSetCloudConsent(e.target.checked)}
+            />
+            <span>Allow cloud AI checks for this brief</span>
+          </label>
+        </div>
+      ) : null}
+      {handoffStatus ? <p className="export-status" role="status">{handoffStatus}</p> : null}
+      {handoffManual ? (
+        <div className="manual-copy-box" role="region" aria-label="Manual copy fallback">
+          <div className="manual-copy-box__head">
+            <label htmlFor="brief-handoff-manual" className="composer__label">
+              Copy this prompt text (Ctrl+C):
+            </label>
+            <button type="button" className="btn btn--quiet" onClick={() => setHandoffManual(null)}>Close</button>
+          </div>
+          <textarea id="brief-handoff-manual" readOnly className="field-textarea" value={handoffManual} />
+        </div>
+      ) : null}
 
       {finishedReview ? (
         <section id="editor-finish-banner" className="editor-finish-box" aria-labelledby="editor-finish-heading">
@@ -676,7 +710,7 @@ function BriefPage({
                             <span className="bp-row__text">{r.text}</span>
                             {r.quote ? <q className="bp-row__quote">{r.quote}</q> : null}
                             {r.custom ? <span className="brief-tag brief-tag--custom">Custom wording</span> : null}
-                            {r.checklistId ? (
+                            {r.checklistId && key !== 'deliverable' ? (
                               <button
                                 type="button"
                                 className="btn btn--link btn--small bp-phase-btn"
@@ -898,7 +932,7 @@ function BriefPage({
               label="Copy questions for client"
               iconKind="client"
               onCopyClick={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
-              text={() => clientMessage(draft)}
+              text={() => clientMessage(draft, review)}
             />
             <button
               type="button"
@@ -973,13 +1007,14 @@ type CloudState =
   | { status: 'ready'; items: string[] }
   | { status: 'error' };
 
-function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guide: GuideState }) {
+function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = true }: Props & { guide: GuideState }) {
   const id = guide.order[guide.index]!;
   const question = draft.questions.find((q) => q.id === id);
   const answer = guide.answers[id] ?? '';
   const asked: DecisionKey = guide.targets[id] ?? question?.decision ?? 'features';
   const headingRef = useRef<HTMLHeadingElement>(null);
   const cloud = useCloudEnabled();
+  const cloudPermitted = cloud && cloudAllowed;
   const [cloudState, setCloudState] = useState<{ key: string; state: CloudState }>({ key: '', state: { status: 'off' } });
   const [keepHere, setKeepHere] = useState<Record<string, boolean>>({});
   const [showSection, setShowSection] = useState(false);
@@ -997,7 +1032,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
   // Suggestions arrive on their own for every question. A reply that belongs to an earlier question or
   // review is dropped, so it can never appear under the wrong question.
   useEffect(() => {
-    if (!cloud || !question) return;
+    if (!cloudPermitted || !question) return;
     const controller = new AbortController();
     const key = askKey;
     setCloudState({ key, state: { status: 'loading' } });
@@ -1009,7 +1044,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
         if (!controller.signal.aborted) setCloudState((s) => (s.key === key ? { key, state: { status: 'error' } } : s));
       });
     return () => controller.abort();
-  }, [cloud, askKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cloudPermitted, askKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!question) return null;
 
@@ -1097,7 +1132,8 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
             className="btn btn--secondary"
             disabled={deciding}
             onClick={() => void run(id, async (signal) => {
-              const [pick] = await decideOpenPoints(review, [{ ...question, decision: asked }], { cloud: await cloudNow(cloud), draft, signal });
+              const useCloud = cloudAllowed ? await cloudNow(cloud) : false;
+              const [pick] = await decideOpenPoints(review, [{ ...question, decision: asked }], { cloud: useCloud, draft, signal });
               if (!pick || signal.aborted) return;
               dispatch({ type: 'GUIDE_ANSWER', id, text: pick.answer });
               if (pick.key !== guide.targets[id]) dispatch({ type: 'GUIDE_TARGET', id, key: pick.key });

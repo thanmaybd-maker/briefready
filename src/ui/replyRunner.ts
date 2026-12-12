@@ -9,7 +9,13 @@ import {
 } from '../engine';
 
 export interface ReplyEngineApi {
-  analyzeReply: (conv: Conversation, review: Review, draft: Draft, replyText: string) => ReplyAnalysis;
+  analyzeReply: (
+    conv: Conversation,
+    review: Review,
+    draft: Draft,
+    replyText: string,
+    opts?: { scopeId?: string },
+  ) => ReplyAnalysis;
   applyReply: (
     conv: Conversation,
     review: Review,

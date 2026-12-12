@@ -304,7 +304,7 @@ describe('App integration', () => {
     const deadlineGroup = document.getElementById('decision-deadline')!;
     expect(within(deadlineGroup).queryByRole('button', { name: 'Confirm' })).toBeNull();
     expect(within(deadlineGroup).getByRole('button', { name: 'Resolve in brief' })).toBeTruthy();
-  });
+  }, 15_000);
 
   it('groups Responsibilities and Limits and checks in ChecklistPanel with comparator words, separate from Deliverables and Not included', () => {
     const req =

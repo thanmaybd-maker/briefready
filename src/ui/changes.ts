@@ -4,7 +4,21 @@
  * shows up at once in the updated request, the updated findings, the client questions and every copy.
  */
 import { contradictsExclusion } from './guide';
-import { DECISIONS, DISPLAY_ORDER, presetReplies, type DecisionKey, type Draft, type DraftField, type DraftQuestion, type Review } from '../engine';
+import {
+  DECISIONS,
+  DISPLAY_ORDER,
+  launchFieldValue,
+  laterEntries,
+  NON_COMMITTING_ANSWER_RE,
+  presetReplies,
+  recordSentQuestions,
+  settledLaunchCount,
+  type DecisionKey,
+  type Draft,
+  type DraftField,
+  type DraftQuestion,
+  type Review,
+} from '../engine';
 
 const TITLE: Record<string, string> = Object.fromEntries(DECISIONS.map((d) => [d.key, d.title]));
 
@@ -19,6 +33,9 @@ export interface DecisionChange {
 
 /** Who settled a field, in words for a tag. */
 export function settledBy(field: DraftField): { status: NowStatus; by: string } {
+  if (!field.decidedByAi && NON_COMMITTING_ANSWER_RE.test((field.value ?? '').trim())) {
+    return { status: 'open', by: 'Still open' };
+  }
   if (field.decidedByAi) {
     const aiLabel = field.decidedBy && field.decidedBy !== 'Rules' ? `Chosen by ${field.decidedBy}` : field.decidedBy === 'Rules' ? 'Chosen by BriefReady’s rules' : 'Chosen by AI';
     return { status: 'ai', by: field.customWording ? `${aiLabel} + custom wording` : aiLabel };
@@ -41,18 +58,22 @@ export function decisionChanges(draft: Draft, review: Review): DecisionChange[] 
       : label === 'unclear'
         ? { label, text: unclearQuote ? `“${unclearQuote}” is unclear` : 'Unclear' }
         : { label, text: 'Not mentioned' };
-    const s = field ? settledBy(field) : { status: 'open' as const, by: 'Still open' };
-    const text = field?.customWording
-      ? field.value ?? ''
-      : field?.decidedByAi || field?.answeredInReview
-        ? field.reviewAnswer ?? field.value ?? ''
-        : field?.value ?? '';
+    const lv = field ? launchFieldValue(draft, field, review) : '';
+    const isNonCommitting = NON_COMMITTING_ANSWER_RE.test((field?.value ?? '').trim());
+    const s = !field || isNonCommitting || (!field.decidedByAi && !lv.trim())
+      ? { status: 'open' as const, by: 'Still open' }
+      : settledBy(field);
+    const text = !field || isNonCommitting
+      ? ''
+      : field.decidedByAi && !lv
+        ? (field.reviewAnswer ?? '')
+        : lv;
     return { key, title: TITLE[key] ?? key, before, now: { ...s, text: text.trim() || 'To be confirmed with the client' } };
   });
 }
 
-export function settledCount(draft: Draft): number {
-  return draft.fields.filter((f) => f.value?.trim()).length;
+export function settledCount(draft: Draft, review?: Review): number {
+  return settledLaunchCount(draft, review);
 }
 
 /** The request as it reads now: the client's words, plus every decision since, each with who made it. */
@@ -67,6 +88,11 @@ export function updatedRequestText(draft: Draft, review: Review): string {
   const open = decisionChanges(draft, review).filter((c) => c.now.status === 'open').map((c) => c.title.toLowerCase());
   const out = [`Original request: “${review.request.trim()}”`, '', 'Updated request:'];
   lines.forEach((l) => out.push(`- ${l.title}: ${l.text}${l.status === 'ai' ? ' (AI pick, to confirm)' : ''}`));
+  for (const qa of Object.values(draft.questionAnswers ?? {})) {
+    const ans = qa.answer.trim();
+    if (!ans || NON_COMMITTING_ANSWER_RE.test(ans)) continue;
+    out.push(`- ${qa.text.trim()}: ${ans}${qa.by === 'ai' ? ' (AI pick, to confirm)' : ''}`);
+  }
   if (open.length) out.push('', `Still to confirm with the client: ${open.join(', ')}.`);
   return out.join('\n') + '\n';
 }
@@ -107,10 +133,20 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
  * A message ready to paste into WhatsApp, email or a chat: numbered questions, each with lettered quick
  * replies, so a busy client can answer "1A, 2C" in seconds.
  */
-export function clientMessage(draft: Draft): string {
+export function clientMessage(draft: Draft, review?: Review): string {
   const qs = openQuestions(draft);
   const assumed = draft.fields.filter((f) => f.decidedByAi && f.value?.trim());
-  if (!qs.length && !assumed.length) return 'Thanks for the details. I have everything I need to prepare a quote.\n';
+  const assumedQs = Object.values(draft.questionAnswers ?? {}).filter(
+    (qa) => qa.by === 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
+  );
+  const later = laterEntries(draft, review);
+  const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const laterLine = later.length
+    ? `Planned for a later phase (not in the launch): ${later.map((e) => clean(e.value)).join('; ')}. Tell me if any of these must be in the launch.`
+    : '';
+  if (!qs.length && !assumed.length && !assumedQs.length) {
+    return `Thanks for the details. I have everything I need to prepare a quote.\n${laterLine ? `\n${laterLine}\n` : ''}`;
+  }
   const lines = qs.length
     ? [
       'Hi! Thanks for sharing the project. A few quick questions so I can quote accurately.',
@@ -121,18 +157,28 @@ export function clientMessage(draft: Draft): string {
       'Hi! Thanks for sharing the project. Before I prepare a quote, could you check what I have assumed?',
       '',
     ];
-    qs.forEach((q, i) => {
-    lines.push(`${i + 1}. ${q.text.replace(/\s+/g, ' ').trim()}`);
+  qs.forEach((q, i) => {
+    lines.push(`${i + 1}. ${clean(q.text)}`);
     clientOptions(q, draft).forEach((o, j) => lines.push(`   ${LETTERS[j] ?? String(j + 1)}) ${o}`));
     lines.push('');
   });
-  if (assumed.length) {
+  if (assumed.length || assumedQs.length) {
     lines.push('I have assumed the following. Tell me if any of it is wrong:');
     for (const f of assumed) {
-      const text = (f.reviewAnswer ?? f.value!).replace(/\s+/g, ' ').trim();
+      const text = clean(f.reviewAnswer ?? f.value!);
       lines.push(`- ${f.title}: ${text}`);
     }
+    for (const qa of assumedQs) {
+      lines.push(`- ${clean(qa.text)}: ${clean(qa.answer)}`);
+    }
     lines.push('');
+  }
+  if (laterLine) {
+    lines.push(laterLine, '');
+  }
+  const scopeId = draft.sentScopeId ?? (qs.length ? recordSentQuestions(draft, (q) => clientOptions(q, draft)).sentScopeId : undefined);
+  if (scopeId) {
+    lines.push(`[Scope ${scopeId}]`, '');
   }
   lines.push('Thanks!');
   return lines.join('\n') + '\n';

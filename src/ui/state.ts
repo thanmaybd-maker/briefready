@@ -99,6 +99,7 @@ export interface GuideState {
 }
 
 export interface AppState {
+  projectId: string;
   composerText: string;
   reviewed: ReviewedRecord | null;
   draft: Draft | null;
@@ -131,9 +132,12 @@ export interface AppState {
   answeredQuestionIds: string[];
   answeredQuestions: StoredAnsweredQuestion[];
   deviceCheckOpen: boolean;
+  cloudAllowed: boolean;
+  cloudPref?: boolean;
 }
 
 export type AppAction =
+  | { type: 'SET_CLOUD_CONSENT'; enabled: boolean }
   | { type: 'SET_COMPOSER'; text: string }
   | { type: 'LOAD_SAMPLE'; text: string }
   | { type: 'REQUEST_LOAD_SAMPLE'; text: string }
@@ -198,7 +202,7 @@ export type AppAction =
   | { type: 'DECIDE_MANY'; items: { id: string; key: DecisionKey; answer: string; source: string }[] }
   | { type: 'ANSWER_QUESTION'; id: string; key: DecisionKey; answer: string }
   | { type: 'GO_STEP'; step: ReviewStep }
-  | { type: 'UNDO_DECISION'; key: DecisionKey }
+  | { type: 'UNDO_DECISION'; key: DecisionKey; id?: string }
   | { type: 'GUIDE_ANSWER'; id: string; text: string }
   | { type: 'GUIDE_TARGET'; id: string; key: DecisionKey }
   | { type: 'GUIDE_SAVE'; id: string; by?: 'person' | 'ai'; source?: string }
@@ -211,7 +215,15 @@ function cloneValue<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+function nextProjectId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `p-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export const INITIAL_STATE: AppState = {
+  projectId: 'default-project',
   composerText: '',
   reviewed: null,
   draft: null,
@@ -244,6 +256,7 @@ export const INITIAL_STATE: AppState = {
   answeredQuestionIds: [],
   answeredQuestions: [],
   deviceCheckOpen: false,
+  cloudAllowed: false,
 };
 
 /** Questions the guide walks through: every included client question, in the draft's priority order. */
@@ -345,10 +358,18 @@ function updateDraft(state: AppState, fn: (d: Draft) => Draft): AppState {
 
 export function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
+    case 'SET_CLOUD_CONSENT':
+      return {
+        ...state,
+        cloudAllowed: action.enabled,
+        cloudPref: action.enabled,
+      };
+
     case 'SET_COMPOSER':
       return {
         ...state,
         composerText: action.text,
+        cloudAllowed: false,
         blankError: action.text.trim() ? null : state.blankError,
         tooLongError: action.text.length <= MAX_REQUEST_CHARS ? null : state.tooLongError,
         confirmingClear: false,
@@ -378,9 +399,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         const { draft } = runFreshReview(action.text);
         return {
           ...state,
+          projectId: nextProjectId(),
           composerText: action.text,
           reviewed: { text: action.text, findingChanges: [] },
           draft,
+          cloudAllowed: state.cloudPref ?? true,
           selectedFindingId: null,
           returnToFindingId: null,
           blankError: null,
@@ -437,8 +460,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         const keepEdits = Boolean(action.keepEdits && state.draft);
         return {
           ...state,
+          projectId: keepEdits ? state.projectId : nextProjectId(),
           reviewed: { text: state.composerText, findingChanges: [] },
           draft: keepEdits && state.draft ? rebaseDraft(state.draft, review) : draft,
+          cloudAllowed: state.cloudPref ?? true,
           selectedFindingId: null,
           returnToFindingId: null,
           blankError: null,
@@ -472,6 +497,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case 'SHOW_SUMMARY':
+      if (isResultStale(state)) return state;
       return state.draft ? { ...state, view: 'review' } : state;
 
     case 'OPEN_EDITOR':
@@ -537,6 +563,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case 'GO_STEP':
+      if (isResultStale(state)) return state;
       return state.draft ? { ...state, view: action.step } : state;
 
     case 'DECIDE_MANY': {
@@ -547,7 +574,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case 'UNDO_DECISION':
-      return updateDraft(state, (d) => undoDecision(d, action.key));
+      return updateDraft(state, (d) => undoDecision(d, action.key, action.id));
 
     case 'GUIDE_BACK': {
       const g = state.guide;
@@ -734,13 +761,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return updateDraft(state, (d) => moveQuestion(d, action.id, action.delta));
 
     case 'RECORD_SENT_QUESTIONS': {
+      if (isResultStale(state)) return state;
       const d = state.draft;
       // The exact lettered replies the message showed, so "1A, 2C" is read against what the client saw.
       return d ? { ...state, draft: recordSentQuestions(d, (q) => clientOptions(q, d)) } : state;
     }
 
     case 'OPEN_REPLY_PANEL': {
-      if (!state.reviewed || !state.draft) return state;
+      if (!state.reviewed || !state.draft || isResultStale(state)) return state;
       const d = state.draft;
       const needsSnapshot = !d.sentOptions || !d.sentQuestionIds;
       const nextDraft = needsSnapshot ? recordSentQuestions(d, (q) => clientOptions(q, d)) : d;
@@ -793,6 +821,35 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         answeredQuestions: cloneValue(state.answeredQuestions),
         activeLedgerDoc: state.activeLedgerDoc,
       };
+
+      if (action.analysis.scopeConfirmation && action.acceptedIds.length === 0) {
+        const record: StoredAppliedReply = {
+          replyIndex: action.analysis.replyIndex,
+          analysis: cloneValue(action.analysis),
+          acceptedIds: [],
+          choices: {},
+          changedDecisions: [],
+          summaries: [],
+          answeredQuestions: [],
+        };
+        return {
+          ...state,
+          conversation: {
+            ...currentConv,
+            replies: [...currentConv.replies, { index: action.analysis.replyIndex, text: action.analysis.text }],
+          },
+          replyPanelOpen: false,
+          pendingReplyAnalysis: null,
+          replyUndoSnapshot: snapshot,
+          replyToast: {
+            replyIndex: action.analysis.replyIndex,
+            message: `Scope ${action.analysis.scopeConfirmation} confirmation recorded`,
+            canUndo: true,
+          },
+          appliedReplies: [...state.appliedReplies, record],
+          copyFeedback: IDLE_COPY,
+        };
+      }
 
       const choices = action.choices ?? {};
       const applyFn = action.runner?.applyReply ?? getReplyEngine().applyReply;
@@ -954,6 +1011,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'CONFIRM_CLEAR':
       return {
         ...INITIAL_STATE,
+        projectId: nextProjectId(),
         storageOk: state.storageOk,
         deviceCheckOpen: state.deviceCheckOpen,
       };
@@ -1016,6 +1074,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
         return {
           ...INITIAL_STATE,
+          projectId: action.session.projectId ?? nextProjectId(),
+          cloudAllowed: false,
           composerText: action.session.request,
           reviewed: {
             text: action.session.request,
@@ -1036,8 +1096,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           answeredQuestions: restoredAnsweredQuestions,
           activeLedgerDoc: action.session.activeLedgerDoc ?? 'request',
         };
-      } catch {
-        return state;
+      } catch (err) {
+        return {
+          ...state,
+          engineError: err instanceof Error ? err.message : 'Could not restore saved session.',
+        };
       }
     }
 

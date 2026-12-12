@@ -3,7 +3,18 @@ import { flushSync } from 'react-dom';
 import { sampleReply, SAMPLES, recordSentQuestions, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
-import { clearSession, loadSession, saveChunkRecovery, saveSession, shouldPersistSession, type StoredSession } from '../utils/storage';
+import {
+  clearDraftRecovery,
+  clearSession,
+  loadDraftRecovery,
+  loadSession,
+  saveChunkRecovery,
+  saveDraftRecovery,
+  saveSession,
+  shouldPersistSession,
+  type DraftRecovery,
+  type StoredSession,
+} from '../utils/storage';
 import { BriefPanel } from './BriefPanel';
 import { copyText } from '../utils/clipboard';
 import { Composer } from './Composer';
@@ -178,6 +189,7 @@ function currentSession(state: AppState): StoredSession | null {
   if (!state.reviewed || !state.draft) return null;
   return {
     v: 1,
+    projectId: state.projectId,
     savedAt: new Date().toISOString(),
     request: state.reviewed.text,
     draft: state.draft,
@@ -202,6 +214,14 @@ function BriefReadyWorkspace({
   // Leaving a standalone link opens a blank workspace. Keep any previous draft private until resumed.
   const [resume, setResume] = useState(() => fromClient ? loadSession().data : null);
   const [state, dispatch] = useReducer(appReducer, INITIAL_STATE, () => resume ? INITIAL_STATE : initialWorkspace());
+  const [draftRecovery, setDraftRecovery] = useState<DraftRecovery | null>(() => {
+    if (fromClient) return null;
+    const init = initialWorkspace();
+    if (init.reviewed || init.composerText) return null;
+    return loadDraftRecovery();
+  });
+  const [pendingSharedText, setPendingSharedText] = useState<string | null>(null);
+  const [confirmingHomeClear, setConfirmingHomeClear] = useState(false);
   // Derived from the previous render (React's "storing information from previous renders" pattern).
   const [tabMotion, setTabMotion] = useState<{ tab: ResultsTab; dir: 'next' | 'prev' }>({
     tab: state.activeTab,
@@ -250,8 +270,12 @@ function BriefReadyWorkspace({
         const sharedText = url.searchParams.get('text')?.trim() ?? '';
         const sharedTitle = url.searchParams.get('title')?.trim() ?? '';
         const combined = [sharedTitle, sharedText].filter(Boolean).join('\n\n').trim();
-        if (combined && !state.composerText && !state.reviewed) {
-          dispatch({ type: 'SET_COMPOSER', text: combined });
+        if (combined) {
+          if (!state.composerText && !state.reviewed) {
+            dispatch({ type: 'SET_COMPOSER', text: combined });
+          } else {
+            setPendingSharedText(combined);
+          }
         }
         if (url.searchParams.has('text') || url.searchParams.has('title')) {
           url.searchParams.delete('text');
@@ -271,22 +295,49 @@ function BriefReadyWorkspace({
     return updating.current;
   }), [state]);
 
+  const review = useMemo(
+    () => deriveReview(state.reviewed, state.aiEnhanced),
+    [state.reviewed, state.aiEnhanced],
+  );
+  const stale = isResultStale(state);
+  const editsExist = useMemo(
+    () => hasManualChanges(state.draft, state.reviewed?.findingChanges ?? []),
+    [state.draft, state.reviewed],
+  );
+
   useEffect(() => {
     if (updating.current || (resume && !state.reviewed)) return;
+    if (draftRecovery && !state.reviewed && !state.composerText) return;
     if (resume) setResume(null);
+    if (draftRecovery) setDraftRecovery(null);
     const session = currentSession(state);
-    const ok = session && shouldPersistSession(state.conversation, state.draft)
-      ? saveSession(session)
-      : clearSession();
+    if (session && shouldPersistSession(state.conversation, state.draft)) {
+      clearDraftRecovery();
+      const ok = saveSession(session);
+      if (ok !== state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok });
+      return;
+    }
+    const ok = clearSession();
+    if (state.composerText.trim().length > 0 || (session && editsExist)) {
+      saveDraftRecovery({
+        ...(state.composerText ? { composerText: state.composerText } : {}),
+        ...(session ? { session } : {}),
+      });
+    }
     if (ok !== state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok });
   }, [
+    draftRecovery,
+    editsExist,
     resume,
     state.activeLedgerDoc,
     state.appliedReplies,
+    state.composerText,
     state.conversation,
     state.draft,
+    state.projectId,
     state.replyChangedDecisions,
     state.reviewed,
+    state.storageOk,
     state.view,
   ]);
 
@@ -305,7 +356,7 @@ function BriefReadyWorkspace({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onBeforePrint = () => setPrintSheetActive(true);
+    const onBeforePrint = () => flushSync(() => setPrintSheetActive(true));
     const onAfterPrint = () => setPrintSheetActive(false);
     window.addEventListener('beforeprint', onBeforePrint);
     window.addEventListener('afterprint', onAfterPrint);
@@ -394,26 +445,11 @@ function BriefReadyWorkspace({
   }, [state.view]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const url = new URL(window.location.href);
-      if (state.reviewed) url.searchParams.set('tab', state.activeTab);
-      else url.searchParams.delete('tab');
-      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-    } catch {
-      // Ignore history restrictions in constrained environments
-    }
-  }, [state.activeTab, state.reviewed]);
+    setConfirmingHomeClear(false);
+  }, [state.reviewSeq]);
 
-  const review = useMemo(
-    () => deriveReview(state.reviewed, state.aiEnhanced),
-    [state.reviewed, state.aiEnhanced],
-  );
-  const stale = isResultStale(state);
-  const editsExist = useMemo(
-    () => hasManualChanges(state.draft, state.reviewed?.findingChanges ?? []),
-    [state.draft, state.reviewed],
-  );
+  const reviewReady = review;
+  void reviewReady;
 
   const hasCitedFindings = useMemo(
     () => Boolean(review && review.findings.some((f) => !f.dismissed && f.kind !== 'missing')),
@@ -483,11 +519,17 @@ function BriefReadyWorkspace({
     return sampleReply(state.conversation ?? { request: review.request, replies: [] }, review, state.draft);
   }, [state.replyPanelOpen, review, state.draft, state.conversation]);
 
-  const handleCheckReply = (replyText: string, meta?: { isExample?: boolean }) => {
+  const handleCheckReply = (replyText: string, meta?: { isExample?: boolean; scopeId?: string }) => {
     if (!review || !state.draft) return;
     setPendingReplyIsExample(Boolean(meta?.isExample));
     const conv = state.conversation ?? { request: review.request, replies: [] };
-    const analysis: ReplyAnalysis = getReplyEngine().analyzeReply(conv, review, state.draft, replyText);
+    const analysis: ReplyAnalysis = getReplyEngine().analyzeReply(
+      conv,
+      review,
+      state.draft,
+      replyText,
+      meta?.scopeId ? { scopeId: meta.scopeId } : undefined,
+    );
     dispatch({ type: 'SET_REPLY_ANALYSIS', analysis });
   };
 
@@ -602,7 +644,12 @@ function BriefReadyWorkspace({
   };
 
   const handleGoHome = (triggerEl: HTMLElement) => {
+    if (editsExist) {
+      setConfirmingHomeClear(true);
+      return;
+    }
     if (review || state.composerText.trim().length > 0) {
+      clearDraftRecovery();
       dispatch({ type: 'CONFIRM_CLEAR' });
       window.requestAnimationFrame(() => {
         const input = document.getElementById('client-request-input');
@@ -660,7 +707,10 @@ function BriefReadyWorkspace({
       onConfirmLoadSample={() => dispatch({ type: 'CONFIRM_LOAD_SAMPLE' })}
       onRequestClear={() => dispatch({ type: 'REQUEST_CLEAR' })}
       onCancelClear={() => dispatch({ type: 'CANCEL_CLEAR' })}
-      onConfirmClear={() => dispatch({ type: 'CONFIRM_CLEAR' })}
+      onConfirmClear={() => {
+        clearDraftRecovery();
+        dispatch({ type: 'CONFIRM_CLEAR' });
+      }}
       onManualCopyText={(text) =>
         dispatch({
           type: 'SET_COPY_FEEDBACK',
@@ -729,6 +779,48 @@ function BriefReadyWorkspace({
       </header>
 
       <main id="main-workspace" className="container desk">
+        {confirmingHomeClear ? (
+          <div className="notice-well notice-well--warn" role="region" aria-label="Confirm starting a new brief">
+            <span>Discard your current draft edits and start a new brief?</span>
+            <div className="notice-well__actions">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => {
+                  setConfirmingHomeClear(false);
+                  clearDraftRecovery();
+                  dispatch({ type: 'CONFIRM_CLEAR' });
+                }}
+              >
+                Confirm new brief
+              </button>
+              <button type="button" className="btn btn--quiet" onClick={() => setConfirmingHomeClear(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {pendingSharedText ? (
+          <div className="notice-well" role="region" aria-label="Incoming shared request">
+            <span>New text was shared into BriefReady while a draft is open.</span>
+            <div className="notice-well__actions">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => {
+                  const text = pendingSharedText;
+                  setPendingSharedText(null);
+                  dispatch({ type: 'SET_COMPOSER', text });
+                }}
+              >
+                Use shared text
+              </button>
+              <button type="button" className="btn btn--quiet" onClick={() => setPendingSharedText(null)}>
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ) : null}
         {invalidClientHash ? (
           <div className="notice-well notice-well--warn" role="alert">
             <span>
@@ -833,6 +925,38 @@ function BriefReadyWorkspace({
                   Resume previous brief
                 </button>
               ) : null}
+              {!resume && draftRecovery && !state.composerText ? (
+                <div className="notice-well" role="region" aria-label="Recover previous tab draft">
+                  <span>A draft from earlier in this tab can be restored.</span>
+                  <div className="notice-well__actions">
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => {
+                        const saved = draftRecovery;
+                        setDraftRecovery(null);
+                        if (saved.session) {
+                          dispatch({ type: 'RESTORE_SESSION', session: saved.session });
+                        } else if (saved.composerText) {
+                          dispatch({ type: 'SET_COMPOSER', text: saved.composerText });
+                        }
+                      }}
+                    >
+                      Resume draft
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--quiet"
+                      onClick={() => {
+                        setDraftRecovery(null);
+                        clearDraftRecovery();
+                      }}
+                    >
+                      Discard draft
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               <div className="opening__composer">{composerNode}</div>
             </div>
 
@@ -883,6 +1007,8 @@ function BriefReadyWorkspace({
           </Suspense>
         ) : state.replyPanelOpen ? (
           <ReplyPanel
+            draft={state.draft}
+            conversation={state.conversation}
             exampleReply={exampleReply}
             onCheckReply={handleCheckReply}
             onCancel={() => {
@@ -912,6 +1038,8 @@ function BriefReadyWorkspace({
               localAi={localAi}
               readiness={readiness}
               settled={localSettled}
+              cloudAllowed={state.cloudAllowed}
+              onSetCloudConsent={(enabled) => dispatch({ type: 'SET_CLOUD_CONSENT', enabled })}
               onEditRequest={() => {
                 setFinishedReview(false);
                 dispatch({ type: 'OPEN_EDITOR' });

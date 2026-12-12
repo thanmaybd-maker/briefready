@@ -1,14 +1,31 @@
-import type {
-  Conversation,
-  DecisionKey,
-  Draft,
-  EditChoice,
-  ReplyAnalysis,
-  SpanDoc,
+import {
+  DECISIONS,
+  type Conversation,
+  type DecisionKey,
+  type Draft,
+  type EditChoice,
+  type ReplyAnalysis,
+  type SpanDoc,
 } from '../engine';
 
 export const STORAGE_KEY = 'briefready:v1';
+export const RECOVERY_KEY = 'briefready:draft-recovery:v1';
 export const SCHEMA_VERSION = 1;
+const MAX_REQUEST_CHARS = 50_000;
+const VALID_DECISIONS = new Set<string>(DECISIONS.map((d) => d.key));
+const FORBIDDEN_RECORD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isDecisionKey(val: unknown): val is DecisionKey {
+  return typeof val === 'string' && VALID_DECISIONS.has(val);
+}
+
+function isSafeRecordKey(k: string): boolean {
+  return !FORBIDDEN_RECORD_KEYS.has(k);
+}
+
+function isSafeRecord(val: unknown): val is Record<string, unknown> {
+  return isRecord(val) && Object.getOwnPropertyNames(val).every(isSafeRecordKey);
+}
 
 export interface FindingChange {
   id: string;
@@ -46,6 +63,7 @@ export interface StoredAppliedReply {
 
 export interface StoredSession {
   v: 1;
+  projectId?: string;
   request: string;
   draft: Draft;
   findingChanges: FindingChange[];
@@ -55,6 +73,11 @@ export interface StoredSession {
   appliedReplies?: StoredAppliedReply[];
   replyChangedDecisions?: DecisionKey[];
   activeLedgerDoc?: SpanDoc;
+}
+
+export interface DraftRecovery {
+  composerText?: string;
+  session?: StoredSession;
 }
 
 export interface LoadResult {
@@ -84,7 +107,7 @@ function isStringArray(val: unknown): val is string[] {
 function isValidDraftField(val: unknown): boolean {
   if (!isRecord(val)) return false;
   return (
-    typeof val.key === 'string' &&
+    isDecisionKey(val.key) &&
     typeof val.title === 'string' &&
     (val.value === null || typeof val.value === 'string') &&
     (val.original === null || typeof val.original === 'string') &&
@@ -113,7 +136,7 @@ function isValidQuestion(val: unknown): boolean {
   if (!isRecord(val)) return false;
   return (
     typeof val.id === 'string' &&
-    (val.decision === null || typeof val.decision === 'string') &&
+    (val.decision === null || isDecisionKey(val.decision)) &&
     (val.tier === null || typeof val.tier === 'string') &&
     typeof val.text === 'string' &&
     typeof val.original === 'string' &&
@@ -121,6 +144,21 @@ function isValidQuestion(val: unknown): boolean {
     (val.customOptions === undefined || isStringArray(val.customOptions)) &&
     typeof val.edited === 'boolean' &&
     typeof val.added === 'boolean'
+  );
+}
+
+function isValidSentSnapshot(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.sentScopeId === 'string' &&
+    /^#[0-9A-F]{4}$/.test(val.sentScopeId) &&
+    isStringArray(val.sentQuestionIds) &&
+    isSafeRecord(val.sentOptions) &&
+    Object.values(val.sentOptions).every(isStringArray) &&
+    Array.isArray(val.sentQuestions) &&
+    val.sentQuestions.every(
+      (q) => isRecord(q) && typeof q.id === 'string' && typeof q.text === 'string' && typeof q.answered === 'boolean',
+    )
   );
 }
 
@@ -140,7 +178,18 @@ function isValidDraft(val: unknown): val is Draft {
     (val.sentQuestions === undefined || (Array.isArray(val.sentQuestions) && val.sentQuestions.every(
       (q) => isRecord(q) && typeof q.id === 'string' && typeof q.text === 'string' && typeof q.answered === 'boolean',
     ))) &&
-    (val.sentOptions === undefined || (isRecord(val.sentOptions) && Object.values(val.sentOptions).every(isStringArray)))
+    (val.sentOptions === undefined || (isSafeRecord(val.sentOptions) && Object.values(val.sentOptions).every(isStringArray))) &&
+    (val.previousSends === undefined || (Array.isArray(val.previousSends) && val.previousSends.every(isValidSentSnapshot))) &&
+    (val.questionAnswers === undefined ||
+      (isSafeRecord(val.questionAnswers) &&
+        Object.values(val.questionAnswers).every(
+          (qa) =>
+            isRecord(qa) &&
+            typeof qa.text === 'string' &&
+            typeof qa.answer === 'string' &&
+            isDecisionKey(qa.key) &&
+            (qa.by === 'person' || qa.by === 'ai'),
+        )))
   );
 }
 
@@ -168,7 +217,7 @@ function isValidAnsweredQuestion(val: unknown): val is StoredAnsweredQuestion {
   return (
     typeof val.id === 'string' &&
     typeof val.text === 'string' &&
-    (val.decision === null || typeof val.decision === 'string')
+    (val.decision === null || isDecisionKey(val.decision))
   );
 }
 
@@ -182,10 +231,11 @@ function isValidAppliedReply(val: unknown): val is StoredAppliedReply {
     Array.isArray(val.analysis.unmatched) &&
     val.analysis.changes.every((c) => isRecord(c) && typeof c.id === 'string' && isRecord(c.before) && isRecord(c.after) && Array.isArray(c.quotes)) &&
     isStringArray(val.acceptedIds) &&
-    isRecord(val.choices) &&
+    isSafeRecord(val.choices) &&
     isStringArray(val.changedDecisions) &&
+    val.changedDecisions.every(isDecisionKey) &&
     Array.isArray(val.summaries) &&
-    val.summaries.every((s) => isRecord(s) && typeof s.id === 'string' && typeof s.decision === 'string') &&
+    val.summaries.every((s) => isRecord(s) && typeof s.id === 'string' && isDecisionKey(s.decision)) &&
     (val.answeredQuestions === undefined ||
       (Array.isArray(val.answeredQuestions) && val.answeredQuestions.every(isValidAnsweredQuestion)))
   );
@@ -194,13 +244,14 @@ function isValidAppliedReply(val: unknown): val is StoredAppliedReply {
 /** Backups are user-supplied. Validate the full draft before passing it to the workspace. */
 export function isValidStoredSession(val: unknown): val is StoredSession {
   return isRecord(val) && val.v === SCHEMA_VERSION &&
-    typeof val.request === 'string' && Boolean(val.request.trim()) &&
-    typeof val.savedAt === 'string' && isValidDraft(val.draft) &&
+    (val.projectId === undefined || (typeof val.projectId === 'string' && val.projectId.trim().length > 0 && val.projectId.length <= 120)) &&
+    typeof val.request === 'string' && Boolean(val.request.trim()) && val.request.length <= MAX_REQUEST_CHARS &&
+    typeof val.savedAt === 'string' && Number.isFinite(Date.parse(val.savedAt)) && isValidDraft(val.draft) &&
     Array.isArray(val.findingChanges) && val.findingChanges.every(isValidFindingChange) &&
     (val.view === undefined || (typeof val.view === 'string' && STORED_VIEWS.includes(val.view))) &&
     (val.conversation === undefined || (isValidConversation(val.conversation) && val.conversation.request === val.request)) &&
     (val.appliedReplies === undefined || (Array.isArray(val.appliedReplies) && val.appliedReplies.every(isValidAppliedReply))) &&
-    (val.replyChangedDecisions === undefined || isStringArray(val.replyChangedDecisions)) &&
+    (val.replyChangedDecisions === undefined || (isStringArray(val.replyChangedDecisions) && val.replyChangedDecisions.every(isDecisionKey))) &&
     (val.activeLedgerDoc === undefined || (typeof val.activeLedgerDoc === 'string' && /^(request|reply-\d+)$/.test(val.activeLedgerDoc)));
 }
 
@@ -210,8 +261,8 @@ export function shouldPersistSession(
 ): boolean {
   if (conversation && conversation.replies.length > 0) return true;
   // Returning from WhatsApp or Gmail may reload a backgrounded mobile tab before
-  // the first reply. Keep the exact question order, letters and scope reference.
-  if (draft?.sentScopeId && draft.sentQuestionIds?.length && draft.sentOptions) return true;
+  // the first reply. Keep the exact question order, letters and scope reference (including 0-question scope confirmations).
+  if (draft?.sentScopeId && Array.isArray(draft.sentQuestionIds) && draft.sentOptions) return true;
   if (draft && draft.checklist.some((c) => Boolean(c.movedByPerson))) return true;
   return false;
 }
@@ -230,10 +281,12 @@ export function loadSession(storage?: Storage): LoadResult {
     const recovery = typeof parsed.recoveryText === 'string' ? { recoveryText: parsed.recoveryText } : {};
     if (
       typeof parsed.request !== 'string' ||
+      parsed.request.length > MAX_REQUEST_CHARS ||
       !isValidDraft(parsed.draft) ||
       !Array.isArray(parsed.findingChanges) ||
       !parsed.findingChanges.every(isValidFindingChange) ||
-      typeof parsed.savedAt !== 'string'
+      typeof parsed.savedAt !== 'string' ||
+      !Number.isFinite(Date.parse(parsed.savedAt))
     ) {
       return { data: null, ok: true, ...recovery };
     }
@@ -244,7 +297,7 @@ export function loadSession(storage?: Storage): LoadResult {
         : undefined;
     const replyChangedDecisions =
       Array.isArray(parsed.replyChangedDecisions) &&
-      parsed.replyChangedDecisions.every((d) => typeof d === 'string')
+      parsed.replyChangedDecisions.every(isDecisionKey)
         ? (parsed.replyChangedDecisions as DecisionKey[])
         : undefined;
     const activeLedgerDoc =
@@ -252,9 +305,14 @@ export function loadSession(storage?: Storage): LoadResult {
       (parsed.activeLedgerDoc === 'request' || /^reply-\d+$/.test(parsed.activeLedgerDoc))
         ? (parsed.activeLedgerDoc as SpanDoc)
         : undefined;
+    const projectId =
+      typeof parsed.projectId === 'string' && parsed.projectId.trim().length > 0 && parsed.projectId.length <= 120
+        ? parsed.projectId
+        : undefined;
     return {
       data: {
         v: SCHEMA_VERSION,
+        ...(projectId ? { projectId } : {}),
         request: parsed.request,
         draft: parsed.draft,
         findingChanges: parsed.findingChanges,
@@ -295,6 +353,7 @@ export function saveSession(
   try {
     const record: StoredSession = {
       v: SCHEMA_VERSION,
+      ...(payload.projectId ? { projectId: payload.projectId } : {}),
       request: payload.request,
       draft: payload.draft,
       findingChanges: payload.findingChanges,
@@ -318,6 +377,53 @@ export function clearSession(storage?: Storage): boolean {
   if (!store) return false;
   try {
     store.removeItem(STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Tab-only draft recovery (explicitly restored on click, never exposes client text on landing). */
+export function saveDraftRecovery(recovery: DraftRecovery, storage?: Storage): boolean {
+  const store = storage ?? getDefaultStorage();
+  if (!store) return false;
+  try {
+    if (!recovery.composerText && !recovery.session) {
+      store.removeItem(RECOVERY_KEY);
+      return true;
+    }
+    store.setItem(RECOVERY_KEY, JSON.stringify(recovery));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadDraftRecovery(storage?: Storage): DraftRecovery | null {
+  const store = storage ?? getDefaultStorage();
+  if (!store) return null;
+  try {
+    const raw = store.getItem(RECOVERY_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return null;
+    const composerText =
+      typeof parsed.composerText === 'string' && parsed.composerText.length <= MAX_REQUEST_CHARS
+        ? parsed.composerText
+        : undefined;
+    const session = isValidStoredSession(parsed.session) ? parsed.session : undefined;
+    if (!composerText && !session) return null;
+    return { ...(composerText ? { composerText } : {}), ...(session ? { session } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+export function clearDraftRecovery(storage?: Storage): boolean {
+  const store = storage ?? getDefaultStorage();
+  if (!store) return false;
+  try {
+    store.removeItem(RECOVERY_KEY);
     return true;
   } catch {
     return false;

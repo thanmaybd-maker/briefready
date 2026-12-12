@@ -58,7 +58,8 @@ test('Proceed walks Brief → What changed → Client questions → Send, and ev
   await expect(deadline).toHaveClass(/ctable__row--open/);
   await expect(deadline.locator('.vchip')).toHaveText('Unclear');
   const toAsk = await page.locator('.ctable__row--open').count();
-  await page.getByRole('button', { name: new RegExp(`^Proceed: ${toAsk} client question`) }).click();
+  expect(toAsk).toBe(11);
+  await page.getByRole('button', { name: new RegExp(`^Proceed: ${Math.min(toAsk, 7)} client question`) }).click();
 
   // Step 3: one card at a time. Keep the first for the client, tap a reply on the second, drop the third.
   await expect(page.getByRole('heading', { name: 'Client questions', exact: true })).toBeFocused();

@@ -371,6 +371,11 @@ export function Intro({ onReveal, onDone }: IntroProps) {
       {showStage ? (
         <div className={`intro-stage${phase === 'enter' ? ' is-entering' : ''}`} ref={stageRef}>
           <h2 className="visually-hidden">BriefReady</h2>
+          {!dots.current && phase === 'ready' ? (
+            <p className="intro-wordmark intro-wordmark--fallback">
+              Brief<span className="intro-wordmark__ready">Ready</span>
+            </p>
+          ) : null}
           {phase === 'ready' ? <p className="intro-stage__hint" aria-hidden="true">{mobile ? 'Touch and drag to pull the letters. Hold for a gravity well.' : 'Move over the letters to pull them. Press and hold for a stronger gravity well.'}</p> : null}
         </div>
       ) : null}

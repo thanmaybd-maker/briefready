@@ -34,7 +34,8 @@ export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, addC
 export { analyzeReply, applyReply, docTexts, replyDocId, sameReplyText, sentQuestionIds } from './reply';
 export { presetReplies, replyMeaning, sameReply, PHASE_REPLIES, type ReplyMeaning } from './options';
 export { sampleReply, type SampleReplyOptions } from './sample-reply';
-export { scopeOf, splitByScope, laterEntries, type LaterEntry } from './phase';
+export { scopeOf, splitByScope, laterEntries, launchFieldValue, splitLaunchField, isSettledLaunchField, settledLaunchCount, SIDE_KINDS, type LaterEntry } from './phase';
+export { NON_COMMITTING_ANSWER_RE } from './draft';
 export { briefMarkdown, briefPlainText, briefPrompt, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
 export { highlightSegments, type HighlightSegment } from './partition';
 export { SAMPLES, type Sample } from './samples';

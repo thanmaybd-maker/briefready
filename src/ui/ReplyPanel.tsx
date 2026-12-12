@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { sameReplyText, type Conversation, type Draft } from '../engine';
 import { MAX_REQUEST_CHARS } from './state';
 
 interface ReplyPanelProps {
+  draft?: Draft;
+  conversation?: Conversation | null;
   exampleReply?: string | null;
-  onCheckReply: (replyText: string, meta?: { isExample?: boolean }) => void;
+  onCheckReply: (replyText: string, meta?: { isExample?: boolean; scopeId?: string }) => void;
   onCancel: () => void;
 }
 
-export function ReplyPanel({ exampleReply = null, onCheckReply, onCancel }: ReplyPanelProps) {
+export function ReplyPanel({ draft, conversation = null, exampleReply = null, onCheckReply, onCancel }: ReplyPanelProps) {
   const [text, setText] = useState('');
   const [isExample, setIsExample] = useState(false);
   const [attemptedEmpty, setAttemptedEmpty] = useState(false);
+  const [selectedScopeId, setSelectedScopeId] = useState('');
+  const [attemptedMissingScope, setAttemptedMissingScope] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -28,19 +33,47 @@ export function ReplyPanel({ exampleReply = null, onCheckReply, onCancel }: Repl
 
   const trimmed = text.trim();
   const tooLong = text.length > MAX_REQUEST_CHARS;
+  const sendsList = [
+    ...(draft?.sentScopeId && draft.sentQuestions
+      ? [{ sentScopeId: draft.sentScopeId, count: draft.sentQuestions.length }]
+      : []),
+    ...(draft?.previousSends ?? []).map((p) => ({ sentScopeId: p.sentScopeId, count: p.sentQuestions.length })),
+  ].filter((item, idx, arr) => arr.findIndex((x) => x.sentScopeId === item.sentScopeId) === idx);
+  const hasExplicitScope = /\[Scope\s+#[0-9A-F]{4}\]/i.test(trimmed);
+  const hasUnmarkedNumbering = /(?:^|\s)\d+\s*[A-H]\b|^\s*\d+[.):]\s/im.test(trimmed);
+  const isDuplicateReply = Boolean(conversation?.replies.some((r) => sameReplyText(r.text, trimmed)));
+  const needsScopeChoice = Boolean(
+    !isDuplicateReply &&
+      draft?.previousSends &&
+      draft.previousSends.length > 0 &&
+      sendsList.length > 1 &&
+      hasUnmarkedNumbering &&
+      !hasExplicitScope,
+  );
 
   const handleTryExample = () => {
     if (!exampleReply) return;
     setText(exampleReply);
     setIsExample(true);
     setAttemptedEmpty(false);
+    setAttemptedMissingScope(false);
     inputRef.current?.focus();
   };
 
   const submitReply = () => {
+    if (needsScopeChoice && !selectedScopeId) {
+      setAttemptedMissingScope(true);
+      return;
+    }
     const payload = tooLong ? text.slice(0, MAX_REQUEST_CHARS) : text;
-    if (isExample) onCheckReply(payload, { isExample: true });
-    else onCheckReply(payload);
+    if (isExample || selectedScopeId) {
+      onCheckReply(payload, {
+        ...(isExample ? { isExample: true } : {}),
+        ...(selectedScopeId ? { scopeId: selectedScopeId } : {}),
+      });
+    } else {
+      onCheckReply(payload);
+    }
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -99,6 +132,34 @@ export function ReplyPanel({ exampleReply = null, onCheckReply, onCancel }: Repl
           <p className="reply-panel__example-note" role="status">
             Example reply, not from your client
           </p>
+        ) : null}
+        {needsScopeChoice ? (
+          <div className="reply-panel__scope-pick">
+            <label htmlFor="reply-scope-select" className="composer__label">
+              Which message did they answer?
+            </label>
+            <select
+              id="reply-scope-select"
+              className="field-select"
+              value={selectedScopeId}
+              onChange={(e) => {
+                setSelectedScopeId(e.target.value);
+                setAttemptedMissingScope(false);
+              }}
+            >
+              <option value="">Choose a sent message version…</option>
+              {sendsList.map((s) => (
+                <option key={s.sentScopeId} value={s.sentScopeId}>
+                  Scope {s.sentScopeId} ({s.count} {s.count === 1 ? 'question' : 'questions'})
+                </option>
+              ))}
+            </select>
+            {attemptedMissingScope ? (
+              <p className="reply-panel__hint" role="alert">
+                Select which sent message the client replied to before checking.
+              </p>
+            ) : null}
+          </div>
         ) : null}
         {!trimmed ? (
           <p className="reply-panel__hint" role={attemptedEmpty ? 'alert' : undefined}>

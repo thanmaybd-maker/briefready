@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { META, type Conversation, type DecisionKey, type Finding, type Review, type SpanDoc } from '../engine';
+import { META, type Conversation, type DecisionKey, type Finding, type Review, type SourceSpan, type SpanDoc } from '../engine';
 import { buildDocumentRuns, buildLedgerRuns, type DocumentSpanInput } from '../utils/ledgerRuns';
 
 interface ProofLedgerProps {
-  review: Review;
-  selectedFindingId: string | null;
-  returnToFindingId: string | null;
+  review?: Review;
+  selectedFindingId?: string | null;
+  selectedId?: string | null;
+  returnToFindingId?: string | null;
   returnLabel?: string;
   mobileExpanded?: boolean;
   pointingDecision?: DecisionKey | null;
   conversation?: Conversation | null;
+  docTexts?: Record<string, string>;
+  speakers?: SourceSpan[];
+  clauses?: Review['clauses'];
+  findings?: Finding[];
+  focusSeq?: number;
   activeDoc?: SpanDoc;
   onSelectDoc?: (doc: SpanDoc) => void;
   onApplyPointedText?: (decision: DecisionKey, text: string) => void;
   onCancelPointing?: () => void;
   onCloseMobile?: () => void;
   onSelectFinding: (id: string) => void;
-  onBackToFinding: (id: string) => void;
+  onBackToFinding?: (id: string) => void;
   onVisitSpan?: (offset: number) => void;
 }
 
@@ -84,22 +90,40 @@ function readSelectionInside(container: HTMLElement | null): string {
 }
 
 export function ProofLedger({
-  review,
-  selectedFindingId,
-  returnToFindingId,
+  review: rawReview,
+  selectedFindingId: rawSelectedFindingId,
+  selectedId,
+  returnToFindingId = null,
   returnLabel = 'Back to finding',
   mobileExpanded = false,
   pointingDecision = null,
   conversation = null,
+  docTexts,
+  speakers,
+  clauses,
+  findings,
   activeDoc = 'request',
   onSelectDoc,
   onApplyPointedText,
   onCancelPointing,
   onCloseMobile,
   onSelectFinding,
-  onBackToFinding,
+  onBackToFinding = () => undefined,
   onVisitSpan,
 }: ProofLedgerProps) {
+  const review = useMemo<Review>(() => {
+    if (rawReview) return rawReview;
+    return {
+      request: docTexts?.request ?? '',
+      findings: findings ?? [],
+      speakers: speakers ?? [],
+      clauses: clauses ?? [],
+      replies: Object.entries(docTexts ?? {})
+        .filter(([k]) => k.startsWith('reply-'))
+        .map(([k, text]) => ({ index: Number(k.slice(6)) || 1, text })),
+    } as Review;
+  }, [rawReview, docTexts, findings, speakers, clauses]);
+  const selectedFindingId = rawSelectedFindingId ?? selectedId ?? null;
   const textRef = useRef<HTMLParagraphElement>(null);
   const applyingRef = useRef(false);
   const onCancelRef = useRef(onCancelPointing);
@@ -109,7 +133,7 @@ export function ProofLedger({
   useEffect(() => {
     setCapturedSelection(pointingDecision ? readSelectionInside(textRef.current) : '');
     applyingRef.current = false;
-  }, [pointingDecision, review.request]);
+  }, [pointingDecision, review.request, activeDoc]);
 
   useEffect(() => {
     if (!pointingDecision || typeof document === 'undefined') return;
@@ -319,10 +343,12 @@ export function ProofLedger({
                 }
                 const targetId = run.itemIds[0]!;
                 const isSelected = Boolean(selectedFindingId && run.itemIds.includes(selectedFindingId));
+                const anchorId = isSelected && !seenSelected ? 'selected-ledger-span' : undefined;
+                if (isSelected) seenSelected = true;
                 return (
                   <span
                     key={run.key}
-                    id={isSelected && !seenSelected ? 'selected-ledger-span' : undefined}
+                    id={anchorId}
                     role="button"
                     tabIndex={0}
                     className="quote-btn"

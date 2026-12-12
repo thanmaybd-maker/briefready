@@ -6,6 +6,9 @@ import { MAX_QUESTIONS } from './build';
 import { presetReplies } from './options';
 import type { ClientQuestion, Draft, DraftChecklistItem, DraftField, DraftQuestion, Review, ScopeGroup } from './types';
 
+export const NON_COMMITTING_ANSWER_RE =
+  /^(?:not\s+sure(?:\s*,?\s*please\s+recommend)?|i\s+have\s+a\s+fixed\s+budget(?:\s+and\s+will\s+share\s+it)?|tbd|tbc|to\s+be\s+confirmed(?:\s+with\s+the\s+client)?|please\s+quote(?:\s+first)?|advice\s+needed|ask\s+the\s+client)\s*[.!]?$/i;
+
 const toDraftQuestion = (q: ClientQuestion): DraftQuestion => ({
   id: q.id, decision: q.decision, tier: q.tier, text: q.text, original: q.text, included: true, edited: false, added: false,
 });
@@ -116,9 +119,26 @@ export function resetField(d: Draft, key: DraftField['key']): Draft {
 export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: string, questionId: string, by: 'person' | 'ai' = 'person', source?: string): Draft {
   const v = answer.trim();
   if (!v) return d;
+  if (NON_COMMITTING_ANSWER_RE.test(v)) {
+    return d;
+  }
+  const askedQ = d.questions.find((q) => q.id === questionId);
+  const existingField = d.fields.find((f) => f.key === key);
+  const storeSeparately =
+    askedQ?.decision === null ||
+    Boolean(existingField?.answeredInReview && existingField.answeredQuestionId && existingField.answeredQuestionId !== questionId);
+  if (storeSeparately) {
+    const nextAnswers = {
+      ...(d.questionAnswers ?? {}),
+      [questionId]: { text: askedQ?.text ?? questionId, answer: v, key, by },
+    };
+    return topUpQuestions({
+      ...d,
+      questionAnswers: nextAnswers,
+      questions: d.questions.map((q) => (q.id === questionId ? { ...q, included: false } : q)),
+    });
+  }
   const combine = (f: DraftField): string => {
-    // What the field held before this question: the person's own edits, or the rules' value when an
-    // earlier answer is being replaced.
     const base = (f.answeredInReview ? f.original : f.value)?.trim();
     if (!base) return v;
     if (base.toLowerCase().includes(v.toLowerCase())) return base;
@@ -129,15 +149,11 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const value = combine(f);
-      // An AI answer the field already held in the client's own words (or the person's edit) adds nothing:
-      // the question is settled, but the field keeps its real source instead of turning into an AI pick.
       if (by === 'ai' && value === (f.answeredInReview ? f.original : f.value)?.trim()) {
         return { ...f, value, edited: value !== f.original, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: questionId, reviewAnswer: undefined };
       }
       return { ...f, value, edited: value !== f.original, answeredInReview: true, decidedByAi: by === 'ai', decidedBy: by === 'ai' ? source : undefined, answeredQuestionId: questionId, reviewAnswer: v };
     }),
-    // The question is settled only when the answer was saved under the field it asks about. An answer
-    // filed elsewhere (a 3D animation given for the assets question) leaves that question for the client.
     questions: d.questions.map((q) => (q.id === questionId && (!q.decision || q.decision === key) ? { ...q, included: false } : q)),
   });
 }
@@ -206,8 +222,17 @@ export function addCustomWording(d: Draft, key: DraftField['key'], text: string)
   };
 }
 
-/** Takes back an answer from the guided review or "Let AI decide": the field returns to the rules' value and its question comes back. */
-export function undoDecision(d: Draft, key: DraftField['key']): Draft {
+/** Takes back an answer from the guided review, AskPage, or "Let AI decide": reverts only the chosen question or decision. */
+export function undoDecision(d: Draft, key: DraftField['key'], questionId?: string): Draft {
+  if (questionId && d.questionAnswers && Object.hasOwn(d.questionAnswers, questionId)) {
+    const { [questionId]: _removed, ...rest } = d.questionAnswers;
+    const questionAnswers = Object.keys(rest).length ? rest : undefined;
+    return {
+      ...d,
+      questionAnswers,
+      questions: d.questions.map((q) => (q.id === questionId ? { ...q, included: true } : q)),
+    };
+  }
   const field = d.fields.find((f) => f.key === key);
   const qid = field?.answeredQuestionId;
   const reset = resetField(d, key);
@@ -270,7 +295,12 @@ export function addQuestionOption(d: Draft, id: string, option: string): Draft {
 }
 
 export function removeQuestion(d: Draft, id: string): Draft {
-  return { ...d, questions: d.questions.filter((q) => q.id !== id) };
+  let questionAnswers = d.questionAnswers;
+  if (questionAnswers && Object.hasOwn(questionAnswers, id)) {
+    const { [id]: _removed, ...rest } = questionAnswers;
+    questionAnswers = Object.keys(rest).length ? rest : undefined;
+  }
+  return { ...d, questions: d.questions.filter((q) => q.id !== id), ...(questionAnswers ? { questionAnswers } : { questionAnswers: undefined }) };
 }
 
 export function moveQuestion(d: Draft, id: string, delta: -1 | 1): Draft {
@@ -336,19 +366,30 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
   // The message survives a recheck even when a resolved question leaves the active list.
   const sent = prev.sentQuestionIds
-    ? { sentQuestionIds: prev.sentQuestionIds, sentScopeId: prev.sentScopeId, sentOptions: prev.sentOptions, sentQuestions: sentQuestionRows(prev) }
+    ? {
+        sentQuestionIds: prev.sentQuestionIds,
+        sentScopeId: prev.sentScopeId,
+        sentOptions: prev.sentOptions,
+        sentQuestions: sentQuestionRows(prev),
+        ...(prev.previousSends?.length ? { previousSends: prev.previousSends } : {}),
+      }
     : {};
-  return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent });
+  const questionAnswers = prev.questionAnswers && Object.keys(prev.questionAnswers).length ? { questionAnswers: prev.questionAnswers } : {};
+  return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent, ...questionAnswers });
 }
 
 /** Short version reference shared by the link and its saved answer key. Exclude local progress ticks. */
 function scopeReference(d: Draft, sent: DraftQuestion[], options: Record<string, string[]>): string {
   const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const qAns = d.questionAnswers
+    ? Object.entries(d.questionAnswers).sort(([a], [b]) => a.localeCompare(b)).map(([id, v]) => [id, v.key, clean(v.answer), v.by])
+    : [];
   const raw = JSON.stringify([
     clean(d.title),
     d.fields.map(f => [f.key, clean(f.value ?? '')]),
     d.checklist.filter(c => !c.open && c.text.trim()).map(c => [c.kind, c.phase ?? 'launch', clean(c.text)]),
     sent.map(q => [q.id, q.decision, clean(q.text), options[q.id]]),
+    qAns,
   ]);
   let hash = 0x811c9dc5;
   for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 0x01000193);
@@ -358,9 +399,7 @@ function scopeReference(d: Draft, sent: DraftQuestion[], options: Record<string,
 /**
  * Round 3: remembers which questions went out in the client message, in message order, so a numbered
  * reply ("2. 40k") can be matched to the question it answers. Call it whenever the message is copied.
- * The order matches questionsMessage: included questions with text, as they appear in the draft.
- * `optionsOf` gives the lettered replies the message showed under each question (the UI's clientOptions), so a
- * reply such as "1A, 2C" can be read against exactly what the client saw.
+ * Keeps prior distinct sends in `previousSends` so unmarked replies across versions stay disambiguable.
  */
 export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => string[]): Draft {
   const sent = d.questions.filter((q) => q.included && q.text.trim());
@@ -371,7 +410,25 @@ export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => 
     sentOptions[q.id] = options.map((o) => o.trim()).filter(Boolean);
   }
   const sentQuestions = sent.map(({ id, text }) => ({ id, text, answered: false }));
-  return { ...d, sentQuestionIds: ids, sentScopeId: scopeReference(d, sent, sentOptions), sentOptions, sentQuestions };
+  const nextScopeId = scopeReference(d, sent, sentOptions);
+  let previousSends = d.previousSends ? [...d.previousSends] : [];
+  if (d.sentScopeId && d.sentScopeId !== nextScopeId && d.sentQuestionIds && d.sentOptions) {
+    const prevRows = sentQuestionRows(d);
+    if (!previousSends.some((p) => p.sentScopeId === d.sentScopeId)) {
+      previousSends = [
+        ...previousSends,
+        { sentScopeId: d.sentScopeId, sentQuestionIds: d.sentQuestionIds, sentOptions: d.sentOptions, sentQuestions: prevRows },
+      ];
+    }
+  }
+  return {
+    ...d,
+    sentQuestionIds: ids,
+    sentScopeId: nextScopeId,
+    sentOptions,
+    sentQuestions,
+    ...(previousSends.length ? { previousSends } : {}),
+  };
 }
 
 /** Round 3: moves a checklist item between the launch scope and Later (phase 2). Re-checks keep the move. */

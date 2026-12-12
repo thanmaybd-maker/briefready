@@ -5,7 +5,11 @@
  * means launch. Classification happens in the rules (clause phase cues); these helpers keep every
  * reader of the review and the draft consistent.
  */
-import type { ChecklistKind, DecisionKey, Draft, Review, ScopeGroup } from './types';
+import { NON_COMMITTING_ANSWER_RE } from './draft';
+import type { ChecklistKind, DecisionKey, Draft, DraftField, Review, ScopeGroup } from './types';
+
+/** Checklist item kinds that render in their own sections (never mixed into Launch deliverables). */
+export const SIDE_KINDS = new Set<ChecklistKind>(['exclusion', 'responsibility', 'constraint']);
 
 /** The scope of an item. Anything without `phase: 'later'` belongs to the launch scope. */
 export function scopeOf(item: { phase?: ScopeGroup }): ScopeGroup {
@@ -73,4 +77,103 @@ export function laterEntries(draft: Draft, review?: Review): LaterEntry[] {
     out.push({ key, value: c.text.trim(), findingIds: [...(byId.get(c.id)?.findingIds ?? [])] });
   }
   return out;
+}
+
+const KEY_FROM_CHECKLIST: Partial<Record<ChecklistKind, DecisionKey>> = {
+  deliverable: 'deliverable',
+  page: 'pages',
+  feature: 'features',
+  integration: 'integrations',
+};
+
+/**
+ * Single shared Launch-scope value for a DraftField across Brief, Exports, SPEC.md, Print, and What Changed.
+ * - Subtracts whole items moved to Later (`phase: 'later'`, matching exact semicolon items, never substrings).
+ * - Preserves edits and `customWording`.
+ * - Adds promoted checklist items (`movedByPerson && phase === 'launch'`) once.
+ * - Excludes non-committing placeholders ("Not sure", "TBD", etc.).
+ */
+export function launchFieldValue(draft: Draft, field: DraftField, _review?: Review): string {
+  const raw = field.value?.trim() ?? '';
+  if (NON_COMMITTING_ANSWER_RE.test(raw)) return '';
+  if (!KEY_FROM_CHECKLIST[field.key as ChecklistKind] && !Object.values(KEY_FROM_CHECKLIST).includes(field.key)) {
+    return raw;
+  }
+  const ofKey = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && KEY_FROM_CHECKLIST[c.kind] === field.key);
+  const movedLaterSet = new Set<string>();
+  const editedMap = new Map<string, string>();
+  const promoted: string[] = [];
+  for (const c of ofKey) {
+    const t = c.text.trim();
+    const o = c.original.trim();
+    if (scopeOf(c) === 'later') {
+      if (t) movedLaterSet.add(norm(t));
+      if (o) movedLaterSet.add(norm(o));
+    } else {
+      if (c.edited && o && t && norm(o) !== norm(t)) editedMap.set(norm(o), t);
+      if (c.movedByPerson && t) promoted.push(t);
+    }
+  }
+  const parts = raw ? raw.split(/;\s*/).map((p) => p.trim()).filter(Boolean) : [];
+  const kept: string[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    const pNorm = norm(part);
+    if (movedLaterSet.has(pNorm)) continue;
+    const mapped = editedMap.get(pNorm) ?? part;
+    const mNorm = norm(mapped);
+    if (seen.has(mNorm)) continue;
+    seen.add(mNorm);
+    kept.push(mapped);
+  }
+  for (const p of promoted) {
+    const pNorm = norm(p);
+    if (movedLaterSet.has(pNorm) || seen.has(pNorm)) continue;
+    seen.add(pNorm);
+    kept.push(p);
+  }
+  return kept.join('; ');
+}
+
+/** Splits a Launch-scoped field into confirmed values (client/person/custom) vs AI assumptions. */
+export function splitLaunchField(
+  draft: Draft,
+  field: DraftField,
+  review?: Review,
+): { confirmed: string; assumed: string; combined: string } {
+  const combined = launchFieldValue(draft, field, review);
+  if (!combined) return { confirmed: '', assumed: '', combined: '' };
+  if (!field.decidedByAi) return { confirmed: combined, assumed: '', combined };
+  const aiPartsRaw = (field.reviewAnswer ?? '').split(/;\s*/).map((p) => p.trim()).filter(Boolean);
+  if (aiPartsRaw.length === 0) return { confirmed: '', assumed: combined, combined };
+  const aiSet = new Set(aiPartsRaw.map(norm));
+  const confirmedParts: string[] = [];
+  const assumedParts: string[] = [];
+  for (const part of combined.split(/;\s*/)) {
+    const clean = part.trim();
+    if (!clean) continue;
+    if (aiSet.has(norm(clean))) assumedParts.push(clean);
+    else confirmedParts.push(clean);
+  }
+  return {
+    confirmed: confirmedParts.join('; '),
+    assumed: assumedParts.join('; '),
+    combined,
+  };
+}
+
+/** True when a decision is settled in Launch scope by confirmed client words or an explicit person answer (never AI or non-committing text). */
+export function isSettledLaunchField(draft: Draft, field: DraftField, review?: Review): boolean {
+  const { confirmed } = splitLaunchField(draft, field, review);
+  if (confirmed.length === 0) return false;
+  if (review && !field.edited && !field.answeredInReview && !field.customWording) {
+    const decision = review.decisions.find((d) => d.key === field.key);
+    if (decision && decision.label !== 'confirmed') return false;
+  }
+  return true;
+}
+
+/** Count of settled Launch decisions (0..12) shared identically across screens and exports. */
+export function settledLaunchCount(draft: Draft, review?: Review): number {
+  return draft.fields.filter((f) => isSettledLaunchField(draft, f, review)).length;
 }

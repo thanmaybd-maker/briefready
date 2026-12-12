@@ -3,6 +3,7 @@ import {
   META,
   recordSentQuestions,
   scopeOf,
+  SIDE_KINDS,
   type DecisionKey,
   type Draft,
   type Review,
@@ -13,6 +14,10 @@ import { clientOptions, openQuestions } from './changes';
 export const CLIENT_HASH_PREFIX = '#client=';
 const MAX_HASH_CHARS = 8_000;
 const MAX_DECOMPRESSED_BYTES = 32_768;
+const MAX_ITEMS_PER_BUCKET = 80;
+const MAX_SHARE_QUESTIONS = 30;
+const MAX_SHARE_OPTIONS = 8;
+const MAX_SHARE_STRING_CHARS = 8_000;
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 export interface ClientShareQuestion {
@@ -46,7 +51,7 @@ export function buildClientSharePayload(draft: Draft, review: Review): ClientSha
   // An empty launch list is meaningful. Falling back to all brief fields can reintroduce
   // deferred work and disclose unrelated internal notes or pricing.
   const launch = draft.checklist
-    .filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch' && c.text.trim())
+    .filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && scopeOf(c) === 'launch' && c.text.trim())
     .map((c) => cleanLine(c.text));
   const later = laterEntries(draft, review)
     .map((l) => cleanLine(l.value));
@@ -215,10 +220,17 @@ function isClientQuestion(val: unknown): val is ClientShareQuestion {
 
 function validSnapshot(payload: ClientSharePayload): boolean {
   if (!/^#[0-9a-f]{4}$/i.test(payload.scopeId)) return false;
+  if (!payload.title.trim() || payload.title.length > MAX_SHARE_STRING_CHARS) return false;
+  for (const list of [payload.launch, payload.later, payload.excluded]) {
+    if (list.length > MAX_ITEMS_PER_BUCKET) return false;
+    if (list.some((item) => !item.trim() || item.length > MAX_SHARE_STRING_CHARS)) return false;
+  }
+  if (payload.questions.length > MAX_SHARE_QUESTIONS) return false;
   const seen = new Set<string>();
   for (const q of payload.questions) {
-    if (!q.id.trim() || /\s/.test(q.id) || Object.hasOwn(Object.prototype, q.id) || seen.has(q.id)) return false;
-    if (!q.text.trim() || q.options.some(opt => !opt.trim())) return false;
+    if (!q.id.trim() || q.id.length > 120 || /\s/.test(q.id) || Object.hasOwn(Object.prototype, q.id) || seen.has(q.id)) return false;
+    if (!q.text.trim() || q.text.length > MAX_SHARE_STRING_CHARS) return false;
+    if (q.options.length > MAX_SHARE_OPTIONS || q.options.some((opt) => !opt.trim() || opt.length > MAX_SHARE_STRING_CHARS)) return false;
     if (q.decision !== null && (typeof q.decision !== 'string' || !Object.hasOwn(META, q.decision))) return false;
     seen.add(q.id);
   }
@@ -333,6 +345,7 @@ export function readClientShareFromLocation(loc: {
 export function buildClientReplyText(
   payload: ClientSharePayload,
   answers: Record<string, string>,
+  scopeConfirmed = false,
 ): string {
   const lines: string[] = [];
   payload.questions.forEach((q, idx) => {
@@ -345,7 +358,11 @@ export function buildClientReplyText(
       lines.push(`${idx + 1}. ${cleanLine(val)}`);
     }
   });
-  if (lines.length) lines.push(`[Scope ${payload.scopeId}]`);
+  if (lines.length) {
+    lines.push(`[Scope ${payload.scopeId}]`);
+  } else if (payload.questions.length === 0 && scopeConfirmed) {
+    lines.push(`[Scope ${payload.scopeId}]`, 'Scope confirmed.');
+  }
   return lines.join('\n');
 }
 
@@ -368,7 +385,7 @@ export function buildScopePushbackMessage(
   appliedReplies: StoredAppliedReply[] = [],
 ): string {
   const launch = draft.checklist
-    .filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch' && c.text.trim())
+    .filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && scopeOf(c) === 'launch' && c.text.trim())
     .map((c) => cleanLine(c.text));
   const later = laterEntries(draft, review).map((l) => cleanLine(l.value));
   const excluded = draft.checklist

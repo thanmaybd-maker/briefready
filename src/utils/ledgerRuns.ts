@@ -137,6 +137,9 @@ export interface DocumentSpanRun {
 const REPLY_SPEAKER_LINE_RE =
   /(?:^|\n)((?:\[\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?:\s*[ap]m)?\]\s+[^:\r\n]{1,40}:|(?:\*\*)?[A-Z][a-zA-Z0-9 ._-]{0,28}(?:\*\*)?:)\s*)/g;
 
+const COMMERCIAL_FIELD_LABEL_RE =
+  /^(?:\*\*)?(?:budget|deadline|timeline|delivery|launch|later|phase\s*[12]|pages?|features?|integrations?|platform|hosting|domain|content|assets|photos|logo|payment|payments|turnover|revenue|exclusions?|note|notes|scope|client|project|deliverable|acceptance|requirement|requirements|status|date|cost|price)(?:\*\*)?:/i;
+
 /**
  * Splits any document (original request or client reply) into non-overlapping highlighted runs for
  * the side-by-side ReplyReview columns, preserving exact UTF-16 equality:
@@ -159,6 +162,7 @@ export function buildDocumentRuns(
     const prefixOffset = m[0].startsWith('\n') ? 1 : 0;
     const start = m.index + prefixOffset;
     const end = start + m[1]!.length;
+    if (COMMERCIAL_FIELD_LABEL_RE.test(m[1]!.trim())) continue;
     if (!valid.some((v) => v.start < end && v.end > start)) {
       speakerRanges.push({ start, end });
       cuts.add(start);
@@ -194,4 +198,9 @@ export function buildDocumentRuns(
     });
   }
   return out;
+}
+
+/** Splits ledger text into speaker-label vs message runs for reply/request inspection. */
+export function splitLedgerText(text: string): { text: string; speaker: boolean }[] {
+  return buildDocumentRuns(text, []).map((r) => ({ text: r.text, speaker: r.isSpeaker }));
 }

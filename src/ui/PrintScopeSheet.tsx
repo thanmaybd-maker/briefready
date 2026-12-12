@@ -1,4 +1,15 @@
-import { laterEntries, META, scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type Review } from '../engine';
+import {
+  laterEntries,
+  META,
+  NON_COMMITTING_ANSWER_RE,
+  scopeOf,
+  SIDE_KINDS,
+  splitLaunchField,
+  TO_BE_CONFIRMED,
+  type DecisionKey,
+  type Draft,
+  type Review,
+} from '../engine';
 import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
 import { computeScopeId } from './clientLink';
 
@@ -15,8 +26,14 @@ export function PrintScopeSheet({
   appliedReplies,
   answeredQuestions = [],
 }: PrintScopeSheetProps) {
-  const confirmedFields = draft.fields.filter(
-    (f) => f.value && f.value.trim() && f.value.trim() !== TO_BE_CONFIRMED,
+  const splits = draft.fields.map((f) => ({ field: f, ...splitLaunchField(draft, f, review) }));
+  const confirmedFields = splits.filter((s) => s.confirmed.length > 0);
+  const assumedFields = splits.filter((s) => s.assumed.length > 0);
+  const extraPersonal = Object.entries(draft.questionAnswers ?? {}).filter(
+    ([, qa]) => qa.by !== 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
+  );
+  const extraAi = Object.entries(draft.questionAnswers ?? {}).filter(
+    ([, qa]) => qa.by === 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
   );
   const later = laterEntries(draft, review);
   const laterByKey = new Map<DecisionKey, string[]>();
@@ -25,10 +42,8 @@ export function PrintScopeSheet({
     existing.push(entry.value);
     laterByKey.set(entry.key, existing);
   }
-  const openFields = draft.fields.filter(
-    (f) => !f.value || !f.value.trim() || f.value.trim() === TO_BE_CONFIRMED,
-  );
-  const launchItems = draft.checklist.filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch');
+  const openFields = splits.filter((s) => s.confirmed.length === 0).map((s) => s.field);
+  const launchItems = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && scopeOf(c) === 'launch' && c.text.trim());
   const excludedItems = draft.checklist.filter((c) => c.kind === 'exclusion' && c.text.trim());
   const movedItems = draft.checklist.filter((c) => c.movedByPerson && !c.open && c.kind !== 'exclusion');
   const openQuestions = draft.questions.filter((q) => q.included && q.text.trim());
@@ -59,21 +74,22 @@ export function PrintScopeSheet({
       <div className="print-sheet__grid">
         <section className="print-sheet__section">
           <h2>Confirmed Launch Scope</h2>
-          {confirmedFields.length === 0 ? (
+          {confirmedFields.length === 0 && extraPersonal.length === 0 ? (
             <p className="print-sheet__empty">No decisions settled yet — confirm before starting work.</p>
           ) : (
             <dl className="print-sheet__dl">
-              {confirmedFields.map((f) => (
-                <div key={f.key} className="print-sheet__row">
-                  <dt>{f.title}</dt>
+              {confirmedFields.map((s) => (
+                <div key={s.field.key} className="print-sheet__row">
+                  <dt>{s.field.title}</dt>
                   <dd>
-                    <span>{f.value}</span>
-                    {laterByKey.get(f.key)?.length ? (
-                      <span className="print-sheet__later">
-                        {' '}· Later (Phase 2): {laterByKey.get(f.key)!.join('; ')}
-                      </span>
-                    ) : null}
+                    <span>{s.confirmed}</span>
                   </dd>
+                </div>
+              ))}
+              {extraPersonal.map(([id, qa]) => (
+                <div key={id} className="print-sheet__row">
+                  <dt>{qa.text}</dt>
+                  <dd><span>{qa.answer}</span></dd>
                 </div>
               ))}
             </dl>
@@ -104,6 +120,32 @@ export function PrintScopeSheet({
           ) : null}
         </section>
       </div>
+
+      {assumedFields.length > 0 || extraAi.length > 0 ? (
+        <section className="print-sheet__section">
+          <h2>Assumptions to confirm</h2>
+          <dl className="print-sheet__dl">
+            {assumedFields.map((s) => (
+              <div key={s.field.key} className="print-sheet__row">
+                <dt>{s.field.title}</dt>
+                <dd>
+                  <span>{s.assumed}</span>
+                  <span> ({s.field.decidedBy?.trim() || 'AI'} guess — verify with client)</span>
+                </dd>
+              </div>
+            ))}
+            {extraAi.map(([id, qa]) => (
+              <div key={id} className="print-sheet__row">
+                <dt>{qa.text}</dt>
+                <dd>
+                  <span>{qa.answer}</span>
+                  <span> (AI guess — verify with client)</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
 
       {conflicts.length > 0 ? (
         <section className="print-sheet__section print-sheet__conflicts">

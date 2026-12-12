@@ -5,8 +5,8 @@
  */
 import type { Draft, DraftField, Review } from './types';
 import { TO_BE_CONFIRMED } from './types';
-import { sentQuestionRows } from './draft';
-import { laterEntries, scopeOf, type LaterEntry } from './phase';
+import { NON_COMMITTING_ANSWER_RE, sentQuestionRows } from './draft';
+import { laterEntries, launchFieldValue, scopeOf, settledLaunchCount, SIDE_KINDS, type LaterEntry } from './phase';
 
 const LABEL: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclear', missing: 'Missing' };
 
@@ -37,8 +37,10 @@ const pickedBy = (f: DraftField) => (f.decidedBy === 'Rules' ? 'BriefReady’s r
  * own words ("Online ordering; Order status by SMS"), the client's part and the AI's part are tagged
  * separately, so an export never presents the client's words as an AI guess or the guess as theirs.
  */
-function taggedValue(f: DraftField, wrap: (s: string) => string, clean: (s: string) => string): string {
-  const text = val(f.value);
+function taggedValue(draft: Draft, f: DraftField, wrap: (s: string) => string, clean: (s: string) => string, review?: Review): string {
+  const lv = launchFieldValue(draft, f, review);
+  if (!lv) return clean(TO_BE_CONFIRMED);
+  const text = val(lv);
   const partsOf = (s: string | undefined) => new Set((s ?? '').split(/;\s+/).map((p) => p.trim().toLowerCase()).filter(Boolean));
   const custom = partsOf(f.customWording);
   const answered = f.answeredInReview || f.decidedByAi ? partsOf(f.reviewAnswer) : new Set<string>();
@@ -98,15 +100,22 @@ function briefQuestions(draft: Draft, markdown: boolean): string[] {
 export function briefMarkdown(draft: Draft, review: Review): string {
   const lines: string[] = [];
   lines.push(`# ${escapeMdInline(draft.title)}`, '');
-  lines.push(`_Draft made with BriefReady. Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Check before sending._`, '');
+  lines.push(`_Draft made with BriefReady. Readiness: ${settledLaunchCount(draft, review)} of 12 decisions confirmed. Check before sending._`, '');
   lines.push('## Original request', '', fence(review.request), '');
   lines.push('## Brief', '');
   const later = laterEntries(draft, review);
   if (later.length) lines.push('### Launch scope', '');
   for (const f of draft.fields) {
-    const body = taggedValue(f, (s) => `_(${s})_`, escapeMdInline);
+    const body = taggedValue(draft, f, (s) => `_(${s})_`, escapeMdInline, review);
     const extra = !f.customWording && !f.decidedByAi && !f.answeredInReview && f.edited ? ' _(edited)_' : '';
     lines.push(`- **${escapeMdInline(f.title)}:** ${body}${extra}`);
+  }
+  const extraAnswers = Object.values(draft.questionAnswers ?? {}).filter(
+    (qa) => qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
+  );
+  for (const qa of extraAnswers) {
+    const tag = qa.by === 'ai' ? 'chosen by AI, check it' : 'added during review';
+    lines.push(`- **${escapeMdInline(qa.text)}:** ${escapeMdInline(qa.answer)} _(${tag})_`);
   }
   if (later.length) {
     lines.push('', '### Later (phase 2)', '');
@@ -116,8 +125,6 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
 
-/** Rows printed in their own sections rather than as deliverables. */
-const SIDE_KINDS = new Set(['exclusion', 'responsibility', 'constraint']);
 const SIDE_SECTIONS: [string, string, string][] = [
   ['responsibility', 'Responsibilities', 'RESPONSIBILITIES'],
   ['constraint', 'Limits and checks', 'LIMITS AND CHECKS'],
@@ -158,10 +165,17 @@ function checklistBody(draft: Draft, later: LaterEntry[], withLater: boolean): s
 }
 
 export function briefPlainText(draft: Draft, review: Review): string {
-  const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${review.readiness.confirmed} of 12 decisions confirmed. Draft - check before sending.`, ''];
+  const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${settledLaunchCount(draft, review)} of 12 decisions confirmed. Draft - check before sending.`, ''];
   const later = laterEntries(draft, review);
   lines.push('ORIGINAL REQUEST', review.request, '', later.length ? 'BRIEF - LAUNCH SCOPE' : 'BRIEF');
-  for (const f of draft.fields) lines.push(`${f.title}: ${taggedValue(f, (s) => `(${s})`, singleLine)}`);
+  for (const f of draft.fields) lines.push(`${f.title}: ${taggedValue(draft, f, (s) => `(${s})`, singleLine, review)}`);
+  const extraAnswers = Object.values(draft.questionAnswers ?? {}).filter(
+    (qa) => qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
+  );
+  for (const qa of extraAnswers) {
+    const tag = qa.by === 'ai' ? 'chosen by AI, check it' : 'added during review';
+    lines.push(`${singleLine(qa.text)}: ${singleLine(qa.answer)} (${tag})`);
+  }
   if (later.length) {
     lines.push('', 'LATER (PHASE 2)');
     for (const g of laterGroups(draft, later)) lines.push(`${g.title}: ${g.values.map(singleLine).join('; ')}`);
@@ -206,16 +220,23 @@ export function briefPrompt(draft: Draft, review: Review): string {
   const has = (v: string | null | undefined): v is string => Boolean(v && v.trim());
   const field = (key: string) => draft.fields.find((f) => f.key === key);
   const what = field('deliverable');
+  const whatVal = what ? launchFieldValue(draft, what, review) : '';
   const lines: string[] = [];
-  lines.push(`Build ${has(what?.value) ? `a ${singleLine(what!.value!).toLowerCase()}` : 'this project'} for my client. Follow the requirements below exactly.`, '');
+  lines.push(`Build ${has(whatVal) ? `a ${singleLine(whatVal).toLowerCase()}` : 'this project'} for my client. Follow the requirements below exactly.`, '');
   const later = laterEntries(draft, review);
   lines.push(later.length ? 'Launch scope:' : 'Requirements:');
   for (const f of draft.fields) {
-    if (f.key === 'deliverable' || f.key === 'exclusions' || !has(f.value)) continue;
-    lines.push(`- ${f.title}: ${singleLine(f.value!)}${f.decidedByAi ? ' (my best guess; keep it easy to change)' : ''}`);
+    if (f.key === 'deliverable' || f.key === 'exclusions') continue;
+    const lv = launchFieldValue(draft, f, review);
+    if (!has(lv)) continue;
+    lines.push(`- ${f.title}: ${singleLine(lv)}${f.decidedByAi ? ' (my best guess; keep it easy to change)' : ''}`);
+  }
+  for (const qa of Object.values(draft.questionAnswers ?? {})) {
+    if (!has(qa.answer) || NON_COMMITTING_ANSWER_RE.test(qa.answer.trim())) continue;
+    lines.push(`- ${singleLine(qa.text)}: ${singleLine(qa.answer)}${qa.by === 'ai' ? ' (my best guess; keep it easy to change)' : ''}`);
   }
   for (const c of draft.checklist) {
-    if (!c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch' && (c.added || c.edited) && c.text.trim()) {
+    if (!c.open && !SIDE_KINDS.has(c.kind) && scopeOf(c) === 'launch' && (c.added || (c.edited && !c.movedByPerson)) && c.text.trim()) {
       lines.push(`- Checklist addition: ${singleLine(c.text)}`);
     }
   }
@@ -250,19 +271,23 @@ export function briefPrompt(draft: Draft, review: Review): string {
 export function questionsMessage(draft: Draft, review?: Review): string {
   const qs = draft.questions.filter((q) => q.included && q.text.trim());
   const assumed = draft.fields.filter((f) => f.decidedByAi && f.value && f.value.trim());
+  const assumedQs = Object.values(draft.questionAnswers ?? {}).filter(
+    (qa) => qa.by === 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
+  );
   const later = laterEntries(draft, review);
   const laterLine = `Planned for a later phase (not in the launch): ${later.map((e) => singleLine(e.value)).join('; ')}. Tell me if any of these must be in the launch.`;
-  if (!qs.length && !assumed.length) {
+  if (!qs.length && !assumed.length && !assumedQs.length) {
     return `Thanks for the details. I have everything I need to prepare a quote.\n${later.length ? `\n${laterLine}\n` : ''}`;
   }
   const lines = [qs.length
     ? 'Hi, thanks for sharing the project details. Before I prepare a quote, could you confirm a few things?'
     : 'Hi, thanks for sharing the project details. Before I prepare a quote, could you check what I have assumed?', ''];
   qs.forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
-  if (assumed.length) {
+  if (assumed.length || assumedQs.length) {
     if (qs.length) lines.push('');
     lines.push('I have assumed the following. Tell me if any of it is wrong:');
     for (const f of assumed) lines.push(`- ${f.title}: ${singleLine(f.reviewAnswer ?? f.value!)}`);
+    for (const qa of assumedQs) lines.push(`- ${singleLine(qa.text)}: ${singleLine(qa.answer)}`);
   }
   if (later.length) lines.push('', laterLine);
   lines.push('', 'Thanks!');

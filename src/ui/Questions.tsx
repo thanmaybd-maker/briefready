@@ -52,7 +52,7 @@ export function Questions({
 
   const handleCopyMessage = async () => {
     onRecordSentQuestions?.();
-    const msg = questionsMessage(draft);
+    const msg = questionsMessage(draft, review);
     const res = await copyText(msg);
     if (res === 'copied') {
       onCopyFeedback({ kind: 'copied', targetLabel: 'Client questions copied', manualText: '' });
@@ -63,7 +63,7 @@ export function Questions({
 
   const handleSendVia = async (channel: 'whatsapp' | 'email') => {
     onRecordSentQuestions?.();
-    const msg = questionsMessage(draft);
+    const msg = questionsMessage(draft, review);
     const target =
       channel === 'whatsapp'
         ? buildWhatsAppUrl(msg)

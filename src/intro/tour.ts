@@ -864,7 +864,8 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   // A soft studio environment so metal reads as metal and the lens has something to refract.
   const pmrem = new THREE.PMREMGenerator(renderer);
   const roomEnv = new RoomEnvironment();
-  const envTex = pmrem.fromScene(roomEnv, 0.04).texture;
+  const envRT = pmrem.fromScene(roomEnv, 0.04);
+  const envTex = envRT.texture;
   scene.environment = envTex;
   scene.environmentIntensity = TOUR_PALETTES[0]!.env;
   roomEnv.dispose();
@@ -1220,6 +1221,7 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
       canvas.removeEventListener('pointercancel', onLensUp);
       disposables.forEach((d) => d.dispose());
       envTex.dispose();
+      envRT.dispose();
       scene.traverse((o) => {
         if ((o as THREE.Light).isLight && typeof (o as THREE.Light).dispose === 'function') {
           (o as THREE.Light).dispose();

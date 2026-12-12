@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
-import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, NON_COMMITTING_ANSWER_RE, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { buildEmailUrl, buildGmailComposeUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { prefersReducedMotion } from '../utils/motion';
@@ -72,7 +72,19 @@ function useCopy() {
       }
     });
   };
-  return { copied: done, handoffNote, manual, manualRef, clearManual: () => setManual(null), copy };
+  return {
+    copied: done,
+    handoffNote,
+    setHandoffNote,
+    manual,
+    manualRef,
+    showManual: (label: string, text: string) => {
+      setDone(null);
+      setManual({ id: 'ai-handoff', label, text });
+    },
+    clearManual: () => setManual(null),
+    copy,
+  };
 }
 
 function ManualCopyBackup({
@@ -144,8 +156,9 @@ export function ChangesPage({
   const changes = decisionChanges(draft, review);
   const lines = updatedRequestLines(draft, review);
   const before = review.decisions.filter((d) => d.label === 'confirmed').length;
-  const now = settledCount(draft);
+  const now = settledCount(draft, review);
   const open = changes.filter((c) => c.now.status === 'open').length;
+  const toSend = openQuestions(draft).length;
   const { copied, handoffNote, manual, manualRef, clearManual, copy } = useCopy();
   const total = changes.length;
 
@@ -348,7 +361,7 @@ export function ChangesPage({
         <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'GO_STEP', step: 'review' })}>Back to brief</button>
         <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
         <button type="button" className="btn btn--primary" onClick={() => dispatch({ type: 'GO_STEP', step: 'ask' })}>
-          {open ? `Proceed: ${open} client ${open === 1 ? 'question' : 'questions'}` : 'Proceed: send it'} <span aria-hidden="true">→</span>
+          {toSend ? `Proceed: ${toSend} client ${toSend === 1 ? 'question' : 'questions'}` : 'Proceed: send it'} <span aria-hidden="true">→</span>
         </button>
       </footer>
     </section>
@@ -385,13 +398,15 @@ export function AskPage({
   const [deck, setDeck] = useState<DraftQuestion[]>(() => openQuestions(draft));
   const previewLabelId = useId();
   const [index, setIndex] = useState(() => (hasAppliedReplies ? openQuestions(draft).length : 0));
-  const [log, setLog] = useState<{ id: string; action: CardAction; key: DraftQuestion['decision'] }[]>([]);
+  const [log, setLog] = useState<{ id: string; action: CardAction; key: DraftQuestion['decision']; hasDecision: boolean }[]>([]);
   const [answering, setAnswering] = useState(false);
   const [answer, setAnswer] = useState('');
   const [customOption, setCustomOption] = useState('');
   const [newQuestionText, setNewQuestionText] = useState('');
+  const [uncertainNotice, setUncertainNotice] = useState('');
+  const [previewAllOpen, setPreviewAllOpen] = useState(false);
   const [leaving, setLeaving] = useState<CardAction | null>(null);
-  const { copied, handoffNote, manual, manualRef, clearManual, copy } = useCopy();
+  const { copied, handoffNote, setHandoffNote, manual, manualRef, showManual, clearManual, copy } = useCopy();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const reduced = useMemo(() => prefersReducedMotion(), []);
@@ -415,13 +430,9 @@ export function AskPage({
   const rawCard = deck[index];
   const card = rawCard ? (draft.questions.find((q) => q.id === rawCard.id) ?? rawCard) : undefined;
   // Readiness reflects settled decisions vs still-open client questions, never 100% while open questions remain.
-  const settledNow = settledCount(draft);
+  const settledNow = settledCount(draft, review);
   const remainingOpen = openQuestions(draft).length;
-  const readinessTotal = settledNow + remainingOpen;
-  const score =
-    readinessTotal > 0
-      ? Math.min(remainingOpen > 0 ? 99 : 100, Math.round((settledNow / readinessTotal) * 100))
-      : 100;
+  const score = remainingOpen === 0 ? 100 : Math.min(99, Math.round((settledNow / 12) * 100));
   let streak = 0;
   for (let i = log.length - 1; i >= 0 && log[i]!.action !== 'drop'; i--) streak++;
 
@@ -433,13 +444,28 @@ export function AskPage({
   const act = (action: CardAction, text?: string) => {
     if (!card || leaving) return;
     const resolvedKey = card.decision ?? 'features';
+    setUncertainNotice('');
     if (action === 'drop') dispatch({ type: 'TOGGLE_QUESTION', id: card.id });
     if (action === 'answer') {
       const value = (text ?? answer).trim();
       if (!value) return;
+      if (NON_COMMITTING_ANSWER_RE.test(value)) {
+        setUncertainNotice('Marked as uncertain — this question remains open for the client.');
+        setLog((l) => [...l, { id: card.id, action: 'keep', key: resolvedKey, hasDecision: card.decision !== null }]);
+        setAnswering(false);
+        setAnswer('');
+        setCustomOption('');
+        setLeaving('keep');
+        leaveTimerRef.current = window.setTimeout(() => {
+          leaveTimerRef.current = null;
+          setLeaving(null);
+          setIndex((i) => i + 1);
+        }, reduced ? 0 : 230);
+        return;
+      }
       dispatch({ type: 'ANSWER_QUESTION', id: card.id, key: resolvedKey, answer: value });
     }
-    setLog((l) => [...l, { id: card.id, action, key: resolvedKey }]);
+    setLog((l) => [...l, { id: card.id, action, key: resolvedKey, hasDecision: card.decision !== null }]);
     setAnswering(false);
     setAnswer('');
     setCustomOption('');
@@ -454,8 +480,12 @@ export function AskPage({
   const undo = () => {
     const last = log[log.length - 1];
     if (!last || leaving) return;
+    setUncertainNotice('');
     if (last.action === 'drop') dispatch({ type: 'TOGGLE_QUESTION', id: last.id });
-    if (last.action === 'answer' && last.key) dispatch({ type: 'UNDO_DECISION', key: last.key });
+    if (last.action === 'answer' && last.key) {
+      const passId = last.hasDecision || Boolean(draft.questionAnswers && Object.hasOwn(draft.questionAnswers, last.id));
+      dispatch(passId ? { type: 'UNDO_DECISION', key: last.key, id: last.id } : { type: 'UNDO_DECISION', key: last.key });
+    }
     setLog((l) => l.slice(0, -1));
     setIndex((i) => Math.max(0, i - 1));
   };
@@ -478,13 +508,14 @@ export function AskPage({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (answering || leaving || !card) return;
+      if (document.querySelector('[role="dialog"], .device-check, .saved-briefs')) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
         (target.tagName === 'TEXTAREA' ||
           target.tagName === 'INPUT' ||
           target.isContentEditable ||
-          (typeof target.closest === 'function' && Boolean(target.closest('[role="dialog"], .device-check, .client-check'))))
+          (typeof target.closest === 'function' && Boolean(target.closest('[role="dialog"], .device-check, .client-check, .saved-briefs'))))
       ) {
         return;
       }
@@ -501,10 +532,10 @@ export function AskPage({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [answering, leaving, card, index, log, undo, act]);
 
   const options = card ? clientOptions(card, draft) : [];
-  const message = clientMessage(draft);
+  const message = clientMessage(draft, review);
   const toSend = openQuestions(draft).length;
   const [copiedClientOnce, setCopiedClientOnce] = useState(false);
   const [clientPreviewOpen, setClientPreviewOpen] = useState(false);
@@ -618,9 +649,11 @@ export function AskPage({
         <div className="ask__score" aria-live="polite">
           <Ring value={score} />
           <span className="ask__score-label">Brief readiness</span>
+          <span className="ask__score-meta">{settledNow} of 12 decisions settled</span>
           {streak >= 2 && card ? <span key={streak} className="ask__streak">{streak} in a row</span> : null}
         </div>
       </header>
+      {uncertainNotice ? <p className="ask__notice" role="status">{uncertainNotice}</p> : null}
 
       {card ? (
         <>
@@ -736,139 +769,183 @@ export function AskPage({
             <span className="guided__muted">Tapping a reply saves it as your answer. Questions you keep go to the client.</span>
           </p>
         </>
-      ) : (
-        <div className="send">
-          <div className="send__actions">
-            <button type="button" className="btn btn--primary btn--with-icons" data-done={copied === 'msg' ? 'true' : undefined} onClick={handleCopyForClient}>
-              <span>{copied === 'msg' ? 'Copied' : 'Copy message for the client'}</span>
-              <ExportIconCluster kind="client" />
-            </button>
-            <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('whatsapp')}>
-              WhatsApp
-            </button>
-            <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('gmail')}>
-              Gmail
-            </button>
-            <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('email')}>
-              Email
-            </button>
-            <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', 'brief', briefPlainText(draft, review))}>
-              <span>{copied === 'brief' ? 'Copied' : 'Copy brief'}</span>
-              <ExportIconCluster kind="brief" />
-            </button>
-            <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}>
-              <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
-              <ExportIconCluster kind="prompt" />
-            </button>
-            <AiHandoffMenu
-              draft={draft}
-              review={review}
-              onStatus={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}
-            />
+      ) : null}
+
+      <section className="outgoing-preview" aria-label="Outgoing questions">
+        <div className="outgoing-preview__head">
+          <span>{toSend} {toSend === 1 ? 'question' : 'questions'} queued for your client message and link</span>
+          {draft.questions.length > 0 ? (
             <button
               type="button"
-              className="btn btn--quiet"
-              onClick={() => {
-                if (onPrintScope) onPrintScope();
-                else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
-              }}
+              className="btn btn--secondary btn--small"
+              aria-expanded={previewAllOpen}
+              onClick={() => setPreviewAllOpen((prev) => !prev)}
             >
-              Print / Save PDF
+              {previewAllOpen ? `Hide Preview all (${draft.questions.length})` : `Preview all (${draft.questions.length})`}
             </button>
-          </div>
-          {hasAppliedReplies && toSend === 0 ? (
-            <div className="ask-complete-banner" role="status">
-              <div className="ask-complete-banner__body">
-                <strong>All client questions answered &amp; reviewed ({sharePayload.scopeId})</strong>
-                <p className="ask-complete-banner__sub">
-                  Scope is applied and ready to copy or share. Check the Launch vs Phase 2 summary in What changed.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn--primary btn--small"
-                onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}
-              >
-                Review What changed →
-              </button>
-            </div>
           ) : null}
-          {showReplyPromptCard ? (
-            <div className="reply-entry-card" role="region" aria-label="Paste client reply">
-              <div className="reply-entry-card__body">
-                <strong>Client replied? Paste it here</strong>
-                <p className="reply-entry-card__sub">
-                  Paste their WhatsApp or email reply to see every proposed update backed by exact quotes.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn--secondary"
-                onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
-              >
-                Paste client reply
-              </button>
-            </div>
-          ) : null}
-          {hasAppliedReplies && sentStatusRows.length > 0 ? (
-            <div className="reply-sent-status" role="region" aria-label="Sent question status">
-              <div className="reply-sent-status__head">
-                <p className="send__label">Sent questions status</p>
-                {toSend > 0 ? (
-                  <button
-                    type="button"
-                    className="btn btn--secondary btn--small"
-                    onClick={handleReviewRemaining}
-                  >
-                    Review {toSend} remaining {toSend === 1 ? 'question' : 'questions'}
-                  </button>
-                ) : null}
-              </div>
-              <ul className="reply-sent-status__list">
-                {sentStatusRows.map((q) => (
-                  <li key={q.id} className="reply-sent-status__row">
-                    <span className="reply-sent-status__text">{q.text}</span>
-                    <span className={`tag ${q.answered ? 'tag--you' : 'tag--open'}`}>
-                      {q.answered ? 'Answered' : 'Still open'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <form className="ask__add-question" onSubmit={handleAddCustomQuestion}>
-            <label htmlFor="ask-add-question" className="visually-hidden">Add a custom question for the client</label>
-            <input
-              id="ask-add-question"
-              type="text"
-              className="field-input"
-              placeholder="Add a custom question…"
-              value={newQuestionText}
-              onChange={(e) => setNewQuestionText(e.target.value)}
-            />
-            <button type="submit" className="btn btn--secondary" disabled={!newQuestionText.trim()}>
-              Add question
-            </button>
-          </form>
-          <p className="send__label" id={previewLabelId}>The message, ready for WhatsApp or email</p>
-          {/* The preview scrolls, so keyboard users must be able to reach it (axe scrollable-region-focusable). */}
-          <pre className="send__preview" tabIndex={0} role="region" aria-labelledby={previewLabelId}>{message}</pre>
-          <p className="ask__foot">
-            {log.length ? <button type="button" className="btn btn--link" disabled={Boolean(leaving)} onClick={undo}>Undo last</button> : null}
-            {!showReplyPromptCard ? (
-              <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}>
-                Paste client reply
-              </button>
-            ) : null}
-            {!hasAppliedReplies && toSend > 0 ? (
-              <button type="button" className="btn btn--link" onClick={handleReviewRemaining}>
-                Review remaining questions
-              </button>
-            ) : null}
-            <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
-          </p>
         </div>
-      )}
+        {previewAllOpen ? (
+          <ul className="outgoing-preview__list">
+            {draft.questions.map((q, qIdx) => (
+              <li key={q.id} className="outgoing-preview__row">
+                <input
+                  id={`outgoing-check-${q.id}`}
+                  type="checkbox"
+                  checked={q.included}
+                  aria-label={`Include question ${qIdx + 1}`}
+                  onChange={() => dispatch({ type: 'TOGGLE_QUESTION', id: q.id })}
+                />
+                <input
+                  id={`outgoing-text-${q.id}`}
+                  type="text"
+                  className="field-input"
+                  aria-label={`Question ${qIdx + 1} wording`}
+                  value={q.text}
+                  onChange={(e) => dispatch({ type: 'EDIT_QUESTION', id: q.id, text: e.target.value })}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <div className="send">
+        <p className="send__label" id={previewLabelId}>The message, ready for WhatsApp or email</p>
+        {/* The preview scrolls, so keyboard users must be able to reach it (axe scrollable-region-focusable). */}
+        <pre className="send__preview" tabIndex={0} role="region" aria-labelledby={previewLabelId}>{message}</pre>
+        <div className="send__actions">
+          <button type="button" className="btn btn--primary btn--with-icons" data-done={copied === 'msg' ? 'true' : undefined} onClick={handleCopyForClient}>
+            <span>{copied === 'msg' ? 'Copied' : 'Copy message for the client'}</span>
+            <ExportIconCluster kind="client" />
+          </button>
+          <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('whatsapp')}>
+            WhatsApp
+          </button>
+          <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('gmail')}>
+            Gmail
+          </button>
+          <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('email')}>
+            Email
+          </button>
+          <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', 'brief', briefPlainText(draft, review))}>
+            <span>{copied === 'brief' ? 'Copied' : 'Copy brief'}</span>
+            <ExportIconCluster kind="brief" />
+          </button>
+          <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}>
+            <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
+            <ExportIconCluster kind="prompt" />
+          </button>
+          <AiHandoffMenu
+            draft={draft}
+            review={review}
+            onStatus={setHandoffNote}
+            onManualCopy={(text) => showManual('AI prompt', text)}
+          />
+          <button
+            type="button"
+            className="btn btn--quiet"
+            onClick={() => {
+              if (onPrintScope) onPrintScope();
+              else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+            }}
+          >
+            Print / Save PDF
+          </button>
+        </div>
+        {!card ? (
+          <>
+            {hasAppliedReplies && toSend === 0 ? (
+              <div className="ask-complete-banner" role="status">
+                <div className="ask-complete-banner__body">
+                  <strong>All client questions answered &amp; reviewed ({sharePayload.scopeId})</strong>
+                  <p className="ask-complete-banner__sub">
+                    Scope is applied and ready to copy or share. Check the Launch vs Phase 2 summary in What changed.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--small"
+                  onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}
+                >
+                  Review What changed →
+                </button>
+              </div>
+            ) : null}
+            {showReplyPromptCard ? (
+              <div className="reply-entry-card" role="region" aria-label="Paste client reply">
+                <div className="reply-entry-card__body">
+                  <strong>Client replied? Paste it here</strong>
+                  <p className="reply-entry-card__sub">
+                    Paste their WhatsApp or email reply to see every proposed update backed by exact quotes.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
+                >
+                  Paste client reply
+                </button>
+              </div>
+            ) : null}
+            {hasAppliedReplies && sentStatusRows.length > 0 ? (
+              <div className="reply-sent-status" role="region" aria-label="Sent question status">
+                <div className="reply-sent-status__head">
+                  <p className="send__label">Sent questions status</p>
+                  {toSend > 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--small"
+                      onClick={handleReviewRemaining}
+                    >
+                      Review {toSend} remaining {toSend === 1 ? 'question' : 'questions'}
+                    </button>
+                  ) : null}
+                </div>
+                <ul className="reply-sent-status__list">
+                  {sentStatusRows.map((q) => (
+                    <li key={q.id} className="reply-sent-status__row">
+                      <span className="reply-sent-status__text">{q.text}</span>
+                      <span className={`tag ${q.answered ? 'tag--you' : 'tag--open'}`}>
+                        {q.answered ? 'Answered' : 'Still open'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <form className="ask__add-question" onSubmit={handleAddCustomQuestion}>
+              <label htmlFor="ask-add-question" className="visually-hidden">Add a custom question for the client</label>
+              <input
+                id="ask-add-question"
+                type="text"
+                className="field-input"
+                placeholder="Add a custom question…"
+                value={newQuestionText}
+                onChange={(e) => setNewQuestionText(e.target.value)}
+              />
+              <button type="submit" className="btn btn--secondary" disabled={!newQuestionText.trim()}>
+                Add question
+              </button>
+            </form>
+            <p className="ask__foot">
+              {log.length ? <button type="button" className="btn btn--link" disabled={Boolean(leaving)} onClick={undo}>Undo last</button> : null}
+              {!showReplyPromptCard ? (
+                <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}>
+                  Paste client reply
+                </button>
+              ) : null}
+              {!hasAppliedReplies && toSend > 0 ? (
+                <button type="button" className="btn btn--link" onClick={handleReviewRemaining}>
+                  Review remaining questions
+                </button>
+              ) : null}
+              <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
+            </p>
+          </>
+        ) : null}
+      </div>
       {handoffNote ? <p role="status">{handoffNote}</p> : null}
       <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
       <section className="client-share-card" aria-labelledby="client-share-heading">

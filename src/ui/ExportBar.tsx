@@ -130,7 +130,7 @@ export function ExportBar({
         type="button"
         className="btn btn--quiet"
         disabled={isStale}
-        onClick={() => handleCopy('checklist', 'Checklist copied', checklistPlainText(draft))}
+        onClick={() => handleCopy('checklist', 'Checklist copied', checklistPlainText(draft, review))}
       >
         <SwapLabel idle="Copy checklist" done="✓ Copied" active={flashKey === 'checklist'} />
       </button>
@@ -141,7 +141,7 @@ export function ExportBar({
         disabled={isStale}
         onClick={() => {
           onRecordSentQuestions?.();
-          handleCopy('questions', 'Client questions copied', questionsMessage(draft));
+          handleCopy('questions', 'Client questions copied', questionsMessage(draft, review));
         }}
       >
         <SwapLabel idle="Copy questions" done="✓ Copied" active={flashKey === 'questions'} iconKind="client" />
