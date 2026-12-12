@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReviewedRecord } from './state';
 
@@ -25,7 +25,10 @@ beforeEach(() => {
   vi.stubGlobal('Worker', class {});
   delete window.__BRIEFREADY_TEST_NO_LOCAL_AI__;
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function setup(initial: Props) {
   const dispatch = vi.fn();
@@ -34,6 +37,18 @@ function setup(initial: Props) {
 }
 
 describe('compulsory local models', () => {
+  it('ignores an obsolete review when the user returns to the composer before inference completes', async () => {
+    let finish!: (value: unknown) => void;
+    mocks.enhance.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const text = 'Build a website.';
+    const { dispatch, rerender, result } = setup({ composerText: text, reviewed: { text, findingChanges: [] } });
+    rerender({ composerText: '', reviewed: null });
+    await act(async () => finish({ review: { findings: [] }, bundle: { timingsMs: { total: 10 }, memoryProfile: 'compact' } }));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(result.current.phase).toBe('idle');
+    expect(result.current.settledFor).toBeNull();
+  });
+
   it('start loading as soon as the person types, before any review', async () => {
     const { rerender } = setup({ composerText: '', reviewed: null });
     expect(mocks.warmup).not.toHaveBeenCalled();

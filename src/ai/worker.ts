@@ -1,9 +1,7 @@
 /**
  * Dedicated Web Worker for BriefReady's 3-stage on-device neural ensemble.
  *
- * Loaded lazily ONLY when the user opts into "On-device AI" — zero bytes of
- * Transformers.js or model weights load during default page load or Stage 0 analysis.
- * Zero bytes of user text ever leave the browser.
+ * The entry readiness check starts this worker. Inference here stays in the browser.
  */
 import { env } from '@huggingface/transformers';
 // Serve the ONNX Runtime WebAssembly runtime from this site instead of the jsDelivr CDN,
@@ -63,6 +61,7 @@ let activeProfile: NeuralMemoryProfile | null = null;
 // Serialize inbound worker commands so warmup() + enhance() can never load
 // duplicate ONNX sessions concurrently.
 let messageChain: Promise<void> = Promise.resolve();
+let latestReviewId = 0;
 
 function post(msg: WorkerOutboundMessage): void {
   self.postMessage(msg);
@@ -83,8 +82,24 @@ async function ensurePipeline(profile: NeuralMemoryProfile, threads?: number): P
 
 self.addEventListener('message', (ev: MessageEvent<WorkerInboundMessage>) => {
   const msg = ev.data;
+  if (msg.type === 'enhance') latestReviewId = msg.requestId;
   messageChain = messageChain.then(() => handleMessage(msg)).catch(() => undefined);
 });
+
+/** Keep per-file byte totals and periodic signs of life without sending each network chunk to React. */
+function progressReporter(requestId?: number): (event: NeuralProgressEvent) => void {
+  const last = new Map<string, { pct: number; at: number }>();
+  return (event) => {
+    if (event.progress !== undefined) {
+      const key = event.stage + '/' + (event.file ?? '');
+      const prev = last.get(key);
+      const at = performance.now();
+      if (prev?.pct === event.progress && at - prev.at < 1_000) return;
+      last.set(key, { pct: event.progress, at });
+    }
+    post({ type: 'progress', event, requestId });
+  };
+}
 
 async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
   try {
@@ -107,19 +122,24 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
       const pipe = await ensurePipeline(msg.memoryProfile, msg.threads);
       if (msg.canary) {
         // Load and prove every model on the synthetic sample; a failing model is reported, not thrown.
-        const report = await pipe.selfTest(msg.canary, (event) => post({ type: 'progress', event }), msg.parallelLoad);
+        const report = await pipe.selfTest(msg.canary, progressReporter(), msg.parallelLoad);
         post({ type: 'ready', report });
         return;
       }
-      await pipe.warmup((event) => post({ type: 'progress', event }), msg.parallelLoad);
+      await pipe.warmup(progressReporter(), msg.parallelLoad);
       post({ type: 'ready' });
       return;
     }
 
     if (msg.type === 'enhance') {
+      // Several reviews can be queued behind the first model download. Only infer the current one.
+      if (msg.requestId !== latestReviewId) {
+        post({ type: 'error', requestId: msg.requestId, message: 'A newer review replaced this one.' });
+        return;
+      }
       const pipe = await ensurePipeline(msg.memoryProfile, msg.threads);
       const { review, bundle } = await pipe.enhance(msg.review, {
-        onProgress: (event) => post({ type: 'progress', event, requestId: msg.requestId }),
+        onProgress: progressReporter(msg.requestId),
       });
       post({ type: 'result', requestId: msg.requestId, review, bundle });
       return;
@@ -131,7 +151,7 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
         msg.review,
         msg.questions,
         msg.excluded,
-        (event) => post({ type: 'progress', event, requestId: msg.requestId }),
+        progressReporter(msg.requestId),
       );
       post({ type: 'decide-result', requestId: msg.requestId, result });
     }

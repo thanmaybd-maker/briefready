@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type Dispatch } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch } from 'react';
 import type { NeuralAiClient } from '../ai/client';
-import { disposeLocalClient, localClient } from '../ai/localClient';
+import { deviceCheckState, disposeLocalClient, localClient, subscribeDeviceCheck } from '../ai/localClient';
 import type { NeuralProgressEvent } from '../ai/types';
 import { analyze } from '../engine';
 import { CANARY_REQUEST } from '../engine/policy';
@@ -55,8 +55,8 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
   // A failed load or run is tried again after a short pause (a dropped download should not stick for the session).
   const failedAtRef = useRef(0);
   const blocked = () => failedAtRef.current > 0 && Date.now() - failedAtRef.current < RETRY_AFTER_MS;
-  const runSeqRef = useRef(0);
   const allowed = useRef(localAiAllowed()).current;
+  const check = useSyncExternalStore(subscribeDeviceCheck, deviceCheckState, deviceCheckState);
 
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const ensureClient = (): NeuralAiClient => {
@@ -79,24 +79,44 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
   // Preload while the person is still typing, so the models are ready when they press Review.
   const typing = composerText.trim().length > 0;
   useEffect(() => {
+    if (check.running) {
+      unsubscribeRef.current?.();
+      unsubscribeRef.current = null;
+      clientRef.current = null;
+      setPhase('idle');
+      setProgress(null);
+      return;
+    }
     if (!allowed || blocked() || clientRef.current || (!typing && !reviewed)) return;
     setPhase((p) => (p === 'idle' ? 'loading' : p));
     // Always the proving warm-up: it loads the same models, and the readiness check shares it.
-    void ensureClient()
+    const client = ensureClient();
+    void client
       .warmup(analyze(CANARY_REQUEST))
-      .then(() => setPhase((p) => (p === 'loading' ? 'idle' : p)))
+      .then(() => {
+        if (deviceCheckState() === check && clientRef.current === client) setPhase((p) => (p === 'loading' ? 'idle' : p));
+      })
       .catch(() => {
+        if (deviceCheckState() !== check || clientRef.current !== client) return;
+        unsubscribeRef.current?.();
+        unsubscribeRef.current = null;
         failedAtRef.current = Date.now();
         clientRef.current = null;
-        setPhase('unavailable');
+        setPhase((p) => (p === 'loading' ? 'unavailable' : p));
       });
-  }, [allowed, typing, reviewed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [allowed, typing, reviewed, check]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Run on every new review. Always feed a fresh rules review (the worker's safety invariant).
   const text = reviewed?.text ?? null;
   const alreadyFor = aiEnhanced && aiEnhanced.text === text ? text : null;
   useEffect(() => {
-    if (text === null) return;
+    if (check.running) return;
+    if (text === null) {
+      setSettledFor(null);
+      setPhase((p) => p === 'loading' ? p : 'idle');
+      setProgress(null);
+      return;
+    }
     if (alreadyFor !== null) {
       setSettledFor(text);
       return;
@@ -106,12 +126,13 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
       if (allowed) setPhase('unavailable');
       return;
     }
-    const seq = ++runSeqRef.current;
+    let current = true;
+    setSettledFor(null);
     setPhase('checking');
     void ensureClient()
       .enhance(analyze(text))
       .then((res) => {
-        if (runSeqRef.current !== seq) return;
+        if (!current || deviceCheckState() !== check) return;
         dispatch({
           type: 'APPLY_AI_REVIEW',
           record: {
@@ -127,13 +148,14 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
         setSettledFor(text);
       })
       .catch(() => {
-        if (runSeqRef.current !== seq) return;
+        if (!current || deviceCheckState() !== check) return;
         failedAtRef.current = Date.now();
         setPhase('unavailable');
         setProgress(null);
         setSettledFor(text);
       });
-  }, [allowed, text, alreadyFor]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { current = false; };
+  }, [allowed, text, alreadyFor, check]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { phase, progress, settledFor };
 }
@@ -142,6 +164,7 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
 export function useLocalAiSettled(state: LocalAiState, text: string | null): boolean {
   const [waited, setWaited] = useState<string | null>(null);
   useEffect(() => {
+    setWaited(null);
     if (text === null) return;
     const t = window.setTimeout(() => setWaited(text), LOCAL_AI_PATIENCE_MS);
     return () => window.clearTimeout(t);

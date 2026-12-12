@@ -156,6 +156,21 @@ describe('device check', () => {
     await expect(runBenchmark('round3', { signal: ctrl.signal }, d)).rejects.toMatchObject({ name: 'AbortError' });
     expect(client.disposed).toBe(true);
   });
+  it.each(['warmup', 'enhance'] as const)('cancel releases the client even if %s never returns', async operation => {
+    const ctrl = new AbortController();
+    const client = fakeClient();
+    let started!: () => void;
+    const running = new Promise<void>(resolve => { started = resolve; });
+    client[operation] = () => new Promise<never>(() => started());
+    const outcome = runBenchmark('round3', { signal: ctrl.signal }, deps({ client }))
+      .then(() => 'completed', (error: Error) => error.name);
+    await running;
+    ctrl.abort();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(client.disposed).toBe(true);
+    expect(client.listeners.size).toBe(0);
+    expect(await outcome).toBe('AbortError');
+  });
   it('a browser without workers is told plainly', async () => {
     await expect(runBenchmark('round3', {}, deps({ available: () => false }))).rejects.toBeInstanceOf(BenchUnavailableError);
     await expect(runBenchmark('round3')).rejects.toBeInstanceOf(BenchUnavailableError); // Node test run: no Worker

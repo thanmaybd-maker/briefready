@@ -6,6 +6,7 @@ import {
   type BenchResult,
   type BenchSettings,
 } from '../ai/bench';
+import { withDeviceCheck } from '../ai/localClient';
 
 export { BenchUnavailableError, benchSummary };
 export type { BenchOptions, BenchResult, BenchSettings };
@@ -20,5 +21,5 @@ declare global {
 
 export function executeDeviceCheck(settings: BenchSettings, options?: BenchOptions): Promise<BenchResult> {
   const runner = typeof window !== 'undefined' ? window.__briefReadyBenchRunner : undefined;
-  return (runner ?? runBenchmark)(settings, options);
+  return withDeviceCheck(() => (runner ?? runBenchmark)(settings, options));
 }

@@ -92,6 +92,15 @@ describe('on-device self-test: three models, each reported on its own line', () 
     expect(qa.dispose).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects invalid phone QA logits and out-of-range NLI probabilities, releasing QA even on failure', async () => {
+    const qa = stage();
+    qa.run.mockResolvedValueOnce({ diagnostics: [{ bestLogit: 1, nullLogit: NaN }] });
+    const { pipe } = pipeline('compact', { router: stage(), nli: stage(), qa }, goodRun({ probs: [1.1, -0.1, 0] }));
+    const report = await pipe.selfTest(canary);
+    expect(lines(report)).toEqual(['router:ready', 'nli:failed', 'qa:failed']);
+    expect(qa.dispose).toHaveBeenCalledOnce();
+  });
+
   it('the router fails to load: every model still gets a line, so none silently vanishes from the panel', async () => {
     const { pipe } = pipeline('warm', { router: stage('router file missing'), nli: stage(), qa: stage() });
     const r = await pipe.selfTest(canary);

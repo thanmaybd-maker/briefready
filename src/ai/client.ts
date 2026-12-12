@@ -2,7 +2,7 @@
  * Main-thread controller for the lazy on-device AI Web Worker.
  *
  * Guarantees:
- *   - Does not construct a Worker until the user explicitly enables on-device AI.
+ *   - Shares the readiness check's worker with reviews and decisions.
  *   - Automatically selects 'compact' memory profile on mobile / <= 4 GB RAM devices
  *     and 'warm' on 8 GB+ laptops.
  *   - Discards stale worker responses if a newer request is analysed first.
@@ -19,6 +19,15 @@ export interface NeuralEnhanceResponse {
 
 interface NavigatorWithMemory extends Navigator {
   deviceMemory?: number;
+}
+
+// A slow first download can take many minutes. Only count uninterrupted silence.
+const WORKER_IDLE_MS = 120_000;
+
+export function modelsVerified(report: LocalReadiness | null): report is LocalReadiness {
+  return !!report && report.checks.length === 3 && ['router', 'nli', 'qa'].every(stage =>
+    report.checks.some(c => c.stage === stage && (c.state === 'ready' ||
+      (stage === 'qa' && report.profile === 'compact' && c.state === 'verified-unloaded'))));
 }
 
 export function detectMemoryProfile(): NeuralMemoryProfile {
@@ -58,14 +67,19 @@ export class NeuralAiClient {
   /** Cap on ONNX Runtime threads for this client's worker; unset means what the page allows. */
   private readonly threads: number | undefined;
   private readonly parallelLoad: boolean;
+  private readonly canStart?: () => boolean;
+  private recovering = false;
+  private idleTimer?: ReturnType<typeof setTimeout>;
 
-  constructor(memoryProfile: NeuralMemoryProfile = detectMemoryProfile(), options: { threads?: number; parallelLoad?: boolean } = {}) {
+  constructor(memoryProfile: NeuralMemoryProfile = detectMemoryProfile(), options: { threads?: number; parallelLoad?: boolean; canStart?: () => boolean } = {}) {
     this.memoryProfile = memoryProfile;
     this.threads = options.threads;
     this.parallelLoad = options.parallelLoad ?? (memoryProfile === 'compact');
+    this.canStart = options.canStart;
   }
 
   private threadOpt(): { threads?: number } {
+    if (this.recovering) return { threads: 1 };
     return this.threads ? { threads: this.threads } : {};
   }
 
@@ -80,28 +94,50 @@ export class NeuralAiClient {
     for (const fn of this.progressListeners) fn(ev);
   }
 
+  private watchWorker(): void {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    if (!this.worker || !(this.warmQueue.length || this.pending.size || this.pendingDecide.size)) return;
+    this.idleTimer = setTimeout(() => {
+      // A phone may suspend the whole tab when the screen locks.
+      if (typeof document !== 'undefined' && document.hidden) this.watchWorker();
+      else this.failWorker(new Error('On-device AI stopped responding.'));
+    }, WORKER_IDLE_MS);
+  }
+
+  private failWorker(error: Error): void {
+    // Retry a crashed phone worker with a lower peak load. Keep all three model checks.
+    this.recovering = this.memoryProfile === 'compact';
+    this.stopWorker(error);
+    this.emitProgress({ stage: 'error', status: error.message });
+  }
+
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
     const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     w.addEventListener('message', (ev: MessageEvent<WorkerOutboundMessage>) => {
+      if (w !== this.worker) return;
       const msg = ev.data;
       if (msg.type === 'verify-result') {
         this.pendingVerify.get(msg.requestId)?.(msg.scores);
         return;
       }
       if (msg.type === 'progress') {
+        this.watchWorker();
         if (msg.requestId === undefined || this.isLatest(msg.requestId)) this.emitProgress(msg.event);
         return;
       }
       if (msg.type === 'ready') {
         this.lastReadiness = msg.report ?? this.lastReadiness;
         this.warmQueue.shift()?.resolve(msg.report ?? null);
+        this.watchWorker();
         return;
       }
       if (msg.type === 'result') {
         const entry = this.pending.get(msg.requestId);
         if (entry) {
           this.pending.delete(msg.requestId);
+          this.watchWorker();
           entry.resolve({ review: msg.review, bundle: msg.bundle });
         }
         return;
@@ -110,6 +146,7 @@ export class NeuralAiClient {
         const entry = this.pendingDecide.get(msg.requestId);
         if (entry) {
           this.pendingDecide.delete(msg.requestId);
+          this.watchWorker();
           entry.resolve(msg.result);
         }
         return;
@@ -131,6 +168,7 @@ export class NeuralAiClient {
         } else {
           this.warmQueue.shift()?.reject(err);
         }
+        this.watchWorker();
         if (msg.requestId === undefined || this.isLatest(msg.requestId)) {
           this.emitProgress({ stage: 'error', status: msg.message });
         }
@@ -138,24 +176,26 @@ export class NeuralAiClient {
     });
     w.addEventListener('error', (ev) => {
       if (w !== this.worker) return;
-      const err = new Error(ev.message || 'On-device AI worker crashed.');
-      // A crashed worker cannot answer: start a fresh one next time.
-      this.worker?.terminate();
-      this.worker = null;
-      this.rejectWarmups(err);
-      for (const [, p] of this.pending) p.reject(err);
-      this.pending.clear();
-      for (const [, p] of this.pendingDecide) p.reject(err);
-      this.pendingDecide.clear();
-      for (const finish of this.pendingVerify.values()) finish(null);
-      this.emitProgress({ stage: 'error', status: err.message });
+      this.failWorker(new Error(ev.message || 'On-device AI worker crashed.'));
+    });
+    w.addEventListener('messageerror', () => {
+      if (w === this.worker) this.failWorker(new Error('Could not read the on-device AI response.'));
     });
     this.worker = w;
     return w;
   }
 
   private post(msg: WorkerInboundMessage): void {
-    this.ensureWorker().postMessage(msg);
+    if (this.canStart && !this.canStart()) {
+      this.stopWorker(new Error('On-device AI is paused during the device check.'));
+      return;
+    }
+    try {
+      this.ensureWorker().postMessage(msg);
+      if (!this.idleTimer) this.watchWorker();
+    } catch (error) {
+      this.failWorker(error instanceof Error ? error : new Error('Could not start on-device AI.'));
+    }
   }
 
   /**
@@ -170,22 +210,22 @@ export class NeuralAiClient {
     if (!canary && this.warmupPromise) return this.warmupPromise;
     const promise = new Promise<LocalReadiness | null>((resolve, reject) => {
       this.warmQueue.push({ resolve, reject });
-      this.post({ type: 'warmup', memoryProfile: this.memoryProfile, parallelLoad: this.parallelLoad, ...this.threadOpt(), ...(canary ? { canary } : {}) });
+      this.post({ type: 'warmup', memoryProfile: this.memoryProfile, parallelLoad: this.parallelLoad && !this.recovering, ...this.threadOpt(), ...(canary ? { canary } : {}) });
     });
     if (canary) {
       this.selfTestPromise = promise;
       void promise.then(
         (report) => {
-          if (!report || report.checks.some((c) => c.state === 'failed')) this.selfTestPromise = null;
+          if (this.selfTestPromise === promise && !modelsVerified(report)) this.selfTestPromise = null;
         },
         () => {
-          this.selfTestPromise = null;
+          if (this.selfTestPromise === promise) this.selfTestPromise = null;
         },
       );
     } else {
       this.warmupPromise = promise;
       void promise.catch(() => {
-        this.warmupPromise = null;
+        if (this.warmupPromise === promise) this.warmupPromise = null;
       });
     }
     return promise;
@@ -253,12 +293,15 @@ export class NeuralAiClient {
   }
 
   dispose(): void {
-    if (this.worker) {
-      this.worker.postMessage({ type: 'dispose' } satisfies WorkerInboundMessage);
-      this.worker.terminate();
-      this.worker = null;
-    }
-    const stopped = new Error('On-device AI was turned off.');
+    this.stopWorker(new Error('On-device AI was turned off.'));
+  }
+
+  private stopWorker(stopped: Error): void {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    this.worker?.terminate();
+    this.worker = null;
+    this.lastReadiness = null;
     this.rejectWarmups(stopped);
     for (const [, p] of this.pending) p.reject(stopped);
     this.pending.clear();

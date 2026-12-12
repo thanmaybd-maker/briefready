@@ -129,7 +129,8 @@ export class NeuralEnsemblePipeline {
           ? { stage: 'router', model: models.router, state: 'ready', ms: t.router }
           : { stage: 'router', model: models.router, state: 'failed', ms: t.router, detail: 'Loaded but ranked no decisions on the sample.' });
         const sane = (w: { entailment: number; neutral: number; contradiction: number }) =>
-          [w.entailment, w.neutral, w.contradiction].every(Number.isFinite) && Math.abs(w.entailment + w.neutral + w.contradiction - 1) < 0.02;
+          [w.entailment, w.neutral, w.contradiction].every(p => Number.isFinite(p) && p >= 0 && p <= 1)
+          && Math.abs(w.entailment + w.neutral + w.contradiction - 1) < 0.02;
         const scored = run.clauseScores.length > 0 && run.clauseScores.every((c) => Object.values(c.threeWay).every(sane));
         checks.push(scored
           ? { stage: 'nli', model: models.nli, state: 'ready', ms: t.nli }
@@ -167,7 +168,7 @@ export class NeuralEnsemblePipeline {
       try {
         await this.qa.load(onProgress);
         const out = await this.qa.run(canary, this.config);
-        const answered = out.diagnostics.length > 0 && out.diagnostics.every((d) => Number.isFinite(d.bestLogit));
+        const answered = out.diagnostics.length > 0 && out.diagnostics.every((d) => Number.isFinite(d.bestLogit) && Number.isFinite(d.nullLogit));
         checks.push(answered
           ? { stage: 'qa', model: models.qa, state: 'verified-unloaded', ms: Math.round(performance.now() - s) }
           : { stage: 'qa', model: models.qa, state: 'failed', ms: Math.round(performance.now() - s), detail: 'Loaded but scored no answer on the sample.' });

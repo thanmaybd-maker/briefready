@@ -148,7 +148,7 @@ export interface BenchDeps {
   now(): number;
   clearModelCache(): Promise<void>;
   /** Model files and the runtime share one Cache Storage bucket. */
-  cacheBytes(): Promise<CacheSizes>;
+  cacheBytes(signal?: AbortSignal): Promise<CacheSizes>;
   device(): BenchResult['device'];
   heap(): BenchResult['memory'];
   sha256(text: string): Promise<string>;
@@ -169,7 +169,7 @@ interface PerformanceMemory {
 export interface StorageEstimateLike { usage?: number; usageDetails?: { caches?: number } }
 
 // Read missing sizes in bounded chunks. Storage estimates can still include a recently deleted cache.
-async function modelSize(response?: Response): Promise<number> {
+async function modelSize(response?: Response, signal?: AbortSignal): Promise<number> {
   if (!response) return 0;
   const known = sizeOf(response.headers);
   if (known || !response.body) return known;
@@ -177,6 +177,10 @@ async function modelSize(response?: Response): Promise<number> {
   let bytes = 0;
   try {
     while (true) {
+      if (signal?.aborted) {
+        await reader.cancel();
+        return 0;
+      }
       const chunk = await reader.read();
       if (chunk.done) return bytes;
       bytes += chunk.value.byteLength;
@@ -229,14 +233,15 @@ export function browserBenchDeps(): BenchDeps {
     clearModelCache: async () => {
       if (typeof caches !== 'undefined') await caches.delete(MODEL_CACHE);
     },
-    cacheBytes: async () => {
+    cacheBytes: async (signal) => {
       if (typeof caches === 'undefined') return { models: null, runtime: 0 };
       if (!(await caches.has(MODEL_CACHE))) return { models: 0, runtime: 0 };
       const cache = await caches.open(MODEL_CACHE);
       const sizes: number[] = [];
       let runtime = 0;
       for (const req of await cache.keys()) {
-        const bytes = await modelSize(await cache.match(req));
+        if (signal?.aborted) throw abortError();
+        const bytes = await modelSize(await cache.match(req), signal);
         if (/\.(?:wasm|mjs)(?:[?#]|$)/i.test(req.url)) runtime += bytes;
         else sizes.push(bytes);
       }
@@ -289,6 +294,22 @@ function abortError(): Error {
   return err;
 }
 
+/** An unresponsive model cannot be relied on to notice cancellation. Unwind to the worker's finally block. */
+async function untilCancelled<T>(task: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return task;
+  let cancel!: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    cancel = () => reject(abortError());
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, { once: true });
+  });
+  try {
+    return await Promise.race([aborted, task]);
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
 /** Plain words for a failure, with the model named when the worker said which one failed. */
 function describe(err: unknown, step: string): string {
   const msg = err instanceof Error ? err.message : String(err);
@@ -299,6 +320,8 @@ function describe(err: unknown, step: string): string {
 /** Runs the device check with the given settings. */
 export async function runBenchmark(settings: BenchSettings, options: BenchOptions = {}, deps: BenchDeps = browserBenchDeps()): Promise<BenchResult> {
   if (!deps.available()) throw new BenchUnavailableError();
+  const { signal } = options;
+  const measureCache = () => untilCancelled(deps.cacheBytes(signal), signal);
   const startedAt = new Date().toISOString();
   let lastStep = 'Starting';
   const step = (label: string, percent: number) => {
@@ -307,19 +330,14 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
     options.onProgress?.(label, percent);
   };
   step('Checking the model cache', 2);
+  // Cache deletion cannot be undone. Finish it before returning ownership to the app.
   if (options.clearCache) await deps.clearModelCache();
-  const cachedBefore = await deps.cacheBytes();
+  if (signal?.aborted) throw abortError();
+  const cachedBefore = await measureCache();
   const profile = deps.profileFor(settings);
   const threads = deps.threadsFor(settings);
   const parallelLoad = settings === 'round3' && profile === 'compact';
-  const client = deps.createClient(profile, threads, parallelLoad);
   const fileBytes = new Map<string, number>();
-  const unsubscribe = client.onProgress((ev) => {
-    if (ev.file && typeof ev.totalBytes === 'number' && ev.totalBytes > 0) {
-      const key = `${ev.modelId ?? ev.stage}:${ev.file}`;
-      fileBytes.set(key, Math.max(fileBytes.get(key) ?? 0, ev.totalBytes));
-    }
-  });
   const download = (after: CacheSizes): BenchResult['download'] => {
     const beforeBytes = cachedBefore.models;
     const afterBytes = after.models;
@@ -333,10 +351,18 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
   let perModelLoadMs: Record<string, number> = {};
   let loadMs: number | undefined;
   const base = { harness: 'r3-device-check-1' as const, build: deps.build, settings, profile, threads, device: deps.device(), startedAt };
+  const client = deps.createClient(profile, threads, parallelLoad);
+  let unsubscribe: (() => void) | undefined;
   try {
+    unsubscribe = client.onProgress((ev) => {
+      if (ev.file && typeof ev.totalBytes === 'number' && ev.totalBytes > 0) {
+        const key = `${ev.modelId ?? ev.stage}:${ev.file}`;
+        fileBytes.set(key, Math.max(fileBytes.get(key) ?? 0, ev.totalBytes));
+      }
+    });
     step('Loading the on-device models', 10);
     const t0 = deps.now();
-    const readiness = await client.warmup(deps.analyze(BENCH_REQUESTS[0]!));
+    const readiness = await untilCancelled(client.warmup(deps.analyze(BENCH_REQUESTS[0]!)), signal);
     loadMs = deps.now() - t0;
     perModelLoadMs = Object.fromEntries((readiness?.checks ?? []).map((c) => [c.model, Math.round(c.ms)]));
     const failed = readiness?.checks.find((c) => c.state === 'failed');
@@ -347,14 +373,14 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
       step(`Running request ${i + 1} of ${BENCH_REQUESTS.length}`, 40 + Math.round((i / BENCH_REQUESTS.length) * 50));
       const review = deps.analyze(BENCH_REQUESTS[i]!);
       const t = deps.now();
-      const out = await client.enhance(review);
+      const out = await untilCancelled(client.enhance(review), signal);
       requestMs.push(Math.round(deps.now() - t));
       outputs.push(signature(out.review));
     }
     step('Measuring', 95);
-    const measured = download(await deps.cacheBytes());
-    const outputHash = await deps.sha256(outputs.join('\n--\n'));
-    options.onProgress?.('Done', 100);
+    const measured = download(await measureCache());
+    const outputHash = await untilCancelled(deps.sha256(outputs.join('\n--\n')), signal);
+    step('Done', 100);
     return {
       ...base,
       download: measured,
@@ -366,8 +392,10 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
       finishedAt: new Date().toISOString(),
     };
   } catch (err) {
+    if (signal?.aborted) throw abortError();
     if (err instanceof Error && err.name === 'AbortError') throw err;
-    const cachedAfter = await deps.cacheBytes().catch(() => ({ models: null, runtime: 0 }));
+    const cachedAfter = await measureCache().catch(() => ({ models: null, runtime: 0 }));
+    if (signal?.aborted) throw abortError();
     return {
       ...base,
       download: { ...download(cachedAfter), fromCache: false },
@@ -380,7 +408,7 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
       finishedAt: new Date().toISOString(),
     };
   } finally {
-    unsubscribe();
+    unsubscribe?.();
     client.dispose();
   }
 }
