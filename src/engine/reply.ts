@@ -9,6 +9,7 @@
  *
  * The AI never creates a Confirmed value here: every finding comes from a rule reading the client's own words.
  */
+import { checkReplyDependencies } from './reply-dependencies';
 import { blankChatNotices } from './chat-notices';
 import { buildReview, hasInvalidConfirmedRelation } from './build';
 import { rebaseDraft } from './draft';
@@ -1270,7 +1271,8 @@ export function applyReply(
     if (ch.kind !== 'unclear') for (const id of ch.supersedes ?? []) if (!supersede.has(id)) supersede.set(id, finding.id);
   }
   const base = review.findings.filter((f) => f.kind !== 'missing').map((f) => (supersede.has(f.id) && !f.supersededBy ? { ...f, supersededBy: supersede.get(f.id)! } : f));
-  const merged = buildReview(review.request, [...base, ...created], review.speakers, review.clauses, review.clauseContexts, conversation.replies);
+  const findings = created.length ? checkReplyDependencies(review, draft, [...base, ...created]) : base;
+  const merged = buildReview(review.request, findings, review.speakers, review.clauses, review.clauseContexts, conversation.replies);
   let next = rebaseDraft(draft, merged);
 
   // Edited fields keep the person's wording unless they chose the client's.
