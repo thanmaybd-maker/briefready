@@ -231,7 +231,7 @@ export function isHandoff(clause: string): boolean {
   const m = NAME_OWNER_RE.exec(t) ?? ROLE_OWNER_RE.exec(t) ?? OBJ_FIRST_OWNER_RE.exec(t) ?? OBJ_FIRST_SELF_OWNER_RE.exec(t);
   if (m?.groups && !/^you\b/i.test(m.groups.actor ?? '')) return true;
   // A list line without a verb: "Floor plan PDFs from us by Monday", "photos from our side by 5 Jan" (A6 a6-006).
-  if (/\bfrom\s+(?:us|me|our\s+(?:side|end|team|office)|my\s+(?:side|end))\s*,?\s+(?:by|on|before|till|until|latest|in|within|next|this|tomorrow|today)\b/i.test(t)) return true;
+  if (/\bfrom\s+(?:us|me|our\s+(?:side|end|team|office)|my\s+(?:side|end))\s*,?\s+(?:by|before|till|until|latest|within|next|this|tomorrow|today|on\s+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*|on\s+\d|in\s+\d)\b/i.test(t)) return true;
   return PASSIVE_SUPPLY_RE.test(t) && (CONTENT_NOUN_RE.test(t) || ASSET_NOUN_RE.test(t));
 }
 
