@@ -107,8 +107,54 @@ function fromBase64Url(encoded: string): string | null {
   }
 }
 
+function clipText(text: string, max: number): string {
+  const clean = cleanLine(text);
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
 export function encodeClientShareHash(payload: ClientSharePayload): string {
-  return `${CLIENT_HASH_PREFIX}${toBase64Url(JSON.stringify(payload))}`;
+  const direct = `${CLIENT_HASH_PREFIX}${toBase64Url(JSON.stringify(payload))}`;
+  if (direct.length <= MAX_HASH_CHARS) return direct;
+
+  const compactItemCaps = [120, 64, 40];
+  for (const itemCap of compactItemCaps) {
+    const candidate: ClientSharePayload = {
+      ...payload,
+      title: clipText(payload.title, 120),
+      launch: payload.launch.map((s) => clipText(s, itemCap)),
+      later: payload.later.map((s) => clipText(s, itemCap)),
+      excluded: payload.excluded.map((s) => clipText(s, itemCap)),
+    };
+    const encoded = `${CLIENT_HASH_PREFIX}${toBase64Url(JSON.stringify(candidate))}`;
+    if (encoded.length <= MAX_HASH_CHARS) return encoded;
+  }
+
+  for (const countCap of [6, 4, 2, 0]) {
+    const candidate: ClientSharePayload = {
+      ...payload,
+      title: clipText(payload.title, 96),
+      launch: payload.launch.slice(0, countCap).map((s) => clipText(s, 48)),
+      later: payload.later.slice(0, countCap).map((s) => clipText(s, 48)),
+      excluded: payload.excluded.slice(0, countCap).map((s) => clipText(s, 48)),
+    };
+    const encoded = `${CLIENT_HASH_PREFIX}${toBase64Url(JSON.stringify(candidate))}`;
+    if (encoded.length <= MAX_HASH_CHARS) return encoded;
+  }
+
+  const trimmedQuestions: ClientSharePayload = {
+    v: 1,
+    scopeId: payload.scopeId,
+    title: clipText(payload.title, 72),
+    launch: [],
+    later: [],
+    excluded: [],
+    questions: payload.questions.map((q) => ({
+      ...q,
+      text: clipText(q.text, 140),
+      options: q.options.slice(0, 6).map((opt) => clipText(opt, 72)),
+    })),
+  };
+  return `${CLIENT_HASH_PREFIX}${toBase64Url(JSON.stringify(trimmedQuestions))}`;
 }
 
 function isStringArray(val: unknown): val is string[] {

@@ -581,6 +581,18 @@ function BriefPage({
                           value={editing.text}
                           autoFocus
                           onChange={(e) => setEditing({ key, text: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.preventDefault();
+                              setEditing(null);
+                              setCustomDraft('');
+                            } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                              e.preventDefault();
+                              dispatch({ type: 'EDIT_FIELD', key, value: editing.text });
+                              setEditing(null);
+                              setCustomDraft('');
+                            }
+                          }}
                         />
                         <div className="field-presets" role="group" aria-label={`Preset choices for ${TITLE[key]}`}>
                           {fieldPresets(key, review.request, excluded).map((preset) => (
@@ -751,8 +763,8 @@ function BriefPage({
                 </span>
               </li>
             ))}
-            {cloudFound.map((a) => (
-              <li key={a.quote} className="spotted">
+            {cloudFound.map((a, idx) => (
+              <li key={`${a.decision}-${a.quote}-${idx}`} className="spotted">
                 <span className="spotted__text">{a.item}</span>
                 <q className="bp-row__quote">{a.quote}</q>
                 <span className="spotted__field">{TITLE[a.decision]}</span>
@@ -816,8 +828,13 @@ function BriefPage({
                         type="button"
                         className="btn btn--link btn--small"
                         onClick={() => {
-                          setCustomDraft('');
-                          setEditing({ key: f.decision, text: draft.fields.find((x) => x.key === f.decision)?.value ?? '' });
+                          if (decided.some((d) => d.key === f.decision)) {
+                            setCustomDraft('');
+                            setEditing({ key: f.decision, text: draft.fields.find((x) => x.key === f.decision)?.value ?? '' });
+                          } else {
+                            dispatch({ type: 'OPEN_EDITOR' });
+                            dispatch({ type: 'JUMP_TO_DECISION', key: f.decision });
+                          }
                         }}
                       >
                         Edit<span className="visually-hidden"> {TITLE[f.decision]}</span>

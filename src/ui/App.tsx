@@ -11,7 +11,7 @@ import { ExportBar } from './ExportBar';
 import { GuidedReview } from './GuidedReview';
 import { clientOptions, decisionChanges } from './changes';
 import { ClientCheckView } from './ClientCheckView';
-import { decodeClientShareHash, type ClientSharePayload } from './clientLink';
+import { CLIENT_HASH_PREFIX, decodeClientShareHash, type ClientSharePayload } from './clientLink';
 import { Findings } from './Findings';
 import { PrintScopeSheet } from './PrintScopeSheet';
 import { ProofLedger } from './ProofLedger';
@@ -113,10 +113,18 @@ export function App() {
   const [clientHashPayload, setClientHashPayload] = useState<ClientSharePayload | null>(() =>
     typeof window !== 'undefined' ? decodeClientShareHash(window.location.hash) : null,
   );
+  const [invalidClientHash, setInvalidClientHash] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    window.location.hash.startsWith(CLIENT_HASH_PREFIX) &&
+    decodeClientShareHash(window.location.hash) === null,
+  );
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onHashChange = () => {
-      setClientHashPayload(decodeClientShareHash(window.location.hash));
+      const h = window.location.hash;
+      const decoded = decodeClientShareHash(h);
+      setClientHashPayload(decoded);
+      setInvalidClientHash(h.startsWith(CLIENT_HASH_PREFIX) && decoded === null);
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -404,13 +412,8 @@ export function App() {
   const handlePreviewClientReply = (replyText: string) => {
     if (!review || !state.draft) return;
     setPendingReplyIsExample(false);
-    const recordedDraft =
-      state.draft.sentOptions && state.draft.sentQuestionIds
-        ? state.draft
-        : recordSentQuestions(state.draft, (q) => clientOptions(q, state.draft!));
-    if (recordedDraft !== state.draft) {
-      dispatch({ type: 'RECORD_SENT_QUESTIONS' });
-    }
+    const recordedDraft = recordSentQuestions(state.draft, (q) => clientOptions(q, state.draft!));
+    dispatch({ type: 'RECORD_SENT_QUESTIONS' });
     const conv = state.conversation ?? { request: review.request, replies: [] };
     const analysis: ReplyAnalysis = getReplyEngine().analyzeReply(conv, review, recordedDraft, replyText);
     dispatch({ type: 'SET_REPLY_ANALYSIS', analysis });
@@ -680,6 +683,33 @@ export function App() {
       </header>
 
       <main id="main-workspace" className="container desk">
+        {invalidClientHash ? (
+          <div className="notice-well notice-well--warn" role="alert">
+            <span>
+              This client confirmation link looks incomplete or corrupted. Ask the freelancer to resend the full link, or use BriefReady below.
+            </span>
+            <div className="notice-well__actions">
+              <button
+                type="button"
+                className="btn btn--quiet"
+                onClick={() => {
+                  setInvalidClientHash(false);
+                  if (typeof window !== 'undefined') {
+                    try {
+                      const url = new URL(window.location.href);
+                      url.hash = '';
+                      window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+                    } catch {
+                      window.location.hash = '';
+                    }
+                  }
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ) : null}
         {state.deviceCheckOpen ? (
           <Suspense fallback={<div className="pane-sheet" role="status">Loading device check…</div>}>
             <DeviceCheckPanel onClose={() => dispatch({ type: 'CLOSE_DEVICE_CHECK' })} />
@@ -1043,6 +1073,7 @@ export function App() {
                       forceOpenSeq={finishOpenSeq}
                       onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                       onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
+                      onRecordSentQuestions={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
                     />
                   )}
                   reviewDetailsSlot={(

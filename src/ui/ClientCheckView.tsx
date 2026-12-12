@@ -62,8 +62,7 @@ export function ClientCheckView({
 
   const handleSendWhatsApp = () => {
     if (!replyText.trim()) return;
-    const waText = `Scope ${payload.scopeId} confirmation:\n${replyText}`;
-    openExternalHandoff(buildWhatsAppUrl(waText).url);
+    openExternalHandoff(buildWhatsAppUrl(replyText).url);
   };
 
   const handleUseInBriefReady = () => {
@@ -107,7 +106,7 @@ export function ClientCheckView({
           <p className="client-check__bucket-title">Launch scope ({payload.launch.length})</p>
           {payload.launch.length > 0 ? (
             <ul>
-              {payload.launch.map((item) => <li key={item}>{item}</li>)}
+              {payload.launch.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>)}
             </ul>
           ) : (
             <p className="client-check__empty">To be confirmed</p>
@@ -117,7 +116,7 @@ export function ClientCheckView({
           <p className="client-check__bucket-title">Later · Phase 2 ({payload.later.length})</p>
           {payload.later.length > 0 ? (
             <ul>
-              {payload.later.map((item) => <li key={item}>{item}</li>)}
+              {payload.later.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>)}
             </ul>
           ) : (
             <p className="client-check__empty">None deferred</p>
@@ -127,7 +126,7 @@ export function ClientCheckView({
           <p className="client-check__bucket-title">Not included ({payload.excluded.length})</p>
           {payload.excluded.length > 0 ? (
             <ul>
-              {payload.excluded.map((item) => <li key={item}>{item}</li>)}
+              {payload.excluded.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>)}
             </ul>
           ) : (
             <p className="client-check__empty">None listed</p>
@@ -150,7 +149,7 @@ export function ClientCheckView({
                       const pressed = current === opt;
                       return (
                         <button
-                          key={opt}
+                          key={`${optIdx}-${opt}`}
                           type="button"
                           className={`client-check__opt${pressed ? ' is-selected' : ''}`}
                           aria-pressed={pressed}
@@ -184,6 +183,13 @@ export function ClientCheckView({
         <p className="client-check__empty">All client questions are already answered.</p>
       )}
 
+      {replyText.trim() ? (
+        <p className="client-check__reply-preview">
+          <strong>Reply ready to send:</strong>{' '}
+          <code>{replyText.replace(/\n/g, ' · ')}</code>
+        </p>
+      ) : null}
+
       <div className="client-check__footer">
         <p className="client-check__count">
           {answeredCount} of {payload.questions.length} answered
@@ -193,6 +199,7 @@ export function ClientCheckView({
             <button
               type="button"
               className="btn btn--primary"
+              disabled={payload.questions.length === 0}
               onClick={handleUseInBriefReady}
             >
               Review &amp; merge reply in BriefReady

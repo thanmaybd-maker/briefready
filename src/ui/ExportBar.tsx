@@ -41,6 +41,7 @@ interface ExportBarProps {
   copyFeedback: CopyFeedback;
   onCopyFeedback: (feedback: CopyFeedback) => void;
   onDismissFeedback: () => void;
+  onRecordSentQuestions?: () => void;
   mode?: 'full' | 'primary' | 'secondary' | 'feedback';
   forceOpenSeq?: number;
 }
@@ -52,6 +53,7 @@ export function ExportBar({
   copyFeedback,
   onCopyFeedback,
   onDismissFeedback,
+  onRecordSentQuestions,
   mode = 'full',
   forceOpenSeq = 0,
 }: ExportBarProps) {
@@ -137,7 +139,10 @@ export function ExportBar({
         type="button"
         className="btn btn--quiet btn--with-icons"
         disabled={isStale}
-        onClick={() => handleCopy('questions', 'Client questions copied', questionsMessage(draft))}
+        onClick={() => {
+          onRecordSentQuestions?.();
+          handleCopy('questions', 'Client questions copied', questionsMessage(draft));
+        }}
       >
         <SwapLabel idle="Copy questions" done="✓ Copied" active={flashKey === 'questions'} iconKind="client" />
       </button>

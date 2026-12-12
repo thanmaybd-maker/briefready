@@ -12,6 +12,12 @@ interface DeviceCheckPanelProps {
   onClose: () => void;
 }
 
+const MODEL_STAGE_LABEL: Record<string, string> = {
+  minilm: 'MiniLM',
+  deberta: 'DeBERTa-v3',
+  roberta: 'RoBERTa-SQuAD2',
+};
+
 const fmtMb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 const fmtSec = (ms: number | undefined) => (ms === undefined ? '—' : `${(ms / 1000).toFixed(1)} s`);
 
@@ -182,7 +188,13 @@ export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
             Measures how fast the on-device AI runs on this device. Uses about 120–250 MB of data the first time. Use Wi-Fi.
           </p>
         </div>
-        <button type="button" className="btn btn--quiet" onClick={onClose}>
+        <button
+          type="button"
+          className="btn btn--quiet"
+          disabled={running}
+          title={running ? 'Use Cancel to stop the check first' : undefined}
+          onClick={onClose}
+        >
           Close
         </button>
       </header>
@@ -281,7 +293,26 @@ export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
               <tr>
                 <th scope="row">Profile &amp; settings</th>
                 <td>
-                  {result.settings} · {result.profile} profile ({result.build})
+                  {result.settings} ·{' '}
+                  {result.profile === 'compact'
+                    ? 'compact profile (mobile-optimised)'
+                    : `${result.profile} profile`}{' '}
+                  ({result.build})
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Threads &amp; isolation</th>
+                <td>
+                  {result.threads !== undefined
+                    ? `${result.threads} ${result.threads === 1 ? 'thread' : 'threads'}`
+                    : 'Not reported'}
+                  {' · '}
+                  Cross-origin isolated:{' '}
+                  {result.device.crossOriginIsolated === undefined
+                    ? 'unknown'
+                    : result.device.crossOriginIsolated
+                      ? 'yes'
+                      : 'no'}
                 </td>
               </tr>
               <tr>
@@ -299,6 +330,16 @@ export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
                   Cold {fmtSec(result.timings.coldLoadMs)} · Warm {fmtSec(result.timings.warmLoadMs)}
                 </td>
               </tr>
+              {Object.keys(result.timings.perModelLoadMs).length > 0 ? (
+                <tr>
+                  <th scope="row">Per-model load</th>
+                  <td>
+                    {Object.entries(result.timings.perModelLoadMs)
+                      .map(([k, v]) => `${MODEL_STAGE_LABEL[k] ?? k} ${fmtSec(v)}`)
+                      .join(' · ')}
+                  </td>
+                </tr>
+              ) : null}
               <tr>
                 <th scope="row">Per-request inference</th>
                 <td>{requestAvg}</td>
@@ -312,9 +353,11 @@ export function DeviceCheckPanel({ onClose }: DeviceCheckPanelProps) {
                 </td>
               </tr>
               <tr>
-                <th scope="row">Device &amp; Chrome</th>
+                <th scope="row">Device &amp; browser</th>
                 <td>
-                  {result.device.deviceMemoryGb !== undefined ? `${result.device.deviceMemoryGb} GB RAM bucket · ` : ''}
+                  {result.device.deviceMemoryGb !== undefined
+                    ? `${result.device.deviceMemoryGb} GB RAM bucket · `
+                    : 'RAM not exposed by browser · '}
                   {result.device.cores ?? '?'} cores · WebGPU {result.device.webgpu ? 'yes' : 'no'} ·{' '}
                   <span className="device-check__ua">{result.device.userAgent}</span>
                 </td>

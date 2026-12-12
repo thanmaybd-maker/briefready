@@ -188,7 +188,11 @@ export function ChangesPage({
     () => buildScopePushbackMessage(draft, review, scopeId, appliedReplies),
     [draft, review, scopeId, appliedReplies],
   );
-  const showBoundaryTools = appliedReplies.length > 0 || laterScopeItems.length > 0 || excludedScopeItems.length > 0;
+  const showBoundaryTools =
+    appliedReplies.length > 0 ||
+    launchScopeItems.length > 0 ||
+    laterScopeItems.length > 0 ||
+    excludedScopeItems.length > 0;
 
   return (
     <section className="step-page pane-sheet" aria-labelledby="changes-heading">
@@ -292,19 +296,19 @@ export function ChangesPage({
           <div className="scope-summary-col scope-summary-col--launch">
             <p className="scope-summary-col__title">Launch v1 ({launchScopeItems.length})</p>
             <ul className="scope-summary-col__list">
-              {launchScopeItems.length ? launchScopeItems.map((item) => <li key={item}>{item}</li>) : <li>To be confirmed</li>}
+              {launchScopeItems.length ? launchScopeItems.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>) : <li>To be confirmed</li>}
             </ul>
           </div>
           <div className="scope-summary-col scope-summary-col--later">
             <p className="scope-summary-col__title">Later · Phase 2 ({laterScopeItems.length})</p>
             <ul className="scope-summary-col__list">
-              {laterScopeItems.length ? laterScopeItems.map((item) => <li key={item}>{item}</li>) : <li>None deferred</li>}
+              {laterScopeItems.length ? laterScopeItems.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>) : <li>None deferred</li>}
             </ul>
           </div>
           <div className="scope-summary-col scope-summary-col--excluded">
             <p className="scope-summary-col__title">Not included ({excludedScopeItems.length})</p>
             <ul className="scope-summary-col__list">
-              {excludedScopeItems.length ? excludedScopeItems.map((item) => <li key={item}>{item}</li>) : <li>None listed</li>}
+              {excludedScopeItems.length ? excludedScopeItems.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>) : <li>None listed</li>}
             </ul>
           </div>
         </div>
@@ -415,13 +419,14 @@ export function AskPage({
 
   const act = (action: CardAction, text?: string) => {
     if (!card || leaving) return;
+    const resolvedKey = card.decision ?? 'features';
     if (action === 'drop') dispatch({ type: 'TOGGLE_QUESTION', id: card.id });
     if (action === 'answer') {
       const value = (text ?? answer).trim();
       if (!value) return;
-      dispatch({ type: 'ANSWER_QUESTION', id: card.id, key: card.decision ?? 'features', answer: value });
+      dispatch({ type: 'ANSWER_QUESTION', id: card.id, key: resolvedKey, answer: value });
     }
-    setLog((l) => [...l, { id: card.id, action, key: card.decision }]);
+    setLog((l) => [...l, { id: card.id, action, key: resolvedKey }]);
     setAnswering(false);
     setAnswer('');
     setCustomOption('');
@@ -466,7 +471,7 @@ export function AskPage({
         (target.tagName === 'TEXTAREA' ||
           target.tagName === 'INPUT' ||
           target.isContentEditable ||
-          (typeof target.closest === 'function' && Boolean(target.closest('[role="dialog"], .device-check'))))
+          (typeof target.closest === 'function' && Boolean(target.closest('[role="dialog"], .device-check, .client-check'))))
       ) {
         return;
       }
@@ -691,7 +696,7 @@ export function AskPage({
             </button>
           </form>
           <p className="ask__foot">
-            {log.length ? <button type="button" className="btn btn--link" onClick={undo}>Undo last</button> : null}
+            {log.length ? <button type="button" className="btn btn--link" disabled={Boolean(leaving)} onClick={undo}>Undo last</button> : null}
             <span className="guided__muted">Tapping a reply saves it as your answer. Questions you keep go to the client.</span>
           </p>
         </>
@@ -810,7 +815,7 @@ export function AskPage({
           {/* The preview scrolls, so keyboard users must be able to reach it (axe scrollable-region-focusable). */}
           <pre className="send__preview" tabIndex={0} role="region" aria-labelledby={previewLabelId}>{message}</pre>
           <p className="ask__foot">
-            {log.length ? <button type="button" className="btn btn--link" onClick={undo}>Undo last</button> : null}
+            {log.length ? <button type="button" className="btn btn--link" disabled={Boolean(leaving)} onClick={undo}>Undo last</button> : null}
             {!showReplyPromptCard ? (
               <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}>
                 Paste client reply

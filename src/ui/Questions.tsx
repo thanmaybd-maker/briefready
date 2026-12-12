@@ -276,7 +276,7 @@ export function Questions({
           value={newQuestion}
           onChange={(e) => setNewQuestion(e.target.value)}
         />
-        <button type="submit" className="btn btn--secondary">
+        <button type="submit" className="btn btn--secondary" disabled={!newQuestion.trim()}>
           Add question
         </button>
       </form>

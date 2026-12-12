@@ -110,6 +110,7 @@ export function ReplyReview({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('.device-check, .saved-briefs')) return;
         e.preventDefault();
         if (mobileDocView) {
           const returnId = `reply-change-${mobileDocView.changeId}`;

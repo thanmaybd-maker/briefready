@@ -1,5 +1,6 @@
 import { laterEntries, META, scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type Review } from '../engine';
 import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
+import { computeScopeId } from './clientLink';
 
 interface PrintScopeSheetProps {
   draft: Draft;
@@ -31,6 +32,15 @@ export function PrintScopeSheet({
   const excludedItems = draft.checklist.filter((c) => c.kind === 'exclusion' && c.text.trim());
   const movedItems = draft.checklist.filter((c) => c.movedByPerson && !c.open && c.kind !== 'exclusion');
   const openQuestions = draft.questions.filter((q) => q.included && q.text.trim());
+  const scopeId = computeScopeId(draft, review);
+  const conflicts = review.findings.filter(
+    (f) =>
+      !f.dismissed &&
+      !f.userConfirmed &&
+      !f.supersededBy &&
+      f.label === 'unclear' &&
+      (f.kind === 'tension' || f.kind === 'conflict'),
+  );
 
   return (
     <section className="print-sheet" aria-label="Printable scope sign-off sheet">
@@ -40,6 +50,7 @@ export function PrintScopeSheet({
           <h1 className="print-sheet__title">{draft.title || 'Project brief'}</h1>
         </div>
         <div className="print-sheet__meta">
+          <span>Scope ID: {scopeId}</span>
           <span>Readiness: {confirmedFields.length} / 12 confirmed</span>
           <span>Still open: {openFields.length}</span>
         </div>
@@ -93,6 +104,20 @@ export function PrintScopeSheet({
           ) : null}
         </section>
       </div>
+
+      {conflicts.length > 0 ? (
+        <section className="print-sheet__section print-sheet__conflicts">
+          <h2>Unresolved Conflicts ({conflicts.length})</h2>
+          <ul className="print-sheet__list">
+            {conflicts.map((f) => (
+              <li key={f.id}>
+                <strong>{META[f.decision].title}:</strong> {f.value}
+                {f.spans.length > 0 ? ` (${f.spans.map((sp) => `“${sp.text}”`).join(' vs ')})` : ''}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {answeredQuestions.length > 0 ? (
         <section className="print-sheet__section">

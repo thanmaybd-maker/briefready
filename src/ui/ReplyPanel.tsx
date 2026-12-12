@@ -17,6 +17,7 @@ export function ReplyPanel({ exampleReply = null, onCheckReply, onCancel }: Repl
     inputRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('.device-check, .saved-briefs')) return;
         e.preventDefault();
         onCancel();
       }

@@ -1,0 +1,336 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  analyze,
+  analyzeReply,
+  createDraft,
+  recordSentQuestions,
+  SAMPLES,
+  type Draft,
+} from '../engine';
+import type { BenchResult } from '../ai/bench';
+import * as handoff from '../utils/handoff';
+import { App } from './App';
+import { clientOptions } from './changes';
+import {
+  buildClientSharePayload,
+  computeScopeId,
+  decodeClientShareHash,
+  encodeClientShareHash,
+  type ClientSharePayload,
+} from './clientLink';
+import { ClientCheckView } from './ClientCheckView';
+import { DeviceCheckPanel } from './DeviceCheckPanel';
+import { ExportBar } from './ExportBar';
+import { GuidedReview } from './GuidedReview';
+import { PrintScopeSheet } from './PrintScopeSheet';
+import { Questions } from './Questions';
+import { ReplyPanel } from './ReplyPanel';
+import { AskPage } from './ReviewSteps';
+import { INITIAL_STATE, appReducer } from './state';
+
+afterEach(() => {
+  cleanup();
+  delete window.__briefReadyBenchRunner;
+  window.location.hash = '';
+  vi.restoreAllMocks();
+});
+
+function sampleBench(overrides: Partial<BenchResult> = {}): BenchResult {
+  return {
+    harness: 'r3-device-check-1',
+    build: 'briefready-production@8537a7688d1d',
+    settings: 'round3',
+    profile: 'compact',
+    threads: 4,
+    device: {
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15',
+      deviceMemoryGb: undefined,
+      cores: 6,
+      webgpu: false,
+      online: true,
+      crossOriginIsolated: true,
+    },
+    download: {
+      modelBytes: 115_800_000,
+      runtimeBytes: 0,
+      cachedModelBytes: 115_800_000,
+      fromCache: false,
+    },
+    timings: {
+      coldLoadMs: 8400,
+      perModelLoadMs: { minilm: 2100, deberta: 4300, roberta: 2000 },
+      requestMs: [290, 310, 340],
+    },
+    memory: {},
+    outputHash: 'fedcba98765432100123456789abcdef',
+    ok: true,
+    lastStep: 'Done',
+    startedAt: '2026-12-13T00:00:00Z',
+    finishedAt: '2026-12-13T00:00:10Z',
+    ...overrides,
+  };
+}
+
+describe('B18 — Final Brutal Critic Audit Hardening (TDD)', () => {
+  it('1. encodeClientShareHash guarantees <= 8000 chars and always decodes even for huge briefs', () => {
+    const hugePayload: ClientSharePayload = {
+      v: 1,
+      scopeId: '#ABCD',
+      title: 'A'.repeat(240),
+      launch: Array.from({ length: 12 }, (_, i) => `Launch feature ${i + 1}: ` + 'detailed scope item '.repeat(35)),
+      later: Array.from({ length: 10 }, (_, i) => `Later phase 2 item ${i + 1}: ` + 'deferred roadmap item '.repeat(35)),
+      excluded: Array.from({ length: 10 }, (_, i) => `Excluded item ${i + 1}: ` + 'strictly out of scope '.repeat(35)),
+      questions: Array.from({ length: 6 }, (_, i) => ({
+        id: `q-${i + 1}`,
+        decision: 'features',
+        text: `Question ${i + 1}: please clarify scope?`,
+        options: ['Option alpha', 'Option beta', 'Option gamma'],
+      })),
+    };
+
+    const hash = encodeClientShareHash(hugePayload);
+    expect(hash.length).toBeLessThanOrEqual(8_000);
+    const decoded = decodeClientShareHash(hash);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.scopeId).toBe('#ABCD');
+    expect(decoded!.questions.length).toBe(6);
+  });
+
+  it('2. ClientCheckView WhatsApp send produces clean reply text that analyzeReply parses with 0 unmatched lines', async () => {
+    const user = userEvent.setup();
+    const openSpy = vi.spyOn(handoff, 'openExternalHandoff').mockImplementation(() => true);
+    const req = SAMPLES.find((s) => s.id === 'chat')!.text;
+    const review = analyze(req);
+    const initialDraft = createDraft(review);
+    const recordedDraft = recordSentQuestions(initialDraft, (q) => clientOptions(q, initialDraft));
+    const payload = buildClientSharePayload(recordedDraft, review);
+
+    render(<ClientCheckView mode="standalone" payload={payload} />);
+    const firstOpt = screen.getAllByRole('button', { pressed: false }).find((b) =>
+      b.classList.contains('client-check__opt'),
+    )!;
+    await user.click(firstOpt);
+
+    // Preview of reply text should be visible before copying/sending
+    expect(screen.getByText(/Reply ready to send/i)).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /Send on WhatsApp/i }));
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    const url = new URL(openSpy.mock.calls[0]![0]);
+    const sentText = url.searchParams.get('text') ?? '';
+
+    const analysis = analyzeReply({ request: req, replies: [] }, review, recordedDraft, sentText);
+    expect(analysis.unmatched).toHaveLength(0);
+    expect(analysis.changes.some((c) => c.kind === 'answers' || c.kind === 'resolves')).toBe(true);
+  });
+
+  it('3. ClientCheckView disables Review & merge button when there are 0 open questions', () => {
+    const emptyQPayload: ClientSharePayload = {
+      v: 1,
+      scopeId: '#1234',
+      title: 'Settled site',
+      launch: ['5-page site'],
+      later: [],
+      excluded: [],
+      questions: [],
+    };
+    const onUse = vi.fn();
+    render(<ClientCheckView mode="preview" payload={emptyQPayload} onUseReplyInApp={onUse} />);
+    const mergeBtn = screen.getByRole('button', { name: /Review & merge reply in BriefReady/i }) as HTMLButtonElement;
+    expect(mergeBtn.disabled).toBe(true);
+  });
+
+  it('4. App surfaces a clear warning banner when opened with a corrupted/truncated #client= link', () => {
+    window.location.hash = '#client=CORRUPTED_TRUNCATED_LINK!!!';
+    render(<App />);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toMatch(/incomplete|corrupted/i);
+  });
+
+  it('5. DeviceCheckPanel shows threads, cross-origin isolation, per-model timings, iPhone RAM note, and disables Close while running', async () => {
+    const user = userEvent.setup();
+    let resolveRun!: (r: BenchResult) => void;
+    window.__briefReadyBenchRunner = vi.fn(
+      () => new Promise<BenchResult>((resolve) => { resolveRun = resolve; }),
+    );
+    const onClose = vi.fn();
+
+    render(<DeviceCheckPanel onClose={onClose} />);
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+
+    const closeBtn = screen.getByRole('button', { name: 'Close' }) as HTMLButtonElement;
+    expect(closeBtn.disabled).toBe(true);
+
+    resolveRun(sampleBench());
+    await waitFor(() => expect(screen.getByText('Device check complete.')).toBeTruthy());
+
+    expect(closeBtn.disabled).toBe(false);
+    expect(screen.getByText(/Threads & isolation/i)).toBeTruthy();
+    expect(screen.getByText(/4 threads/i)).toBeTruthy();
+    expect(screen.getByText(/Cross-origin isolated: yes/i)).toBeTruthy();
+    expect(screen.getByText(/MiniLM 2\.1 s/i)).toBeTruthy();
+    expect(screen.getByText(/DeBERTa-v3 4\.3 s/i)).toBeTruthy();
+    expect(screen.getByText(/RAM not exposed by browser/i)).toBeTruthy();
+    expect(screen.getByText(/Device & browser/i)).toBeTruthy();
+  });
+
+  it('6. AskPage Undo reverts answered custom questions (decision === null) saved to features', async () => {
+    const user = userEvent.setup();
+    const review = analyze('Build a 5-page website. Budget ₹40,000. Launch by 30 Jan. WordPress. Client writes copy. Client has photos. Hosting on client account. Mobile fast. No blog. No integrations.');
+    let draft = createDraft(review);
+    draft = {
+      ...draft,
+      questions: [
+        {
+          id: 'q-custom-1',
+          decision: null,
+          text: 'Do you need GST invoice format?',
+          original: 'Do you need GST invoice format?',
+          included: true,
+          edited: false,
+          added: true,
+          tier: null,
+        },
+      ],
+    };
+
+    const dispatch = vi.fn();
+    render(<AskPage draft={draft} review={review} dispatch={dispatch} />);
+    await user.type(screen.getByPlaceholderText(/Custom option or answer/i), 'Yes, GST invoice needed');
+    await user.click(screen.getByRole('button', { name: /Use as answer/i }));
+
+    await waitFor(() => {
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'ANSWER_QUESTION',
+        id: 'q-custom-1',
+        key: 'features',
+        answer: 'Yes, GST invoice needed',
+      });
+    });
+
+    await screen.findByRole('heading', { name: /Ready to send/i });
+    const undoBtn = await screen.findByRole('button', { name: /Undo last/i });
+    await user.click(undoBtn);
+    expect(dispatch).toHaveBeenCalledWith({ type: 'UNDO_DECISION', key: 'features' });
+  });
+
+  it('7. BriefPage conflict Edit opens full editor when the conflicting decision has no open question and no settled value', async () => {
+    const user = userEvent.setup();
+    const req = 'Need a website where customers see their past orders. No user login or accounts.';
+    const review = analyze(req);
+    let draft: Draft = createDraft(review);
+    draft = {
+      ...draft,
+      questions: draft.questions.map((q) => ({ ...q, included: false })),
+      fields: draft.fields.map((f) => ({ ...f, value: null })),
+      checklist: [],
+    };
+    const dispatch = vi.fn();
+
+    render(
+      <GuidedReview
+        view="review"
+        review={review}
+        draft={draft}
+        guide={null}
+        reviewSeq={1}
+        dispatch={dispatch}
+        localAi={{ phase: 'done', progress: null, settledFor: req }}
+        settled={true}
+        onEditRequest={vi.fn()}
+      />,
+    );
+
+    const conflictsSection = screen.getByRole('heading', { name: /Conflicts to resolve/i }).closest('section')!;
+    const editBtn = within(conflictsSection).getByRole('button', { name: /Edit/i });
+    await user.click(editBtn);
+
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'OPEN_EDITOR' }));
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'JUMP_TO_DECISION' }));
+  });
+
+  it('8. ExportBar Copy questions calls onRecordSentQuestions so 1A/2B replies resolve even when copied from More export options', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    });
+    const review = analyze('Build a bakery website in Pune.');
+    const draft = createDraft(review);
+    const onRecord = vi.fn();
+
+    render(
+      <ExportBar
+        mode="full"
+        draft={draft}
+        review={review}
+        isStale={false}
+        copyFeedback={{ kind: 'idle', targetLabel: '', manualText: '' }}
+        onCopyFeedback={vi.fn()}
+        onDismissFeedback={vi.fn()}
+        onRecordSentQuestions={onRecord}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Copy questions/i }));
+    expect(onRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('9. PrintScopeSheet displays Scope ID matching computeScopeId and lists active Unresolved Conflicts', () => {
+    const req = 'Need a website where customers see their past orders. No user login or accounts.';
+    const review = analyze(req);
+    const draft = createDraft(review);
+    const expectedId = computeScopeId(draft, review);
+
+    render(<PrintScopeSheet draft={draft} review={review} appliedReplies={[]} />);
+    expect(screen.getByText(new RegExp(expectedId))).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Unresolved Conflicts/i })).toBeTruthy();
+  });
+
+  it('10. Questions Add button is disabled when empty, and ReplyPanel ignores Escape while DeviceCheck overlay is open', () => {
+    const review = analyze('Build a website.');
+    const draft = createDraft(review);
+    render(
+      <Questions
+        draft={draft}
+        review={review}
+        isStale={false}
+        onEditQuestion={vi.fn()}
+        onToggleQuestion={vi.fn()}
+        onAddQuestion={vi.fn()}
+        onRemoveQuestion={vi.fn()}
+        onMoveQuestion={vi.fn()}
+        onCopyFeedback={vi.fn()}
+      />,
+    );
+    const addBtn = screen.getByRole('button', { name: 'Add question' }) as HTMLButtonElement;
+    expect(addBtn.disabled).toBe(true);
+
+    cleanup();
+    const onCancelReply = vi.fn();
+    render(
+      <div>
+        <div className="device-check" role="region">Device check open</div>
+        <ReplyPanel onCheckReply={vi.fn()} onCancel={onCancelReply} />
+      </div>,
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancelReply).not.toHaveBeenCalled();
+  });
+
+  it('11. Second client preview after Reply 1 re-records current open questions instead of reusing stale sentOptions', () => {
+    const req = SAMPLES.find((s) => s.id === 'chat')!.text;
+    let state = appReducer(INITIAL_STATE, { type: 'LOAD_SAMPLE', text: req });
+    state = appReducer(state, { type: 'RECORD_SENT_QUESTIONS' });
+    const firstSentIds = [...(state.draft?.sentQuestionIds ?? [])];
+    expect(firstSentIds.length).toBeGreaterThanOrEqual(2);
+
+    state = appReducer(state, { type: 'TOGGLE_QUESTION', id: firstSentIds[0]! });
+    state = appReducer(state, { type: 'RECORD_SENT_QUESTIONS' });
+    expect(state.draft?.sentQuestionIds?.[0]).not.toBe(firstSentIds[0]);
+  });
+});
