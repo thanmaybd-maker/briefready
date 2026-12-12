@@ -1,0 +1,267 @@
+[
+ {
+  "id": "a7-001",
+  "type": "conflict",
+  "text": "Dear team,\n\nWe are relaunching our gym and need a new weekly class timetable page for the website. Please publish the new class timetable on the website by 10 January, as our membership drive starts then. Each class slot will show the trainer's name and photo, plus a Book button. The trainer rosters get finalised only on 20 January after the contract renewals. Kindly confirm the plan.\n\nRegards,\nSunita Rao",
+  "mustFlagConflict": [
+   [
+    "publish the new class timetable on the website by 10 January",
+    "The trainer rosters get finalised only on 20 January"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {},
+  "notes": "The timetable needs the trainer names, but rosters are final ten days after the publish date."
+ },
+ {
+  "id": "a7-002",
+  "type": "clean",
+  "text": "[10:42] Meera Nair: Hi, need my photography portfolio site live by 20 Jan.\n[10:43] Meera Nair: Photos from the Goa shoot will be with you on 5 Jan, all edited.\n[10:45] Arjun (dev): Cool, that gives 15 days for build. Will send wireframes tmrw.\n[10:46] Meera Nair: Perfect, thanks!",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "portfolio site live by 20 Jan",
+   "Photos from the Goa shoot will be with you on 5 Jan"
+  ],
+  "expectedDecision": {},
+  "notes": "Photos arrive 5 Jan, well before the 20 Jan go-live, so the input exists in time."
+ },
+ {
+  "id": "a7-003",
+  "type": "clean",
+  "text": "Need 500 menu cards printed for the bakery, ₹12 each. Total budget is ₹8,000 including GST. Design files are ready, will mail Friday.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "500 menu cards printed for the bakery, ₹12 each",
+   "Total budget is ₹8,000 including GST"
+  ],
+  "expectedDecision": {},
+  "notes": "500 x 12 = 6,000; even with 18% GST (7,080) it stays under 8,000."
+ },
+ {
+  "id": "a7-004",
+  "type": "conflict",
+  "text": "Hi, we run a small organic farm near Mysuru and want a produce catalogue PDF for restaurants. Please use our own photos of every vegetable on each product page, taki chefs ko exact quality dikhe. Prices will be listed per kilo, updated weekly by my son, and we will recieve orders by phone only. Sach bolun toh, we have no photos of any produce, the old phone with the farm pictures got stolen last month. Need the draft in 10 days.",
+  "mustFlagConflict": [
+   [
+    "use our own photos of every vegetable on each product page",
+    "we have no photos of any produce"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {},
+  "notes": "Client wants own photos on every page but says no produce photos exist."
+ },
+ {
+  "id": "a7-005",
+  "type": "conflict",
+  "text": "Dr. Kulkarni: Hello, we want a small app for our dental clinic. Main thing is automatic reminders. The app should send appointment reminders on WhatsApp to every patient in our records, 24 hours before the slot.\nDr. Kulkarni: Also a simple form for new patients and a page for treatment prices.\nReceptionist Divya: Sir, just to add, none of our patients have opted in to WhatsApp messages, we only took phone numbers for calls.\nDr. Kulkarni: Yes yes, that is how it has been.",
+  "mustFlagConflict": [
+   [
+    "send appointment reminders on WhatsApp to every patient in our records",
+    "none of our patients have opted in to WhatsApp messages"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {},
+  "notes": "Reminders go to all patients on WhatsApp, but no patient has consented to WhatsApp messaging."
+ },
+ {
+  "id": "a7-006",
+  "type": "clean",
+  "text": "We are building a wedding website for my sister's wedding on 6 March. Please add a gallery of guest photos from the sangeet rehearsal on 20 Feb. All the guests signed the photo consent form at the entrance, and the planner has the signed copies. Also add a map and RSVP form. Budget ₹25,000, I can pay half upfront.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "All the guests signed the photo consent form at the entrance",
+   "gallery of guest photos from the sangeet rehearsal on 20 Feb"
+  ],
+  "expectedDecision": {},
+  "notes": "Consent for photo use is given and documented; photos are taken before the 6 March launch use."
+ },
+ {
+  "id": "a7-007",
+  "type": "clean",
+  "text": "Need an app for our coaching institute. No push notifications please, parents find them annoying. Notices go on an in-app board and a weekly email summary every Sunday. Andriod only for now.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "No push notifications please, parents find them annoying",
+   "a weekly email summary every Sunday"
+  ],
+  "expectedDecision": {},
+  "notes": "The ban is on push notifications only; an in-app board and email digest are different channels."
+ },
+ {
+  "id": "a7-008",
+  "type": "clean",
+  "text": "hi! our yoga studio is closed on Sundays. want online booking page where people can book classes anytime, even at midnight, for Monday to Saturday sessions. Payments in ₹ through Razorpay. also a waitlist if class is full (cap 15 per class).",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "our yoga studio is closed on Sundays",
+   "people can book classes anytime, even at midnight"
+  ],
+  "expectedDecision": {},
+  "notes": "Booking page availability is independent of studio opening days; sessions are Mon-Sat only."
+ },
+ {
+  "id": "a7-009",
+  "type": "conflict",
+  "text": "Subject: Badge printing for TechSummit\n\nWe are expecting delegates from all over, so we need 1,200 badges printed with names and QR codes. Paper stock should be 300 GSM with lanyard slots. Printer's quote came in at ₹55 per badge, which seems fine to me. The finance team has said do not go above ₹60,000 for the whole run. Proofs by 3 February please.",
+  "mustFlagConflict": [
+   [
+    "we need 1,200 badges printed with names and QR codes",
+    "do not go above ₹60,000 for the whole run"
+   ]
+  ],
+  "mustNotFlag": [
+   "Paper stock should be 300 GSM with lanyard slots"
+  ],
+  "expectedDecision": {},
+  "notes": "1,200 x ₹55 = ₹66,000, which exceeds the ₹60,000 cap."
+ },
+ {
+  "id": "a7-010",
+  "type": "conflict",
+  "text": "Farhan (GM): We need a booking widget for our hotel wensite. Guests should see live room availability, updated in real time, and be able to book straight away.\nFarhan (GM): Payments via Razorpay, rates in ₹.\nVikram (IT): Our PMS software is old. It only exports a CSV file once each night, there's no API or anything.\nFarhan (GM): Okay, but the widget plan stays same.",
+  "mustFlagConflict": [
+   [
+    "live room availability, updated in real time",
+    "only exports a CSV file once each night"
+   ]
+  ],
+  "mustNotFlag": [
+   "Payments via Razorpay, rates in ₹"
+  ],
+  "expectedDecision": {},
+  "notes": "Real-time availability cannot come from a system that only exports nightly with no API."
+ },
+ {
+  "id": "a7-011",
+  "type": "clean",
+  "text": "- Annual report PDF, max 24 pages in total\n- Three sections of 6 pages each (programmes, impact, stories)\n- 4 pages for audited financials, 2 pages for cover and credits\n- Photos will be supplied by our field team by 15/01/2027\n- Final text freeze: 22 January 2027",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "max 24 pages in total",
+   "Three sections of 6 pages each",
+   "4 pages for audited financials, 2 pages for cover and credits"
+  ],
+  "expectedDecision": {},
+  "notes": "18 + 4 + 2 = 24 pages exactly; photos arrive before the text freeze."
+ },
+ {
+  "id": "a7-012",
+  "type": "conflict",
+  "text": "Respected Sir/Madam,\n\nOur school's Annual Day is on 14/12/2026 at the auditorium, and we want a highlights video of about 4 minutes. Please deliver the final highlights video by 5 December so we can show it to the trustees. The video should include the dance items, the chief guest speech and the prize distribution. Our staff will hand over the recorded footage only after the event, since the cameras belong to the parents' committee.\n\nThanking you,\nMrs. Lakshmi, Principal's Office",
+  "mustFlagConflict": [
+   [
+    "deliver the final highlights video by 5 December",
+    "hand over the recorded footage only after the event"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {},
+  "notes": "Video is due 5 Dec but the event is 14 Dec and footage arrives only afterwards."
+ },
+ {
+  "id": "a7-013",
+  "type": "clean",
+  "text": "Dear Sir,\n\nWe need a 5-page website for our veterinary clinic: home, services, doctors, fees and contact. Please do not store any pet medical records on the website, our clinic software already handles that. The appointment form should collect only name, phone and preferred time. We have professional photos of the clinic and doctors, taken in November, which we will email this week.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "do not store any pet medical records on the website",
+   "collect only name, phone and preferred time"
+  ],
+  "expectedDecision": {},
+  "notes": "The no-records rule does not affect the minimal appointment form; photos already exist."
+ },
+ {
+  "id": "a7-014",
+  "type": "conflict",
+  "text": "Project: Grandma's Recipes e-book\n- Keep the whole e-book within 40 pages so it opens fast on phones\n- We want 60 recipes, each with a full-page photo and a full-page method\n- Cover and contents pages we will design ourselves\n- Language: English with Kannada titles",
+  "mustFlagConflict": [
+   [
+    "Keep the whole e-book within 40 pages",
+    "60 recipes, each with a full-page photo and a full-page method"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {},
+  "notes": "60 recipes x 2 full pages = 120 pages, far over the 40-page cap."
+ },
+ {
+  "id": "a7-015",
+  "type": "clean",
+  "text": "We're a restaurant group with 6 outlets and want a cloud dashboard for daily takings. Hosting quote is $4 per outlet per month, which is okay for us. Our monthly budget for hosting is $50 max. Rest of the build as per the attached scope, delivery by end of Feburary.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "Hosting quote is $4 per outlet per month",
+   "monthly budget for hosting is $50 max"
+  ],
+  "expectedDecision": {},
+  "notes": "6 x $4 = $24 per month, within the $50 hosting budget."
+ },
+ {
+  "id": "a7-016",
+  "type": "conflict",
+  "text": "Dear Studio,\n\nWe are a mid-sized law firm and want a quarterly newsletter template, designed in A4 and email versions. The lead feature should carry a chart of enquiry numbers for the last six months, month by month. Partners will also want a short Q&A column and a 'meet the team' box. Our practice manager notes that we only began logging enquiries in December, in the new CRM. Please share a sample layout by Friday.\n\nRegards,\nAdv. Prakash Hegde",
+  "mustFlagConflict": [
+   [
+    "a chart of enquiry numbers for the last six months",
+    "we only began logging enquiries in December"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {},
+  "notes": "Six months of monthly enquiry data requested but logging started only this December."
+ },
+ {
+  "id": "a7-017",
+  "type": "clean",
+  "text": "Bhaiya, travel brochure banwana hai for our Kerala tour packages, 12 pages, print ready PDF. Hotel photos hum dedenge by Monday 14th Dec, uske baad aap layout start kar sakte ho. Final brochure chahiye by 28 Dec, before the New Year rush. Prices stay in ₹ per person.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "Hotel photos hum dedenge by Monday 14th Dec",
+   "Final brochure chahiye by 28 Dec"
+  ],
+  "expectedDecision": {},
+  "notes": "Photos arrive 14 Dec, layout follows, final due 28 Dec; order is consistent."
+ },
+ {
+  "id": "a7-018",
+  "type": "clean",
+  "text": "Hi, our college alumni association wants to send the December newsletter to all members in the database, about 3,400 people. Everyone on that list ticked the 'email updates' box when they registered online, and the roughly 120 people who unsubscribed are already removed. Please design the template and set up the send through Mailchimp. Goal: send on 20 December.",
+  "mustFlagConflict": [],
+  "mustNotFlag": [
+   "Everyone on that list ticked the 'email updates' box when they registered online",
+   "the roughly 120 people who unsubscribed are already removed"
+  ],
+  "expectedDecision": {},
+  "notes": "Consent for email updates exists and opt-outs are already excluded."
+ },
+ {
+  "id": "a7-019",
+  "type": "conflict",
+  "text": "Hello,\n\nWe are a small charity running a school-meals programme and need a donation page with UPI and card options, plus a thank-you email. Please connect the donation page to our domain and set the DNS records yourself, so it goes live under our own name. A $2,000 fixed fee is what we have kept aside. The domain login is held by our trustee and cannot be shared with any outside vendor. Do let us know what else you need from our side.",
+  "mustFlagConflict": [
+   [
+    "connect the donation page to our domain and set the DNS records yourself",
+    "login is held by our trustee and cannot be shared with any outside vendor"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {},
+  "notes": "The vendor must edit DNS, but the only login for the domain cannot be shared with outsiders."
+ },
+ {
+  "id": "a7-020",
+  "type": "conflict",
+  "text": "We run 4 clothing stores and need a sales dashboard fed from the POS in each store. The POS vendor says the install has to be done on site by our own IT person. Plan is to install the connector on the POS server on Friday 18 December, so the dashboard is ready for the new-year sale. Ravi, our only IT person, is in the office Monday to Wednesday only. Dashboard to show daily sales by category and by store.",
+  "mustFlagConflict": [
+   [
+    "install the connector on the POS server on Friday 18 December",
+    "Ravi, our only IT person, is in the office Monday to Wednesday only"
+   ]
+  ],
+  "mustNotFlag": [],
+  "expectedDecision": {},
+  "notes": "The install is planned for a Friday, but the only person who can do it is not in the office on Fridays."
+ }
+]
