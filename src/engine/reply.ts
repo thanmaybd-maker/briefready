@@ -1290,6 +1290,8 @@ export function applyReply(
   // Questions the reply answered leave the message; a person-written one is switched off, not deleted.
   const answeredIds = new Set(applied.filter((a) => a.change.kind !== 'unclear' && a.change.answersQuestionId).map((a) => a.change.answersQuestionId!));
   const questions = next.questions.map((q) => (answeredIds.has(q.id) && q.added ? { ...q, included: false } : q));
-  next = { ...next, fields, questions };
+  // Only a grounded, accepted reply can close a sent question. Edits or removal alone are inconclusive.
+  const sentQuestions = next.sentQuestions?.map(q => answeredIds.has(q.id) ? { ...q, answered: true } : q);
+  next = { ...next, fields, questions, sentQuestions };
   return { conversation, review: merged, draft: next };
 }

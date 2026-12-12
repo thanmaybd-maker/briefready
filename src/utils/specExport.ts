@@ -1,3 +1,4 @@
+import { exportQuestions } from '../engine/export';
 import { laterEntries, scopeOf, TO_BE_CONFIRMED, type DecisionKey, type Draft, type Review } from '../engine';
 
 function singleLine(text: string): string {
@@ -87,12 +88,9 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   } else {
     lines.push(`- Open fields: ${openFields.map((f) => singleLine(f.title)).join(', ')}`);
   }
-  const activeQuestions = draft.questions.filter((q) => q.included && q.text.trim());
-  if (activeQuestions.length > 0) {
-    lines.push('');
-    lines.push('### Client Questions Still Pending');
-    activeQuestions.forEach((q, idx) => lines.push(`${idx + 1}. ${singleLine(q.text)}`));
-  }
+  const { sent, pending } = exportQuestions(draft, true);
+  if (pending.length) lines.push('', '### Client Questions Still Pending', ...pending);
+  if (sent.length) lines.push('', '## Last Client Questions', '', ...sent);
   lines.push('');
   lines.push('## Original Client Request (Reference Only)');
   lines.push(safeFence(review.request));

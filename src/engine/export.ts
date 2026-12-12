@@ -5,6 +5,7 @@
  */
 import type { Draft, DraftField, Review } from './types';
 import { TO_BE_CONFIRMED } from './types';
+import { sentQuestionRows } from './draft';
 import { laterEntries, scopeOf, type LaterEntry } from './phase';
 
 const LABEL: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclear', missing: 'Missing' };
@@ -72,6 +73,28 @@ function laterGroups(draft: Draft, entries: LaterEntry[]): { title: string; valu
   }));
 }
 
+/** Keep the last message’s numbering distinct from newly drafted follow-ups. */
+export function exportQuestions(draft: Draft, markdown: boolean): { sent: string[]; pending: string[] } {
+  const clean = markdown ? escapeMdInline : singleLine;
+  const rows = sentQuestionRows(draft);
+  const sent = rows.map(q => `${draft.sentQuestionIds!.indexOf(q.id) + 1}. ${q.answered ? 'Answered' : 'Still open'} — ${clean(q.text)}`);
+  const pending = draft.questions
+    .filter(q => q.included && q.text.trim() && !rows.some(row => row.id === q.id && row.text === q.text))
+    .map((q, i) => `${i + 1}. ${clean(q.text)}`);
+  return { sent, pending };
+}
+
+function briefQuestions(draft: Draft, markdown: boolean): string[] {
+  const { sent, pending } = exportQuestions(draft, markdown);
+  const heading = (title: string) => markdown ? [`## ${title}`, ''] : [title.toUpperCase()];
+  const lines = sent.length ? [...heading('Last client questions'), ...sent] : [];
+  if (pending.length || !sent.length) {
+    if (sent.length) lines.push('');
+    lines.push(...heading('Questions for the client'), ...pending);
+  }
+  return lines;
+}
+
 export function briefMarkdown(draft: Draft, review: Review): string {
   const lines: string[] = [];
   lines.push(`# ${escapeMdInline(draft.title)}`, '');
@@ -89,8 +112,7 @@ export function briefMarkdown(draft: Draft, review: Review): string {
     lines.push('', '### Later (phase 2)', '');
     for (const g of laterGroups(draft, later)) lines.push(`- **${escapeMdInline(g.title)}:** ${g.values.map(escapeMdInline).join('; ')}`);
   }
-  lines.push('', checklistBody(draft, later, false), '', '## Questions for the client', '');
-  draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${escapeMdInline(q.text)}`));
+  lines.push('', checklistBody(draft, later, false), '', ...briefQuestions(draft, true));
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
 
@@ -144,8 +166,7 @@ export function briefPlainText(draft: Draft, review: Review): string {
     lines.push('', 'LATER (PHASE 2)');
     for (const g of laterGroups(draft, later)) lines.push(`${g.title}: ${g.values.map(singleLine).join('; ')}`);
   }
-  lines.push('', plainChecklist(draft, later, false), '', 'QUESTIONS FOR THE CLIENT');
-  draft.questions.filter((q) => q.included && q.text.trim()).forEach((q, i) => lines.push(`${i + 1}. ${singleLine(q.text)}`));
+  lines.push('', plainChecklist(draft, later, false), '', ...briefQuestions(draft, false));
   return lines.join('\n').trim() + '\n';
 }
 

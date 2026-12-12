@@ -282,6 +282,18 @@ export function moveQuestion(d: Draft, id: string, delta: -1 | 1): Draft {
   return { ...d, questions: qs };
 }
 
+/** Keep recorded wording after edits. For older saves, recover only questions we can still identify. */
+export function sentQuestionRows(d: Draft): NonNullable<Draft['sentQuestions']> {
+  if (!Array.isArray(d.sentQuestionIds)) return [];
+  const saved = Array.isArray(d.sentQuestions) ? d.sentQuestions : [];
+  return d.sentQuestionIds.flatMap(id => {
+    const row = saved.find(q => q?.id === id && typeof q.text === 'string' && typeof q.answered === 'boolean');
+    if (row) return [row];
+    const known = d.questions.find(q => q.id === id) ?? d.reserve?.find(q => q.id === id);
+    return known?.text.trim() ? [{ id, text: known.text, answered: false }] : [];
+  });
+}
+
 /**
  * Re-derives the draft from a changed Review (after confirm or dismiss) and keeps
  * everything the user did: edited fields, edited/added/ticked checklist items,
@@ -322,8 +334,10 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original, ...(old.customOptions?.length ? { customOptions: old.customOptions } : {}) });
   }
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
-  // Question numbers and their letter choices describe one message. Carry both through a recheck.
-  const sent = prev.sentQuestionIds ? { sentQuestionIds: prev.sentQuestionIds, sentOptions: prev.sentOptions } : {};
+  // The message survives a recheck even when a resolved question leaves the active list.
+  const sent = prev.sentQuestionIds
+    ? { sentQuestionIds: prev.sentQuestionIds, sentOptions: prev.sentOptions, sentQuestions: sentQuestionRows(prev) }
+    : {};
   return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent });
 }
 
@@ -342,7 +356,8 @@ export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => 
     const options = optionsOf ? optionsOf(q) : [...presetReplies(q), ...(q.customOptions ?? [])];
     sentOptions[q.id] = options.map((o) => o.trim()).filter(Boolean);
   }
-  return { ...d, sentQuestionIds: ids, sentOptions };
+  const sentQuestions = sent.map(({ id, text }) => ({ id, text, answered: false }));
+  return { ...d, sentQuestionIds: ids, sentOptions, sentQuestions };
 }
 
 /** Round 3: moves a checklist item between the launch scope and Later (phase 2). Re-checks keep the move. */

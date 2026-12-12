@@ -317,6 +317,8 @@ export interface Draft {
    * A numbered reply ("2. 40k") is matched against this list. Set by recordSentQuestions.
    */
   sentQuestionIds?: string[];
+  /** Wording at the last message and the client answers actually applied to it. Optional for older drafts. */
+  sentQuestions?: { id: string; text: string; answered: boolean }[];
   /**
    * Round 3: the lettered replies each sent question showed (A, B, C...), exactly as copied, keyed by question id.
    * A reply such as "1A, 2C" is read against this list. Set by recordSentQuestions using the supplied choices or built-in presets.
