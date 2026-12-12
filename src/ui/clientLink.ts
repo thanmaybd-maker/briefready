@@ -1,7 +1,8 @@
 import {
   laterEntries,
+  META,
+  recordSentQuestions,
   scopeOf,
-  TO_BE_CONFIRMED,
   type DecisionKey,
   type Draft,
   type Review,
@@ -11,7 +12,6 @@ import { clientOptions, openQuestions } from './changes';
 
 export const CLIENT_HASH_PREFIX = '#client=';
 const MAX_HASH_CHARS = 8_000;
-const WHATSAPP_SAFE_HASH_CHARS = 1_450;
 const MAX_DECOMPRESSED_BYTES = 32_768;
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
@@ -36,41 +36,23 @@ function cleanLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-/** Deterministic 4-hex scope fingerprint over confirmed Launch, Later, and Excluded items. */
-export function computeScopeId(draft: Draft, review: Review): string {
-  const launch = draft.fields
-    .filter((f) => f.value && f.value.trim() && f.value.trim() !== TO_BE_CONFIRMED)
-    .map((f) => `${f.key}:${cleanLine(f.value!)}`);
-  const later = laterEntries(draft, review).map((l) => `${l.key}:${cleanLine(l.value)}`);
-  const excluded = draft.checklist
-    .filter((c) => c.kind === 'exclusion' && c.text.trim())
-    .map((c) => cleanLine(c.text));
-  const raw = JSON.stringify({ launch, later, excluded });
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < raw.length; i++) {
-    hash ^= raw.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return `#${((hash >>> 0) & 0xffff).toString(16).toUpperCase().padStart(4, '0')}`;
+/** Use the same ordered choices and scope snapshot as the saved sent message. */
+export function computeScopeId(draft: Draft, _review: Review): string {
+  return recordSentQuestions(draft, q => clientOptions(q, draft)).sentScopeId!;
 }
 
 /** Builds a compact, PII-minimal client confirmation snapshot strictly from confirmed draft + open questions. */
 export function buildClientSharePayload(draft: Draft, review: Review): ClientSharePayload {
-  const launchItems = draft.checklist
+  // An empty launch list is meaningful. Falling back to all brief fields can reintroduce
+  // deferred work and disclose unrelated internal notes or pricing.
+  const launch = draft.checklist
     .filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch' && c.text.trim())
     .map((c) => cleanLine(c.text));
-  const settledFields = draft.fields
-    .filter((f) => f.key !== 'exclusions' && f.value && f.value.trim() && f.value.trim() !== TO_BE_CONFIRMED)
-    .map((f) => `${f.title}: ${cleanLine(f.value!)}`);
-
-  const launch = (launchItems.length > 0 ? launchItems : settledFields).slice(0, 12);
   const later = laterEntries(draft, review)
-    .map((l) => cleanLine(l.value))
-    .slice(0, 10);
+    .map((l) => cleanLine(l.value));
   const excluded = draft.checklist
     .filter((c) => c.kind === 'exclusion' && c.text.trim())
-    .map((c) => cleanLine(c.text.replace(/^Not included:\s*/i, '')))
-    .slice(0, 10);
+    .map((c) => cleanLine(c.text.replace(/^Not included:\s*/i, '')));
 
   const questions: ClientShareQuestion[] = openQuestions(draft).map((q) => ({
     id: q.id,
@@ -111,7 +93,7 @@ function fromBase64Url(encoded: string): string | null {
   const bytes = fromBase64UrlBytes(encoded);
   if (!bytes) return null;
   try {
-    return new TextDecoder().decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
     return null;
   }
@@ -206,62 +188,15 @@ function toCompactTuple(payload: ClientSharePayload): CompactV2Tuple {
   ];
 }
 
-function encodeV2Candidate(payload: ClientSharePayload): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(toCompactTuple(payload)));
-  return `${CLIENT_HASH_PREFIX}2_${toBase64UrlBytes(compressBytes(bytes))}_2`;
-}
-
-function clipText(text: string, max: number): string {
-  const clean = cleanLine(text);
-  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
-}
-
+/** Do not produce a link if a complete, decodable snapshot will not fit. */
 export function encodeClientShareHash(
   payload: ClientSharePayload,
-  maxHashChars: number = WHATSAPP_SAFE_HASH_CHARS,
+  maxHashChars: number = MAX_HASH_CHARS,
 ): string {
-  const direct = encodeV2Candidate(payload);
-  if (direct.length <= maxHashChars) return direct;
-
-  const compactItemCaps = [120, 64, 40];
-  for (const itemCap of compactItemCaps) {
-    const candidate: ClientSharePayload = {
-      ...payload,
-      title: clipText(payload.title, 120),
-      launch: payload.launch.map((s) => clipText(s, itemCap)),
-      later: payload.later.map((s) => clipText(s, itemCap)),
-      excluded: payload.excluded.map((s) => clipText(s, itemCap)),
-    };
-    const encoded = encodeV2Candidate(candidate);
-    if (encoded.length <= maxHashChars) return encoded;
-  }
-
-  for (const countCap of [6, 4, 2, 0]) {
-    const candidate: ClientSharePayload = {
-      ...payload,
-      title: clipText(payload.title, 96),
-      launch: payload.launch.slice(0, countCap).map((s) => clipText(s, 48)),
-      later: payload.later.slice(0, countCap).map((s) => clipText(s, 48)),
-      excluded: payload.excluded.slice(0, countCap).map((s) => clipText(s, 48)),
-    };
-    const encoded = encodeV2Candidate(candidate);
-    if (encoded.length <= maxHashChars) return encoded;
-  }
-
-  const trimmedQuestions: ClientSharePayload = {
-    v: 1,
-    scopeId: payload.scopeId,
-    title: clipText(payload.title, 72),
-    launch: [],
-    later: [],
-    excluded: [],
-    questions: payload.questions.map((q) => ({
-      ...q,
-      text: clipText(q.text, 140),
-      options: q.options.slice(0, 6).map((opt) => clipText(opt, 72)),
-    })),
-  };
-  return encodeV2Candidate(trimmedQuestions);
+  const bytes = new TextEncoder().encode(JSON.stringify(toCompactTuple(payload)));
+  if (bytes.length > MAX_DECOMPRESSED_BYTES) return '';
+  const hash = `${CLIENT_HASH_PREFIX}2_${toBase64UrlBytes(compressBytes(bytes))}_2`;
+  return hash.length <= Math.min(MAX_HASH_CHARS, maxHashChars) ? hash : '';
 }
 
 function isStringArray(val: unknown): val is string[] {
@@ -276,6 +211,18 @@ function isClientQuestion(val: unknown): val is ClientShareQuestion {
     typeof obj.text === 'string' &&
     isStringArray(obj.options)
   );
+}
+
+function validSnapshot(payload: ClientSharePayload): boolean {
+  if (!/^#[0-9a-f]{4}$/i.test(payload.scopeId)) return false;
+  const seen = new Set<string>();
+  for (const q of payload.questions) {
+    if (!q.id.trim() || /\s/.test(q.id) || Object.hasOwn(Object.prototype, q.id) || seen.has(q.id)) return false;
+    if (!q.text.trim() || q.options.some(opt => !opt.trim())) return false;
+    if (q.decision !== null && (typeof q.decision !== 'string' || !Object.hasOwn(META, q.decision))) return false;
+    seen.add(q.id);
+  }
+  return true;
 }
 
 function decodeV2Tuple(parsed: unknown): ClientSharePayload | null {
@@ -324,8 +271,9 @@ export function decodeClientShareHash(hash: string): ClientSharePayload | null {
     const rawBytes = decompressBytes(compressed);
     if (!rawBytes) return null;
     try {
-      const json = new TextDecoder().decode(rawBytes);
-      return decodeV2Tuple(JSON.parse(json));
+      const json = new TextDecoder('utf-8', { fatal: true }).decode(rawBytes);
+      const payload = decodeV2Tuple(JSON.parse(json));
+      return payload && validSnapshot(payload) ? payload : null;
     } catch {
       return null;
     }
@@ -348,7 +296,8 @@ export function decodeClientShareHash(hash: string): ClientSharePayload | null {
     ) {
       return null;
     }
-    return parsed as ClientSharePayload;
+    const payload = parsed as ClientSharePayload;
+    return validSnapshot(payload) ? payload : null;
   } catch {
     return null;
   }
@@ -376,8 +325,8 @@ export function readClientShareFromLocation(loc: {
 }
 
 /**
- * Formats selected answers cleanly so BriefReady's `analyzeReply` engine resolves every question
- * deterministically with zero unmatched noise lines:
+ * Formats selected answers for the saved question order. Include the scope reference so an old
+ * link's numbered answers cannot silently use the next version's options.
  * - Matching a listed option index outputs `<n><LETTER>` (e.g., `1A`, `2B`)
  * - Custom typed client text outputs `<n>. <text>`
  */
@@ -396,13 +345,17 @@ export function buildClientReplyText(
       lines.push(`${idx + 1}. ${cleanLine(val)}`);
     }
   });
+  if (lines.length) lines.push(`[Scope ${payload.scopeId}]`);
   return lines.join('\n');
 }
 
 export function buildClientWhatsAppShareText(shareUrl: string, payload: ClientSharePayload): string {
+  const ask = payload.questions.length
+    ? `answer ${payload.questions.length} open ${payload.questions.length === 1 ? 'question' : 'questions'}`
+    : 'confirm the scope';
   return [
     `Hi! Here is your quick scope summary for ${payload.title} (Scope ${payload.scopeId}).`,
-    `Please tap to check Launch vs Phase 2 and confirm the ${payload.questions.length} open ${payload.questions.length === 1 ? 'question' : 'questions'} (no login needed):`,
+    `Please tap to check Launch vs Phase 2 and ${ask} (no login needed):`,
     shareUrl,
   ].join('\n');
 }
@@ -429,13 +382,13 @@ export function buildScopePushbackMessage(
     `Happy to add new items anytime! Per our confirmed scope (${scopeId}${replyNote}):`,
   ];
   if (launch.length > 0) {
-    lines.push(`• Launch scope${budgetField ? ` (${budgetField})` : ''}: ${launch.slice(0, 6).join(', ')}`);
+    lines.push(`• Launch scope${budgetField ? ` (${budgetField})` : ''}: ${launch.join(', ')}`);
   }
   if (later.length > 0) {
-    lines.push(`• Parked for Phase 2 (after launch): ${later.slice(0, 5).join(', ')}`);
+    lines.push(`• Parked for Phase 2 (after launch): ${later.join(', ')}`);
   }
   if (excluded.length > 0) {
-    lines.push(`• Not included: ${excluded.slice(0, 5).join(', ')}`);
+    lines.push(`• Not included: ${excluded.join(', ')}`);
   }
   lines.push(
     '',

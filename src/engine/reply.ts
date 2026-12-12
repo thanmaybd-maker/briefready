@@ -12,7 +12,7 @@
 import { checkReplyDependencies } from './reply-dependencies';
 import { blankChatNotices, blankQuotedEmail, scanLineBounds } from './chat-notices';
 import { buildReview, hasInvalidConfirmedRelation } from './build';
-import { rebaseDraft } from './draft';
+import { rebaseDraft, sentQuestionRows } from './draft';
 import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
 import {
   type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
@@ -103,13 +103,14 @@ interface Ctx {
 
 function sentQuestions(draft: Draft): SentQ[] {
   const out: SentQ[] = [];
+  const wording = new Map(sentQuestionRows(draft).map(row => [row.id, row.text]));
   for (const id of sentQuestionIds(draft)) {
     const q = draft.questions.find((x) => x.id === id) ?? draft.reserve?.find((x) => x.id === id);
-    if (q) out.push({ id, text: q.text, decision: q.decision, open: draft.questions.includes(q) && q.included });
+    if (q) out.push({ id, text: wording.get(id) ?? q.text, decision: q.decision, open: draft.questions.includes(q) && q.included });
     else {
       const m = /^q-([a-z]+)$/.exec(id);
       const key = m && (m[1]! in META) ? (m[1] as DecisionKey) : null;
-      out.push({ id, text: '', decision: key, open: false });
+      out.push({ id, text: wording.get(id) ?? '', decision: key, open: false });
     }
   }
   return out;
@@ -1029,7 +1030,21 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   // answer the question themselves. Without picks, `reading` is the reply itself and nothing below changes.
   const pickLines = new Map<number, { picks: Pick[]; pure: boolean }>();
   const noticesBlanked = blankChatNotices(replyText);
-  let reading = blankQuotedEmail(noticesBlanked);
+  const emailBlanked = blankQuotedEmail(noticesBlanked);
+  // Generated client replies carry a reference to the exact numbering and options last shared.
+  // Blank only the metadata, preserving original reply text and all quote offsets.
+  let scopeMismatch = false;
+  let reading = emailBlanked.replace(/^[ \t]*\[Scope (#[0-9a-f]{4})\][ \t]*$/gim, (line, id: string) => {
+    if (id.toUpperCase() !== draft.sentScopeId || !draft.sentOptions || !draft.sentQuestionIds) scopeMismatch = true;
+    return ' '.repeat(line.length);
+  });
+  if (scopeMismatch) {
+    return {
+      replyIndex, text: replyText, changes: [], scopeMismatch,
+      unmatched: [spanOf(doc, replyText, { start: 0, end: replyText.length })],
+      stillOpenQuestionIds: qs.filter(q => q.open).map(q => q.id),
+    };
+  }
   const sentOptions = optionsForReply(draft, review);
   const inOrder = sentOptions ? lettersInOrder(reading, qs, sentOptions) : null;
   if (inOrder) for (const [start, found] of inOrder) pickLines.set(start, found);
@@ -1217,12 +1232,12 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       changes.push(change);
     }
   }
-  if (reading !== noticesBlanked) {
+  if (emailBlanked !== noticesBlanked) {
     for (const ln of scanLineBounds(replyText)) {
       if (
         ln.bodyEnd > ln.start &&
         /[\p{L}\p{N}]/u.test(noticesBlanked.slice(ln.start, ln.bodyEnd)) &&
-        !/\S/.test(reading.slice(ln.start, ln.bodyEnd))
+        !/\S/.test(emailBlanked.slice(ln.start, ln.bodyEnd))
       ) {
         unmatched.push(spanOf(doc, replyText, { start: ln.start, end: ln.bodyEnd }));
       }
@@ -1262,7 +1277,7 @@ export function applyReply(
   accepted: string[],
   choices: Record<string, EditChoice> = {},
 ): { conversation: Conversation; review: Review; draft: Draft } {
-  if (analysis.duplicateOf !== undefined || !analysis.text.trim()) return { conversation: conv, review, draft };
+  if (analysis.scopeMismatch || analysis.duplicateOf !== undefined || !analysis.text.trim()) return { conversation: conv, review, draft };
   if (conv.replies.some((r) => r.index === analysis.replyIndex || sameReplyText(r.text, analysis.text))) return { conversation: conv, review, draft };
   const doc = replyDocId(analysis.replyIndex);
   const reply: ReplyDoc = { index: analysis.replyIndex, text: analysis.text };

@@ -15,14 +15,22 @@ interface ClientCheckViewProps {
   onExitStandalone?: () => void;
 }
 
-export function ClientCheckView({
+export function ClientCheckView(props: ClientCheckViewProps) {
+  // Hash navigation can replace a client link without unmounting the page.
+  // Keep typed answers, confirmation and clipboard state private to this exact snapshot.
+  return <ClientCheckForm key={JSON.stringify(props.payload)} {...props} />;
+}
+
+function ClientCheckForm({
   mode,
   payload,
   onUseReplyInApp,
   onExitStandalone,
 }: ClientCheckViewProps) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [typed, setTyped] = useState<Record<string, boolean>>({});
   const [scopeConfirmed, setScopeConfirmed] = useState(false);
+  const [handoffNote, setHandoffNote] = useState('');
   const [copied, setCopied] = useState(false);
   const [manualText, setManualText] = useState<string | null>(null);
   const manualRef = useRef<HTMLTextAreaElement>(null);
@@ -48,16 +56,22 @@ export function ClientCheckView({
       : '';
   const answeredCount = payload.questions.filter((q) => (answers[q.id] ?? '').trim().length > 0).length;
 
-  const pickOption = (qid: string, option: string) => {
-    setAnswers((prev) => ({
-      ...prev,
-      [qid]: prev[qid] === option ? '' : option,
-    }));
+  const resetFeedback = () => {
+    setCopied(false);
+    setManualText(null);
+    setHandoffNote('');
+  };
+
+  const setAnswer = (qid: string, value: string, custom = false) => {
+    resetFeedback();
+    setTyped(prev => ({ ...prev, [qid]: custom }));
+    setAnswers(prev => ({ ...prev, [qid]: value }));
   };
 
   const handleCopyReply = async () => {
     const msg = effectiveReplyText.trim();
     if (!msg) return;
+    setHandoffNote('');
     const result = await copyText(msg);
     if (result === 'copied') {
       setManualText(null);
@@ -78,31 +92,13 @@ export function ClientCheckView({
         : channel === 'gmail'
           ? buildGmailComposeUrl(subject, msg)
           : buildEmailUrl(subject, msg);
-    const opened = openExternalHandoff(target.url);
-    const copiedRes = await copyText(msg);
-    if (copiedRes === 'copied') {
-      setManualText(null);
-      setCopied(true);
-    } else if (!opened) {
-      setCopied(false);
-      setManualText(msg);
-    }
-  };
-
-  const handleUseInBriefReady = () => {
-    if (!onUseReplyInApp) return;
-    if (replyText.trim()) {
-      onUseReplyInApp(replyText);
-      return;
-    }
-    // If testing quickly without tapping every card, auto-pick each first option as a live client simulation.
-    const autoAnswers: Record<string, string> = {};
-    for (const q of payload.questions) {
-      if (q.options[0]) autoAnswers[q.id] = q.options[0];
-    }
-    setAnswers(autoAnswers);
-    const built = buildClientReplyText(payload, autoAnswers);
-    if (built.trim()) onUseReplyInApp(built);
+    if (!target.truncated) openExternalHandoff(target.url);
+    setHandoffNote(target.truncated
+      ? 'Reply too long to prefill. Paste the full reply into your message.'
+      : 'If no draft opens, paste the reply into your message.');
+    const result = await copyText(msg);
+    setCopied(result === 'copied');
+    setManualText(result === 'copied' ? null : msg);
   };
 
   return (
@@ -172,14 +168,14 @@ export function ClientCheckView({
                 {q.options.length > 0 ? (
                   <div className="client-check__opts" role="group" aria-label={`Choices for question ${idx + 1}`}>
                     {q.options.map((opt, optIdx) => {
-                      const pressed = current === opt;
+                      const pressed = !typed[q.id] && current === opt;
                       return (
                         <button
                           key={`${optIdx}-${opt}`}
                           type="button"
                           className={`client-check__opt${pressed ? ' is-selected' : ''}`}
                           aria-pressed={pressed}
-                          onClick={() => pickOption(q.id, opt)}
+                          onClick={() => setAnswer(q.id, pressed ? '' : opt)}
                         >
                           <span className="qopt__letter" aria-hidden="true">
                             {LETTERS[optIdx] ?? String(optIdx + 1)}
@@ -198,8 +194,8 @@ export function ClientCheckView({
                   type="text"
                   className="field-input client-check__custom"
                   placeholder={q.options.length > 0 ? 'Or type your own answer…' : 'Type your answer…'}
-                  value={q.options.includes(current) ? '' : current}
-                  onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                  value={typed[q.id] ? current : ''}
+                  onChange={(e) => setAnswer(q.id, e.target.value, true)}
                 />
               </li>
             );
@@ -212,7 +208,10 @@ export function ClientCheckView({
             type="button"
             className={`client-check__opt${scopeConfirmed ? ' is-selected' : ''}`}
             aria-pressed={scopeConfirmed}
-            onClick={() => setScopeConfirmed((prev) => !prev)}
+            onClick={() => {
+              resetFeedback();
+              setScopeConfirmed((prev) => !prev);
+            }}
           >
             {scopeConfirmed ? '✓ Launch vs Phase 2 scope confirmed' : 'Confirm Launch vs Phase 2 scope'}
           </button>
@@ -221,8 +220,8 @@ export function ClientCheckView({
 
       {effectiveReplyText.trim() ? (
         <p className="client-check__reply-preview">
-          <strong>Reply ready to send:</strong>{' '}
-          <code>{effectiveReplyText.replace(/\n/g, ' · ')}</code>
+          <strong>Reply ready to send:</strong>
+          <code>{effectiveReplyText.split('\n').map((line, index) => <span key={index}><br />{line}</span>)}</code>
         </p>
       ) : null}
 
@@ -239,8 +238,8 @@ export function ClientCheckView({
             <button
               type="button"
               className="btn btn--primary"
-              disabled={!hasQuestions}
-              onClick={handleUseInBriefReady}
+              disabled={!replyText.trim()}
+              onClick={() => onUseReplyInApp(replyText)}
             >
               Review &amp; merge reply in BriefReady
             </button>
@@ -281,6 +280,7 @@ export function ClientCheckView({
         </div>
       </div>
 
+      {handoffNote ? <p role="status">{handoffNote}</p> : null}
       {manualText ? (
         <div className="manual-copy-box" role="region" aria-label="Manual copy fallback">
           <div className="manual-copy-box__head">

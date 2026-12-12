@@ -64,19 +64,19 @@ export function Questions({
   const handleSendVia = async (channel: 'whatsapp' | 'email') => {
     onRecordSentQuestions?.();
     const msg = questionsMessage(draft);
-    const res = await copyText(msg);
     const target =
       channel === 'whatsapp'
         ? buildWhatsAppUrl(msg)
         : buildEmailUrl(`Questions about ${draft.title || 'your project brief'}`, msg);
-    openExternalHandoff(target.url);
+    if (!target.truncated) openExternalHandoff(target.url);
+    const res = await copyText(msg);
     const label = channel === 'whatsapp' ? 'WhatsApp' : 'Email';
     if (res === 'copied') {
       onCopyFeedback({
         kind: 'copied',
         targetLabel: target.truncated
-          ? `Questions copied (short preview opened in ${label})`
-          : `Questions copied — opening ${label}`,
+          ? `Questions copied. Too long to prefill. Paste them into ${label}.`
+          : `Questions copied. Paste them into ${label} if no draft opens.`,
         manualText: '',
       });
     } else {

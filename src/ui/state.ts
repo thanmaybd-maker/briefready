@@ -771,7 +771,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'APPLY_REPLY': {
       if (!state.reviewed || !state.draft) return state;
-      if (action.analysis.duplicateOf !== undefined || !action.analysis.text.trim()) {
+      if (action.analysis.scopeMismatch || action.analysis.duplicateOf !== undefined || !action.analysis.text.trim()) {
         return state;
       }
       const currentConv: Conversation = state.conversation ?? { request: state.reviewed.text, replies: [] };
@@ -1026,7 +1026,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           },
           draft: restoredDraft,
           storageOk: state.storageOk,
-          activeTab: state.activeTab,
+          reviewSeq: state.reviewSeq + 1,
           // A reload lands where the person was; sessions saved before steps existed open the editor.
           view: action.session.view ?? 'editor',
           conversation: conv,

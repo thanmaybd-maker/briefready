@@ -336,9 +336,23 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
   // The message survives a recheck even when a resolved question leaves the active list.
   const sent = prev.sentQuestionIds
-    ? { sentQuestionIds: prev.sentQuestionIds, sentOptions: prev.sentOptions, sentQuestions: sentQuestionRows(prev) }
+    ? { sentQuestionIds: prev.sentQuestionIds, sentScopeId: prev.sentScopeId, sentOptions: prev.sentOptions, sentQuestions: sentQuestionRows(prev) }
     : {};
   return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent });
+}
+
+/** Short version reference shared by the link and its saved answer key. Exclude local progress ticks. */
+function scopeReference(d: Draft, sent: DraftQuestion[], options: Record<string, string[]>): string {
+  const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const raw = JSON.stringify([
+    clean(d.title),
+    d.fields.map(f => [f.key, clean(f.value ?? '')]),
+    d.checklist.filter(c => !c.open && c.text.trim()).map(c => [c.kind, c.phase ?? 'launch', clean(c.text)]),
+    sent.map(q => [q.id, q.decision, clean(q.text), options[q.id]]),
+  ]);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 0x01000193);
+  return '#' + (hash & 0xffff).toString(16).toUpperCase().padStart(4, '0');
 }
 
 /**
@@ -357,7 +371,7 @@ export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => 
     sentOptions[q.id] = options.map((o) => o.trim()).filter(Boolean);
   }
   const sentQuestions = sent.map(({ id, text }) => ({ id, text, answered: false }));
-  return { ...d, sentQuestionIds: ids, sentOptions, sentQuestions };
+  return { ...d, sentQuestionIds: ids, sentScopeId: scopeReference(d, sent, sentOptions), sentOptions, sentQuestions };
 }
 
 /** Round 3: moves a checklist item between the launch scope and Later (phase 2). Re-checks keep the move. */

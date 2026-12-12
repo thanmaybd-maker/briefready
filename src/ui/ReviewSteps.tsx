@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
-import { briefPlainText, briefPrompt, laterEntries, scopeOf, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { buildEmailUrl, buildGmailComposeUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { prefersReducedMotion } from '../utils/motion';
@@ -11,7 +11,6 @@ import {
   buildClientSharePayload,
   buildClientWhatsAppShareText,
   buildScopePushbackMessage,
-  computeScopeId,
   encodeClientShareHash,
 } from './clientLink';
 import { ExportIconCluster } from './ExportIcons';
@@ -44,6 +43,7 @@ export function Stepper({ current, dispatch }: { current: ReviewStep; dispatch: 
 }
 
 function useCopy() {
+  const [handoffNote, setHandoffNote] = useState('');
   const [done, setDone] = useState<string | null>(null);
   const [manual, setManual] = useState<{ id: string; label: string; text: string } | null>(null);
   const manualRef = useRef<HTMLTextAreaElement>(null);
@@ -57,7 +57,11 @@ function useCopy() {
     manualRef.current.focus();
     manualRef.current.select();
   }, [manual]);
-  const copy = (key: string, label: string, text: string) => {
+  const copy = (key: string, label: string, text: string, target?: { url: string; truncated: boolean }) => {
+    if (target && !target.truncated) openExternalHandoff(target.url);
+    setHandoffNote(!target ? '' : target.truncated
+      ? 'Too long to prefill. Paste the full text into your message.'
+      : 'If no draft opens, paste the text into your message.');
     void copyText(text).then((r) => {
       if (r === 'copied') {
         setManual(null);
@@ -68,7 +72,7 @@ function useCopy() {
       }
     });
   };
-  return { copied: done, manual, manualRef, clearManual: () => setManual(null), copy };
+  return { copied: done, handoffNote, manual, manualRef, clearManual: () => setManual(null), copy };
 }
 
 function ManualCopyBackup({
@@ -142,7 +146,7 @@ export function ChangesPage({
   const before = review.decisions.filter((d) => d.label === 'confirmed').length;
   const now = settledCount(draft);
   const open = changes.filter((c) => c.now.status === 'open').length;
-  const { copied, manual, manualRef, clearManual, copy } = useCopy();
+  const { copied, handoffNote, manual, manualRef, clearManual, copy } = useCopy();
   const total = changes.length;
 
   // The client's words with their verdict marks, for the side-by-side.
@@ -163,27 +167,8 @@ export function ChangesPage({
     return parts;
   }, [review]);
 
-  const scopeId = useMemo(() => computeScopeId(draft, review), [draft, review]);
-  const launchScopeItems = useMemo(() => {
-    const checklistLaunch = draft.checklist
-      .filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch' && c.text.trim())
-      .map((c) => c.text.trim());
-    if (checklistLaunch.length > 0) return checklistLaunch;
-    return draft.fields
-      .filter((f) => f.key !== 'exclusions' && f.value && f.value.trim())
-      .map((f) => `${f.title}: ${f.value!.trim()}`);
-  }, [draft]);
-  const laterScopeItems = useMemo(
-    () => laterEntries(draft, review).map((l) => l.value),
-    [draft, review],
-  );
-  const excludedScopeItems = useMemo(
-    () =>
-      draft.checklist
-        .filter((c) => c.kind === 'exclusion' && c.text.trim())
-        .map((c) => c.text.replace(/^Not included:\s*/i, '').trim()),
-    [draft],
-  );
+  const { scopeId, launch: launchScopeItems, later: laterScopeItems, excluded: excludedScopeItems } =
+    useMemo(() => buildClientSharePayload(draft, review), [draft, review]);
   const pushbackMsg = useMemo(
     () => buildScopePushbackMessage(draft, review, scopeId, appliedReplies),
     [draft, review, scopeId, appliedReplies],
@@ -335,8 +320,7 @@ export function ChangesPage({
                   type="button"
                   className="btn btn--quiet btn--small"
                   onClick={() => {
-                    openExternalHandoff(buildWhatsAppUrl(pushbackMsg).url);
-                    copy('pushback', 'WhatsApp scope reminder', pushbackMsg);
+                    copy('pushback', 'WhatsApp scope reminder', pushbackMsg, buildWhatsAppUrl(pushbackMsg));
                   }}
                 >
                   WhatsApp
@@ -345,13 +329,14 @@ export function ChangesPage({
                   type="button"
                   className="btn btn--quiet btn--small"
                   onClick={() => {
-                    openExternalHandoff(buildGmailComposeUrl(`Scope reminder: ${draft.title || 'Project brief'} (${scopeId})`, pushbackMsg).url);
-                    copy('pushback', 'Gmail scope reminder', pushbackMsg);
+                    const subject = `Scope reminder: ${draft.title || 'Project brief'} (${scopeId})`;
+                    copy('pushback', 'Gmail scope reminder', pushbackMsg, buildGmailComposeUrl(subject, pushbackMsg));
                   }}
                 >
                   Gmail
                 </button>
               </div>
+              {handoffNote ? <p role="status">{handoffNote}</p> : null}
             </div>
           </details>
         ) : null}
@@ -406,7 +391,7 @@ export function AskPage({
   const [customOption, setCustomOption] = useState('');
   const [newQuestionText, setNewQuestionText] = useState('');
   const [leaving, setLeaving] = useState<CardAction | null>(null);
-  const { copied, manual, manualRef, clearManual, copy } = useCopy();
+  const { copied, handoffNote, manual, manualRef, clearManual, copy } = useCopy();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const reduced = useMemo(() => prefersReducedMotion(), []);
@@ -526,7 +511,7 @@ export function AskPage({
   const sharePayload = useMemo(() => buildClientSharePayload(draft, review), [draft, review]);
   const clientShareUrl = useMemo(() => {
     const hash = encodeClientShareHash(sharePayload);
-    if (typeof window === 'undefined') return hash;
+    if (!hash || typeof window === 'undefined') return hash;
     return `${window.location.origin}${window.location.pathname}${hash}`;
   }, [sharePayload]);
   const showReplyPromptCard =
@@ -575,11 +560,11 @@ export function AskPage({
         : channel === 'gmail'
           ? buildGmailComposeUrl(subject, message)
           : buildEmailUrl(subject, message);
-    openExternalHandoff(target.url);
     copy(
       'msg',
       channel === 'whatsapp' ? 'WhatsApp client message' : channel === 'gmail' ? 'Gmail client message' : 'Email client message',
       message,
+      target,
     );
   };
 
@@ -600,11 +585,11 @@ export function AskPage({
         : channel === 'gmail'
           ? buildGmailComposeUrl(subject, invite)
           : buildEmailUrl(subject, invite);
-    openExternalHandoff(target.url);
     copy(
       'link',
       channel === 'whatsapp' ? 'WhatsApp client link invite' : channel === 'gmail' ? 'Gmail client link invite' : 'Email client link invite',
       invite,
+      target,
     );
   };
 
@@ -879,6 +864,7 @@ export function AskPage({
           </p>
         </div>
       )}
+      {handoffNote ? <p role="status">{handoffNote}</p> : null}
       <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
       <section className="client-share-card" aria-labelledby="client-share-heading">
         <div className="client-share-card__head">
@@ -887,48 +873,56 @@ export function AskPage({
               Let your client answer via link ({sharePayload.scopeId})
             </p>
             <p className="client-share-card__sub">
-              No client login needed. They see Launch vs Phase 2, tap A/B/C answers, and send a clean confirmation back.
+              Anyone with the link can read this scope and the questions. Preview before sharing.
+              The messaging service you choose receives the link.
             </p>
           </div>
           <div className="client-share-card__actions">
-            <button
-              type="button"
-              className="btn btn--secondary btn--small"
-              data-done={copied === 'link' ? 'true' : undefined}
-              onClick={handleCopyClientLink}
-            >
-              {copied === 'link' ? 'Copied link' : 'Copy client link'}
-            </button>
-            <button
-              type="button"
-              className="btn btn--quiet btn--small"
-              onClick={() => handleShareLinkVia('whatsapp')}
-            >
-              WhatsApp link
-            </button>
-            <button
-              type="button"
-              className="btn btn--quiet btn--small"
-              onClick={() => handleShareLinkVia('gmail')}
-            >
-              Gmail link
-            </button>
-            <button
-              type="button"
-              className="btn btn--quiet btn--small"
-              onClick={() => handleShareLinkVia('email')}
-            >
-              Email link
-            </button>
+            {!clientShareUrl ? (
+              <>
+                <p role="status">The complete scope is too long for a link. Copy the questions and share the brief separately.</p>
+                <button type="button" className="btn btn--secondary btn--small" onClick={handleCopyForClient}>
+                  {copied === 'msg' ? 'Copied' : 'Copy questions instead'}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--small"
+                  data-done={copied === 'link' ? 'true' : undefined}
+                  onClick={handleCopyClientLink}
+                >
+                  {copied === 'link' ? 'Copied link' : 'Copy client link'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--small"
+                  onClick={() => handleShareLinkVia('whatsapp')}
+                >
+                  WhatsApp link
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--small"
+                  onClick={() => handleShareLinkVia('gmail')}
+                >
+                  Gmail link
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--small"
+                  onClick={() => handleShareLinkVia('email')}
+                >
+                  Email link
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="btn btn--quiet btn--small"
               aria-expanded={clientPreviewOpen}
-              onClick={() => {
-                dispatch({ type: 'RECORD_SENT_QUESTIONS' });
-                setCopiedClientOnce(true);
-                setClientPreviewOpen((prev) => !prev);
-              }}
+              onClick={() => setClientPreviewOpen((prev) => !prev)}
             >
               {clientPreviewOpen ? 'Hide client preview' : 'Preview as client'}
             </button>

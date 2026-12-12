@@ -14,7 +14,12 @@ export const AI_ASSISTANTS: readonly AiAssistantOption[] = [
 ] as const;
 
 const PREFILL_MAX_CHARS = 2000;
-const LINK_BODY_MAX_CHARS = 3500;
+const COMPOSE_MAX_CHARS = 3500;
+
+/** Encode malformed UTF-16 (e.g. a pasted half emoji) without throwing from a click handler. */
+function encodePart(text: string): string {
+  return encodeURIComponent(text.replace(/[\uD800-\uDFFF]/gu, '\uFFFD'));
+}
 
 export function buildAiAssistantUrl(
   id: AiAssistantId,
@@ -25,11 +30,11 @@ export function buildAiAssistantUrl(
   switch (id) {
     case 'chatgpt':
       return canPrefill
-        ? { url: `https://chatgpt.com/?q=${encodeURIComponent(clean)}`, prefilled: true }
+        ? { url: `https://chatgpt.com/?q=${encodePart(clean)}`, prefilled: true }
         : { url: 'https://chatgpt.com/', prefilled: false };
     case 'claude':
       return canPrefill
-        ? { url: `https://claude.ai/new?q=${encodeURIComponent(clean)}`, prefilled: true }
+        ? { url: `https://claude.ai/new?q=${encodePart(clean)}`, prefilled: true }
         : { url: 'https://claude.ai/new', prefilled: false };
     case 'gemini':
       return { url: 'https://gemini.google.com/app', prefilled: false };
@@ -38,51 +43,26 @@ export function buildAiAssistantUrl(
   }
 }
 
-function clipPreservingUrl(message: string, maxChars: number): { body: string; truncated: boolean } {
-  const clean = message.trim();
-  if (clean.length <= maxChars) return { body: clean, truncated: false };
-  const urlMatch = /https?:\/\/\S+/.exec(clean);
-  if (urlMatch && urlMatch[0].length + 2 < maxChars) {
-    const shareUrl = urlMatch[0];
-    const headBudget = maxChars - shareUrl.length - 2;
-    const head = clean.slice(0, urlMatch.index).trimEnd();
-    const shortHead =
-      head.length > headBudget
-        ? `${head.slice(0, Math.max(0, headBudget - 1)).trimEnd()}…`
-        : head;
-    return { body: shortHead ? `${shortHead}\n${shareUrl}` : shareUrl, truncated: true };
-  }
-  return { body: `${clean.slice(0, maxChars - 1).trimEnd()}…`, truncated: true };
+/** A partial answer or a truncated link can change the meaning of a client confirmation.
+ * Measure the whole encoded URL and fall back to copying the complete message. */
+function compose(prefix: string, body: string, subject?: string): { url: string; truncated: boolean } {
+  const cleanSubject = subject === undefined ? '' : subject.replace(/[\r\n]+/g, ' ').trim() || 'Quick questions about your project brief';
+  const header = subject === undefined ? '' : encodePart(cleanSubject) + '&body=';
+  const url = prefix + header + encodePart(body.trim());
+  if (url.length <= COMPOSE_MAX_CHARS) return { url, truncated: false };
+  return { url: prefix, truncated: true };
 }
 
 export function buildWhatsAppUrl(message: string): { url: string; truncated: boolean } {
-  const { body, truncated } = clipPreservingUrl(message, LINK_BODY_MAX_CHARS);
-  return { url: `https://wa.me/?text=${encodeURIComponent(body)}`, truncated };
+  return compose('https://wa.me/?text=', message);
 }
 
-export function buildEmailUrl(
-  subject: string,
-  body: string,
-): { url: string; truncated: boolean } {
-  const cleanSubject = subject.trim() || 'Quick questions about your project brief';
-  const clipped = clipPreservingUrl(body, LINK_BODY_MAX_CHARS);
-  return {
-    url: `mailto:?subject=${encodeURIComponent(cleanSubject)}&body=${encodeURIComponent(clipped.body)}`,
-    truncated: clipped.truncated,
-  };
+export function buildEmailUrl(subject: string, body: string): { url: string; truncated: boolean } {
+  return compose('mailto:?subject=', body, subject);
 }
 
-/** Zero-domain web email handoff: opens Gmail compose pre-filled with subject, message, and full link. */
-export function buildGmailComposeUrl(
-  subject: string,
-  body: string,
-): { url: string; truncated: boolean } {
-  const cleanSubject = subject.trim() || 'Quick questions about your project brief';
-  const clipped = clipPreservingUrl(body, LINK_BODY_MAX_CHARS);
-  return {
-    url: `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(cleanSubject)}&body=${encodeURIComponent(clipped.body)}`,
-    truncated: clipped.truncated,
-  };
+export function buildGmailComposeUrl(subject: string, body: string): { url: string; truncated: boolean } {
+  return compose('https://mail.google.com/mail/?view=cm&fs=1&su=', body, subject);
 }
 
 export function openExternalHandoff(url: string): boolean {

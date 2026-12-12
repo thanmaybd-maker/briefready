@@ -355,6 +355,13 @@ export function ReplyReview({
         </button>
       </header>
 
+      {analysis.scopeMismatch ? (
+        <p className="reply-panel__example-note" role="alert">
+          This scope reference does not match the last questions shared from this brief. No changes applied.
+          Open the matching saved brief or ask the client to answer the latest link.
+        </p>
+      ) : null}
+
       {isExampleReply ? (
         <p className="reply-panel__example-note" role="status">
           Example reply preview — not from your client. Click Apply to test the merge (you can Undo anytime).

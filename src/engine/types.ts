@@ -317,6 +317,8 @@ export interface Draft {
    * A numbered reply ("2. 40k") is matched against this list. Set by recordSentQuestions.
    */
   sentQuestionIds?: string[];
+  /** Scope reference for the last question snapshot, including its order and lettered choices. */
+  sentScopeId?: string;
   /** Wording at the last message and the client answers actually applied to it. Optional for older drafts. */
   sentQuestions?: { id: string; text: string; answered: boolean }[];
   /**
@@ -403,6 +405,8 @@ export interface ReplyAnalysis {
   unmatched: SourceSpan[];
   /** Set when the same text was already merged as that reply index: nothing applies again. */
   duplicateOf?: number;
+  /** A client link reply referred to a different or unavailable question snapshot. */
+  scopeMismatch?: boolean;
   /** Sent questions the reply does not answer. */
   stillOpenQuestionIds: string[];
 }
