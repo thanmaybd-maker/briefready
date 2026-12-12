@@ -1,0 +1,551 @@
+[
+  {
+    "id": "fresh-001",
+    "type": "conflict",
+    "text": "We're redoing the dealer portal for our tile showroom in Surat. The idea is to show the exact number of boxes left at the factory as soon as anyone there makes a sale. A thumbnail of the finish and the batch number will be enough on the card. Factory se bas raat ko ek stock sheet milti hai, and that's the only stock information they'll share with us. Our sales guys mostly use their phones.",
+    "mustFlagConflict": [
+      [
+        "show the exact number of boxes left at the factory as soon as anyone there makes a sale",
+        "Factory se bas raat ko ek stock sheet milti hai, and that's the only stock information they'll share with us"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "A nightly snapshot cannot reflect factory sales as they happen."
+  },
+  {
+    "id": "fresh-002",
+    "type": "clean",
+    "text": "I run a pottery studio and need a small site for weekend batches. Please keep it on our static hosting, we don't have anyone who can run a server. People should be able to pick a slot and pay a deposit online. We already have a hosted booking page that handles both, so each workshop card can link straight there. I'd like to update the photos myself.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "keep it on our static hosting",
+      "pick a slot and pay a deposit online",
+      "a hosted booking page that handles both"
+    ],
+    "expectedDecision": {},
+    "notes": "The external booking service handles scheduling and payments for the static site."
+  },
+  {
+    "id": "fresh-003",
+    "type": "conflict",
+    "text": "We need an intake form for a tenants' advice centre. Under our privacy policy all unfinished answers must stay exclusively on the device where the form was started. There are three sections and people may need a few days to find their rent papers. Please let someone start on a library PC and carry on with all their draft answers on their phone when they get home.",
+    "mustFlagConflict": [
+      [
+        "start on a library PC and carry on with all their draft answers on their phone",
+        "all unfinished answers must stay exclusively on the device where the form was started"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Resuming elsewhere requires transferring the unfinished answers off the original device."
+  },
+  {
+    "id": "fresh-004",
+    "type": "conflict",
+    "text": "Could you lay out a little takeaway menu for our new store? We'd love the yellow background to run right up to all four edges of the paper. Use the same black lettering as the sign outside, I'll send a clear photo. We'll be printing on the office machine which leaves a white border of 5 mm on every side, and handing out the sheets as they come out without cutting them.",
+    "mustFlagConflict": [
+      [
+        "the yellow background to run right up to all four edges of the paper",
+        "the office machine which leaves a white border of 5 mm on every side, and handing out the sheets as they come out without cutting them"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The fixed unprinted margins survive on the untrimmed handouts."
+  },
+  {
+    "id": "fresh-005",
+    "type": "clean",
+    "text": "For our trekking group I'd like a pocket guide that works in flight mode. Most of the route is through forest, so the huts and water stops should be easy to spot. We'll have everyone download the map pack at the hostel before setting out. If there's a new trail closure, show the update the next time they connect.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "a pocket guide that works in flight mode",
+      "download the map pack at the hostel before setting out",
+      "show the update the next time they connect"
+    ],
+    "expectedDecision": {},
+    "notes": "Maps are downloaded in advance and changes can wait for connectivity."
+  },
+  {
+    "id": "fresh-006",
+    "type": "conflict",
+    "text": "The co-op has given us a year of sales data for their board presentation. All we have for that period is one total revenue figure per branch per month, with no underlying bills or customer records available. Please stick to two charts and keep the colours legible on a projector. The chairman wants one chart showing the percentage of shoppers who came back for a second purchase in each month.",
+    "mustFlagConflict": [
+      [
+        "the percentage of shoppers who came back for a second purchase in each month",
+        "one total revenue figure per branch per month, with no underlying bills or customer records available"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Monthly revenue totals cannot establish repeat purchases by individual shoppers."
+  },
+  {
+    "id": "fresh-007",
+    "type": "clean",
+    "text": "We're moving our school alumni directory to a new site. Only signed-in alumni can see the directory entries. The committee would like people to find us on Google when they search for the school and batch year. Put a public introduction page up for each batch with the year, a group photo we've cleared and a join button. Names and contact details can stay behind the login.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "Only signed-in alumni can see the directory entries",
+      "find us on Google when they search for the school and batch year",
+      "a public introduction page up for each batch"
+    ],
+    "expectedDecision": {},
+    "notes": "Public batch pages can appear in search while directory entries remain private."
+  },
+  {
+    "id": "fresh-008",
+    "type": "conflict",
+    "text": "Please set up membership collections for my dance classes. Har mahine ki 5 tareekh ko fees should be debited automatically from each parent's account, even if they don't open the app. Siblings get a small discount, I'll share the amounts in a sheet. The trust only accepts bank transfers that the parent initiates and approves individually on the day of payment. We'd like a receipt PDF in the school colours.",
+    "mustFlagConflict": [
+      [
+        "fees should be debited automatically from each parent's account, even if they don't open the app",
+        "only accepts bank transfers that the parent initiates and approves individually on the day of payment"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Each accepted transfer requires the parent to act on payment day."
+  },
+  {
+    "id": "fresh-009",
+    "type": "clean",
+    "text": "We want a simple attendance tool for the volunteers at our food bank. Volunteers shouldn't need personal accounts or a phone. At the entrance our coordinator will scan the unique barcode on each volunteer badge with the office tablet. At the end of the month I need a list of hours by volunteer, using the arrival and departure scans.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "Volunteers shouldn't need personal accounts or a phone",
+      "scan the unique barcode on each volunteer badge",
+      "a list of hours by volunteer"
+    ],
+    "expectedDecision": {},
+    "notes": "Badge scans identify volunteers and capture their time without personal sign-ins."
+  },
+  {
+    "id": "fresh-010",
+    "type": "conflict",
+    "text": "Need a quote for editing the highlights of our intercollege fest. The finished reel has to go on the sponsor's screen by 6 pm on Saturday as the crowd comes in. Keep it around 45 seconds with our logo at the end, vertical format. Please make sure the actual trophy lift from the awards ceremony at 8 pm that same Saturday is in that reel.",
+    "mustFlagConflict": [
+      [
+        "the actual trophy lift from the awards ceremony at 8 pm that same Saturday is in that reel",
+        "The finished reel has to go on the sponsor's screen by 6 pm on Saturday"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The final reel is due two hours before the required footage can be captured."
+  },
+  {
+    "id": "fresh-011",
+    "type": "conflict",
+    "text": "Our theatre is trying out two pop-up ticket counters at opposite ends of the fair. The laptops have to work independently all afternoon with no communication between the counters until closing. We've got the seating plan in Excel if you need it. Either cashier should be able to sell any remaining seat from the full plan on the spot, with a guarantee the same seat is never sold twice. We'll print a small paper ticket there itself.",
+    "mustFlagConflict": [
+      [
+        "Either cashier should be able to sell any remaining seat from the full plan on the spot, with a guarantee the same seat is never sold twice",
+        "no communication between the counters until closing"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Two disconnected cashiers selling from the entire seat pool cannot guarantee exclusive reservations."
+  },
+  {
+    "id": "fresh-012",
+    "type": "conflict",
+    "text": "We're starting a fortnightly email bulletin for the wholesale market. Anyone who opts out must stay off every future mailing even if a stall owner adds them back to the spreadsheet. A plain text version alongside the colourful one would be nice. Each send starts from a fresh spreadsheet of addresses and our data policy requires every system to erase all recipient and preference records after each send. The stall owners only supply the addresses.",
+    "mustFlagConflict": [
+      [
+        "Anyone who opts out must stay off every future mailing even if a stall owner adds them back to the spreadsheet",
+        "our data policy requires every system to erase all recipient and preference records after each send"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Honouring past opt-outs on fresh lists requires persistent suppression information."
+  },
+  {
+    "id": "fresh-013",
+    "type": "clean",
+    "text": "Can you put together the launch material for our new tea range? We need a single JPEG for the dealer WhatsApp groups, and buyers should be able to open the price list from the message. Link caption mein daal dena, the image only needs the three tins and the launch date. I'll share the price list URL once the rates are approved.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "a single JPEG for the dealer WhatsApp groups",
+      "open the price list from the message",
+      "Link caption mein daal dena"
+    ],
+    "expectedDecision": {},
+    "notes": "The clickable URL belongs in the message caption and the image stays static."
+  },
+  {
+    "id": "fresh-014",
+    "type": "conflict",
+    "text": "We have a chain of tyre shops and need a locator for our home page. On first visit it should automatically highlight the branch nearest to the visitor's exact current position. Most of our work is punctures, so the call button needs to be big. Our head office won't allow the site to obtain or infer the visitor's location in any way, including asking them where they are. There are eleven shops at present.",
+    "mustFlagConflict": [
+      [
+        "automatically highlight the branch nearest to the visitor's exact current position",
+        "won't allow the site to obtain or infer the visitor's location in any way, including asking them where they are"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Determining the nearest branch requires knowing the visitor's position."
+  },
+  {
+    "id": "fresh-015",
+    "type": "clean",
+    "text": "Our clinic wants a reminder app for physio exercises. We don't want to run a backend or collect patient details. The therapist will enter a weekly schedule on the patient's own phone before they leave. Can it give them a reminder even when the app is closed and mobile data is off? Local notifications are fine and we'll help patients switch them on.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "don't want to run a backend or collect patient details",
+      "enter a weekly schedule on the patient's own phone",
+      "a reminder even when the app is closed and mobile data is off",
+      "Local notifications are fine"
+    ],
+    "expectedDecision": {},
+    "notes": "The phone can schedule its own reminders from the locally entered plan."
+  },
+  {
+    "id": "fresh-016",
+    "type": "clean",
+    "text": "Our museum is refreshing the audio tour and wants a Hindi version ready for opening day. We haven't got access to the galleries for recording until after the launch. All the narration will be recorded at your studio from our approved Hindi script. We've already cleared the background music and there are no interviews or location sounds in the tour.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "a Hindi version ready for opening day",
+      "haven't got access to the galleries for recording until after the launch",
+      "recorded at your studio from our approved Hindi script"
+    ],
+    "expectedDecision": {},
+    "notes": "The recorded narration and cleared music do not require access to the galleries."
+  },
+  {
+    "id": "fresh-017",
+    "type": "conflict",
+    "text": "We'd like to tidy up the invoice tracker you built for our transport office. Our bank gives us only the date and amount for each incoming transfer, and there's no other payment information available to the office. Many of our drivers pay the same weekly rental on the same day. Can the tracker automatically mark exactly which driver's invoice was paid for every transfer? The accountant wants to look at the balance on Monday mornings.",
+    "mustFlagConflict": [
+      [
+        "automatically mark exactly which driver's invoice was paid for every transfer",
+        "only the date and amount for each incoming transfer, and there's no other payment information available to the office"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Identical dates and amounts leave transfers from different drivers indistinguishable."
+  },
+  {
+    "id": "fresh-018",
+    "type": "clean",
+    "text": "Our caterer needs a headcount page for weddings. Guests should be able to change their own meal selection later without creating a login. We'll send each guest a private edit link with a different random code, and they can use it until the evening before the function. The kitchen only needs a total for each menu.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "change their own meal selection later without creating a login",
+      "a private edit link with a different random code",
+      "a total for each menu"
+    ],
+    "expectedDecision": {},
+    "notes": "The individual link grants access to the corresponding meal selection."
+  },
+  {
+    "id": "fresh-019",
+    "type": "conflict",
+    "text": "We're setting up a remote captioning desk for a panel discussion. We need word-for-word captions on the hall screen as the panellists answer unscripted questions. There will be two operators at your office so they can take turns. For the entire session the only feed available to your team is a silent view of the slide deck, with no one at the venue passing anything else along.",
+    "mustFlagConflict": [
+      [
+        "word-for-word captions on the hall screen as the panellists answer unscripted questions",
+        "the only feed available to your team is a silent view of the slide deck, with no one at the venue passing anything else along"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The remote team has no source for the words spoken during the live discussion."
+  },
+  {
+    "id": "fresh-020",
+    "type": "conflict",
+    "text": "Please automate the certificates for our free weekend seminar. We'll have a registration list, but on the day it's open entry and we won't have anyone or any system recording who actually comes. Around half of those who sign up usually make it. On Monday the system should email certificates to exactly those registrants who were physically present. We have a Canva design with space for the name.",
+    "mustFlagConflict": [
+      [
+        "email certificates to exactly those registrants who were physically present",
+        "it's open entry and we won't have anyone or any system recording who actually comes"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Registration alone does not establish physical attendance."
+  },
+  {
+    "id": "fresh-021",
+    "type": "conflict",
+    "text": "Can you make a digital catalogue for our brass lamps? Tapping each lamp in the downloaded artwork should take the buyer directly to that lamp's own order page. We have twelve models and I'd like them arranged by height. The buying group's portal accepts and distributes the catalogue only as a plain flattened PNG, which people save and open in the default photo viewer.",
+    "mustFlagConflict": [
+      [
+        "Tapping each lamp in the downloaded artwork should take the buyer directly to that lamp's own order page",
+        "only as a plain flattened PNG, which people save and open in the default photo viewer"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "A standalone flattened PNG contains no independently clickable link regions."
+  },
+  {
+    "id": "fresh-022",
+    "type": "conflict",
+    "text": "I need help setting the selling prices for our lunch subscriptions. The contract with the college caps the student lunch at ₹80 including delivery. We can change the menu every week and I'll send you the veg and egg options together. For every student lunch please allow ₹20 for delivery and leave at least ₹70 from that same price for the kitchen.",
+    "mustFlagConflict": [
+      [
+        "allow ₹20 for delivery and leave at least ₹70 from that same price for the kitchen",
+        "caps the student lunch at ₹80 including delivery"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The two minimum allocations total ₹90 against an inclusive ceiling of ₹80."
+  },
+  {
+    "id": "fresh-023",
+    "type": "clean",
+    "text": "We're opening preorders for the new jerseys on Friday. Stock won't arrive at the warehouse till the end of next month. Please take the size and full payment at checkout, and make the dispatch date clear before people pay. Our supplier has reserved 200 pieces for us and we'll close orders at that number. Shipping starts the week after the stock arrives.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "opening preorders for the new jerseys on Friday",
+      "Stock won't arrive at the warehouse till the end of next month",
+      "take the size and full payment at checkout",
+      "Shipping starts the week after the stock arrives"
+    ],
+    "expectedDecision": {},
+    "notes": "The disclosed preorder arrangement separates payment from later fulfilment."
+  },
+  {
+    "id": "fresh-024",
+    "type": "clean",
+    "text": "We want the price cards at our nursery printed in black ink only. Customers are used to spotting the indoor plants by a green strip at the top. We've ordered card stock with the green strip already printed on it, so just leave that area blank in your artwork. Please make the watering instructions a size bigger this time.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "printed in black ink only",
+      "a green strip at the top",
+      "card stock with the green strip already printed on it"
+    ],
+    "expectedDecision": {},
+    "notes": "The supplied paper already carries the green mark."
+  },
+  {
+    "id": "fresh-025",
+    "type": "conflict",
+    "text": "The cold room at our farm needs a temperature alarm. Please make sure I get a message in town within a minute of the temperature going out of range, even during a storm. We can give you a battery pack for the sensor and the little display. In storm weather the farm is completely cut off from outside communication for hours at a stretch, and we can't install another link.",
+    "mustFlagConflict": [
+      [
+        "get a message in town within a minute of the temperature going out of range, even during a storm",
+        "In storm weather the farm is completely cut off from outside communication for hours at a stretch, and we can't install another link"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Powering the sensor does not provide a route for an immediate remote alert during isolation."
+  },
+  {
+    "id": "fresh-026",
+    "type": "clean",
+    "text": "Need a sales dashboard for our franchisees. The regional manager wants the figures on screen to change straight away when he selects a different district. Head office sends the full figures for every district just once a week. Load the whole file each Monday and let him filter that week's snapshot locally, with the date shown above it.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "change straight away when he selects a different district",
+      "sends the full figures for every district just once a week",
+      "filter that week's snapshot locally"
+    ],
+    "expectedDecision": {},
+    "notes": "Immediate filtering of a weekly file does not call for more frequent source updates."
+  },
+  {
+    "id": "fresh-027",
+    "type": "conflict",
+    "text": "We make made-to-measure blinds and want a quick quote tool. All a customer will supply is one ordinary photo of the window, taken from any distance, with no reference object or camera data. We've got six fabric ranges to choose from, all priced by area. For cutting the actual fabric, the tool should give us the real width and drop of any window to the nearest millimetre from that submission.",
+    "mustFlagConflict": [
+      [
+        "give us the real width and drop of any window to the nearest millimetre from that submission",
+        "one ordinary photo of the window, taken from any distance, with no reference object or camera data"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The uncalibrated photograph provides no absolute physical scale."
+  },
+  {
+    "id": "fresh-028",
+    "type": "conflict",
+    "text": "I'm hiring someone to handle dispatches for my handmade soap store. Customers anywhere in the state who order before noon should have their parcel in hand that same evening. All stock is packed at our unit in Mysuru and we usually have about thirty orders a day. Every parcel has to go through our contracted courier whose earliest delivery is the day after pickup, even within Mysuru.",
+    "mustFlagConflict": [
+      [
+        "Customers anywhere in the state who order before noon should have their parcel in hand that same evening",
+        "Every parcel has to go through our contracted courier whose earliest delivery is the day after pickup"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The only permitted carrier cannot complete a delivery on the pickup day."
+  },
+  {
+    "id": "fresh-029",
+    "type": "clean",
+    "text": "We're building a field app for reading water meters in the villages. Network nahi milta most of the day, so the reading and photo need to save offline. The supervisor should see the day's readings in the office by 7 pm. All staff return to the depot by 5 pm and the app can upload everything over the depot Wi-Fi then.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "the reading and photo need to save offline",
+      "see the day's readings in the office by 7 pm",
+      "upload everything over the depot Wi-Fi then"
+    ],
+    "expectedDecision": {},
+    "notes": "Evening Wi-Fi sync meets the reporting deadline after offline collection."
+  },
+  {
+    "id": "fresh-030",
+    "type": "conflict",
+    "text": "Our radio spot is booked for a single 30 second slot, they cut the feed at the end of it. I've attached the founder's welcome and the sponsor's sign-off, each is 18 seconds long. The station asked for a WAV file and I've sent their specs along. Please use both recordings in full at their original speed, one after the other in that spot.",
+    "mustFlagConflict": [
+      [
+        "use both recordings in full at their original speed, one after the other in that spot",
+        "a single 30 second slot, they cut the feed at the end of it"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The two consecutive unedited recordings need 36 seconds in a 30 second slot."
+  },
+  {
+    "id": "fresh-031",
+    "type": "conflict",
+    "text": "Can you help with search traffic for our research journal? Every article must stay behind a staff login, and only our journal title and cover can be shared outside the staff accounts. We're keeping the existing cover design and volume numbers. The editor wants the full text of every article indexed by public search engines so a search for any sentence in the body brings up the article.",
+    "mustFlagConflict": [
+      [
+        "the full text of every article indexed by public search engines",
+        "Every article must stay behind a staff login, and only our journal title and cover can be shared outside the staff accounts"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Public indexing of the article body requires the search engine to receive its contents."
+  },
+  {
+    "id": "fresh-032",
+    "type": "clean",
+    "text": "Please make our cafe menu easy to update without reprinting the table stickers. The printer has already run 300 stickers with a QR code that goes to a fixed address on our own site. We can replace the menu page at that same address whenever the prices change. I just need a simple way for the manager to make those edits from a phone.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "update without reprinting the table stickers",
+      "a QR code that goes to a fixed address on our own site",
+      "replace the menu page at that same address"
+    ],
+    "expectedDecision": {},
+    "notes": "The encoded address remains unchanged as the page content changes."
+  },
+  {
+    "id": "fresh-033",
+    "type": "conflict",
+    "text": "We run a small literary magazine and need the old issues moved to our new website. Readers should be able to select and copy individual lines of poetry as text from each issue page. There are some lovely handwritten notes in the margins, please retain them. The archive licence lets us publish only the original page images and rules out any machine-readable text layer or transcription, including one generated on the reader's device.",
+    "mustFlagConflict": [
+      [
+        "select and copy individual lines of poetry as text from each issue page",
+        "only the original page images and rules out any machine-readable text layer or transcription, including one generated on the reader's device"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Text selection requires a character representation that the image-only licence excludes."
+  },
+  {
+    "id": "fresh-034",
+    "type": "clean",
+    "text": "We need a booking calendar for the two badminton courts at our club. Members should see free slots without signing in, and the committee wants bookings to stay private. Show only free or busy on the public view, with names and phone numbers available to the secretary after login. We'll continue taking bookings at the desk.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "see free slots without signing in",
+      "the committee wants bookings to stay private",
+      "Show only free or busy on the public view",
+      "names and phone numbers available to the secretary after login"
+    ],
+    "expectedDecision": {},
+    "notes": "Aggregate availability can be public while identifying details remain restricted."
+  },
+  {
+    "id": "fresh-035",
+    "type": "conflict",
+    "text": "Please build a returns page for our clothing shop. When someone submits a return, the item's status in our warehouse system should switch to awaiting collection immediately, without the staff doing anything. We use the order number and postcode to look up the purchase. The warehouse vendor only gives outside software read access, and all changes have to be keyed in by an employee at their terminal.",
+    "mustFlagConflict": [
+      [
+        "the item's status in our warehouse system should switch to awaiting collection immediately, without the staff doing anything",
+        "only gives outside software read access, and all changes have to be keyed in by an employee at their terminal"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Automatically changing the warehouse status needs a permitted write path."
+  },
+  {
+    "id": "fresh-036",
+    "type": "conflict",
+    "text": "We need a very basic check-in screen for the hostel entrance. We're using the existing lobby TV as it is, a display-only unit with no touch or other input for guests, and the owner won't add any extra equipment. A large clock at the top would help people arriving late. Each guest should enter their six digit booking code on that screen to collect their room number.",
+    "mustFlagConflict": [
+      [
+        "Each guest should enter their six digit booking code on that screen",
+        "a display-only unit with no touch or other input for guests, and the owner won't add any extra equipment"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Guests have no input channel through which to enter the code."
+  },
+  {
+    "id": "fresh-037",
+    "type": "clean",
+    "text": "I'm looking for someone to make a bilingual product demo for our reps. The trade show booth has a strict no-sound rule, and we need the English voiceover for the version we email to distributors. Please export a silent version with Hindi and English captions for the booth and a separate narrated copy for email. Both can use the same footage.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "a strict no-sound rule",
+      "the English voiceover for the version we email to distributors",
+      "a silent version with Hindi and English captions for the booth",
+      "a separate narrated copy for email"
+    ],
+    "expectedDecision": {},
+    "notes": "Separate exports meet the sound requirements for the two audiences."
+  },
+  {
+    "id": "fresh-038",
+    "type": "conflict",
+    "text": "Can you sort out an online poll for our residents' association? People should be able to vote from home on any phone, with a firm limit of one vote per resident even if they switch devices. We're only asking about the new garden layout and there will be three options. Everyone will use the same public link and the poll must have no way to distinguish one resident from another, even by an anonymous code or a third-party check.",
+    "mustFlagConflict": [
+      [
+        "a firm limit of one vote per resident even if they switch devices",
+        "the poll must have no way to distinguish one resident from another, even by an anonymous code or a third-party check"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Enforcing a per-resident limit across devices requires a way to distinguish eligible voters."
+  },
+  {
+    "id": "fresh-039",
+    "type": "clean",
+    "text": "For our small tailoring unit I want customers to get an SMS when their order is ready. The website should never receive or store their phone numbers. Our existing billing service already has those numbers and can send the message when the site passes it an order ID and a ready status. Bas ek button chahiye for the counter staff to do that.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "get an SMS when their order is ready",
+      "The website should never receive or store their phone numbers",
+      "billing service already has those numbers",
+      "the site passes it an order ID and a ready status"
+    ],
+    "expectedDecision": {},
+    "notes": "The billing service can address the SMS while the website handles only the order reference."
+  },
+  {
+    "id": "fresh-040",
+    "type": "conflict",
+    "text": "We're planning a self-guided heritage walk and the committee wants an app for visitors coming from out of town. The route starts inside a fort where phones have no internet access or local network, and the only thing we can put up there is a printed QR code containing our website address. We'll have volunteers by the gate to help with the language selection. A first-time visitor with nothing downloaded in advance should be able to scan that sign and start streaming the full audio tour from our site right there.",
+    "mustFlagConflict": [
+      [
+        "A first-time visitor with nothing downloaded in advance should be able to scan that sign and start streaming the full audio tour from our site right there",
+        "phones have no internet access or local network, and the only thing we can put up there is a printed QR code containing our website address"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "An address alone cannot supply uncached audio without a connection to the site."
+  }
+]
