@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { sampleReply, SAMPLES, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
+import { sampleReply, SAMPLES, recordSentQuestions, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
 import { clearSession, loadSession, saveSession, shouldPersistSession } from '../utils/storage';
@@ -9,7 +9,9 @@ import { copyText } from '../utils/clipboard';
 import { Composer } from './Composer';
 import { ExportBar } from './ExportBar';
 import { GuidedReview } from './GuidedReview';
-import { decisionChanges } from './changes';
+import { clientOptions, decisionChanges } from './changes';
+import { ClientCheckView } from './ClientCheckView';
+import { decodeClientShareHash, type ClientSharePayload } from './clientLink';
 import { Findings } from './Findings';
 import { PrintScopeSheet } from './PrintScopeSheet';
 import { ProofLedger } from './ProofLedger';
@@ -108,6 +110,17 @@ export function App() {
   const [pendingReplyIsExample, setPendingReplyIsExample] = useState(false);
   const [savedBriefs, setSavedBriefs] = useState<SavedBriefEntry[]>(() => loadSavedBriefs());
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
+  const [clientHashPayload, setClientHashPayload] = useState<ClientSharePayload | null>(() =>
+    typeof window !== 'undefined' ? decodeClientShareHash(window.location.hash) : null,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onHashChange = () => {
+      setClientHashPayload(decodeClientShareHash(window.location.hash));
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   // Local models are part of every review: they preload while typing and refine each result.
   const localAi = useLocalAi({ composerText: state.composerText, reviewed: state.reviewed, aiEnhanced: state.aiEnhanced, dispatch });
   const readiness = useReadiness();
@@ -388,6 +401,21 @@ export function App() {
     dispatch({ type: 'SET_REPLY_ANALYSIS', analysis });
   };
 
+  const handlePreviewClientReply = (replyText: string) => {
+    if (!review || !state.draft) return;
+    setPendingReplyIsExample(false);
+    const recordedDraft =
+      state.draft.sentOptions && state.draft.sentQuestionIds
+        ? state.draft
+        : recordSentQuestions(state.draft, (q) => clientOptions(q, state.draft!));
+    if (recordedDraft !== state.draft) {
+      dispatch({ type: 'RECORD_SENT_QUESTIONS' });
+    }
+    const conv = state.conversation ?? { request: review.request, replies: [] };
+    const analysis: ReplyAnalysis = getReplyEngine().analyzeReply(conv, review, recordedDraft, replyText);
+    dispatch({ type: 'SET_REPLY_ANALYSIS', analysis });
+  };
+
   const handleApplyReply = (acceptedIds: string[], choices: Record<string, EditChoice>) => {
     if (!state.pendingReplyAnalysis) return;
     setPendingReplyIsExample(false);
@@ -442,8 +470,8 @@ export function App() {
 
   // "Try this request" runs the real sample path. It asks first when it would replace
   // draft edits or a request the user has typed.
-  const handleTryExample = () => {
-    const sample = SAMPLES.find((s) => s.id === 'canonical');
+  const handleTrySampleById = (sampleId: string) => {
+    const sample = SAMPLES.find((s) => s.id === sampleId);
     if (!sample) return;
     const typed = state.composerText.trim();
     if (editsExist || (typed.length > 0 && typed !== sample.text)) {
@@ -452,6 +480,7 @@ export function App() {
     }
     dispatch({ type: 'LOAD_SAMPLE', text: sample.text });
   };
+  const handleTryExample = () => handleTrySampleById('canonical');
 
   const handleEditInBrief = (key: DecisionKey) => {
     dispatch({ type: 'SET_TAB', tab: 'brief' });
@@ -583,6 +612,42 @@ export function App() {
       </button>
     </div>
   );
+
+  const handleExitStandaloneClient = () => {
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        url.hash = '';
+        window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+      } catch {
+        window.location.hash = '';
+      }
+    }
+    setClientHashPayload(null);
+  };
+
+  if (clientHashPayload) {
+    return (
+      <div className="app-shell">
+        <a className="skip-link" href="#main-workspace">Skip to scope confirmation</a>
+        <header className="masthead">
+          <div className="container masthead__inner">
+            <div className="masthead__brand">
+              <h1 className="masthead__wordmark">BriefReady</h1>
+              <span className="masthead__subtitle">Client scope confirmation</span>
+            </div>
+          </div>
+        </header>
+        <main id="main-workspace" className="container desk">
+          <ClientCheckView
+            mode="standalone"
+            payload={clientHashPayload}
+            onExitStandalone={handleExitStandaloneClient}
+          />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -716,9 +781,16 @@ export function App() {
                   <span className="opening-example__question-label">Client question</span>
                   <p className="opening-example__question-text">What date should the website go live?</p>
                 </div>
-                <div>
+                <div className="opening-example__actions">
                   <button type="button" className="btn btn--link opening-example__try" onClick={handleTryExample}>
                     Try this request
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--link opening-example__try"
+                    onClick={() => handleTrySampleById('chat')}
+                  >
+                    Try messy WhatsApp chat
                   </button>
                 </div>
               </div>
@@ -763,6 +835,7 @@ export function App() {
               hasAppliedReplies={state.appliedReplies.length > 0}
               appliedReplies={state.appliedReplies}
               onPrintScope={handlePrintScope}
+              onPreviewClientReply={handlePreviewClientReply}
               onDismissFinished={() => setFinishedReview(false)}
               dispatch={dispatch}
               localAi={localAi}

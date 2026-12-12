@@ -44,6 +44,7 @@ interface Props {
   hasAppliedReplies?: boolean;
   appliedReplies?: StoredAppliedReply[];
   onPrintScope?: () => void;
+  onPreviewClientReply?: (replyText: string) => void;
   onDismissFinished?: () => void;
   dispatch: Dispatch<AppAction>;
   localAi: LocalAiState;
@@ -155,6 +156,7 @@ export function GuidedReview(props: Props) {
         answeredQuestions={props.answeredQuestions}
         hasAppliedReplies={props.hasAppliedReplies}
         onPrintScope={props.onPrintScope}
+        onPreviewClientReply={props.onPreviewClientReply}
       />
     );
   }
@@ -488,34 +490,6 @@ function BriefPage({
           </button>
         </div>
       </header>
-
-      <details className="engine-proof">
-        <summary className="engine-proof__summary">
-          <span className="engine-proof__title">{engineStack.title}</span>
-          <span className="engine-proof__meta">
-            MiniLM · DeBERTa-v3 · RoBERTa-SQuAD2 · {engineStack.localStatusText}
-          </span>
-        </summary>
-        <div className="engine-proof__body">
-          <p className="engine-proof__lead">
-            Not a generic AI wrapper: BriefReady anchors scope client-side first so models cannot hallucinate confirmed requirements.
-          </p>
-          <ul className="engine-proof__layers">
-            <li>
-              <strong>1. Deterministic Grounding Engine:</strong> {engineStack.confirmedCount}/12 decisions confirmed verbatim by offset,{' '}
-              {engineStack.unclearCount} flagged unclear/conflicting, {engineStack.exclusionCount} exclusions enforced.
-            </li>
-            <li>
-              <strong>2. 3 On-Device ONNX Models (zero client text leaves browser):</strong>{' '}
-              <code>all-MiniLM-L6-v2</code> (topic routing) · <code>nli-deberta-v3-xsmall</code> (3-way wording verification) ·{' '}
-              <code>roberta-base-squad2</code> (missing-slot QA). Models can only flag for review — never promote unconfirmed claims.
-            </li>
-            <li>
-              <strong>3. Verified Open-Point Drafting:</strong> Open-point suggestions are checked locally against all client exclusions and fall back smoothly from cloud providers to local On-device AI and BriefReady’s rules.
-            </li>
-          </ul>
-        </div>
-      </details>
 
       {finishedReview ? (
         <section id="editor-finish-banner" className="editor-finish-box" aria-labelledby="editor-finish-heading">
@@ -897,6 +871,34 @@ function BriefPage({
       ) : null}
 
       <ScopeHistory appliedReplies={appliedReplies} draft={draft} />
+
+      <details className="engine-proof">
+        <summary className="engine-proof__summary">
+          <span className="engine-proof__title">{engineStack.title}</span>
+          <span className="engine-proof__meta">
+            MiniLM · DeBERTa-v3 · RoBERTa-SQuAD2 · {engineStack.localStatusText}
+          </span>
+        </summary>
+        <div className="engine-proof__body">
+          <p className="engine-proof__lead">
+            Not a generic AI wrapper: BriefReady anchors scope client-side first so models cannot hallucinate confirmed requirements.
+          </p>
+          <ul className="engine-proof__layers">
+            <li>
+              <strong>1. Deterministic Grounding Engine:</strong> {engineStack.confirmedCount}/12 decisions confirmed verbatim by offset,{' '}
+              {engineStack.unclearCount} flagged unclear/conflicting, {engineStack.exclusionCount} exclusions enforced.
+            </li>
+            <li>
+              <strong>2. 3 On-Device ONNX Models (zero client text leaves browser):</strong>{' '}
+              <code>all-MiniLM-L6-v2</code> (topic routing) · <code>nli-deberta-v3-xsmall</code> (3-way wording verification) ·{' '}
+              <code>roberta-base-squad2</code> (missing-slot QA). Models can only flag for review — never promote unconfirmed claims.
+            </li>
+            <li>
+              <strong>3. Verified Open-Point Drafting:</strong> Open-point suggestions are checked locally against all client exclusions and fall back smoothly from cloud providers to local On-device AI and BriefReady’s rules.
+            </li>
+          </ul>
+        </div>
+      </details>
 
       <footer className="brief-page__foot">
         <button type="button" className="btn btn--primary brief-page__proceed" disabled={decidingAll} onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}>

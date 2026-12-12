@@ -1,11 +1,19 @@
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
-import { briefPlainText, briefPrompt, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, laterEntries, scopeOf, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { buildEmailUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { prefersReducedMotion } from '../utils/motion';
 import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
 import { AiHandoffMenu } from './AiHandoffMenu';
 import { clientMessage, clientOptions, decisionChanges, openQuestions, settledCount, updatedRequestLines, updatedRequestText } from './changes';
+import { ClientCheckView } from './ClientCheckView';
+import {
+  buildClientSharePayload,
+  buildClientWhatsAppShareText,
+  buildScopePushbackMessage,
+  computeScopeId,
+  encodeClientShareHash,
+} from './clientLink';
 import { ExportIconCluster } from './ExportIcons';
 import { ScopeHistory } from './ScopeHistory';
 import type { AppAction, ReviewStep } from './state';
@@ -155,6 +163,33 @@ export function ChangesPage({
     return parts;
   }, [review]);
 
+  const scopeId = useMemo(() => computeScopeId(draft, review), [draft, review]);
+  const launchScopeItems = useMemo(() => {
+    const checklistLaunch = draft.checklist
+      .filter((c) => !c.open && c.kind !== 'exclusion' && scopeOf(c) === 'launch' && c.text.trim())
+      .map((c) => c.text.trim());
+    if (checklistLaunch.length > 0) return checklistLaunch;
+    return draft.fields
+      .filter((f) => f.key !== 'exclusions' && f.value && f.value.trim())
+      .map((f) => `${f.title}: ${f.value!.trim()}`);
+  }, [draft]);
+  const laterScopeItems = useMemo(
+    () => laterEntries(draft, review).map((l) => l.value),
+    [draft, review],
+  );
+  const excludedScopeItems = useMemo(
+    () =>
+      draft.checklist
+        .filter((c) => c.kind === 'exclusion' && c.text.trim())
+        .map((c) => c.text.replace(/^Not included:\s*/i, '').trim()),
+    [draft],
+  );
+  const pushbackMsg = useMemo(
+    () => buildScopePushbackMessage(draft, review, scopeId, appliedReplies),
+    [draft, review, scopeId, appliedReplies],
+  );
+  const showBoundaryTools = appliedReplies.length > 0 || laterScopeItems.length > 0 || excludedScopeItems.length > 0;
+
   return (
     <section className="step-page pane-sheet" aria-labelledby="changes-heading">
       <Stepper current="changes" dispatch={dispatch} />
@@ -243,6 +278,53 @@ export function ChangesPage({
         </ol>
       </section>
 
+      <section className="scope-summary-block" aria-labelledby="scope-summary-heading">
+        <div className="scope-summary-block__head">
+          <div>
+            <h3 id="scope-summary-heading" className="compare__title">Launch, Later &amp; Not Included ({scopeId})</h3>
+            <p className="scope-summary-block__sub">What ships now, what waits for Phase 2, and what stays out of scope.</p>
+          </div>
+          <button type="button" className="btn btn--link btn--small" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>
+            Edit phases in full editor
+          </button>
+        </div>
+        <div className="scope-summary-grid">
+          <div className="scope-summary-col scope-summary-col--launch">
+            <p className="scope-summary-col__title">Launch v1 ({launchScopeItems.length})</p>
+            <ul className="scope-summary-col__list">
+              {launchScopeItems.length ? launchScopeItems.map((item) => <li key={item}>{item}</li>) : <li>To be confirmed</li>}
+            </ul>
+          </div>
+          <div className="scope-summary-col scope-summary-col--later">
+            <p className="scope-summary-col__title">Later · Phase 2 ({laterScopeItems.length})</p>
+            <ul className="scope-summary-col__list">
+              {laterScopeItems.length ? laterScopeItems.map((item) => <li key={item}>{item}</li>) : <li>None deferred</li>}
+            </ul>
+          </div>
+          <div className="scope-summary-col scope-summary-col--excluded">
+            <p className="scope-summary-col__title">Not included ({excludedScopeItems.length})</p>
+            <ul className="scope-summary-col__list">
+              {excludedScopeItems.length ? excludedScopeItems.map((item) => <li key={item}>{item}</li>) : <li>None listed</li>}
+            </ul>
+          </div>
+        </div>
+        {showBoundaryTools ? (
+          <div className="scope-pushback-bar">
+            <span className="scope-pushback-bar__text">
+              Need to remind the client about Phase 2 or exclusions when new asks arrive on WhatsApp?
+            </span>
+            <button
+              type="button"
+              className="btn btn--secondary btn--small"
+              data-done={copied === 'pushback' ? 'true' : undefined}
+              onClick={() => copy('pushback', 'WhatsApp scope boundary reply', pushbackMsg)}
+            >
+              {copied === 'pushback' ? 'Copied' : 'Copy polite WhatsApp boundary reply'}
+            </button>
+          </div>
+        ) : null}
+      </section>
+
       <ScopeHistory appliedReplies={appliedReplies} draft={draft} />
 
       <footer className="step-page__foot">
@@ -270,6 +352,7 @@ export function AskPage({
   answeredQuestions = [],
   hasAppliedReplies = false,
   onPrintScope,
+  onPreviewClientReply,
 }: {
   draft: Draft;
   review: Review;
@@ -278,6 +361,7 @@ export function AskPage({
   answeredQuestions?: StoredAnsweredQuestion[];
   hasAppliedReplies?: boolean;
   onPrintScope?: () => void;
+  onPreviewClientReply?: (replyText: string) => void;
 }) {
   // The deck starts with the open questions when the step opens, and also appends custom
   // questions added manually on this page so the person can answer/review or send them immediately.
@@ -405,6 +489,13 @@ export function AskPage({
   const message = clientMessage(draft);
   const toSend = openQuestions(draft).length;
   const [copiedClientOnce, setCopiedClientOnce] = useState(false);
+  const [clientPreviewOpen, setClientPreviewOpen] = useState(false);
+  const sharePayload = useMemo(() => buildClientSharePayload(draft, review), [draft, review]);
+  const clientShareUrl = useMemo(() => {
+    const hash = encodeClientShareHash(sharePayload);
+    if (typeof window === 'undefined') return hash;
+    return `${window.location.origin}${window.location.pathname}${hash}`;
+  }, [sharePayload]);
   const showReplyPromptCard =
     copiedClientOnce ||
     Boolean(draft.sentQuestionIds && draft.sentQuestionIds.length > 0) ||
@@ -452,6 +543,20 @@ export function AskPage({
     copy('msg', channel === 'whatsapp' ? 'WhatsApp client message' : 'Email client message', message);
   };
 
+  const handleCopyClientLink = () => {
+    dispatch({ type: 'RECORD_SENT_QUESTIONS' });
+    setCopiedClientOnce(true);
+    copy('link', 'client scope link', clientShareUrl);
+  };
+
+  const handleShareLinkWhatsApp = () => {
+    dispatch({ type: 'RECORD_SENT_QUESTIONS' });
+    setCopiedClientOnce(true);
+    const invite = buildClientWhatsAppShareText(clientShareUrl, sharePayload);
+    openExternalHandoff(buildWhatsAppUrl(invite).url);
+    copy('link', 'WhatsApp client link invite', invite);
+  };
+
   const handleReviewRemaining = () => {
     const remaining = openQuestions(draft);
     if (!remaining.length) return;
@@ -490,7 +595,7 @@ export function AskPage({
             <p className="qcard__meta">Question {index + 1} of {deck.length}</p>
             <h3 id="qcard-text" className="qcard__text">{card.text}</h3>
             <div className="qcard__opts">
-              <p className="qcard__optlabel">The client can reply with</p>
+              <p className="qcard__optlabel">Client options (tap one only to answer it yourself)</p>
               {options.length ? (
                 <ol className="qcard__optlist">
                   {options.map((o, i) => (
@@ -627,6 +732,23 @@ export function AskPage({
               Print / Save PDF
             </button>
           </div>
+          {hasAppliedReplies && toSend === 0 ? (
+            <div className="ask-complete-banner" role="status">
+              <div className="ask-complete-banner__body">
+                <strong>All client questions answered &amp; reviewed ({sharePayload.scopeId})</strong>
+                <p className="ask-complete-banner__sub">
+                  Scope is applied and ready to copy or share. Check the Launch vs Phase 2 summary in What changed.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn--primary btn--small"
+                onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}
+              >
+                Review What changed →
+              </button>
+            </div>
+          ) : null}
           {showReplyPromptCard ? (
             <div className="reply-entry-card" role="region" aria-label="Paste client reply">
               <div className="reply-entry-card__body">
@@ -670,7 +792,6 @@ export function AskPage({
               </ul>
             </div>
           ) : null}
-          <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
           <form className="ask__add-question" onSubmit={handleAddCustomQuestion}>
             <label htmlFor="ask-add-question" className="visually-hidden">Add a custom question for the client</label>
             <input
@@ -704,6 +825,58 @@ export function AskPage({
           </p>
         </div>
       )}
+      <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
+      <section className="client-share-card" aria-labelledby="client-share-heading">
+        <div className="client-share-card__head">
+          <div>
+            <p id="client-share-heading" className="client-share-card__title">
+              Let your client answer via link ({sharePayload.scopeId})
+            </p>
+            <p className="client-share-card__sub">
+              No client login needed. They see Launch vs Phase 2, tap A/B/C answers, and send a clean confirmation back.
+            </p>
+          </div>
+          <div className="client-share-card__actions">
+            <button
+              type="button"
+              className="btn btn--secondary btn--small"
+              data-done={copied === 'link' ? 'true' : undefined}
+              onClick={handleCopyClientLink}
+            >
+              {copied === 'link' ? 'Copied link' : 'Copy client link'}
+            </button>
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              onClick={handleShareLinkWhatsApp}
+            >
+              WhatsApp link
+            </button>
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              aria-expanded={clientPreviewOpen}
+              onClick={() => {
+                dispatch({ type: 'RECORD_SENT_QUESTIONS' });
+                setCopiedClientOnce(true);
+                setClientPreviewOpen((prev) => !prev);
+              }}
+            >
+              {clientPreviewOpen ? 'Hide client preview' : 'Preview as client'}
+            </button>
+          </div>
+        </div>
+        {clientPreviewOpen ? (
+          <ClientCheckView
+            mode="preview"
+            payload={sharePayload}
+            onUseReplyInApp={(replyText) => {
+              setClientPreviewOpen(false);
+              onPreviewClientReply?.(replyText);
+            }}
+          />
+        ) : null}
+      </section>
     </section>
   );
 }
