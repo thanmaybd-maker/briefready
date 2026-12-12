@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../analyze';
 import { verifyGrounding } from '../build';
+import { DATA_DEPENDENCIES } from '../data-dependencies';
+import { PRODUCTION_DEPENDENCIES } from '../production-dependencies';
 import { DEPENDENCIES } from '../dependencies';
 import type { Review } from '../types';
 
@@ -144,7 +146,8 @@ describe('dependency table', () => {
     expect(DEPENDENCIES.length).toBeGreaterThanOrEqual(15);
     const ids = DEPENDENCIES.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(CASES.map((c) => c.id).sort()).toEqual([...ids].sort());
+    // The two extension suites check their own positive and negative case tables.
+    expect([...CASES, ...DATA_DEPENDENCIES, ...PRODUCTION_DEPENDENCIES].map((c) => c.id).sort()).toEqual([...ids].sort());
   });
   it('no rule regex is global (stateful .exec)', () => {
     for (const r of DEPENDENCIES) for (const x of [r.want, r.rulesOut, r.unless]) expect(x?.global ?? false).toBe(false);

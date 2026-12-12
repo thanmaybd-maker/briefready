@@ -25,7 +25,37 @@ import type { NeuralDependencyCandidate, NliThreeWay } from './types';
  * are no customer accounts" scored 0.87 contradiction against "nobody should have to create an account"), so the
  * exclusion side is tested by contradiction of a positive sentence, never by entailment of a negative one.
  */
+// Keep these checks deterministic. Sentence similarity cannot compare exact amounts, times,
+// permissions or workarounds. Do not spend the phone's inference budget on unvalidated pairs.
+const EXACT_DEPENDENCIES = {
+  'inventory-feed': { want: ['Stock counts change as soon as an item sells.'], needs: ['Each sale is reported immediately.'] },
+  'draft-transfer': { want: ['Users resume unfinished forms on another device.'], needs: ['The draft can move between devices.'] },
+  'repeat-customers': { want: ['The report counts returning customers.'], needs: ['Purchases can be linked to the same customer.'] },
+  'automatic-debits': { want: ['Payments are collected automatically each month.'], needs: ['A recurring payment is authorised.'] },
+  'offline-booking': { want: ['All counters sell the same seats.'], needs: ['Counters share the current seat inventory.'] },
+  'suppression-list': { want: ['Past opt-outs are honoured on future imports.'], needs: ['Previous opt-outs can be identified.'] },
+  'nearest-branch': { want: ['The nearest branch is chosen automatically.'], needs: ['The starting location is known.'] },
+  'payment-reference': { want: ['Each bank transfer is matched automatically to its invoice.'], needs: ['Payments can be distinguished.'] },
+  'attendance-proof': { want: ['Only attendees receive certificates.'], needs: ['There is an attendance record.'] },
+  'remote-alerts': { want: ['The system sends an immediate remote alert.'], needs: ['A communication channel is available.'] },
+  'private-indexing': { want: ['The public can search the full articles.'], needs: ['The search engine can read the articles.'] },
+  'write-access': { want: ['The integration changes a record automatically.'], needs: ['The integration can write to the system.'] },
+  'unique-vote': { want: ['Each person votes once.'], needs: ['Repeat votes can be identified.'] },
+  'offline-stream': { want: ['A new visitor streams the recording.'], needs: ['The recording can be reached over the network.'] },
+  'print-bleed': { want: ['Artwork covers the entire sheet.'], needs: ['Ink can reach the finished edges.'] },
+  'footage-deadline': { want: ['The final cut includes the event.'], needs: ['The event happens before delivery.'] },
+  'caption-source': { want: ['Speech is captioned live.'], needs: ['Captioners receive audio or a transcript.'] },
+  'image-links': { want: ['The artwork contains interactive links.'], needs: ['The file supports link actions.'] },
+  'price-allocation': { want: ['Both amounts are mandatory.'], needs: ['The combined costs fit the total budget.'] },
+  'measurement-scale': { want: ['The image gives an exact physical dimension.'], needs: ['The image has a known scale.'] },
+  'courier-delay': { want: ['The order arrives the same day.'], needs: ['The courier delivers the same day.'] },
+  'recording-slot': { want: ['All recordings play in sequence.'], needs: ['The slot is long enough for the recordings.'] },
+  'text-layer': { want: ['Readers can select text in the scanned pages.'], needs: ['The archive contains machine-readable text.'] },
+  'display-input': { want: ['Visitors type on the display.'], needs: ['The device supports input.'] },
+};
+
 export const DEPENDENCY_HYPOTHESES: Record<string, { want: string[]; needs: string[] }> = {
+  ...EXACT_DEPENDENCIES,
   accounts: { want: ['Customers can look at their previous orders.', 'Customers have a personal page on the site.', 'Customers save their details on the site.'], needs: ['Customers sign up.', 'Customers log in.'] },
   'email-list': { want: ['Subscribers get emails.', 'People sign up for email updates.'], needs: ['The website collects email addresses.'] },
   'booking-calendar': { want: ['Customers book appointments online.', 'Customers choose a time slot on the website.'], needs: ['The website has a booking calendar.'] },
@@ -58,7 +88,7 @@ export const DEPENDENCY_HYPOTHESES: Record<string, { want: string[]; needs: stri
  * notifications in a real app with member logins as alerts with no contact details (a clean-case false alarm), so both
  * stay rules-only until a labelled set shows the NLI adds catches without noise.
  */
-export const NLI_RULES_OFF = new Set(['map-address', 'contact-alerts', 'shared-state']);
+export const NLI_RULES_OFF = new Set(['map-address', 'contact-alerts', 'shared-state', ...Object.keys(EXACT_DEPENDENCIES)]);
 
 /** Words a wanted clause must contain before the NLI weighs it for that rule (rules where the model over-reads). */
 export const WANT_ANCHORS: Partial<Record<string, RegExp>> = {

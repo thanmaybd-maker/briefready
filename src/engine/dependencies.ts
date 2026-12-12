@@ -10,6 +10,8 @@
  * what the feature needs, and `unless` finds an answer already given anywhere in the request (a magic link, a hosted
  * form service) that closes the gap. This table generalises the Round 2 "personal dashboard + no login" rule.
  */
+import { DATA_DEPENDENCIES } from './data-dependencies';
+import { PRODUCTION_DEPENDENCIES } from './production-dependencies';
 import type { Preliminary } from './interpret';
 import { phraseAround, rangeAt, trimRange, type Range, type Structure } from './segment';
 import type { ClauseContext, DecisionKey, Finding } from './types';
@@ -23,6 +25,8 @@ export interface DependencyRule {
   decision: DecisionKey;
   /** What the wanted feature needs, in a few plain words (used in the finding's value). */
   needs: string;
+  /** The feature can also be requested as a direct 'Can you ...?' question. */
+  allowRequestQuestion?: boolean;
   want: RegExp;
   rulesOut: RegExp;
   unless?: RegExp;
@@ -271,7 +275,8 @@ export const DEPENDENCIES: DependencyRule[] = [
     unless: re(String.raw`\b(?:calendly|google\s+calendar|zoho\s+bookings|simplybook|setmore|booking\s+(?:tool|widget|service))`),
     ask: (a, b) => `You wrote "${a}" and "${b}". Stopping a double booking needs one shared record that every visitor's browser checks. Is a booking tool or a small hosted backend acceptable, or should availability be confirmed by hand?`,
   },
-
+  ...DATA_DEPENDENCIES,
+  ...PRODUCTION_DEPENDENCIES,
 ];
 
 /** A clause or the phrase around a match, so a quote stays readable. */
@@ -363,7 +368,14 @@ export function dependencyTensions(text: string, st: Structure, roles: Prelimina
     if (ruleAnswered(rule, text)) continue;
     const wants = hits(st, text, rule.want).filter((h) => {
       const role = roleAt(roles, h.match.start);
-      if (role && role.role !== null) return false;
+      if (role && role.role !== null) {
+        const directQuestion = rule.allowRequestQuestion && role.role === 'question'
+          && /^\s*(?:can|could|would)\s+(?:you|we|it|the\s+\w+)\b/i.test(text.slice(h.clause.start, h.clause.end));
+        // 'Without a scale, measure ...' contains a constraint and an explicit positive request.
+        const imperative = role.role === 'exclusion'
+          && /\bwithout\s+[^,;.!?]+,\s*(?:please\s+)?(?:measure|calculate|compute|estimate)\b/i.test(text.slice(h.clause.start, h.match.start));
+        if (!directQuestion && !imperative) return false;
+      }
       if (isReference(text, h.clause, h.match)) return false;
       if (rule.wantVeto && rule.wantVeto.test(text.slice(h.clause.start, h.clause.end))) return false;
       const ctx = contextAt(st, contexts, h.match.start);

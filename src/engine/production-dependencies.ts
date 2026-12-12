@@ -1,0 +1,154 @@
+import type { DependencyRule } from './dependencies';
+
+const ask = (question: string) => (a: string, b: string) => `You wrote "${a}" and "${b}". ${question}`;
+
+// Do not infer a day from the order of sentences. A timestamp without a day
+// may refer to yesterday's recording, or to tomorrow's deadline.
+const CLOCK = /\b(\d{1,2})(?::([0-5]\d))?\s*([ap]m)?\b/gi;
+const WEEKDAY = /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+function minutes(clause: string): number | undefined {
+  const times = [...clause.matchAll(CLOCK)].filter(m => m[2] || m[3]);
+  if (times.length !== 1) return;
+  const [, hour, minute, period] = times[0]!;
+  const h = Number(hour);
+  if (period ? h === 0 || h > 12 : h > 23) return;
+  const hours = period ? h % 12 + (period.toLowerCase() === 'pm' ? 12 : 0) : h;
+  return hours * 60 + Number(minute ?? 0);
+}
+function eventAfterDeadline(event: string, delivery: string): boolean {
+  if (/\b(?:next|last|previous|following)\s+\w+day\b/i.test(event + ' ' + delivery)) return false;
+  // Matching weekdays are insufficient when the client gave dates or time zones.
+  const date = /\b(?:\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}(?:\s+\d{4})?|[a-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,4}[-/]\d{1,2}[-/]\d{1,4})\b/i;
+  const zone = /\b(?:UTC|GMT|IST|[ECMP][SD]T|CEST|CET|BST|AEST)\b/i;
+  const stamp = (phrase: string) => phrase.replace(CLOCK, (m, _h, min, period) => min || period ? ' ' : m)
+    .replace(WEEKDAY, ' ').match(date)?.[0].toLowerCase();
+  if (stamp(event) !== stamp(delivery) || event.match(zone)?.[0].toLowerCase() !== delivery.match(zone)?.[0].toLowerCase()) return false;
+  const day = event.match(WEEKDAY)?.[0].toLowerCase();
+  const due = delivery.match(WEEKDAY)?.[0].toLowerCase();
+  if (day && due ? day !== due : !/\bsame day\b/i.test(event + ' ' + delivery)) return false;
+  const at = minutes(event);
+  const by = minutes(delivery);
+  return at !== undefined && by !== undefined && at > by;
+}
+
+const MONEY = /([₹$£€]|INR\b|Rs\.?)\s*(\d[\d,]*(?:\.\d{1,2})?)(?![\da-z]|[.]\d)/gi;
+const CAP = new RegExp(String.raw`\b(?:caps?|capped|ceiling|limit(?:ed)?|maximum)\b[^.!?;\n]{0,55}?${MONEY.source}`, 'i');
+const ALLOCATION = new RegExp(String.raw`\b(?:allow|allocate|reserve|leave|set aside|earmark)\b[^.!?;\n]{0,30}?${MONEY.source}[^.!?;\n]{0,70}?\band\b[^.!?;\n]{0,45}?${MONEY.source}`, 'i');
+function exceedsCap(request: string, ceiling: string): boolean {
+  const cap = ceiling.match(CAP)?.[0];
+  const allocation = request.match(ALLOCATION)?.[0];
+  // A line-item ceiling is not the combined budget for the two allocations.
+  const category = /\b(?:printing|delivery|shipping|packing|packaging|transport|materials?|labou?r|food|tax|design|advertising)\b/i;
+  if (category.test(ceiling.split(/\b(?:with|including|includes)\b/i)[0]!) && !/\b(?:overall|total|combined|all-in)\b/i.test(ceiling)) return false;
+  if (!cap || !allocation || /\b(?:or|up to|at most|outside|extra|optional)\b/i.test(allocation)) return false;
+  const prices = [...(cap + ' ' + allocation).matchAll(MONEY)];
+  if (prices.length !== 3 || new Set(prices.map(m => m[1]!.toLowerCase())).size !== 1) return false;
+  const cents = prices.map(m => Math.round(Number(m[2]!.replaceAll(',', '')) * 100));
+  return cents.every(Number.isSafeInteger) && cents[1]! + cents[2]! > cents[0]!;
+}
+
+const DURATION = /\b(\d+(?:\.\d+)?)\s*[- ]?\s*(minutes?|mins?|seconds?|secs?|s)\b/gi;
+const SLOT = /\b\d+(?:\.\d+)?\s*[- ]?\s*(?:minutes?|mins?|seconds?|secs?|s)\s+(?:ad |radio |airtime )?slot\b/i;
+function overflowsSlot(text: string): boolean {
+  if (!/\b(?:back[ -]to[ -]back|in sequence|one after (?:the )?other|consecutively|sequentially)\b/i.test(text)
+    || !/\b(?:original|normal|recorded)\s+speed\b/i.test(text)
+    || !/\b(?:in full|uncut|untrimmed|complete)\b/i.test(text)) return false;
+  // Compare integer milliseconds so 0.1s + 0.2s fits a 0.3s slot exactly.
+  const asMillis = (m: RegExpMatchArray) => Math.round(Number(m[1]) * (/^m/i.test(m[2]!) ? 60_000 : 1000));
+  const slot = text.match(SLOT)?.[0];
+  if (!slot) return false;
+  const limit = asMillis([...slot.matchAll(DURATION)][0]!);
+  const body = text.replace(SLOT, '');
+  const times = [...body.matchAll(DURATION)].map(asMillis);
+  if (times.length === 2 && /\b(?:both|two|2)\b/i.test(body)) return times[0]! + times[1]! > limit;
+  if (times.length !== 1 || !/\beach\b/i.test(body)) return false;
+  const count = body.match(/\b(both|two|three|four|five|six|\d+)\s+(?:recordings|clips|tracks|voiceovers|segments)\b/i)?.[1]?.toLowerCase();
+  if (!count) return false;
+  const words: Record<string, number> = { both: 2, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  return (words[count] ?? Number(count)) * times[0]! > limit;
+}
+
+export const PRODUCTION_DEPENDENCIES: DependencyRule[] = [
+  {
+    id: 'print-bleed', title: 'Full bleed on an untrimmed sheet', decision: 'deliverable',
+    needs: 'borderless printing or trimming',
+    want: /\b(?:full[ -]bleed|edge[ -]to[ -]edge|(?:to|reach)\s+all\s+(?:four\s+)?edges\s+of\s+(?:the\s+)?(?:paper|page|sheet))\b/i,
+    rulesOut: /\b(?:printer|machine|printing)\b[^.!?;\n]{0,60}\b(?:leaves?|adds?|requires?)\b[^.!?;\n]{0,35}\b(?:margin|border)s?\b/i,
+    pairVeto: (_a, _b, text) => !/\b(?:no|without|cannot|can't|won't|do not|don't)(?:\s+any)?\s+(?:trim(?:ming)?|cut(?:ting)?)\b/i.test(text),
+    ask: ask('Can we trim the sheets after printing, use a borderless printer or leave a white margin?'),
+  },
+  {
+    id: 'footage-deadline', title: 'Footage available after delivery', decision: 'deadline',
+    needs: 'footage recorded before delivery',
+    want: /\b(?:include|use footage|feature|make sure)\b[^.!?;\n]{0,105}\bat\s+\d{1,2}(?::\d{2})?\s*(?:[ap]m)?\b/i,
+    rulesOut: /\b(?:film|reel|video|edit|cut|footage)\b[^.!?;\n]{0,65}\bby\s+\d{1,2}(?::\d{2})?\s*(?:[ap]m)?\b/i,
+    pairVeto: (event, delivery) => !eventAfterDeadline(event, delivery),
+    ask: ask('Can we deliver the final cut after the event or use earlier footage for this version?'),
+  },
+  {
+    id: 'caption-source', title: 'Live captions without a speech feed', decision: 'content',
+    needs: 'live audio or a transcript of the speech',
+    want: /\b(?:live|real[ -]time|word[ -]for[ -]word)\s+(?:captions?|captioning|subtitles?)\b/i,
+    rulesOut: /\b(?:only (?:feed|source|input)\b[^.!?;\n]{0,60}\bsilent|no (?:live )?audio (?:or|and no) transcript|only (?:a )?silent (?:video|feed|view))\b/i,
+    unless: /\b(?:provide|supply|send|receive|use)\s+(?:a\s+)?(?:separate|live)\s+(?:audio feed|transcript)\b/i,
+    ask: ask('How will the captioners hear the speakers or receive a live transcript?'),
+  },
+  {
+    id: 'image-links', title: 'Clickable links in a flat image', decision: 'deliverable',
+    needs: 'a format or viewer that supports links',
+    want: /\b(?:clickable|(?:tapping|clicking)\b[^.!?;\n]{1,65}\b(?:opens?|links?|take|takes|lead|leads|redirects?))\b/i,
+    rulesOut: /\b(?:only (?:as|in|a|allowed|format)\b[^.!?;\n]{0,45}\b(?:png|jpe?g)|(?:png|jpe?g) only)\b/i,
+    wantVeto: /\b(?:website|site|app|storefront|online shop)\b/i,
+    unless: /\b(?:image map|interactive (?:viewer|pdf)|on (?:our|the|my) (?:web)?site|html overlay)\b/i,
+    ask: ask('Can we supply a linked PDF or web page alongside the image?'),
+  },
+  {
+    id: 'price-allocation', title: 'Required costs exceed the price cap', decision: 'budget',
+    needs: 'room for both amounts in the total price',
+    want: ALLOCATION, rulesOut: CAP,
+    pairVeto: (request, ceiling) => !exceedsCap(request, ceiling),
+    ask: ask('Which amount can change so both costs fit the total price?'),
+  },
+  {
+    id: 'measurement-scale', title: 'Real dimensions without a scale', decision: 'features',
+    needs: 'a known dimension or calibrated image',
+    want: /\b(?:real(?:[ -]world)?|exact|actual|physical)\s+(?:width|height|length|dimensions?|size|measurements?)\b/i,
+    rulesOut: /\b(?:no|without)\s+(?:a\s+|any\s+)?(?:reference (?:object|point|scale)|scale|known dimension)\b/i,
+    wantVeto: /\b(?:pixels?|px)\b/i,
+    pairVeto: (_a, _b, text) => !/\b(?:one|single)\s+(?:\w+\s+){0,2}(?:photo(?:graph)?|image|picture)\b/i.test(text),
+    unless: /\b(?:include|provide|supply|use|take)\s+(?:a\s+)?(?:ruler|tape measure|calibrated camera|depth sensor)\b/i,
+    ask: ask('Can customers include a ruler in the photo or supply one measured dimension?'),
+  },
+  {
+    id: 'courier-delay', title: 'Same-day arrival with next-day shipping', decision: 'deadline',
+    needs: 'a courier that can deliver on the order day',
+    want: /\b(?:same[ -]day delivery|(?:in hand|arrive|delivered|receive)\b[^.!?;\n]{0,28}\bsame (?:day|evening|night))\b/i,
+    rulesOut: /\b(?:courier|carrier|shipping)\b[^.!?;\n]{0,45}\b(?:earliest delivery|no earlier than|only delivers|delivers only)\b[^.!?;\n]{0,20}\b(?:next[ -]day|day after (?:pickup|dispatch))\b/i,
+    unless: /\b(?:alternative|another|local|second) (?:courier|rider|delivery service)\b/i,
+    ask: ask('Can we use a faster courier or promise next-day arrival?'),
+  },
+  {
+    id: 'recording-slot', title: 'Recordings longer than the slot', decision: 'deliverable',
+    needs: 'enough airtime to play the complete recordings in sequence',
+    want: /\b(?:use|play|run|include)\b[^.!?;\n]{0,50}\b(?:recordings|clips|tracks|voiceovers|segments)\b/i,
+    rulesOut: SLOT,
+    pairVeto: (_want, _out, text) => !overflowsSlot(text),
+    ask: ask('Can we book a longer slot or shorten one of the recordings?'),
+  },
+  {
+    id: 'text-layer', title: 'Selectable text in an image-only archive', decision: 'features',
+    needs: 'machine-readable text',
+    want: /\b(?:selectable text|(?:select and )?copy\b[^.!?;\n]{0,55}\bas text)\b/i,
+    rulesOut: /\b(?:no|without|rules? out|forbids?|bans?)\s+(?:a |any )?(?:machine[ -]readable )?(?:text layer|transcription)\b/i,
+    ask: ask('Can we add a text layer for copying or keep the pages image-only?'),
+  },
+  {
+    id: 'display-input', title: 'Typing on a display-only screen', decision: 'features',
+    needs: 'a way for guests to enter information',
+    want: /\b(?:enter|type|input|key in)\b[^.!?;\n]{0,65}\b(?:on|into)\s+(?:the|that|this|our|a)\s+(?:screen|display|monitor|tv)\b/i,
+    rulesOut: /\b(?:display[ -]only|(?:no|without) (?:touch or other )?input devices?)\b/i,
+    wantVeto: /\bscreen of (?:their |a |the )?(?:mobile )?(?:phone|tablet|device)\b/i,
+    unless: /\b(?:external|separate|usb|wireless)\s+(?:keyboard|keypad|remote)\b/i,
+    ask: ask('Can we provide a keypad or let guests enter their details on a phone?'),
+  },
+];
