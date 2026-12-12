@@ -631,9 +631,11 @@ function stateOf(error: unknown): ProviderState {
   return 'error';
 }
 
+const CHECK_BUDGET_MS = 15_000;
+
 /**
  * Proves each configured provider works, not just that a key is set: every one gets the canary through the
- * same call and the same parser real requests use, in parallel, each with its own time limit. Unset
+ * same call and the same parser real requests use, in parallel, within one wall-clock budget. Unset
  * providers are reported as not configured. The result names models and states only, never a key.
  */
 export async function checkProviders(options: {
@@ -645,35 +647,44 @@ export async function checkProviders(options: {
   only?: ReadonlySet<string>;
   prior?: readonly ProviderCheck[];
 }): Promise<ProviderCheck[]> {
-  const limit = options.perProviderMs ?? 15_000;
-  const shouldProbe = (name: string) => !options.only || options.only.has(name);
+  const deadline = Date.now() + (options.perProviderMs ?? CHECK_BUDGET_MS);
   const priorByName = new Map((options.prior ?? []).map((p) => [p.name, p]));
+  const shouldProbe = (name: string) => !options.only || options.only.has(name) || !priorByName.has(name);
+  // Reserve half for a second sequential attempt. A quick failure leaves all unused time to it.
+  const halfway = (end: number) => Math.floor((Date.now() + end) / 2);
   type Job = { name: string; model: string; run: (signal: AbortSignal) => Promise<unknown>; backupRun?: (signal: AbortSignal) => Promise<unknown> };
-  const runJob = async (j: Job): Promise<ProviderCheck> => {
+  const runJob = async (j: Job, end = deadline): Promise<ProviderCheck> => {
     if (!shouldProbe(j.name)) {
       const kept = priorByName.get(j.name);
       if (kept) return kept;
     }
-    const tryCall = async (fn: (signal: AbortSignal) => Promise<unknown>) => {
+    const tryCall = async (fn: (signal: AbortSignal) => Promise<unknown>, until: number) => {
+      const remaining = until - Date.now();
+      const timeout = Object.assign(new Error('Provider check timed out.'), { name: 'TimeoutError' });
+      if (remaining <= 0) throw timeout;
+      const controller = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        // The race stops a hung connection even where a runtime's fetch ignores the abort signal.
+        // Cancel upstream I/O and bound even fetchers or body readers that ignore abort.
         const hang = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(Object.assign(new Error('Provider check timed out.'), { name: 'TimeoutError' })), limit);
+          timer = setTimeout(() => {
+            reject(timeout);
+            controller.abort(timeout);
+          }, remaining);
         });
-        await Promise.race([fn(AbortSignal.timeout(limit)), hang]);
+        await Promise.race([fn(controller.signal), hang]);
       } finally {
         clearTimeout(timer);
       }
     };
     const t0 = Date.now();
     try {
-      await tryCall(j.run);
+      await tryCall(j.run, j.backupRun ? halfway(end) : end);
       return { name: j.name, model: j.model, state: 'ready', ms: Date.now() - t0 };
     } catch (firstErr) {
       if (j.backupRun) {
         try {
-          await tryCall(j.backupRun);
+          await tryCall(j.backupRun, end);
           return { name: j.name, model: j.model, state: 'ready', ms: Date.now() - t0 };
         } catch (backupErr) {
           const upstream = backupErr instanceof GatewayError ? backupErr.upstream : undefined;
@@ -697,7 +708,7 @@ export async function checkProviders(options: {
         model: g.model,
         run: (signal) => callGemini(CANARY_INPUT, { apiKey: g.apiKey, model: g.model, fetcher: options.fetcher, signal, noModelFallback: true }),
         ...(bk ? { backupRun: (signal) => callGemini(CANARY_INPUT, { apiKey: bk, model: g.model, fetcher: options.fetcher, signal, noModelFallback: true }) } : {}),
-      }));
+      }, g.model !== FALLBACK_MODEL && shouldProbe('gemini-fallback') ? halfway(deadline) : deadline));
       if (g.model !== FALLBACK_MODEL) {
         out.push(await runJob({
           name: 'gemini-fallback',
@@ -729,29 +740,38 @@ const isShakyState = (state: ProviderState) => state !== 'ready' && state !== 'n
 
 /** Caches readiness so page loads cannot spend the providers' free quota; one check per window per gateway. */
 export class ReadinessCache {
-  private value: { at: number; checks: ProviderCheck[] } | null = null;
-  private running: Promise<ProviderCheck[]> | null = null;
+  // Retrying a failed route never extends the lifetime of the other routes' results.
+  private value: { at: number; fullAt: number; checks: ProviderCheck[] } | null = null;
+  // Only plain data can survive across Worker requests. A disconnected request may lose
+  // all its I/O, including timers. A short grace period lets other callers take over.
+  private running: { expires: number } | null = null;
   /** A clean result is kept for `ttlMs`; one with a failed/timed-out/unrouted provider for `shakyTtlMs` (10 s), then only the failing providers are asked again. */
   constructor(private readonly ttlMs = 5 * 60_000, private readonly shakyTtlMs = 10_000) {}
   peek(now: number): { checks: ProviderCheck[]; checkedAt: number; cached: true } | null {
-    if (!this.value) return null;
+    if (!this.value || now - this.value.fullAt >= this.ttlMs) return null;
     const shaky = this.value.checks.some((c) => isShakyState(c.state));
-    if (now - this.value.at < (shaky ? this.shakyTtlMs : this.ttlMs)) {
+    if (!shaky || now - this.value.at < this.shakyTtlMs) {
       return { checks: this.value.checks, checkedAt: this.value.at, cached: true };
     }
     return null;
   }
   isRunning(): boolean {
-    return this.running !== null;
+    return this.running !== null && this.running.expires > Date.now();
   }
   peekStale(now: number, maxAgeMs = 10 * 60_000): { checks: ProviderCheck[]; checkedAt: number; cached: true } | null {
     if (!this.value) return null;
-    return now - this.value.at < maxAgeMs ? { checks: this.value.checks, checkedAt: this.value.at, cached: true } : null;
+    return now - this.value.fullAt < maxAgeMs ? { checks: this.value.checks, checkedAt: this.value.at, cached: true } : null;
   }
   async awaitRunning(): Promise<{ checks: ProviderCheck[]; checkedAt: number; cached: true } | null> {
-    if (!this.running) return null;
-    const checks = await this.running;
-    return { checks, checkedAt: this.value?.at ?? Date.now(), cached: true };
+    const owner = this.running;
+    if (!owner) return null;
+    const prior = this.value;
+    // Each caller waits on its own timer, never on another Worker request's fetch promise.
+    while (this.running === owner && Date.now() < owner.expires) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (!this.value || this.value === prior) return null;
+    return { checks: this.value.checks, checkedAt: this.value.at, cached: true };
   }
   async get(
     now: number,
@@ -759,12 +779,23 @@ export class ReadinessCache {
   ): Promise<{ checks: ProviderCheck[]; checkedAt: number; cached: boolean }> {
     const hit = this.peek(now);
     if (hit) return hit;
-    const prior = this.value?.checks;
+    if (this.isRunning()) return (await this.awaitRunning()) ?? this.get(Date.now(), run);
+    const previous = this.value && now - this.value.fullAt < this.ttlMs ? this.value : null;
+    const prior = previous?.checks;
     const failing = prior?.filter((c) => isShakyState(c.state)).map((c) => c.name) ?? [];
     const only = prior && failing.length > 0 && failing.length < prior.length ? new Set(failing) : undefined;
-    this.running ??= run(prior, only).finally(() => { this.running = null; });
-    const checks = await this.running;
-    this.value = { at: now, checks };
-    return { checks, checkedAt: now, cached: false };
+    const started = Date.now();
+    const owner = { expires: started + CHECK_BUDGET_MS + 1_000 };
+    this.running = owner;
+    try {
+      const checks = await run(prior, only);
+      // Start the short failure TTL on completion. A slow check must still be reusable.
+      const checkedAt = now + (Date.now() - started);
+      const fullAt = only && previous ? previous.fullAt : checkedAt;
+      if (this.running === owner) this.value = { at: checkedAt, fullAt, checks };
+      return { checks, checkedAt, cached: false };
+    } finally {
+      if (this.running === owner) this.running = null;
+    }
   }
 }

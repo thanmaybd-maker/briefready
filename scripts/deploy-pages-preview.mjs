@@ -1,22 +1,18 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, execSync } from 'node:child_process';
+import { verifyPreview } from './preview-build.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const distDir = resolve('dist');
 if (!existsSync(distDir)) {
-  console.error('dist/ does not exist. Build first (npm run build).');
+  console.error('dist/ does not exist. Run npm run build:finals first.');
   process.exit(1);
 }
 
-const previewDir = join(tmpdir(), 'briefready-pages-preview');
-rmSync(previewDir, { recursive: true, force: true });
-mkdirSync(previewDir, { recursive: true });
-cpSync(distDir, previewDir, { recursive: true });
-
 // Remove ONNX WASM binary > 25 MiB (Cloudflare Pages per-file asset cap = 25 MiB)
 // and proxy it cleanly from the public GitHub Pages release via Pages _worker.js.
-const assetsDir = join(previewDir, 'assets');
+const assetsDir = join(distDir, 'assets');
 const wasmFiles = existsSync(assetsDir)
   ? readdirSync(assetsDir).filter((f) => /^ort-wasm-simd-threaded\.asyncify-.*\.wasm$/.test(f))
   : [];
@@ -35,8 +31,12 @@ if (mismatched.length) {
   process.exit(1);
 }
 
+const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+verifyPreview((name) => readFileSync(join(distDir, name), 'utf8'), commit.slice(0, 12));
+const previewDir = mkdtempSync(join(tmpdir(), 'briefready-pages-preview-'));
+cpSync(distDir, previewDir, { recursive: true });
 for (const file of wasmFiles) {
-  rmSync(join(assetsDir, file), { force: true });
+  rmSync(join(previewDir, 'assets', file), { force: true });
 }
 
 // Cross-origin isolation on every response, so the on-device models can run on several threads (src/ai/threads.ts).
@@ -88,6 +88,6 @@ if (process.env.BRIEFREADY_PAGES_DRY_RUN === '1') {
   process.exit(0);
 }
 execSync(
-  `npx wrangler pages deploy "${previewDir}" --project-name briefready-finals --branch ${branch} --commit-dirty=true`,
+  `npx wrangler pages deploy "${previewDir}" --project-name briefready-finals --branch ${branch} --commit-hash=${commit}`,
   { stdio: 'inherit' },
 );

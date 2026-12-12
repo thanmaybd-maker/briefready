@@ -79,6 +79,32 @@ describe('the Worker gateway as the browser meets it', () => {
     noKeys(text);
   });
 
+  it('allows pinned finals deployments only when the exact finals site is trusted', async () => {
+    const w = await worker();
+    const finals = 'https://briefready-finals.pages.dev';
+    const staging = 'https://verify-r3.briefready-finals.pages.dev';
+    const pinned = 'https://29c62db5.briefready-finals.pages.dev';
+    const allowed = { ...env, ALLOWED_ORIGINS: `${ORIGIN},${finals},${staging}` };
+    for (const origin of [finals, staging, pinned]) {
+      const response = await w.fetch(get('/api/refine', origin), allowed);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+    }
+    expect((await w.fetch(get('/api/refine', pinned), env)).status).toBe(403);
+    for (const origin of [
+      'https://any-branch.briefready-finals.pages.dev', 'https://abcdeff.briefready-finals.pages.dev',
+      'https://abcdef123.briefready-finals.pages.dev', 'https://ABCD1234.briefready-finals.pages.dev',
+      'https://x.29c62db5.briefready-finals.pages.dev', 'https://29c62db5.briefready-finals.pages.dev.evil.test',
+      'https://29c62db5.briefready-finals.pages.dev:444', 'http://29c62db5.briefready-finals.pages.dev',
+      'https://29c62db5.briefready-finals.pages.dev/', 'https://29c62db5.other.pages.dev',
+    ]) {
+      const response = await w.fetch(get('/api/refine', origin), allowed);
+      expect(response.status).toBe(403);
+      expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
+    }
+    expect(sent).toHaveLength(0);
+  });
+
   it('GET ?check=1 proves each provider with the canary only and reports each state', async () => {
     network({ gemini: geminiOk, 'gemini-fallback': geminiOk, groq: () => new Response('{}', { status: 401 }), openrouter: openAiOk });
     const w = await worker();
@@ -169,6 +195,37 @@ describe('the Worker gateway as the browser meets it', () => {
     }
   });
 
+  it.each([false, true])('refreshes all five routes after five minutes despite partial retries (recovered: %s)', async (recover) => {
+    vi.useFakeTimers();
+    try {
+      const w = await worker();
+      const check = () => w.fetch(get('/api/refine?check=1'), envWithBackups);
+      let healthy = false;
+      network({
+        gemini: geminiOk, 'gemini-fallback': geminiOk, openrouter: openAiOk, cloudflare: openAiOk,
+        groq: () => healthy ? openAiOk() : new Response('{}', { status: 401 }),
+      });
+      await check();
+      for (const elapsed of [11_000, 284_000]) {
+        vi.advanceTimersByTime(elapsed);
+        sent.length = 0;
+        healthy = recover && elapsed === 284_000;
+        await check();
+        expect([...new Set(sent.map((s) => s.provider))]).toEqual(['groq']);
+      }
+      // Five seconds since the partial retry, five minutes since the other four last answered.
+      vi.advanceTimersByTime(5_000);
+      sent.length = 0;
+      healthy = true;
+      const fresh = await check();
+      expect(sent.map((s) => s.provider).sort()).toEqual(['cloudflare', 'gemini', 'gemini-fallback', 'groq', 'openrouter']);
+      expect(await fresh.json()).toMatchObject({ cached: false });
+      expect(await (await check()).json()).toMatchObject({ cached: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('coalesces 10 concurrent ?check=1 calls into one upstream probe round with all 200', async () => {
     network({
       gemini: async () => {
@@ -185,6 +242,85 @@ describe('the Worker gateway as the browser meets it', () => {
     expect(responses.every((r) => r.status === 200)).toBe(true);
     // All 10 concurrent callers shared the single 4-provider probe round.
     expect(sent).toHaveLength(4);
+  });
+
+  it('keeps the upstream probe and limiter cleanup alive if the client disconnects', async () => {
+    const w = await worker();
+    network({ gemini: geminiOk, 'gemini-fallback': geminiOk, groq: openAiOk, openrouter: openAiOk });
+    const work: Promise<unknown>[] = [];
+    const request = w.fetch(get('/api/refine?check=1'), env, { waitUntil: (p: Promise<unknown>) => work.push(p) });
+    expect(work).toHaveLength(1);
+    await Promise.all(work);
+    expect((await request).status).toBe(200);
+    expect(await (await w.fetch(get('/api/refine?check=1'), env)).json()).toMatchObject({ cached: true });
+    expect(sent).toHaveLength(4);
+  });
+
+  it('returns a private JSON error after an unexpected probe failure and allows another check', async () => {
+    const w = await worker();
+    const probe = vi.spyOn(await import('./gemini-core'), 'checkProviders');
+    try {
+      probe.mockRejectedValueOnce(new Error(KEYS.GEMINI_API_KEY));
+      const failed = await w.fetch(get('/api/refine?check=1'), env);
+      expect(failed.status).toBe(502);
+      expect(failed.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+      noKeys(await failed.text());
+      network({ gemini: geminiOk, 'gemini-fallback': geminiOk, groq: openAiOk, openrouter: openAiOk });
+      expect((await w.fetch(get('/api/refine?check=1'), env)).status).toBe(200);
+      expect(sent).toHaveLength(4);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it('recovers if the first request loses all its I/O before writing a result', async () => {
+    vi.useFakeTimers();
+    try {
+      const w = await worker();
+      const onlyGroq = { GROQ_API_KEY: KEYS.GROQ_API_KEY, ALLOWED_ORIGINS: ORIGIN };
+      const check = () => w.fetch(get('/api/refine?check=1'), onlyGroq);
+      let release!: (response: Response) => void;
+      const blocked = new Promise<Response>((resolve) => { release = resolve; });
+      network({ groq: () => sent.length === 1 ? blocked : openAiOk() });
+      const abandoned = check();
+      // Simulate a Worker request whose network and timeout callbacks never run again.
+      vi.clearAllTimers();
+      const follower = check();
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(sent).toHaveLength(2);
+      expect(await (await follower).json()).toMatchObject({ checks: expect.arrayContaining([expect.objectContaining({ name: 'groq', state: 'ready' })]) });
+      release(new Response('{}', { status: 401 }));
+      await abandoned;
+      // Even if the old request finishes late, its failed result must not replace the new one.
+      expect(await (await check()).json()).toMatchObject({ cached: true, checks: expect.arrayContaining([expect.objectContaining({ name: 'groq', state: 'ready' })]) });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('bounds all five routes to 15 seconds including backup attempts and caches timeouts from completion', async () => {
+    vi.useFakeTimers();
+    try {
+      const w = await worker();
+      const hang = () => new Promise<Response>(() => undefined);
+      network({ gemini: hang, 'gemini-fallback': hang, groq: hang, openrouter: hang, cloudflare: openAiOk });
+      const check = () => w.fetch(get('/api/refine?check=1'), envWithBackups);
+      const completed: Response[] = [];
+      const result = check().then((r) => completed.push(r));
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(completed).toHaveLength(1);
+      await result;
+      const body = await completed[0]!.json() as { checks: { name: string; state: string }[] };
+      expect(Object.fromEntries(body.checks.map((c) => [c.name, c.state]))).toEqual({
+        gemini: 'timeout', 'gemini-fallback': 'timeout', groq: 'timeout', openrouter: 'timeout', cloudflare: 'ready',
+      });
+      expect(sent).toHaveLength(9);
+      const cached = check();
+      expect(sent).toHaveLength(9);
+      expect(await (await cached).json()).toMatchObject({ cached: true });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('serves stale cached readiness with 200 instead of 429 if uncached probe budget is exhausted', async () => {
