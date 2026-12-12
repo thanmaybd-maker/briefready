@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { prefersReducedMotion } from '../utils/motion';
 import { OPENING_VIDEO, ROOMS } from './content';
 import { startDotField, type DotField } from './dotField';
@@ -304,7 +304,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
     window.setTimeout(finish, 340);
   }, [finish, onReveal, reduced, skipping]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
