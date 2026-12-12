@@ -135,6 +135,53 @@ function overflowsSlot(text: string): boolean {
   return (words[count] ?? Number(count)) * times[0]! > limit;
 }
 
+/**
+ * A count of work items and a unit rate against the total (A6 a6-008, after its first run): "There are 150
+ * sarees to be listed", "₹120 per product page", "₹15,000 in total". The count must be the object of the work
+ * ("edit 12 videos", "150 sarees to be listed"); the rate's unit must name the same thing ("per video"), or be a
+ * generic product or listing when the count is listed, or be "each" beside the only count. Same currency only.
+ */
+const WORK_COUNT = String.raw`(?:\b(?:list|make|design|create|write|edit|shoot|film|produce|translate|print|build|draw|illustrate|record|need|want|deliver)\s+(?:(?:the|all|our|about|around|approx(?:imately)?|best)\s+){0,2}(\d[\d,]*)\s+((?:[a-z][\w-]*\s+){0,2}?[a-z][\w-]*?s)\b|\b(\d[\d,]*)\s+((?:[a-z][\w-]*\s+){0,2}?[a-z][\w-]*?s)\s+(?:to\s+be\s+[a-z]+ed|that\s+need)\b)`;
+const TOTAL_CUE = String.raw`\b(?:total|overall|budget|all-?in|altogether|in\s+all|spend)\b`;
+const TOTAL_BUDGET = new RegExp(String.raw`${TOTAL_CUE}[^.!?;\n]{0,40}?${MONEY.source}|${MONEY.source}[^.!?;\n]{0,40}?${TOTAL_CUE}`, 'i');
+const UNIT_RATE = new RegExp(MONEY.source + String.raw`\s*(?:(?:per|a|an|\/)\s*((?:[a-z][\w-]*\s+){0,1}?[a-z][\w-]*)|(each|apiece))\b`, 'gi');
+const NOT_WORK_UNIT = /^(?:day|week|month|year|hour|hr|minute|min|second|sec|lakh|crore|rupee|dollar|percent|kg|km|people|person|member|user|customer|student|guest|visitor|employee|staff)$/;
+const GENERIC_UNIT = /^(?:item|product|listing|piece|entry)$/;
+const amount = (s: string) => Number(s.replaceAll(',', ''));
+function singular(word: string): string {
+  const s = word.toLowerCase();
+  if (s === 'eps' || s === 'ep') return 'episode';
+  if (s.endsWith('ies')) return s.slice(0, -3) + 'y';
+  if (/(?:ch|sh|x|ss)es$/.test(s)) return s.slice(0, -2);
+  return s.endsWith('s') && !s.endsWith('ss') ? s.slice(0, -1) : s;
+}
+const lastWord = (phrase: string) => phrase.trim().split(/\s+/).pop() ?? '';
+function unitOverrun(want: string, out: string, text: string): boolean {
+  if (/\b(?:discount|bulk|package\s+(?:price|deal|rate)|negotiable|flexible)\b/i.test(text) || !TOTAL_BUDGET.test(out)) return false;
+  const totals = [...out.matchAll(MONEY)].filter((m) => {
+    const after = out.slice(m.index! + m[0].length, m.index! + m[0].length + 14);
+    return !/^\s*(?:per|a|an|each|apiece|\/)\b/i.test(after);
+  });
+  const counts = [...want.matchAll(new RegExp(WORK_COUNT, 'gi'))]
+    .map((m) => ({ n: amount(m[1] ?? m[3] ?? ''), noun: singular(lastWord(m[2] ?? m[4] ?? '')) }))
+    .filter((c) => Number.isSafeInteger(c.n) && c.n > 1 && !NOT_WORK_UNIT.test(c.noun));
+  if (!counts.length || !totals.length) return false;
+  for (const r of text.matchAll(UNIT_RATE)) {
+    const rate = amount(r[2]!);
+    const unit = r[4] ? 'each' : singular(lastWord(r[3] ?? ''));
+    for (const t of totals) {
+      const total = amount(t[2]!);
+      if (t[1]!.toLowerCase() !== r[1]!.toLowerCase() || !(rate > 0 && rate < total)) continue;
+      for (const c of counts) {
+        const tie = unit === 'each' ? counts.length === 1
+          : unit === c.noun || (GENERIC_UNIT.test(unit) && /\b(?:list|listed|listing|catalog(?:ue)?)\b/i.test(want));
+        if (tie && c.n * rate > total) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export const PRODUCTION_DEPENDENCIES: DependencyRule[] = [
   {
     id: 'asset-deadline', title: 'Required assets arrive after delivery', decision: 'deadline',
@@ -250,5 +297,12 @@ export const PRODUCTION_DEPENDENCIES: DependencyRule[] = [
     wantVeto: /\bscreen of (?:their |a |the )?(?:mobile )?(?:phone|tablet|device)\b/i,
     unless: /\b(?:external|separate|usb|wireless)\s+(?:keyboard|keypad|remote)\b/i,
     ask: ask('Can we provide a keypad or let guests enter their details on a phone?'),
+  },
+  {
+    id: 'unit-budget', title: 'Per-item price times the count exceeds the total', decision: 'budget',
+    needs: 'a total that covers every item at the quoted rate',
+    want: new RegExp(WORK_COUNT, 'i'), rulesOut: TOTAL_BUDGET,
+    pairVeto: (want, out, text) => !unitOverrun(want, out, text),
+    ask: ask('At that rate the items cost more than the total. Should we cut the count, change the rate or raise the budget?'),
   },
 ];

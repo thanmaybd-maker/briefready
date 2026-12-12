@@ -18,6 +18,7 @@ const examples = {
   'recording-slot': 'We have a 40-second slot. Both clips are 21 seconds each. Play both clips in full at normal speed back to back.',
   'text-layer': 'Readers need selectable text throughout the archive. No text layer or transcription is permitted.',
   'display-input': 'Use the display-only monitor with no input devices. Visitors must enter their phone number on the screen.',
+  'unit-budget': 'Please edit 12 videos for our channel. Your quote is ₹2,000 per video and the total budget is ₹20,000.',
 };
 
 describe('production constraints', () => {

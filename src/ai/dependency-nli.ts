@@ -61,6 +61,7 @@ const EXACT_DEPENDENCIES = {
   'recording-slot': { want: ['All recordings play in sequence.'], needs: ['The slot is long enough for the recordings.'] },
   'text-layer': { want: ['Readers can select text in the scanned pages.'], needs: ['The archive contains machine-readable text.'] },
   'display-input': { want: ['Visitors type on the display.'], needs: ['The device supports input.'] },
+  'unit-budget': { want: ['Every item is made at the quoted rate.'], needs: ['The total budget covers every item at that rate.'] },
 };
 
 export const DEPENDENCY_HYPOTHESES: Record<string, { want: string[]; needs: string[] }> = {
