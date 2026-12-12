@@ -1195,7 +1195,10 @@ function relationFor(ch: ReplyChange): FindingRelation {
   if (ch.decision === 'budget') return PROJECT_PRICE;
   if (ch.kind === 'removes') return { polarity: 'exclude', phase: 'current' };
   if (ch.kind === 'unclear' && ch.after.phase === 'later') return { polarity: 'include', phase: 'later' };
-  const evidence = /\b(?:payments?|checkout|gateway|upi|cards?)\b/i.test(ch.after.value ?? '') && ch.decision === 'features' ? { userPaymentEvidence: true } : {};
+  const value = ch.after.value ?? '';
+  const paymentFeature = ch.decision === 'features' && /\b(?:payments?|checkout|gateway|upi|cards?)\b/i.test(value);
+  const onlinePaymentPick = ch.decision === 'integrations' && sameReply(value, 'Online payments');
+  const evidence = paymentFeature || onlinePaymentPick ? { userPaymentEvidence: true } : {};
   if (ch.kind === 'defers') return { polarity: 'include', phase: 'later', ...evidence };
   return { ...INCLUDE, ...evidence };
 }

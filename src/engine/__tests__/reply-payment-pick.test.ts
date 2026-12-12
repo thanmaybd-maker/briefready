@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../analyze';
 import { createDraft, recordSentQuestions } from '../draft';
+import { briefMarkdown } from '../export';
 import { presetReplies } from '../options';
 import { analyzeReply, applyReply } from '../reply';
 
@@ -20,10 +21,25 @@ function merge(reply: string) {
   const accepted = a.changes.filter((c) => c.defaultAccept).map((c) => c.id);
   const out = applyReply(conv, review, draft, a, accepted);
   const payments = out.review.findings.filter((f) => /online payments/i.test(f.value) && !f.dismissed && !f.supersededBy);
-  return { a, payments, sent: draft.questions.filter((q) => q.included && q.text.trim()) };
+  return { a, payments, out, sent: draft.questions.filter((q) => q.included && q.text.trim()) };
 }
 
 describe('an "Online payments" pick is applied and stays Confirmed (KF-22)', () => {
+  it.each(['C', '. Online payments'])('keeps the client payment evidence on an integrations pick %s', suffix => {
+    const n = merge('').sent.findIndex(q => q.decision === 'integrations') + 1;
+    const reply = n + suffix;
+    const { payments, out } = merge(reply);
+    const pick = payments.find(f => f.decision === 'integrations');
+    expect(pick?.relation?.userPaymentEvidence).toBe(true);
+    expect(pick?.spans.some(s => s.doc === 'reply-1' && reply.slice(s.start, s.end) === s.text)).toBe(true);
+    expect(briefMarkdown(out.draft, out.review)).toMatch(/Online payments/i);
+  });
+
+  it('keeps freelancer billing terms separate from customer checkout', () => {
+    const { out } = merge('Payment terms: 50% advance and the balance on delivery.');
+    expect(out.review.findings.filter(f => f.relation?.userPaymentEvidence)).toEqual([]);
+  });
+
   it.each([
     ['the letter', (n: number) => `${n}C`],
     ["the option's words", (n: number) => `${n}. Online payments`],
