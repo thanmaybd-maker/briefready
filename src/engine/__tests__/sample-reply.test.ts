@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../analyze';
-import { createDraft, recordSentQuestions } from '../draft';
+import { addQuestionOption, createDraft, rebaseDraft, recordSentQuestions } from '../draft';
 import { presetReplies } from '../options';
 import { analyzeReply, applyReply } from '../reply';
 import { sampleReply } from '../sample-reply';
@@ -92,6 +92,40 @@ describe('sampleReply', () => {
 });
 
 describe('sampleReply, critic audit C1 and C8', () => {
+  it('keeps ordinary deadline presets when the client has offered no choices', () => {
+    const q = { decision: 'deadline', text: 'Which date would you like to go live?' } as const;
+    expect(presetReplies(q)[0]).toMatch(/weeks/i);
+  });
+
+  it('preserves the exact order of custom date choices after a fresh review', () => {
+    const { review, draft, conv } = sent('Need a dental website. Launch on 10 Jan or 25 Jan.');
+    const deadline = draft.questions.find(q => q.decision === 'deadline')!;
+    const choices = ['25 Jan', '10 Jan'];
+    const recorded = recordSentQuestions({ ...draft, questions: [deadline] }, () => choices);
+    const rebased = rebaseDraft(recorded, review);
+    expect(rebased.sentOptions?.[deadline.id]).toEqual(choices);
+    const a = analyzeReply(conv, review, rebased, '1A', { now: NOW });
+    expect(a.changes[0]?.after.value).toMatch(/25 Jan/);
+  });
+
+  it('keeps an extra custom option after standard choices when no formatter is supplied', () => {
+    const { draft } = sent(BAKERY);
+    const q = draft.questions[0]!;
+    const withExtra = addQuestionOption(draft, q.id, '10 February');
+    expect(recordSentQuestions(withExtra).sentOptions?.[q.id]).toEqual([...presetReplies(q), '10 February']);
+  });
+
+  it.each([true, false])('picks a quoted deadline even when the question was reworded (recorded options: %s)', recorded => {
+    const { conv, review, draft } = sent('Need a dental website. Launch on 10 Jan or 25 Jan.');
+    const q = draft.questions.find(question => question.decision === 'deadline')!;
+    const edited = { ...q, edited: true, text: 'Launch on “10 Jan” or “25 Jan” — which date should we use?' };
+    const updated = recordSentQuestions({ ...draft, questions: [edited] }, () => recorded ? ['Not sure yet', '25 Jan', '10 Jan'] : []);
+    const example = sampleReply(conv, review, updated, { now: NOW });
+    expect(example).toBeTruthy();
+    const a = analyzeReply(conv, review, updated, example!, { now: NOW });
+    expect(a.changes.find(c => c.decision === 'deadline')?.after.value).toMatch(/10 Jan|25 Jan/);
+  });
+
   it('picks one of the client\'s own dates for a "which date" question instead of inventing one', () => {
     const { conv, review, draft } = sent('Need a website for my dental clinic. Launch on 10 Jan or 25 Jan. Budget 50k. No blog.');
     const text = sampleReply(conv, review, draft, { now: NOW })!;
@@ -99,7 +133,7 @@ describe('sampleReply, critic audit C1 and C8', () => {
     expect(text).not.toMatch(/22 December/);
     const a = analyzeReply(conv, review, draft, text, { now: NOW });
     const deadline = a.changes.find((c) => c.decision === 'deadline');
-    if (deadline) expect(deadline.after?.value ?? '').toMatch(/10 Jan|25 Jan/);
+    expect(deadline?.after.value).toMatch(/10 Jan|25 Jan/);
   });
 
   it('works when the sent message was not recorded with its options: it types the option instead of a letter', () => {
@@ -118,6 +152,19 @@ describe('sampleReply, critic audit C1 and C8', () => {
 });
 
 describe('presetReplies, critic audit C10', () => {
+  it.each([
+    'You mentioned a clean layout and no logo — do you have brand photos?',
+    'Who will provide the logo, brand photos and style guide?',
+    'We talked about a modern style. Do you have photos for the site?',
+  ])('asks for source material when the question requests it: %s', text => {
+    expect(presetReplies({ decision: 'assets', text }).join(' ')).toMatch(/stock images/i);
+  });
+
+  it('preserves a reworded question’s curly-quoted alternatives in order', () => {
+    const question = { decision: 'deadline', text: 'Launch on “10 Jan” or “25 Jan” — which date should we use?' } as const;
+    expect(presetReplies(question).slice(0, 2)).toEqual(['10 Jan', '25 Jan']);
+  });
+
   it('a logo-source question quoting "clean" or "simple" gets source options, not style options', () => {
     const opts = presetReplies({ decision: 'assets', text: 'You wrote "a clean simple logo". Who will provide the logo and images, and when?' });
     expect(opts.join(' ')).toMatch(/logo|stock/i);

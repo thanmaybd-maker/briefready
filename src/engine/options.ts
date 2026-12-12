@@ -37,6 +37,7 @@ const NEEDED_OR_NOT_RE = /\bneeded or not\?/i;
 const INCLUDE_OR_DROP_RE = /\bincluded in this release or dropped\?/i;
 const CONFIRM_OUT_RE = /\bconfirm\b[^?]*\bout of scope\?/i;
 const WHICH_ONE_RE = /\bwhich (?:one should i go with|one is correct|date is the real deadline)\?/i;
+const DATE_CHOICE_RE = /\bwhich\s+(?:launch\s+)?date\b[^?]{0,75}\?/i;
 /** Conflicts, two-part questions and questions about who or what: no built-in reply fits them. */
 const OPEN_FORM_RE = /\bfirst version\?|\bfinal authority\b|\bwithout a login\b|\bwhen will the text be ready, and is the launch date fixed\?|\bwhich output, file, or artifact\b|\bwhich part of the project\b|\bis that right, and is it needed at launch\?|\bwhat should it include, and do you need it at launch\?|\bproject budget or another figure\?|\bconfirm exactly what you need\b|\b3d model\b/i;
 
@@ -59,12 +60,13 @@ const BY_DECISION: Partial<Record<DecisionKey, readonly string[]>> = {
  */
 const STYLE_ASK = /\blooks?\s+like\b|\b(?:style|feel|vibe|aesthetic)\b/i;
 const withoutQuotes = (t: string) => t.replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d/g, ' ');
+const SOURCE_ASK = /\b(?:who\s+(?:will|can|is going to)|(?:do|will|can|could)\s+you\s+(?:already\s+)?(?:have|provide|send|supply|share)|where\s+(?:will|do|can))\b[^?!.]{0,120}\b(?:logos?|photos?|images?|brand\s+assets?|style\s+guide)\b/i;
 const ASSETS_STYLE = ['Clean and minimal, lots of white space', 'Bold and colourful', 'I will send 2–3 sites I like'];
 const ASSETS_SOURCE = ['I will send my logo, photos and colours', 'Please create the logo and photos', 'Use stock images for now'];
 
 /** "You mentioned "10 Jan" and "25 Jan". Which date is the real deadline?": its options are the client's own. */
 export function isWhichOneQuestion(text: string): boolean {
-  return WHICH_ONE_RE.test(text);
+  return WHICH_ONE_RE.test(text) || (DATE_CHOICE_RE.test(text) && quotedAlternatives(text).length >= 2);
 }
 
 /** A question about one item's place in the scope: at launch, later, or not at all; needed or not; include or drop. */
@@ -73,7 +75,7 @@ export function isItemQuestion(text: string): boolean {
 }
 
 /** The client's own alternatives quoted in "You wrote "A" and "B". Which one should I go with?", at most three. */
-function quotedAlternatives(text: string): string[] {
+export function quotedAlternatives(text: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const m of text.matchAll(/["\u201c]([^"\u201d\n]{1,60})["\u201d]/g)) {
@@ -96,12 +98,15 @@ export function presetReplies(q: QuestionLike): string[] {
   if (NEEDED_OR_NOT_RE.test(t)) return ['Needed', 'Not needed'];
   if (INCLUDE_OR_DROP_RE.test(t)) return ['Include it in this release', 'Drop it'];
   if (CONFIRM_OUT_RE.test(t)) return ['Yes, leave it out', 'No, I need it', 'Not sure yet'];
-  if (WHICH_ONE_RE.test(t)) {
+  if (isWhichOneQuestion(t)) {
     const alts = quotedAlternatives(t);
     return alts.length >= 2 ? [...alts, q.decision === 'deadline' ? 'Not sure yet' : 'Not sure, please recommend'] : [];
   }
   if (OPEN_FORM_RE.test(t) || !q.decision) return [];
-  if (q.decision === 'assets') return [...(STYLE_ASK.test(withoutQuotes(t)) ? ASSETS_STYLE : ASSETS_SOURCE)];
+  if (q.decision === 'assets') {
+    const ask = withoutQuotes(t);
+    return [...(STYLE_ASK.test(ask) && !SOURCE_ASK.test(ask) ? ASSETS_STYLE : ASSETS_SOURCE)];
+  }
   return [...(BY_DECISION[q.decision] ?? [])];
 }
 

@@ -322,7 +322,8 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original, ...(old.customOptions?.length ? { customOptions: old.customOptions } : {}) });
   }
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
-  const sent = prev.sentQuestionIds ? { sentQuestionIds: prev.sentQuestionIds } : {};
+  // Question numbers and their letter choices describe one message. Carry both through a recheck.
+  const sent = prev.sentQuestionIds ? { sentQuestionIds: prev.sentQuestionIds, sentOptions: prev.sentOptions } : {};
   return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent });
 }
 
@@ -333,11 +334,14 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
  * `optionsOf` gives the lettered replies the message showed under each question (the UI's clientOptions), so a
  * reply such as "1A, 2C" can be read against exactly what the client saw.
  */
-export function recordSentQuestions(d: Draft, optionsOf: (q: DraftQuestion) => string[] = presetReplies): Draft {
+export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => string[]): Draft {
   const sent = d.questions.filter((q) => q.included && q.text.trim());
   const ids = sent.map((q) => q.id);
   const sentOptions: Record<string, string[]> = {};
-  for (const q of sent) sentOptions[q.id] = optionsOf(q).map((o) => o.trim()).filter(Boolean);
+  for (const q of sent) {
+    const options = optionsOf ? optionsOf(q) : [...presetReplies(q), ...(q.customOptions ?? [])];
+    sentOptions[q.id] = options.map((o) => o.trim()).filter(Boolean);
+  }
   return { ...d, sentQuestionIds: ids, sentOptions };
 }
 
