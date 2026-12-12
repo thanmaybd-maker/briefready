@@ -133,7 +133,14 @@ function decisionFor(head: string): DecisionKey {
 function acceptElement(text: string, el: Piece, taken: Candidate[], speakers: Range[]): Piece | null {
   const s = text.slice(el.start, el.end);
   const words = s.split(/\s+/).filter(Boolean);
-  if (!words.length || words.length > 8) return null;
+  if (!words.length) return null;
+  if (words.length > 8) {
+    // "a free trial milk request form that emails our manager": past eight words the element is still one thing when
+    // the words before its trailing phrase are eight or fewer (spent set g1-L, KF-47). Past fourteen it is prose.
+    const pp = PP_RE.exec(s);
+    const core = pp && pp.index > 0 ? s.slice(0, pp.index).split(/\s+/).filter(Boolean).length : words.length;
+    if (core > 8 || words.length > 14) return null;
+  }
   if (LEAD_SKIP_RE.test(s) || FINITE_VERB_RE.test(s) || /[?:]/.test(s) || DESIGN_RE.test(s) || INFINITIVE_RE.test(s)) return null;
   if (LAUNCH_PHRASE_RE.test(s)) return null;
   if (words.length === 1 && (ADJ_ONLY_RE.test(s) || !HEAD_NOUN_RE.test(s))) return null;
