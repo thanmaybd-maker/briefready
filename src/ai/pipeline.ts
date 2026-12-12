@@ -52,9 +52,17 @@ export class NeuralEnsemblePipeline {
     this.qa = new Stage3Qa(this.config.models.qa);
   }
 
-  async warmup(onProgress?: (ev: NeuralProgressEvent) => void): Promise<void> {
-    await this.router.load(onProgress);
-    await this.nli.load(onProgress);
+  async warmup(onProgress?: (ev: NeuralProgressEvent) => void, parallelLoad = this.config.memoryProfile === 'compact'): Promise<void> {
+    if (parallelLoad) {
+      // Finish both attempts before the worker handles a retry or disposes either session.
+      const results = await Promise.allSettled([this.router.load(onProgress), this.nli.load(onProgress)]);
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+      }
+    } else {
+      await this.router.load(onProgress);
+      await this.nli.load(onProgress);
+    }
     if (this.config.memoryProfile === 'warm') {
       await this.qa.load(onProgress);
     }
@@ -67,7 +75,11 @@ export class NeuralEnsemblePipeline {
    * probability distribution, the QA model scores an answer. On a phone ('compact') the QA model is loaded,
    * checked and released again, because a review there does not keep it in memory.
    */
-  async selfTest(canary: Review, onProgress?: (ev: NeuralProgressEvent) => void): Promise<LocalReadiness> {
+  async selfTest(
+    canary: Review,
+    onProgress?: (ev: NeuralProgressEvent) => void,
+    parallelLoad = this.config.memoryProfile === 'compact',
+  ): Promise<LocalReadiness> {
     const t0 = performance.now();
     const { models } = this.config;
     const checks: LocalModelCheck[] = [];
@@ -81,8 +93,12 @@ export class NeuralEnsemblePipeline {
         return false;
       }
     };
-    const routerOk = await loadOne('router', models.router, () => this.router.load(onProgress));
-    const nliOk = await loadOne('nli', models.nli, () => this.nli.load(onProgress));
+    const loadRouter = () => loadOne('router', models.router, () => this.router.load(onProgress));
+    const loadNli = () => loadOne('nli', models.nli, () => this.nli.load(onProgress));
+    // Overlap the two resident models only. Keep the larger QA check separate on phones.
+    const [routerOk, nliOk] = parallelLoad
+      ? await Promise.all([loadRouter(), loadNli()])
+      : [await loadRouter(), await loadNli()];
     const warm = this.config.memoryProfile === 'warm';
     const qaOk = warm ? await loadOne('qa', models.qa, () => this.qa.load(onProgress)) : true;
 

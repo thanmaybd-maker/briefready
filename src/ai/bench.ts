@@ -64,7 +64,7 @@ export interface BenchResult {
   download: {
     /** Bytes of model files fetched in this run (0 when everything came from the cache). */
     modelBytes: number;
-    /** Bytes of the ONNX Runtime WASM file fetched in this run; 0 when the page cannot see it (it loads in the worker). */
+    /** Bytes of ONNX Runtime WASM and its loader fetched in this run; 0 when the page cannot see it (it loads in the worker). */
     runtimeBytes: number;
     /** Total size of the cached model files after the run (0 when the browser hides file sizes). */
     cachedModelBytes: number;
@@ -131,6 +131,11 @@ export interface BenchClient {
   dispose(): void;
 }
 
+interface CacheSizes {
+  models: number | null;
+  runtime: number;
+}
+
 /** Everything the device check touches outside its own logic, so every path can be tested. */
 export interface BenchDeps {
   build: string;
@@ -138,12 +143,12 @@ export interface BenchDeps {
   profileFor(settings: BenchSettings): NeuralMemoryProfile;
   /** Threads for these settings: Round 2 ran on one thread; Round 3 uses what the page allows. */
   threadsFor(settings: BenchSettings): number;
-  createClient(profile: NeuralMemoryProfile, threads: number): BenchClient;
+  createClient(profile: NeuralMemoryProfile, threads: number, parallelLoad: boolean): BenchClient;
   analyze(text: string): Review;
   now(): number;
   clearModelCache(): Promise<void>;
-  /** Sum of cached model file sizes, or null when the browser hides them. */
-  cacheBytes(): Promise<number | null>;
+  /** Model files and the runtime share one Cache Storage bucket. */
+  cacheBytes(): Promise<CacheSizes>;
   device(): BenchResult['device'];
   heap(): BenchResult['memory'];
   sha256(text: string): Promise<string>;
@@ -163,7 +168,29 @@ interface PerformanceMemory {
 /** What navigator.storage.estimate() gives: total site usage, and in Chrome the bytes Cache Storage holds. */
 export interface StorageEstimateLike { usage?: number; usageDetails?: { caches?: number } }
 
-function sizeOf(h: Headers | undefined): number {
+// Read missing sizes in bounded chunks. Storage estimates can still include a recently deleted cache.
+async function modelSize(response?: Response): Promise<number> {
+  if (!response) return 0;
+  const known = sizeOf(response.headers);
+  if (known || !response.body) return known;
+  const reader = response.body.getReader();
+  let bytes = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) return bytes;
+      bytes += chunk.value.byteLength;
+    }
+  } catch {
+    // A partially evicted file has no reliable length. Fall back to the browser estimate.
+    return 0;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function sizeOf(h: Headers | number | undefined): number {
+  if (typeof h === 'number') return h;
   const n = Number(h?.get('content-length') ?? h?.get('x-linked-size') ?? '');
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
@@ -173,7 +200,7 @@ function sizeOf(h: Headers | undefined): number {
  * shows neither, the browser's own count is used (Chrome's Cache Storage figure, else the site's total usage), never
  * less than the sizes that could be read; null only when nothing is known (critic audit C11).
  */
-export function cachedSize(files: (Headers | undefined)[], estimate?: StorageEstimateLike): number | null {
+export function cachedSize(files: (Headers | number | undefined)[], estimate?: StorageEstimateLike): number | null {
   if (!files.length) return 0;
   let total = 0;
   let hidden = 0;
@@ -193,21 +220,27 @@ export function browserBenchDeps(): BenchDeps {
   return {
     build: `briefready-${import.meta.env.MODE}@${BUILD_COMMIT}`,
     available: () => typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined',
-    // Round 2 and Round 3 currently choose the profile the same way; a Round 3 change lands here.
+    // Keep model selection fixed across runs so the loading strategies compare the same work.
     profileFor: () => detectMemoryProfile(),
     threadsFor: (settings) => (settings === 'round2' ? 1 : pageThreads()),
-    createClient: (profile, threads) => new NeuralAiClient(profile, { threads }),
+    createClient: (profile, threads, parallelLoad) => new NeuralAiClient(profile, { threads, parallelLoad }),
     analyze: (text) => analyze(text, { now: BENCH_NOW }),
     now: () => performance.now(),
     clearModelCache: async () => {
       if (typeof caches !== 'undefined') await caches.delete(MODEL_CACHE);
     },
     cacheBytes: async () => {
-      if (typeof caches === 'undefined' || !(await caches.has(MODEL_CACHE))) return typeof caches === 'undefined' ? null : 0;
+      if (typeof caches === 'undefined') return { models: null, runtime: 0 };
+      if (!(await caches.has(MODEL_CACHE))) return { models: 0, runtime: 0 };
       const cache = await caches.open(MODEL_CACHE);
-      const headers: (Headers | undefined)[] = [];
-      for (const req of await cache.keys()) headers.push((await cache.match(req))?.headers);
-      const hidden = headers.some((x) => !sizeOf(x));
+      const sizes: number[] = [];
+      let runtime = 0;
+      for (const req of await cache.keys()) {
+        const bytes = await modelSize(await cache.match(req));
+        if (/\.(?:wasm|mjs)(?:[?#]|$)/i.test(req.url)) runtime += bytes;
+        else sizes.push(bytes);
+      }
+      const hidden = sizes.includes(0);
       let estimate: StorageEstimateLike | undefined;
       if (hidden) {
         try {
@@ -216,7 +249,9 @@ export function browserBenchDeps(): BenchDeps {
           estimate = undefined; // No estimate: the sizes that could be read still count (cachedSize).
         }
       }
-      return cachedSize(headers, estimate);
+      const usage = estimate?.usageDetails?.caches ?? estimate?.usage;
+      const modelEstimate = usage === undefined ? undefined : { usage: Math.max(0, usage - runtime) };
+      return { models: cachedSize(sizes, modelEstimate), runtime };
     },
     device: () => {
       const nav = (typeof navigator === 'undefined' ? {} : navigator) as Partial<Navigator> & NavigatorExtras;
@@ -276,7 +311,8 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
   const cachedBefore = await deps.cacheBytes();
   const profile = deps.profileFor(settings);
   const threads = deps.threadsFor(settings);
-  const client = deps.createClient(profile, threads);
+  const parallelLoad = settings === 'round3' && profile === 'compact';
+  const client = deps.createClient(profile, threads, parallelLoad);
   const fileBytes = new Map<string, number>();
   const unsubscribe = client.onProgress((ev) => {
     if (ev.file && typeof ev.totalBytes === 'number' && ev.totalBytes > 0) {
@@ -284,6 +320,15 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
       fileBytes.set(key, Math.max(fileBytes.get(key) ?? 0, ev.totalBytes));
     }
   });
+  const download = (after: CacheSizes): BenchResult['download'] => {
+    const beforeBytes = cachedBefore.models;
+    const afterBytes = after.models;
+    const known = beforeBytes !== null && afterBytes !== null;
+    const modelBytes = known ? Math.max(0, afterBytes - beforeBytes) : [...fileBytes.values()].reduce((a, b) => a + b, 0);
+    const runtimeBytes = Math.max(0, after.runtime - cachedBefore.runtime);
+    const fromCache = modelBytes === 0 && runtimeBytes === 0 && (!known || afterBytes > 0);
+    return { modelBytes, runtimeBytes, cachedModelBytes: after.models ?? 0, fromCache };
+  };
   const requestMs: number[] = [];
   let perModelLoadMs: Record<string, number> = {};
   let loadMs: number | undefined;
@@ -307,16 +352,13 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
       outputs.push(signature(out.review));
     }
     step('Measuring', 95);
-    const cachedAfter = await deps.cacheBytes();
-    const progressBytes = [...fileBytes.values()].reduce((a, b) => a + b, 0);
-    const modelBytes = cachedBefore !== null && cachedAfter !== null ? Math.max(0, cachedAfter - cachedBefore) : progressBytes;
-    const fromCache = cachedBefore !== null && cachedAfter !== null ? modelBytes === 0 && cachedAfter > 0 : progressBytes === 0;
+    const measured = download(await deps.cacheBytes());
     const outputHash = await deps.sha256(outputs.join('\n--\n'));
     options.onProgress?.('Done', 100);
     return {
       ...base,
-      download: { modelBytes, runtimeBytes: 0, cachedModelBytes: cachedAfter ?? 0, fromCache },
-      timings: { ...(fromCache ? { warmLoadMs: Math.round(loadMs) } : { coldLoadMs: Math.round(loadMs) }), perModelLoadMs, requestMs },
+      download: measured,
+      timings: { ...(measured.fromCache ? { warmLoadMs: Math.round(loadMs) } : { coldLoadMs: Math.round(loadMs) }), perModelLoadMs, requestMs },
       memory: deps.heap(),
       outputHash,
       ok: true,
@@ -325,10 +367,10 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
     };
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') throw err;
-    const cachedAfter = await deps.cacheBytes().catch(() => null);
+    const cachedAfter = await deps.cacheBytes().catch(() => ({ models: null, runtime: 0 }));
     return {
       ...base,
-      download: { modelBytes: cachedBefore !== null && cachedAfter !== null ? Math.max(0, cachedAfter - cachedBefore) : [...fileBytes.values()].reduce((a, b) => a + b, 0), runtimeBytes: 0, cachedModelBytes: cachedAfter ?? 0, fromCache: false },
+      download: { ...download(cachedAfter), fromCache: false },
       timings: { ...(loadMs !== undefined ? { coldLoadMs: Math.round(loadMs) } : {}), perModelLoadMs, requestMs },
       memory: deps.heap(),
       outputHash: '',

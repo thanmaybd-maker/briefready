@@ -44,7 +44,7 @@ function capThreads(requested: number | undefined): void {
 }
 
 export type WorkerInboundMessage =
-  | { type: 'warmup'; memoryProfile: NeuralMemoryProfile; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number; /** BriefReady's synthetic sample, reviewed by the rules: the self-test input. */ canary?: Review }
+  | { type: 'warmup'; memoryProfile: NeuralMemoryProfile; parallelLoad?: boolean; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number; /** BriefReady's synthetic sample, reviewed by the rules: the self-test input. */ canary?: Review }
   | { type: 'enhance'; requestId: number; review: Review; memoryProfile: NeuralMemoryProfile; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number }
   | { type: 'decide'; requestId: number; review: Review; questions: LocalDecideQuestion[]; excluded: string; memoryProfile: NeuralMemoryProfile; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number }
   | { type: 'dispose' };
@@ -99,11 +99,11 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
       const pipe = await ensurePipeline(msg.memoryProfile, msg.threads);
       if (msg.canary) {
         // Load and prove every model on the synthetic sample; a failing model is reported, not thrown.
-        const report = await pipe.selfTest(msg.canary, (event) => post({ type: 'progress', event }));
+        const report = await pipe.selfTest(msg.canary, (event) => post({ type: 'progress', event }), msg.parallelLoad);
         post({ type: 'ready', report });
         return;
       }
-      await pipe.warmup((event) => post({ type: 'progress', event }));
+      await pipe.warmup((event) => post({ type: 'progress', event }), msg.parallelLoad);
       post({ type: 'ready' });
       return;
     }

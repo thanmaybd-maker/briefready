@@ -55,10 +55,12 @@ export class NeuralAiClient {
   public readonly memoryProfile: NeuralMemoryProfile;
   /** Cap on ONNX Runtime threads for this client's worker; unset means what the page allows. */
   private readonly threads: number | undefined;
+  private readonly parallelLoad: boolean;
 
-  constructor(memoryProfile: NeuralMemoryProfile = detectMemoryProfile(), options: { threads?: number } = {}) {
+  constructor(memoryProfile: NeuralMemoryProfile = detectMemoryProfile(), options: { threads?: number; parallelLoad?: boolean } = {}) {
     this.memoryProfile = memoryProfile;
     this.threads = options.threads;
+    this.parallelLoad = options.parallelLoad ?? (memoryProfile === 'compact');
   }
 
   private threadOpt(): { threads?: number } {
@@ -159,7 +161,7 @@ export class NeuralAiClient {
     if (!canary && this.warmupPromise) return this.warmupPromise;
     const promise = new Promise<LocalReadiness | null>((resolve, reject) => {
       this.warmQueue.push({ resolve, reject });
-      this.post({ type: 'warmup', memoryProfile: this.memoryProfile, ...this.threadOpt(), ...(canary ? { canary } : {}) });
+      this.post({ type: 'warmup', memoryProfile: this.memoryProfile, parallelLoad: this.parallelLoad, ...this.threadOpt(), ...(canary ? { canary } : {}) });
     });
     if (canary) {
       this.selfTestPromise = promise;

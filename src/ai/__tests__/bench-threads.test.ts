@@ -36,7 +36,7 @@ function deps(isolated: boolean, cores = 8): BenchDeps & { created: number[] } {
     analyze: (text) => analyze(text, { now: NOW }),
     now: () => (t += 100),
     clearModelCache: vi.fn(async () => {}),
-    cacheBytes: async () => 0,
+    cacheBytes: async () => ({ models: 0, runtime: 0 }),
     device: () => ({ userAgent: 'test', cores, webgpu: false, online: true, crossOriginIsolated: isolated }),
     heap: () => ({}),
     sha256: async (text) => `h${text.length}`,
