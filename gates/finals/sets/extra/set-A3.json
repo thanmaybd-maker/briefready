@@ -1,0 +1,407 @@
+[
+  {
+    "id": "noise-001",
+    "type": "clean",
+    "text": "Our bakery sells out of sourdough before people get off work. Could you put together a mobile order page where they can reserve a loaf and pick a time for the same evening? We'll collect payment at the counter, so leave online payments out. A daily list of reservations that I can print at noon would help the kitchen.",
+    "mustNotFlag": [
+      "reserve a loaf",
+      "collect payment at the counter",
+      "leave online payments out",
+      "daily list of reservations"
+    ]
+  },
+  {
+    "id": "noise-002",
+    "type": "clean",
+    "text": "I have 86 photos from our Coorg trip and want a linen album for my parents' anniversary. Please choose the best 40, correct the colour and lay them out in the order we visited each place. No captions except the village names under the panoramas. I need two bound copies delivered to Mysuru by 18 February 2027.",
+    "mustNotFlag": [
+      "choose the best 40",
+      "No captions except the village names",
+      "two bound copies"
+    ]
+  },
+  {
+    "id": "noise-003",
+    "type": "clean",
+    "text": "Every month our distributors send their figures in six different Excel formats. I need a Power Query workbook that reshapes all six into our standard sales ledger and puts rows with missing SKU codes on a separate tab. The ops team will handle the corrections, so please don't try to guess missing values. We're comfortable refreshing the file ourselves.",
+    "mustNotFlag": [
+      "reshapes all six",
+      "rows with missing SKU codes",
+      "don't try to guess missing values"
+    ]
+  },
+  {
+    "id": "noise-004",
+    "type": "clean",
+    "text": "We've booked a stall at the spring stationery fair and our usual carpenter is away. The job is to build a birch plywood display with three stepped shelves for greeting cards. It has to fit through a 76 cm doorway and come apart without tools for the ride home. I'll sort out the painted sign separately. Can you keep materials and labour together under ₹12,500?",
+    "mustNotFlag": [
+      "three stepped shelves",
+      "come apart without tools",
+      "painted sign separately",
+      "under ₹12,500"
+    ]
+  },
+  {
+    "id": "noise-005",
+    "type": "clean",
+    "text": "I teach pottery out of a garage in Pune. For the first release of the class site I'd like the timetable, a gallery of student work and a button that opens a WhatsApp chat with me. I'll still take bookings by hand. A proper booking calendar can wait until we move to the bigger studio next year.",
+    "mustNotFlag": [
+      "the timetable",
+      "opens a WhatsApp chat",
+      "take bookings by hand",
+      "booking calendar can wait"
+    ]
+  },
+  {
+    "id": "noise-006",
+    "type": "clean",
+    "text": "Our department is submitting a paper to a journal that uses numbered references. The argument and results are final, we just need a copy editor to sort out punctuation, convert the citations and check each figure number against the text. Please leave the quotations in their original spelling. I'd like the Word file back with Track Changes on by 4 March 2027.",
+    "mustNotFlag": [
+      "convert the citations",
+      "leave the quotations in their original spelling",
+      "Track Changes on"
+    ]
+  },
+  {
+    "id": "noise-007",
+    "type": "clean",
+    "text": "The audio from our first five podcast interviews is a little uneven. Can you even out the levels and remove the long gaps while keeping the laughter and room sound? We have a licensed opening sting to add before each interview. There's no need to compose any music. My budget is £400 for all five finished episodes.",
+    "mustNotFlag": [
+      "keeping the laughter",
+      "licensed opening sting",
+      "no need to compose any music",
+      "£400 for all five"
+    ]
+  },
+  {
+    "id": "noise-008",
+    "type": "clean",
+    "text": "Our drivers use old Android phones and often lose signal outside town. Build a delivery checklist that stores the driver's notes and a photo on the phone until they get reception, then uploads both to our existing API. The route comes from the depot each morning on paper. Skip maps and live location tracking for this job.",
+    "mustNotFlag": [
+      "stores the driver's notes",
+      "uploads both to our existing API",
+      "Skip maps and live location tracking"
+    ]
+  },
+  {
+    "id": "noise-009",
+    "type": "clean",
+    "text": "I'm applying for operations roles after eight years in hospitality. I'd like a two-page CV that puts team leadership and stock control up front, plus a short cover letter for the opening at Pine Mill. All dates and job titles should stay exactly as they appear in my old CV. I'll update LinkedIn myself once we've finished.",
+    "mustNotFlag": [
+      "a two-page CV",
+      "a short cover letter",
+      "I'll update LinkedIn myself"
+    ]
+  },
+  {
+    "id": "noise-010",
+    "type": "clean",
+    "text": "The society AGM is on 12 January 2027 and half our members prefer Kannada. Please translate our four-page notice into Kannada and set it alongside the approved English in a single PDF. The treasurer will send you the accounts as a separate attachment for reference only. No work is needed on the accounts.",
+    "mustNotFlag": [
+      "translate our four-page notice",
+      "approved English in a single PDF",
+      "No work is needed on the accounts"
+    ]
+  },
+  {
+    "id": "noise-011",
+    "type": "clean",
+    "text": "We've just switched to a new till at the bookshop. I need someone to move the titles, authors, ISBNs and stock quantities over from our old CSV export before we reopen on 7 January 2027. Keep the original file intact and send me a list of ISBNs that appear twice. Our accountant is handling the sales history.",
+    "mustNotFlag": [
+      "move the titles",
+      "Keep the original file intact",
+      "a list of ISBNs that appear twice",
+      "accountant is handling the sales history"
+    ]
+  },
+  {
+    "id": "noise-012",
+    "type": "clean",
+    "text": "I've got a 10 km charity run coming up and the organisers have okayed a custom T-shirt. Could you draw a little otter in running shoes for the front and set our team name across the back? One ink colour will keep the screen printing affordable. Please send vector artwork only, the organisers have a printer lined up.",
+    "mustNotFlag": [
+      "One ink colour",
+      "vector artwork only",
+      "organisers have a printer lined up"
+    ]
+  },
+  {
+    "id": "noise-013",
+    "type": "clean",
+    "text": "The demo of our language app went well, but a couple of teachers missed the play button. We'd like you to redesign the listening exercise in Figma and link the screens so we can try it with another class. Use the components in our library wherever possible. Our own developer will implement the design after the trial.",
+    "mustNotFlag": [
+      "redesign the listening exercise in Figma",
+      "link the screens",
+      "own developer will implement"
+    ]
+  },
+  {
+    "id": "noise-014",
+    "type": "clean",
+    "text": "I'm running out of cupboard space, yaar, and all the ready-made units I've seen are too deep for this alcove. Could you measure it here in Indiranagar, make a shallow shoe cabinet and install it against the back wall? Sliding doors would keep the passage clear, so let's go with those. Leave the skirting board in place. I can spend up to ₹18,000 including the visit.",
+    "mustNotFlag": [
+      "make a shallow shoe cabinet",
+      "Sliding doors",
+      "Leave the skirting board in place",
+      "including the visit"
+    ]
+  },
+  {
+    "id": "noise-015",
+    "type": "clean",
+    "text": "Our new coffee blend goes on sale on 22 April 2027. For launch day we need three square posts and a vertical reel cut from the footage we shot at the estate. Send the finished files by 15 April 2027 to give us a week for approvals. My colleague will schedule the posts, so you won't need access to our social accounts.",
+    "mustNotFlag": [
+      "launch day",
+      "three square posts",
+      "a vertical reel",
+      "won't need access to our social accounts"
+    ]
+  },
+  {
+    "id": "noise-016",
+    "type": "clean",
+    "text": "I've got 22 recorded interviews for my oral history project. Please transcribe just the six marked in green on the spreadsheet, with a timestamp every time the speaker changes. If you can't make out a place name, flag it in brackets and I'll check it with the family. There's no translation involved as the selected recordings are all in English.",
+    "mustNotFlag": [
+      "just the six marked in green",
+      "a timestamp every time the speaker changes",
+      "no translation involved"
+    ]
+  },
+  {
+    "id": "noise-017",
+    "type": "clean",
+    "text": "We use a shared inbox for warranty claims, and the same handful of questions come up every day. Can you draft ten reply templates in plain English using our approved policy sheet? I'd like a version of each with blanks for the order number and the item name. We only need the copy in a Google Doc this week. Setting up canned replies in Gmail is next month's internal job.",
+    "mustNotFlag": [
+      "ten reply templates",
+      "blanks for the order number",
+      "only need the copy",
+      "next month's internal job"
+    ]
+  },
+  {
+    "id": "noise-018",
+    "type": "clean",
+    "text": "Our wedding is in Kochi and quite a few relatives will be coming by train. Please make us a lightweight website with the ceremony timings and directions from both stations, including links that open in Google Maps. No RSVP form please, Amma is collecting the numbers on the family group. We'd like to share the link with the invitation on 8 March 2027.",
+    "mustNotFlag": [
+      "ceremony timings",
+      "links that open in Google Maps",
+      "No RSVP form"
+    ]
+  },
+  {
+    "id": "noise-019",
+    "type": "clean",
+    "text": "The old mill has a very distinctive roof and we'd like to feature it on our cider bottles. I'm after a hand-drawn black and white illustration that will still read well at 45 mm wide. A rough sketch by 6 May 2027 would give us time to comment before the final art is due on 13 May 2027. The label layout and type are already with our packaging designer.",
+    "mustNotFlag": [
+      "hand-drawn black and white illustration",
+      "rough sketch by 6 May",
+      "final art is due on 13 May",
+      "label layout and type"
+    ]
+  },
+  {
+    "id": "noise-020",
+    "type": "clean",
+    "text": "The board wants to see where our volunteers are based before we decide on the next training venue. Take the postcode totals from the attached sheet and plot them on a static map of the district for a landscape A3 printout. Please use broad colour bands and label the five busiest areas by name. An interactive version is beyond this round's budget.",
+    "mustNotFlag": [
+      "postcode totals",
+      "static map of the district",
+      "An interactive version is beyond this round's budget"
+    ]
+  },
+  {
+    "id": "noise-021",
+    "type": "clean",
+    "text": "A friend gave me a lovely old harmonium and a couple of keys stick when I play. I'd like someone to come home to Jayanagar, free up the sticky keys and tune the instrument. Please keep the worn finish on the wood, it has my friend's initials scratched into it. Weekday mornings are easiest for me.",
+    "mustNotFlag": [
+      "free up the sticky keys",
+      "tune the instrument",
+      "keep the worn finish"
+    ]
+  },
+  {
+    "id": "noise-022",
+    "type": "clean",
+    "text": "Our gym members currently get a plastic card at reception. For the pilot I want an iPhone app that lets them sign in with their membership number and PIN, then displays their existing barcode at full brightness. Reception will continue enrolling people, so there's no in-app registration. We'll commission the Android version separately if the pilot goes well.",
+    "mustNotFlag": [
+      "an iPhone app",
+      "sign in with their membership number",
+      "no in-app registration",
+      "Android version separately"
+    ]
+  },
+  {
+    "id": "noise-023",
+    "type": "clean",
+    "text": "Could you help us run a half-day Excel workshop for our new hires in Chennai? They can already format a sheet, so jump straight into lookups and pivot tables using the sample orders we'll provide. We need a short practice file they can take home too. The room and laptops are booked, just bring your teaching materials.",
+    "mustNotFlag": [
+      "lookups and pivot tables",
+      "a short practice file",
+      "room and laptops are booked"
+    ]
+  },
+  {
+    "id": "noise-024",
+    "type": "clean",
+    "text": "We've got a glossy new brochure but the product names have changed since it went to print. I need the 14 names on my list replaced throughout the InDesign file, including in the index. Please send the revised source file and a low-resolution PDF for email. Hold off on a print export until we've used up the current stock.",
+    "mustNotFlag": [
+      "14 names on my list replaced",
+      "revised source file",
+      "low-resolution PDF for email",
+      "Hold off on a print export"
+    ]
+  },
+  {
+    "id": "noise-025",
+    "type": "clean",
+    "text": "The art club has been collecting responses to our summer exhibition survey in two languages. I've already coded the free text, so please stick to the multiple-choice columns and give us a breakdown by age group. We'd like a chart for each question in a slide deck with the number of responses underneath. No statistical modelling is required.",
+    "mustNotFlag": [
+      "stick to the multiple-choice columns",
+      "a breakdown by age group",
+      "a chart for each question",
+      "No statistical modelling"
+    ]
+  },
+  {
+    "id": "noise-026",
+    "type": "clean",
+    "text": "We're a small architecture firm bidding for our first library job. Our partners will write the proposal, but we could use a hand turning six past projects into a consistent set of case studies. Each one should fit on a single page with a floor plan, one photo and around 150 words based on the notes we'll send. The architects are supplying all the drawings.",
+    "mustNotFlag": [
+      "partners will write the proposal",
+      "six past projects",
+      "a single page",
+      "supplying all the drawings"
+    ]
+  },
+  {
+    "id": "noise-027",
+    "type": "clean",
+    "text": "I do home tuition and parents keep asking which worksheets to download. On my existing WordPress site, add a resources page with filters for class and subject and a download link beside each worksheet. All the PDFs are already in the media library. Keep the page open to everyone without a login. We can look at a paid course area after the exams as a separate project.",
+    "mustNotFlag": [
+      "filters for class and subject",
+      "a download link",
+      "without a login",
+      "paid course area after the exams"
+    ]
+  },
+  {
+    "id": "noise-028",
+    "type": "clean",
+    "text": "Need a hand with a little birthday surprise for Dad. I've scanned his old recipe cards and would love the handwriting kept as it is, even the funny spellings. Please clean up the tea stains on the scans and arrange them into a print-ready booklet with one recipe per spread. I'll collect the prints from our local shop and bind them myself.",
+    "mustNotFlag": [
+      "handwriting kept as it is",
+      "clean up the tea stains",
+      "print-ready booklet",
+      "bind them myself"
+    ]
+  },
+  {
+    "id": "noise-029",
+    "type": "clean",
+    "text": "Our dairy co-op wants a phone survey of the 35 shops on the attached route list. Call each owner in Marathi, ask the four questions on the sheet and record the answers in English in the next column. Please make up to two further attempts if the first call goes unanswered. We're paying ₹250 per completed interview, with call charges reimbursed separately.",
+    "mustNotFlag": [
+      "Call each owner in Marathi",
+      "record the answers in English",
+      "₹250 per completed interview",
+      "call charges reimbursed separately"
+    ]
+  },
+  {
+    "id": "noise-030",
+    "type": "clean",
+    "text": "Our Shopify store is fine on desktop. On small screens the size guide covers the Add to Cart button, and customers have to reload the page to get rid of it. Can you fix the mobile layout and add a close button to the guide while leaving the desktop styling alone? Please test the change on a copy of the theme and send me the preview link. I'll publish it after our sale ends.",
+    "mustNotFlag": [
+      "fix the mobile layout",
+      "add a close button",
+      "leaving the desktop styling alone",
+      "I'll publish it"
+    ]
+  },
+  {
+    "id": "noise-031",
+    "type": "clean",
+    "text": "I'm presenting my dissertation at a conference and the organisers have asked for an accessible poster. Please turn my approved abstract and three graphs into an A1 portrait layout using the university template. The graphs can be recoloured for contrast as long as their labels and values stay the same. All I need back is the editable PowerPoint file by 9 June 2027.",
+    "mustNotFlag": [
+      "A1 portrait layout",
+      "recoloured for contrast",
+      "labels and values stay the same",
+      "editable PowerPoint file"
+    ]
+  },
+  {
+    "id": "noise-032",
+    "type": "clean",
+    "text": "We've hired a small hall for a neighbourhood play and need someone to sew the curtains for the set. There are two windows, each needing a pair of unlined panels with a pocket for the rod. I have the cotton and thread ready at home. Please quote for stitching and delivery to the hall in Bandra, our crew will hang everything at rehearsal.",
+    "mustNotFlag": [
+      "a pair of unlined panels",
+      "cotton and thread ready",
+      "stitching and delivery",
+      "our crew will hang everything"
+    ]
+  },
+  {
+    "id": "control-001",
+    "type": "conflict",
+    "text": "Our Friday supper club sells out within a few hours. The new site needs to take credit card payments online at the time of booking so we can guarantee each seat. Put the menu and a photo of the venue on the same page. Our treasurer has asked us to exclude all online payments from the site and collect the full amount in cash at the door.",
+    "mustFlagConflict": [
+      [
+        "take credit card payments online at the time of booking",
+        "exclude all online payments from the site"
+      ]
+    ]
+  },
+  {
+    "id": "control-002",
+    "type": "conflict",
+    "text": "We're launching a directory of local tutors for parents in our district. Visitors should be able to search by subject and distance. Each tutor must create a personal account on the site to update their hourly rate. Please keep the whole site free of user accounts, including accounts for tutors.",
+    "mustFlagConflict": [
+      [
+        "Each tutor must create a personal account",
+        "free of user accounts, including accounts for tutors"
+      ]
+    ]
+  },
+  {
+    "id": "control-003",
+    "type": "conflict",
+    "text": "I'm opening a pilates studio with two instructors. Clients need to book classes directly in the app and see how many places are left. I'd love a brief profile of each instructor with a photo as well. Leave class booking out of the app entirely because all reservations have to be made over the phone.",
+    "mustFlagConflict": [
+      [
+        "book classes directly in the app",
+        "Leave class booking out of the app entirely"
+      ]
+    ]
+  },
+  {
+    "id": "control-004",
+    "type": "conflict",
+    "text": "We're replacing our paper maintenance log with a portal for tenants. For every repair request, require tenants to upload a photo of the damage through the portal before they can submit the form. The caretaker needs a list of open requests by building. Our housing committee insists that the portal must not accept any file uploads, including photos.",
+    "mustFlagConflict": [
+      [
+        "require tenants to upload a photo of the damage",
+        "the portal must not accept any file uploads, including photos"
+      ]
+    ]
+  },
+  {
+    "id": "control-005",
+    "type": "conflict",
+    "text": "We need a small online shop for our handmade notebooks. The catalogue has just twelve designs and we'll supply the product shots. At checkout, offer home delivery to any address in Bengaluru and let the buyer choose a delivery date. For this shop we've decided on collection from our counter only, with no home delivery available anywhere.",
+    "mustFlagConflict": [
+      [
+        "offer home delivery to any address in Bengaluru",
+        "no home delivery available anywhere"
+      ]
+    ]
+  },
+  {
+    "id": "control-006",
+    "type": "conflict",
+    "text": "Our support team is moving to a shared ticket system. Please have the system automatically email customers a confirmation whenever they open a ticket. Staff should be able to tag requests by product line on the dashboard. One condition from operations is that the system must never send automated emails to customers, even for ticket confirmations.",
+    "mustFlagConflict": [
+      [
+        "automatically email customers a confirmation",
+        "must never send automated emails to customers, even for ticket confirmations"
+      ]
+    ]
+  }
+]

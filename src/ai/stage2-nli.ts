@@ -125,9 +125,9 @@ const STRONG_OBLIGATION_OR_REQUEST_RE =
   /\b(?:need|needs|needed|want|wants|require|requires|required|must|should|shall|has\s+to|have\s+to|please|build|create|make|develop|deliver|include|allow|enable|support|let\s+\w+|can\s+[a-z]+|will\s+(?:need|have|include|show|display|support|allow|send|export|import|write|supply|provide|share|deliver|prepare|handle|manage)|sign\s+off|export|import|chahiye|chaiye|chahie|zaroori|zaruri|jaruri|must\s+hai|kar\s+sake|bana\s+do|banao)\b/i;
 /** Simple deliverable commission already settled by Stage 0 ("Build a website for our pottery studio"). */
 const SIMPLE_SETTLED_DELIVERABLE_RE =
-  /^(?:(?:hi|hello|hey|dear\s+\w+)[,!:-]?\s+)?(?:(?:please|pls|kindly)\s+)?(?:(?:we|i)(?:'d|’d|\s+would)?\s+(?:need|want|like|require|are\s+looking\s+for|am\s+looking\s+for)\s+(?:to\s+)?)?(?:build|create|make|design|develop|deliver|launch|redo|re-?design|refresh|revamp|set\s+up|get|have)?\s*(?:a|an|the|our|my|new|simple|clean|modern|small|basic|fresh|updated)?\s*(?:[\w'-]+\s+){0,3}?(?:web ?site|site|web ?app|mobile app|app|online store|storefront|store|shop|landing[- ]page|portfolio(?:\s+(?:site|website))?|brochure|logo|portal|dashboard)\s*(?:(?:for|of)\s+(?:a|an|the|our|my|this)\s+(?:[\w'&.-]+\s*){1,5})?[.!?]?$/i;
+  /^(?:(?:hi|hello|hey|dear\s+\w+)[,!:-]?\s+)?(?:(?:please|pls|kindly)\s+)?(?:(?:we|i)(?:'d|’d|\s+would)?\s+(?:need|want|like|require|are\s+looking\s+for|am\s+looking\s+for)\s+(?:to\s+)?)?(?:build|create|make|design|develop|deliver|launch|redo|re-?design|refresh|revamp|set\s+up|get|have)?\s*(?:a|an|the|our|my|new|simple|clean|modern|small|basic|fresh|updated)?\s*(?:[\w'-]+\s+){0,3}?(?:web ?site|site|web ?app|mobile app|app|online store|storefront|store|shop|landing[- ]page|portfolio(?:\s+(?:site|website))?|brochure|logo|portal|dashboard)(?:\s+(?:for|of)\s+(?:us|me|(?:a|an|the|our|my|this)\s+[\w'&.-]+(?:\s+[\w'&.-]+){0,4}|(?:[\w'-]+\s+){0,2}(?:products|items|goods|merchandise)))?[.!?]?$/i;
 const EXTRA_SCOPE_IN_DELIV_RE =
-  /\d|\b(?:with|that|where|including|featuring|so\s+that|allowing|letting|pdf|svg|png|mp4|csv|1080p|4k|stripe|razorpay|shopify|webflow|wordpress|framer|next\.?js|react|vercel|netlify)\b/i;
+  /\d|\b(?:with|that|where|including|include|featuring|and|for\b[^.!?]{1,60}\bto|using|selling|allowing|letting|pdf|svg|png|mp4|csv|1080p|4k|stripe|razorpay|shopify|webflow|wordpress|framer|next\.?js|react|vercel|netlify)\b/i;
 
 /** Explicit retraction cues allowed for Round 2 AI conflicts (LOCKED_RUN.md fix #3). */
 export const RETRACTION_RE =
@@ -269,9 +269,16 @@ export function passesCalibratedThreeWay(
   return false;
 }
 
+// "We currently have to export by hand" describes existing work. Do not suppress a
+// request to build something, a new obligation, or a change in the same sentence.
+const EXISTING_WORK = /^(?:we|i|our\s+(?:staff|team|agents|users|customers))\s+(?:currently|presently|still)\s+(?:have|need)\s+to\s+(?:open|switch|copy|enter|check|send|export|print|upload|download|call|type|retype|manually)\b/i;
+const WORKAROUND = /\b(?:by hand|manual(?:ly)?|one at a time|separately|different (?:apps|systems|tools)|back and forth|twice)\b/i;
+const NEW_REQUEST = /\b(?:but|instead|however|please|want|should|must|require|new|automate|allow|enable|support|build|create|need(?:s)? (?!to\b))\b/i;
+
 /** True when a clause is pure background/editorial description or sample FAQ copy with no project requirement cue. */
 export function isDescriptiveBackgroundClause(text: string): boolean {
   const trimmed = text.trim();
+  if (EXISTING_WORK.test(trimmed) && WORKAROUND.test(trimmed) && !NEW_REQUEST.test(trimmed)) return true;
   if (FAQ_SAMPLE_COPY_RE.test(trimmed) && !BUILDER_SCOPE_OVERRIDE_RE.test(trimmed)) {
     return true;
   }

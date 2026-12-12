@@ -336,6 +336,45 @@ describe('Deliverable 3: calibrated 3-way NLI keeps neutral', () => {
     expect(trace.filter((t) => !t.accepted && t.reason === 'neutral_dominant').length).toBe(3);
   });
 
+  it.each([
+    'Please build a simple website for us',
+    'I want to create an online shop for handmade items',
+    'Build a site for me',
+    'Create a website for our family-owned cafe',
+  ])('does not ask twice about a confirmed deliverable with a beneficiary: %s', text => {
+    const base = analyze(text + '. Include Home and Contact.', { now: NOW });
+    const s = span(base.request, text);
+    expect(isAlreadySettledDeliverableClause(s, base.findings)).toBe(true);
+    const { review } = mergeNeuralIntoReviewWithTrace(base, {
+      ...emptyBundle(),
+      rescues: [{ clauseIndex: 0, span: s, decision: 'deliverable', requirementScore: 0.98, contextScore: 0.01, routeScore: 0.8 }],
+    });
+    expect(review.findings.some(f => f.source === 'ai')).toBe(false);
+  });
+
+  it.each([
+    'Build a website for users to book lessons',
+    'Create an online store for our team with UPI',
+    'Create an online shop for selling limited editions',
+    'Build a site for online booking',
+    'Build a website for our club and include a calendar',
+    'Build a website for our company using WordPress',
+    'Build a site for 20 branches',
+  ])('retains extra work in a deliverable sentence: %s', text => {
+    const base = analyze(text, { now: NOW });
+    expect(isAlreadySettledDeliverableClause(span(text, text), base.findings)).toBe(false);
+  });
+
+  it('separates existing manual work from a request to change it', () => {
+    const manual = 'We currently need to open three different apps to check one booking';
+    expect(isDescriptiveBackgroundClause(manual)).toBe(true);
+    expect(isDescriptiveBackgroundClause('Our staff currently have to export invoices by hand')).toBe(true);
+    expect(isDescriptiveBackgroundClause('We currently need a website to check bookings')).toBe(false);
+    expect(isDescriptiveBackgroundClause(manual + ' but the new site should automate this')).toBe(false);
+    expect(isDescriptiveBackgroundClause('We need to open three different file formats')).toBe(false);
+    expect(isDescriptiveBackgroundClause('We currently need to build a booking app')).toBe(false);
+  });
+
   it('suppresses descriptive narrative headings, FAQ sample copy, and already-settled deliverable sentences from AI rescue noise', () => {
     expect(isDescriptiveBackgroundClause('Studio background and design narrative section two: Over the past decade our architects collaborated with joiners')).toBe(true);
     expect(isDescriptiveBackgroundClause('A: You can rent the full avalanche safety kit together at a bundled daily rate')).toBe(true);
