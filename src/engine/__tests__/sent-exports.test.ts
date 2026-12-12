@@ -76,6 +76,21 @@ describe('sent questions in handoffs', () => {
     }
   });
 
+  it('closes a question that a plain sentence answers, as the on-screen Answered tag does', () => {
+    // Clients rarely number their answers. "We need it live by 20 January." settles the deadline, the question leaves
+    // the message, and the interface tags it Answered; the exports must say the same.
+    const req = 'We need a website for our bakery with a gallery and an order form. No blog.';
+    const r = analyze(req, { now });
+    const d = recordSentQuestions(createDraft(r));
+    const conv: Conversation = { request: req, replies: [] };
+    const asked = d.questions.find(q => q.decision === 'deadline')!;
+    const at = d.sentQuestionIds!.indexOf(asked.id) + 1;
+    const a = analyzeReply(conv, r, d, 'We need it live by 20 January.', { now });
+    const out = applyReply(conv, r, d, a, a.changes.filter(c => c.defaultAccept).map(c => c.id));
+    expect(out.draft.questions.some(q => q.id === asked.id && q.included)).toBe(false);
+    for (const text of exportsOf(out.draft, out.review)) expect(text).toContain(`${at}. Answered — ${asked.text}`);
+  });
+
   it('shows no answer history for unsent questions or an empty message', () => {
     for (const d of [base, recordSentQuestions({ ...base, questions: [] })]) {
       for (const out of exportsOf(d, review)) expect(out).not.toMatch(/(?:Still open|Answered) —/);

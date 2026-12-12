@@ -1292,8 +1292,20 @@ export function applyReply(
   // Questions the reply answered leave the message; a person-written one is switched off, not deleted.
   const answeredIds = new Set(applied.filter((a) => a.change.kind !== 'unclear' && a.change.answersQuestionId).map((a) => a.change.answersQuestionId!));
   const questions = next.questions.map((q) => (answeredIds.has(q.id) && q.added ? { ...q, included: false } : q));
-  // Only a grounded, accepted reply can close a sent question. Edits or removal alone are inconclusive.
-  const sentQuestions = next.sentQuestions?.map(q => answeredIds.has(q.id) ? { ...q, answered: true } : q);
+  // Only a grounded, accepted reply can close a sent question: one that answers it by number, or one that settles its
+  // decision so the question leaves the message ("We need it live by 20 January."), the same rule as the on-screen
+  // Answered tag. Edits or removal alone are inconclusive.
+  const settled = new Set(applied
+    .filter((a) => a.change.kind !== 'unclear' && a.change.kind !== 'restates' && a.change.kind !== 'defers')
+    .map((a) => a.change.decision));
+  const stillAsked = new Set(questions.filter((q) => q.included && q.text.trim()).map((q) => q.id));
+  const before = new Map(draft.questions.map((q) => [q.id, q]));
+  const closes = (id: string) => {
+    if (answeredIds.has(id)) return true;
+    const q = before.get(id);
+    return Boolean(q && q.included && q.decision !== null && settled.has(q.decision) && !stillAsked.has(id));
+  };
+  const sentQuestions = next.sentQuestions?.map(q => closes(q.id) ? { ...q, answered: true } : q);
   next = { ...next, fields, questions, sentQuestions };
   return { conversation, review: merged, draft: next };
 }
