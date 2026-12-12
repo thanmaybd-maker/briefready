@@ -1,0 +1,286 @@
+[
+  {
+    "id": "a6-001",
+    "type": "clean",
+    "text": "Hi, we run Sweet Crumbs bakery in Shimoga and need a 5-page website. Budget is ₹40,000 all-in. Your quote of ₹8,000 per page x 5 pages is ₹40,000, which works for us. Photos of our cakes are already with our photographer and he will send them by 3 Jan. Please start the build on 5 Jan so the site goes live before Pongal. Kindly do the needful asap and revert.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "₹8,000 per page x 5 pages is ₹40,000",
+      "he will send them by 3 Jan",
+      "Please start the build on 5 Jan"
+    ],
+    "expectedDecision": {},
+    "notes": "5 x 8,000 equals 40,000 exactly, and photos arrive on 3 Jan before the build starts on 5 Jan."
+  },
+  {
+    "id": "a6-002",
+    "type": "conflict",
+    "text": "Subject: Annual impact report\n\nOur NGO surveyed 420 women across 6 villages in Mandya. Please include an income-change chart for each village. The final PDF is needed in 10 days. Note that the field team only collected household size and literacy, and no income questions were asked in the survey.",
+    "mustFlagConflict": [
+      [
+        "include an income-change chart for each village",
+        "no income questions were asked in the survey"
+      ]
+    ],
+    "mustNotFlag": [
+      "The final PDF is needed in 10 days"
+    ],
+    "expectedDecision": {},
+    "notes": "The report needs income-change charts but the survey never collected income data."
+  },
+  {
+    "id": "a6-003",
+    "type": "conflict",
+    "text": "Priya: Hi Arjun, we are getting married on 22 Feb 2027 in Mysuru.\nArjun: Congrats! What do you need?\nPriya: A 4-minute highlight reel from the wedding day, delivered to us by 15 Feb 2027 for the family WhatsApp group.\nPriya: We are not doing any pre-wedding shoot, only the ceremony.",
+    "mustFlagConflict": [
+      [
+        "we are getting married on 22 Feb 2027",
+        "delivered to us by 15 Feb 2027"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "A reel of the wedding day is wanted a week before the wedding takes place, and there is no earlier footage."
+  },
+  {
+    "id": "a6-004",
+    "type": "clean",
+    "text": "Need an attendance app for Vidya Mandir School. Teachers will mark attendance offline in class and the app will sync to the office server when wifi is available in the staff room. Parents get an SMS only after sync, which is fine by us. Launch is planned for the June 2027 term. Budget up to $2,500.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "mark attendance offline in class",
+      "sync to the office server when wifi is available",
+      "Parents get an SMS only after sync"
+    ],
+    "expectedDecision": {},
+    "notes": "Offline marking with later sync is consistent, and the SMS is explicitly tied to the sync step."
+  },
+  {
+    "id": "a6-005",
+    "type": "conflict",
+    "text": "We are Dr Rao's clinic. Need an online booking page. Patients should be able to book and get a confirmation call within 5 minutes, any time of day. Our receptionist works 9am to 5pm Monday to Saturday and she is the only one who makes calls. Colour theme blue and white please.",
+    "mustFlagConflict": [
+      [
+        "get a confirmation call within 5 minutes, any time of day",
+        "Our receptionist works 9am to 5pm Monday to Saturday"
+      ]
+    ],
+    "mustNotFlag": [
+      "Colour theme blue and white please"
+    ],
+    "expectedDecision": {},
+    "notes": "Round-the-clock confirmation calls cannot be made by a sole caller who works only 9 to 5, Monday to Saturday."
+  },
+  {
+    "id": "a6-006",
+    "type": "clean",
+    "text": "Brochure for our Whitefield 2BHK project:\n- 8 pages, A4, full colour\n- Content: floor plans, amenities, location map, price list\n- Floor plan PDFs from us by Monday; price list on 20th\n- Final print order goes out on 28 Dec\n- RERA number on the last page\n- Budget ₹35,000 incl. design",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "price list on 20th",
+      "Final print order goes out on 28 Dec"
+    ],
+    "expectedDecision": {},
+    "notes": "All inputs arrive (Monday, 20th) before the print order on 28 Dec."
+  },
+  {
+    "id": "a6-007",
+    "type": "clean",
+    "text": "Need 3 podcast eps edited, each 40 min raw, final cut max 30 min each. Intro music is ours, no stock music please. Rate $60 per episode, total budget $200. Delivery by 18/12/26.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "each 40 min raw, final cut max 30 min each",
+      "Intro music is ours, no stock music please",
+      "Rate $60 per episode, total budget $200"
+    ],
+    "expectedDecision": {},
+    "notes": "3 x $60 = $180 is within $200, trimming 40 to 30 minutes is possible, and own intro music is not stock music."
+  },
+  {
+    "id": "a6-008",
+    "type": "conflict",
+    "text": "Hello, we sell handloom sarees from Ilkal and want product pages made for our new onlne shop. There are 150 sarees to be listed. Your rate is ₹120 per product page, and we can spend ₹15,000 in total on this. Please also add a size chart. Images we will shoot ourselves.",
+    "mustFlagConflict": [
+      [
+        "There are 150 sarees to be listed",
+        "we can spend ₹15,000 in total on this"
+      ]
+    ],
+    "mustNotFlag": [
+      "Images we will shoot ourselves"
+    ],
+    "expectedDecision": {},
+    "notes": "150 pages at ₹120 each is ₹18,000, above the ₹15,000 cap."
+  },
+  {
+    "id": "a6-009",
+    "type": "clean",
+    "text": "Poster for Rotary Club blood donation camp on Sunday 14th March 2027, 9 am to 1 pm at Town Hall, Hubballi. Size A3, print in 2 colours. We will give you the club logo and the sponsor logos by Friday 5 March. Please do not use any photographs of donors; use illustrations only. Draft by 8 March, final approval from our president on 10 March.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "do not use any photographs of donors",
+      "the sponsor logos by Friday 5 March",
+      "Draft by 8 March"
+    ],
+    "expectedDecision": {},
+    "notes": "The no-photo rule is met with illustrations, and logos (5 March) arrive before the draft (8 March) and approval (10 March)."
+  },
+  {
+    "id": "a6-010",
+    "type": "conflict",
+    "text": "We need a sales dashboard in Power BI for our 12 stores. It should show product-wise margin for every store. Our finance head says purchase cost data is confidential and cannot be given to any outside vendor. Sales data we can export from Tally on request. Delivery in 3 weeks.",
+    "mustFlagConflict": [
+      [
+        "show product-wise margin for every store",
+        "purchase cost data is confidential and cannot be given to any outside vendor"
+      ]
+    ],
+    "mustNotFlag": [
+      "Sales data we can export from Tally on request"
+    ],
+    "expectedDecision": {},
+    "notes": "Margin needs purchase cost, which the client will not hand over."
+  },
+  {
+    "id": "a6-011",
+    "type": "conflict",
+    "text": "Subject: Newsletter system for Anand Coaching Classes\n\nPlease set up a monthly email newsleter tool. We want to send it to all 1,800 students and parents in our database. Use our blue logo in the header. Many of them signed up only for fee-reminder SMS and have ticked the box saying no marketing emails. Keep the design simple, 1 column.",
+    "mustFlagConflict": [
+      [
+        "send it to all 1,800 students and parents in our database",
+        "have ticked the box saying no marketing emails"
+      ]
+    ],
+    "mustNotFlag": [
+      "Keep the design simple, 1 column"
+    ],
+    "expectedDecision": {},
+    "notes": "A promotional newsletter to everyone includes people who explicitly opted out of marketing email."
+  },
+  {
+    "id": "a6-012",
+    "type": "clean",
+    "text": "We are a small dental clinic in Davangere. We want a testimonial video page on our website with patients' faces and names. All 6 patients featured have signed a written consent form for use on our website and social media; scans attached. Please keep the video under 90 seconds each and add Kannada subtitles. Budget ₹18,000.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "have signed a written consent form for use on our website",
+      "patients' faces and names"
+    ],
+    "expectedDecision": {},
+    "notes": "Patients' faces are used with written consent covering website use."
+  },
+  {
+    "id": "a6-013",
+    "type": "clean",
+    "text": "Meera: Bhaiya, hamare restaurant ka menu card design karna hai, 2 pages.\nDev: Okay, veg or non-veg?\nMeera: Pure veg. No onion no garlic items in the Jain section only, baaki sections mein normal.\nMeera: Prices must be shown in ₹ and the QR for UPI payment on the back page.\nDev: Fine. Deadline?\nMeera: Print is on 9th Jan 2027, so send me the draft by 2 Jan.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "No onion no garlic items in the Jain section only",
+      "baaki sections mein normal"
+    ],
+    "expectedDecision": {},
+    "notes": "The onion and garlic restriction applies only to the Jain section; other sections are normal, and the draft precedes print."
+  },
+  {
+    "id": "a6-014",
+    "type": "conflict",
+    "text": "We need an Android app for our field sales team of 25 people. The app should show live stock levels from our head-office server as they take each order. Supported phones: Android 9 and above. The team visits remote villages in Kodagu, where there is no mobile network for most of the day. Budget $4,000.",
+    "mustFlagConflict": [
+      [
+        "show live stock levels from our head-office server as they take each order",
+        "there is no mobile network for most of the day"
+      ]
+    ],
+    "mustNotFlag": [
+      "Supported phones: Android 9 and above"
+    ],
+    "expectedDecision": {},
+    "notes": "Live server stock at order time cannot work where there is no network for most of the day."
+  },
+  {
+    "id": "a6-015",
+    "type": "clean",
+    "text": "Dear Sir/Madam,\n\nWe are a Pune based manufacturing firm and request you to design a 12-slide investor presentation. Our audited financials for FY 2025-26 will be signed off by our auditor on 20 January 2027 and shared with you the same day. Kindly deliver the final deck on 31st January 2027. The first draft, with placeholders for the financial slides, may be submitted by 15 January for our internal review. Kindly confirm your availabilty.\n\nRegards,\nS. Kulkarni",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "with placeholders for the financial slides",
+      "shared with you the same day",
+      "Kindly deliver the final deck on 31st January 2027"
+    ],
+    "expectedDecision": {},
+    "notes": "The draft uses placeholders, and the financials (20 Jan) arrive before the final deck (31 Jan)."
+  },
+  {
+    "id": "a6-016",
+    "type": "conflict",
+    "text": "Hi team, we need a 20-page employee handbook for Zenith Textiles. Our director must sign off the finished handbook by 20 Dec 2026. Print-ready PDF by 31 Jan 2027, A5 size. The HR manager will send the policy text only in the first week of January.",
+    "mustFlagConflict": [
+      [
+        "Our director must sign off the finished handbook by 20 Dec 2026",
+        "will send the policy text only in the first week of January"
+      ]
+    ],
+    "mustNotFlag": [
+      "Print-ready PDF by 31 Jan 2027, A5 size"
+    ],
+    "expectedDecision": {},
+    "notes": "Sign-off of the finished handbook is due in December, before the content arrives in January."
+  },
+  {
+    "id": "a6-017",
+    "type": "clean",
+    "text": "Annual day at St. Mary's: please create an online registration page for parents. The auditorium seats 500 and we have invited 450 parents, plus 30 staff and 20 chief guests, so every seat is spoken for. Each family can register up to 2 members. Registration closes on 10 Jan 2027. Hosting budget is $300.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "The auditorium seats 500 and we have invited 450 parents",
+      "plus 30 staff and 20 chief guests"
+    ],
+    "expectedDecision": {},
+    "notes": "450 + 30 + 20 = 500, exactly the hall capacity."
+  },
+  {
+    "id": "a6-018",
+    "type": "conflict",
+    "text": "Writing job for our research institute's annual brochure. Print limit is 4 pages and each page can hold about 350 words with the images. Please include the full English text of all 9 case studies, around 250 words each, plus a 100-word director's note. Delivery by 5 Jan 2027, fee ₹22,000.",
+    "mustFlagConflict": [
+      [
+        "Print limit is 4 pages and each page can hold about 350 words",
+        "the full English text of all 9 case studies, around 250 words each"
+      ]
+    ],
+    "mustNotFlag": [
+      "Delivery by 5 Jan 2027, fee ₹22,000"
+    ],
+    "expectedDecision": {},
+    "notes": "4 pages hold about 1,400 words but the requested content is about 2,350 words."
+  },
+  {
+    "id": "a6-019",
+    "type": "clean",
+    "text": "We are a small CA firm. Need a client portal where clients upload their Form 16 and bank statements. We do not want any of this data on any third party cloud outside India, so host it on a server in Mumbai. Login with OTP on mobile. Our staff of 4 will have access; clients see only their own files. Budget ₹60,000, 1st instalment on 1/3/27.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "any of this data on any third party cloud outside India",
+      "so host it on a server in Mumbai",
+      "clients see only their own files"
+    ],
+    "expectedDecision": {},
+    "notes": "A Mumbai server satisfies the in-India restriction, and per-client file visibility is consistent with staff access."
+  },
+  {
+    "id": "a6-020",
+    "type": "conflict",
+    "text": "Please build a monthly attendance analytics report for our factory. Union agreement says individual attendance records are visible only to HR and the worker, nobody else. Need it by 15th of next month. For each worker we want name-wise late-coming trends over the past year, in a shared Google Sheet that all 40 supervisors can open.",
+    "mustFlagConflict": [
+      [
+        "individual attendance records are visible only to HR and the worker",
+        "a shared Google Sheet that all 40 supervisors can open"
+      ]
+    ],
+    "mustNotFlag": [
+      "Need it by 15th of next month"
+    ],
+    "expectedDecision": {},
+    "notes": "Named per-worker records cannot be put in a sheet open to 40 supervisors when only HR and the worker may see them."
+  }
+]
