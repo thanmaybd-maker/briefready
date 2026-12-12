@@ -23,26 +23,31 @@ export function refineEndpoint(configured = import.meta.env.VITE_REFINE_URL as s
   return LOOPBACK.test(host) ? '/api/refine' : null;
 }
 
-let availability: Promise<boolean> | null = null;
+let availability: { endpoint: string; result: Promise<boolean> } | null = null;
 
-/** Asks the gateway whether a key is configured; transient failures never stick for the rest of the session. */
+async function probeAvailability(endpoint: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4_000);
+  try {
+    const response = await fetch(endpoint, { method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal });
+    return response.ok && (await response.json() as { available?: boolean }).available === true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Share one short probe. A late failure must never clear newer readiness evidence. */
 export function cloudAvailable(endpoint = refineEndpoint()): Promise<boolean> {
   if (!endpoint) return Promise.resolve(false);
-  availability ??= fetch(endpoint, { method: 'GET', headers: { Accept: 'application/json' } })
-    .then(async (r) => {
-      if (!r.ok) {
-        availability = null;
-        return false;
-      }
-      const ok = (await r.json() as { available?: boolean }).available === true;
-      if (!ok) availability = null;
-      return ok;
-    })
-    .catch(() => {
-      availability = null;
-      return false;
-    });
-  return availability;
+  if (availability?.endpoint === endpoint) return availability.result;
+  const result = probeAvailability(endpoint).then(ok => {
+    if (!ok && availability?.result === result) availability = null;
+    return ok;
+  });
+  availability = { endpoint, result };
+  return result;
 }
 
 export type ProviderState = 'ready' | 'not-configured' | 'auth' | 'quota' | 'model' | 'timeout' | 'bad-output' | 'error' | 'unverified';
@@ -65,7 +70,8 @@ export interface CloudReadiness {
   checkedAt?: string;
 }
 
-const ALL_PROVIDERS = ['gemini', 'groq', 'openrouter'];
+const ALL_PROVIDERS = ['gemini', 'gemini-fallback', 'groq', 'openrouter', 'cloudflare'];
+const PROVIDER_STATES = new Set<ProviderState>(['ready', 'not-configured', 'auth', 'quota', 'model', 'timeout', 'bad-output', 'error', 'unverified']);
 
 /**
  * The gateway answers a readiness check in at most about 30 s (two Gemini checks one after the other, plus
@@ -103,8 +109,9 @@ export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: 
       const providers = data.checks
         .filter((c): c is ProviderStatus => typeof c === 'object' && c !== null && typeof (c as ProviderStatus).name === 'string' && typeof (c as ProviderStatus).state === 'string')
         .map((c) => ({ name: c.name, state: c.state, ...(typeof c.model === 'string' ? { model: c.model } : {}), ...(typeof c.ms === 'number' ? { ms: c.ms } : {}) }));
-      if (providers.some((p) => p.state === 'ready' || p.state === 'unverified')) {
-        availability = Promise.resolve(true);
+      if (!providers.length || providers.some(p => !PROVIDER_STATES.has(p.state))) throw new Error('Invalid gateway readiness report.');
+      if (!controller.signal.aborted && providers.some(p => p.state === 'ready')) {
+        availability = { endpoint, result: Promise.resolve(true) };
       }
       return { gateway: true, providers, unverified: false, ...(typeof data.checkedAt === 'string' ? { checkedAt: data.checkedAt } : {}) };
     }
@@ -113,7 +120,7 @@ export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: 
     return {
       gateway: true,
       unverified: true,
-      providers: ALL_PROVIDERS.map((name) => ({ name, state: named.includes(name) ? 'unverified' : 'not-configured' })),
+      providers: ALL_PROVIDERS.filter(name => named.includes(name) || ['gemini', 'groq', 'openrouter'].includes(name)).map((name) => ({ name, state: named.includes(name) ? 'unverified' : 'not-configured' })),
     };
   } catch {
     const state = timedOut ? ('timeout' as const) : ('error' as const);
@@ -130,15 +137,23 @@ export function resetCloudAvailability(): void {
 }
 
 async function post<T>(endpoint: string, body: unknown, signal: AbortSignal): Promise<T> {
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  });
-  const data = await response.json().catch(() => ({})) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error ?? 'Gemini is unavailable right now.');
-  return data;
+  // Automatic reviews and guide suggestions have no shorter caller deadline.
+  // Bound headers and body reads even when the user leaves this screen open.
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), 32_000);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.any([signal, limit.signal]),
+    });
+    const data = await response.json().catch(() => ({})) as T & { error?: string };
+    if (!response.ok) throw new Error(data.error ?? 'Gemini is unavailable right now.');
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface SuggestRequest {

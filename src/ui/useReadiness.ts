@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserAiReady } from '../ai/browserAi';
+import { modelsVerified } from '../ai/client';
 import { checkCloudReadiness, type CloudReadiness } from '../ai/cloud';
-import { localClient } from '../ai/localClient';
+import { deviceCheckState, localClient, subscribeDeviceCheck } from '../ai/localClient';
 import type { LocalReadiness } from '../ai/types';
 import { analyze } from '../engine';
 import { CANARY_REQUEST } from '../engine/policy';
@@ -48,20 +49,12 @@ export const LOCAL_RETRY_MS = [10_000, 10_000, 10_000, 10_000, 10_000, 10_000];
 /** Any timed-out, unrouted, or failing cloud provider retries every 10 seconds (matching gateway 10 s shaky cache). */
 export const CLOUD_RETRY_MS = [10_000, 10_000, 10_000, 10_000, 10_000, 15_000];
 
-const localOk = (report: LocalReadiness | null): report is LocalReadiness => !!report && report.checks.length > 0 && report.checks.every((c) => c.state !== 'failed');
 const cloudShaky = (result: CloudReadiness): boolean =>
   Boolean(result.rateLimited) || result.providers.some((p) => p.state === 'error' || p.state === 'timeout' || p.state === 'model' || p.state === 'bad-output' || p.state === 'quota');
 
 function mergeCloudResult(prev: CloudReadiness | null, next: CloudReadiness): CloudReadiness {
-  if (!next.rateLimited) {
-    // If a transient network error hit after earlier providers succeeded, keep already-proven ready rows visible during retry.
-    const allErrors = next.gateway && next.providers.length > 0 && next.providers.every((p) => p.state === 'error');
-    if (!allErrors || !prev?.providers.length) return next;
-    return {
-      ...prev,
-      checkedAt: next.checkedAt ?? prev.checkedAt,
-    };
-  }
+  // Only HTTP 429 lacks a new provider verdict. A network failure must trigger a retry.
+  if (!next.rateLimited) return next;
   return prev?.providers.length
     ? { ...prev, rateLimited: true }
     : { gateway: true, unverified: false, rateLimited: true, providers: [] };
@@ -76,7 +69,8 @@ export function useReadiness(): Readiness {
 
   useEffect(() => {
     let live = true;
-    const controller = new AbortController();
+    let cloudController: AbortController | undefined;
+    let localRun = 0;
     const timers: number[] = [];
     const clearTimers = () => {
       while (timers.length) window.clearTimeout(timers.pop());
@@ -99,11 +93,17 @@ export function useReadiness(): Readiness {
     };
 
     const runLocal = (attempt: number) => {
-      if (!live || !localAllowed) return;
-      const retry = attempt < LOCAL_RETRY_MS.length;
+      if (!live || !localAllowed || deviceCheckState().running) return;
+      const run = ++localRun;
+      const client = localClient();
       const failed = (report: LocalReadiness | null, detail: string | undefined) => {
+        if (!live || run !== localRun) return;
         stopProgress();
-        const delay = LOCAL_RETRY_MS[attempt]!;
+        // Retire a failed worker immediately. A review can start a new one during the retry delay.
+        if (!report) client.dispose();
+        const retryIndex = latest.local.state === 'done' ? 0 : attempt;
+        const retry = retryIndex < LOCAL_RETRY_MS.length;
+        const delay = LOCAL_RETRY_MS[retryIndex]!;
         set((r) => ({
           ...r,
           local: {
@@ -116,32 +116,35 @@ export function useReadiness(): Readiness {
             ...(detail ? { detail } : {}),
           },
         }));
-        if (retry) later(() => runLocal(attempt + 1), delay);
+        if (retry) later(() => {
+          if (run === localRun) runLocal(retryIndex + 1);
+        }, delay);
       };
-      const client = localClient();
       if (attempt > 0) {
         set((r) => ({ ...r, local: { ...r.local, retryingNow: true, nextRetryAt: null } }));
-        if (latest.local.report === null && typeof client.dispose === 'function') {
-          client.dispose();
-        }
       }
       stopProgress();
       if (typeof client.onProgress === 'function') {
         unsubProgress = client.onProgress((ev) => {
-          if (!live || latest.local.state === 'done') return;
+          if (!live || run !== localRun) return;
+          if (latest.local.state === 'done') {
+            if (ev.stage === 'error' && !client.lastReadiness) failed(null, ev.status);
+            return;
+          }
           const pct = typeof ev.progress === 'number' && Number.isFinite(ev.progress) ? Math.max(0, Math.min(100, Math.round(ev.progress))) : null;
+          const last = latest.local.progress;
+          if (last?.stage === ev.stage && last.pct === pct && last.status === ev.status) return;
           set((r) => ({
             ...r,
-            local: r.local.state === 'done'
-              ? r.local
-              : { ...r.local, progress: { stage: ev.stage, pct, status: ev.status } },
+            local: { ...r.local, progress: { stage: ev.stage, pct, status: ev.status } },
           }));
         });
       }
       client.warmup(analyze(CANARY_REQUEST))
         .then((report) => {
-          if (localOk(report)) {
-            stopProgress();
+          if (!live || run !== localRun) return;
+          if (modelsVerified(report)) {
+            // Keep listening for a worker crash after startup so proof cannot outlive the worker.
             set((r) => ({
               ...r,
               local: { state: 'done', report, retrying: false, retryingNow: false, nextRetryAt: null, progress: null },
@@ -155,11 +158,14 @@ export function useReadiness(): Readiness {
 
     const runCloud = (attempt: number) => {
       if (!live) return;
+      cloudController?.abort();
+      const controller = new AbortController();
+      cloudController = controller;
       if (attempt > 0) {
         set((r) => ({ ...r, cloud: { ...r.cloud, retryingNow: true, nextRetryAt: null } }));
       }
       void checkCloudReadiness(undefined, controller.signal).then((raw) => {
-        if (!live) return;
+        if (!live || controller.signal.aborted) return;
         const merged = mergeCloudResult(latest.cloud.result, raw);
         const retry = cloudShaky(merged) && attempt < CLOUD_RETRY_MS.length;
         const waitMs = merged.rateLimited ? 15_000 : CLOUD_RETRY_MS[attempt]!;
@@ -177,23 +183,33 @@ export function useReadiness(): Readiness {
       });
     };
 
+    const unsubscribeCheck = subscribeDeviceCheck(() => {
+      if (!localAllowed) return;
+      ++localRun;
+      stopProgress();
+      set(r => ({ ...r, local: { state: 'checking', report: null } }));
+      if (!deviceCheckState().running) runLocal(0);
+    });
+
+    let chromeStarted = false;
     triggerRefreshRef.current = () => {
       if (!live) return;
       clearTimers();
-      if (localAllowed && latest.local.state !== 'done') {
+      if (!localAllowed) {
+        set((r) => ({ ...r, local: { state: 'off', report: null } }));
+      } else if (latest.local.state !== 'done') {
         set((r) => ({ ...r, local: { ...r.local, state: 'checking', retrying: false, retryingNow: false, nextRetryAt: null } }));
         runLocal(0);
       }
       set((r) => ({ ...r, cloud: { ...r.cloud, state: 'checking', retrying: false, retryingNow: false, nextRetryAt: null } }));
       runCloud(0);
+      if (!chromeStarted) {
+        chromeStarted = true;
+        void browserAiReady().then((ok) => set((r) => ({ ...r, chrome: ok })));
+      }
     };
 
-    later(() => {
-      if (!localAllowed) set((r) => ({ ...r, local: { state: 'off', report: null } }));
-      else runLocal(0);
-      runCloud(0);
-      void browserAiReady().then((ok) => set((r) => ({ ...r, chrome: ok })));
-    }, READINESS_DELAY_MS);
+    later(triggerRefreshRef.current, READINESS_DELAY_MS);
 
     // Back online after a drop: check whatever failed again straight away.
     const online = () => {
@@ -203,9 +219,10 @@ export function useReadiness(): Readiness {
     window.addEventListener('online', online);
     return () => {
       live = false;
+      unsubscribeCheck();
       stopProgress();
       triggerRefreshRef.current = () => {};
-      controller.abort();
+      cloudController?.abort();
       clearTimers();
       window.removeEventListener('online', online);
     };

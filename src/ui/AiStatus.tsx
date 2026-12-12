@@ -36,10 +36,11 @@ export function AiStatus({
   const checks = local.report?.checks ?? [];
   const localReady = checks.filter((c) => c.state !== 'failed').length;
   const providers = cloud.result?.providers ?? [];
-  const usable = providers.filter((p) => p.state === 'ready' || p.state === 'unverified');
+  const usable = providers.filter((p) => p.state === 'ready');
   const checking = local.state === 'checking' || cloud.state === 'checking' || Boolean(cloud.result?.rateLimited && providers.length === 0 && cloud.retrying);
   const rateLimitedPending = Boolean(cloud.result?.rateLimited && providers.length === 0);
-  const problems = (local.state === 'failed' ? 1 : 0) + (rateLimitedPending ? 0 : providers.filter((p) => p.state !== 'ready' && p.state !== 'not-configured' && p.state !== 'unverified').length);
+  const problems = local.state === 'failed' || Boolean(cloud.result?.rateLimited)
+    || providers.some(p => p.state !== 'ready' && p.state !== 'not-configured');
 
   const localSummary = local.state === 'off' ? 'on-device AI off' : local.state === 'checking' ? 'on-device models loading' : `${localReady} of 3 on-device models`;
   const cloudSummary = cloud.state === 'checking' ? 'checking cloud AI' : !cloud.result?.gateway ? 'no cloud AI' : `${usable.length} cloud AI ${usable.length === 1 ? 'provider' : 'providers'}`;
@@ -74,8 +75,11 @@ export function AiStatus({
       <div className="ai-status__panel" role="group" aria-label="AI readiness">
         <p className="ai-status__note">
           BriefReady checks these when it opens, with its own sample text, never yours. The rules always work, with or without them.
-          {retryingAny ? ' Missing models retry every 10s.' : ''}
+          {retryingAny ? ' Missing models retry automatically.' : ''}
         </p>
+        {cloud.result?.rateLimited && providers.length > 0 && (
+          <p className="ai-status__note">Cloud status is from the last check. The service is busy{countdownSuffix(cloud.retryingNow, cloud.retrying, nextCloudAt, 15)}</p>
+        )}
         <ul className="ai-status__list">
           <li className="ai-status__row ai-status__row--ok"><span>BriefReady rules</span><span>Ready</span></li>
           {local.state === 'off' ? (
