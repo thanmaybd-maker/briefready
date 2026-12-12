@@ -305,7 +305,18 @@ export interface DraftQuestion {
   customOptions?: string[];
 }
 
+export interface SentSnapshot {
+  sentScopeId: string;
+  sentQuestionIds: string[];
+  sentOptions: Record<string, string[]>;
+  sentQuestions: { id: string; text: string; answered: boolean }[];
+}
+
 export interface Draft {
+  /** Independent answers for custom questions without a decision field. */
+  questionAnswers?: Record<string, { text: string; answer: string; key: DecisionKey; by: 'person' | 'ai' }>;
+  /** Prior distinct message layouts. Old drafts have only the active sent snapshot. */
+  previousSends?: SentSnapshot[];
   title: string;
   fields: DraftField[];
   checklist: DraftChecklistItem[];
@@ -396,6 +407,8 @@ export interface ReplyChange {
 
 /** The engine's reading of one reply before anything is applied. */
 export interface ReplyAnalysis {
+  /** A client acknowledged this exact scope without asking for a scope change. */
+  scopeConfirmation?: string;
   /** The index this reply will get when applied (1 for the first reply). */
   replyIndex: number;
   /** The reply text exactly as pasted. */

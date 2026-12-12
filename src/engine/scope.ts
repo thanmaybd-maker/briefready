@@ -610,9 +610,9 @@ export function cleanPiece(text: string, r: Range): Range | null {
   // "online test series add karenge": the noun phrase before a Hinglish verb is the item (blind set L3).
   const hv = HINGLISH_TRAIL_VERB_RE.exec(s);
   if (hv && hv.index > 0) { end = start + hv.index; s = text.slice(start, end); }
-  s = s.replace(/[\s.,;:!?*_)-]+$/, '').replace(/^[\s(*_-]+/, '');
-  const trimmedStart = start + (text.slice(start, end).length - text.slice(start, end).trimStart().length);
-  start = trimmedStart;
+  const leadStrip = /^[\s(*_-]+/.exec(text.slice(start, end))?.[0].length ?? 0;
+  start += leadStrip;
+  s = s.replace(/^[\s(*_-]+/, '').replace(/[\s.,;:!?*_)-]+$/, '');
   end = start + s.length;
   if (end <= start) return null;
   let words = s.split(/\s+/).filter(Boolean);

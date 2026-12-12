@@ -116,7 +116,7 @@ export const DEPENDENCY_MAX_PAIRS = 24;
 const TOP_K = 2;
 
 /** An exclusion is said with a negation or "only"; a clause without one cannot rule anything out. */
-const OUT_CUE_RE = /\b(?:no|not|never|without|nobody|none|nothing|only|don'?t|do\s+not|won'?t|will\s+not|can'?t|cannot|shouldn'?t|should\s+not|avoid|skip|scare|hate|hates|private|hidden|keep\s+(?:it|our|my|the))\b|n't\b/i;
+const OUT_CUE_RE = /\b(?:no|not|never|without|nobody|none|nothing|only|don['’]?t|do\s+not|won['’]?t|will\s+not|can['’]?t|cannot|shouldn['’]?t|should\s+not|avoid|skip|scare|hate|hates|private|hidden|keep\s+(?:it|our|my|the))\b|n['’]t\b/i;
 const MIN_CHARS = 12;
 
 function cosine(a: Float32Array, b: Float32Array): number {
@@ -169,8 +169,9 @@ export async function findDependencyConflicts(inp: DependencyNliInputs): Promise
   clauses.forEach((c, i) => {
     const span = inp.cleanSpans.get(i);
     if (!span || span.text.trim().length < MIN_CHARS || !inp.clauseEmbeddings.get(i)) return;
-    if (c.role === 'request') wantPool.push(i);
-    if (c.role !== 'question' && c.role !== 'tentative' && OUT_CUE_RE.test(span.text)) outPool.push(i);
+    const phaseCue = review.clauseContexts?.[i]?.phaseCue;
+    if (c.role === 'request' && phaseCue !== 'later') wantPool.push(i);
+    if (c.role !== 'question' && c.role !== 'tentative' && c.role !== 'context' && OUT_CUE_RE.test(span.text)) outPool.push(i);
   });
   if (!wantPool.length || !outPool.length) return [];
 

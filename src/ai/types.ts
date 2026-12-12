@@ -271,6 +271,7 @@ export interface LocalModelCheck {
   /** 'verified-unloaded': the model loaded and answered, then was released to fit a phone's memory. */
   state: 'ready' | 'failed' | 'verified-unloaded';
   ms: number;
+  loadMs?: number;
   detail?: string;
 }
 
@@ -292,6 +293,8 @@ export interface LocalDecideAnswer {
   answer: string;
   similarity: number;
   nli: NliThreeWay;
+  fromQa?: boolean;
+  qaSpan?: string;
 }
 
 export interface LocalDecideResult {

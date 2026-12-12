@@ -48,10 +48,16 @@ function positiveParts({ text, question, decision }: Proposal): string[] {
   }
   if (question && /^(?:include it|needed|include it in this release)[.!]?$/i.test(answer)) return [clean(question)];
   if (decision === 'exclusions' && !/\b(?:add|include|enable|require|build|allow|use)\b/i.test(answer)) return [];
-  return answer.split(/[,;.!?]|\b(?:but|however|instead|plus|and\s+(?=(?:add|include|enable|require|build|allow|use|offer|with|no|without|exclude)\b))\b/i)
+  return answer.split(/[,;.!?():–—]|(?<=\s)-(?=\s)|\b(?:but|however|instead|plus|if|unless|while|though|although|and\s+(?=(?:add|include|enable|require|build|allow|use|offer|with|no|without|exclude)\b))\b/i)
     .map(s => s.trim())
     .filter(s => !/\b(?:(?:is|are)\s+excluded|out of scope|not (?:needed|required|included))\b/i.test(s))
-    .map(s => s.split(negative, 1)[0]!.trim())
+    .map(s => {
+      const m = negative.exec(s);
+      if (!m) return s;
+      // If a clause starts with "Not just X" / "No custom backend is needed", trim only the negative head
+      // when followed by a positive alternative; only truncate suffix when negation trails index > 0.
+      return m.index > 0 ? s.slice(0, m.index).trim() : '';
+    })
     .filter(Boolean);
 }
 

@@ -162,6 +162,7 @@ function wouldDecisionBeConfirmedWithout(decision: DecisionKey, excludeId: strin
       f.id !== excludeId &&
       f.decision === decision &&
       !f.dismissed &&
+      !f.supersededBy &&
       f.kind !== 'missing' &&
       !((f.abstainedCategory || f.tentativeFiling) && !f.userConfirmed),
   );
@@ -437,6 +438,12 @@ export function mergeNeuralIntoReviewWithTrace(
     }
     if (isInsideSpeakerPrefix(d.want, baseReview.speakers) || isInsideSpeakerPrefix(d.out, baseReview.speakers)) {
       trace.push({ stage: 'dependency', spanText: d.out.text, accepted: false, reason: 'inside_speaker_prefix' });
+      continue;
+    }
+    const spanBadRole = (sp: { start: number; end: number }) =>
+      (baseReview.clauses ?? []).some((cl) => cl.start < sp.end && sp.start < cl.end && (cl.role === 'context' || cl.role === 'question' || cl.role === 'tentative'));
+    if (spanBadRole(d.want) || spanBadRole(d.out)) {
+      trace.push({ stage: 'dependency', spanText: d.out.text, accepted: false, reason: 'excluded_clause_role' });
       continue;
     }
     const flagged = live.some((f) => !f.dismissed && (f.kind === 'conflict' || f.kind === 'tension') && (f.dependency === d.rule

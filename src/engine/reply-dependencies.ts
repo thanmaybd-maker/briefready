@@ -51,7 +51,7 @@ export function checkReplyDependencies(review: Review, draft: Draft, findings: F
   const contexts = buildClauseContexts(structure, roles);
   for (const tension of dependencyTensions(text, structure, roles, contexts, [])) {
     const [want, out] = tension.spans.map(original);
-    if (!want || !out || want.doc === out.doc || base.some(f => f.dependency === tension.dependency)) continue;
+    if (!want || !out || (want.doc === 'request' && out.doc === 'request') || base.some(f => f.dependency === tension.dependency)) continue;
     const id = 'turn-' + tension.dependency + '-' + want.doc + '-' + want.start + '-' + out.doc + '-' + out.start;
     base.push(previous.find(f => f.id === id) ?? { ...tension, id, spans: [want, out] });
   }

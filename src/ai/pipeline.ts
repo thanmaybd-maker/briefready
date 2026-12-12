@@ -98,13 +98,17 @@ export class NeuralEnsemblePipeline {
     const t0 = performance.now();
     const { models } = this.config;
     const checks: LocalModelCheck[] = [];
+    const loadTimes: Partial<Record<LocalModelCheck['stage'], number>> = {};
     const loadOne = async (stage: LocalModelCheck['stage'], model: string, load: () => Promise<void>): Promise<boolean> => {
       const s = performance.now();
       try {
         await load();
+        loadTimes[stage] = Math.round(performance.now() - s);
         return true;
       } catch (error) {
-        checks.push({ stage, model, state: 'failed', ms: Math.round(performance.now() - s), detail: error instanceof Error ? error.message.slice(0, 160) : 'Could not load.' });
+        const dt = Math.round(performance.now() - s);
+        loadTimes[stage] = dt;
+        checks.push({ stage, model, state: 'failed', ms: dt, loadMs: dt, detail: error instanceof Error ? error.message.slice(0, 160) : 'Could not load.' });
         return false;
       }
     };
@@ -126,20 +130,20 @@ export class NeuralEnsemblePipeline {
         const t = run.bundle.timingsMs;
         const ranked = run.diagnostics?.clauses.some((c) => c.top2Decisions.length > 0) ?? false;
         checks.push(ranked
-          ? { stage: 'router', model: models.router, state: 'ready', ms: t.router }
-          : { stage: 'router', model: models.router, state: 'failed', ms: t.router, detail: 'Loaded but ranked no decisions on the sample.' });
+          ? { stage: 'router', model: models.router, state: 'ready', ms: t.router, ...(loadTimes.router !== undefined ? { loadMs: loadTimes.router } : {}) }
+          : { stage: 'router', model: models.router, state: 'failed', ms: t.router, ...(loadTimes.router !== undefined ? { loadMs: loadTimes.router } : {}), detail: 'Loaded but ranked no decisions on the sample.' });
         const sane = (w: { entailment: number; neutral: number; contradiction: number }) =>
           [w.entailment, w.neutral, w.contradiction].every(p => Number.isFinite(p) && p >= 0 && p <= 1)
           && Math.abs(w.entailment + w.neutral + w.contradiction - 1) < 0.02;
         const scored = run.clauseScores.length > 0 && run.clauseScores.every((c) => Object.values(c.threeWay).every(sane));
         checks.push(scored
-          ? { stage: 'nli', model: models.nli, state: 'ready', ms: t.nli }
-          : { stage: 'nli', model: models.nli, state: 'failed', ms: t.nli, detail: 'Loaded but returned no valid probabilities on the sample.' });
+          ? { stage: 'nli', model: models.nli, state: 'ready', ms: t.nli, ...(loadTimes.nli !== undefined ? { loadMs: loadTimes.nli } : {}) }
+          : { stage: 'nli', model: models.nli, state: 'failed', ms: t.nli, ...(loadTimes.nli !== undefined ? { loadMs: loadTimes.nli } : {}), detail: 'Loaded but returned no valid probabilities on the sample.' });
         if (warm && qaOk) {
           const answered = run.qaDiagnostics.length > 0 && run.qaDiagnostics.every((d) => Number.isFinite(d.bestLogit) && Number.isFinite(d.nullLogit));
           checks.push(answered
-            ? { stage: 'qa', model: models.qa, state: 'ready', ms: t.qa }
-            : { stage: 'qa', model: models.qa, state: 'failed', ms: t.qa, detail: 'Loaded but scored no answer on the sample.' });
+            ? { stage: 'qa', model: models.qa, state: 'ready', ms: t.qa, ...(loadTimes.qa !== undefined ? { loadMs: loadTimes.qa } : {}) }
+            : { stage: 'qa', model: models.qa, state: 'failed', ms: t.qa, ...(loadTimes.qa !== undefined ? { loadMs: loadTimes.qa } : {}), detail: 'Loaded but scored no answer on the sample.' });
         }
       } catch (error) {
         const detail = error instanceof Error ? error.message.slice(0, 160) : 'The sample run failed.';
@@ -167,13 +171,17 @@ export class NeuralEnsemblePipeline {
       const s = performance.now();
       try {
         await this.qa.load(onProgress);
+        const loadOnly = Math.round(performance.now() - s);
+        const rStart = performance.now();
         const out = await this.qa.run(canary, this.config);
+        const runMs = Math.round(performance.now() - rStart);
         const answered = out.diagnostics.length > 0 && out.diagnostics.every((d) => Number.isFinite(d.bestLogit) && Number.isFinite(d.nullLogit));
         checks.push(answered
-          ? { stage: 'qa', model: models.qa, state: 'verified-unloaded', ms: Math.round(performance.now() - s) }
-          : { stage: 'qa', model: models.qa, state: 'failed', ms: Math.round(performance.now() - s), detail: 'Loaded but scored no answer on the sample.' });
+          ? { stage: 'qa', model: models.qa, state: 'verified-unloaded', ms: runMs, loadMs: loadOnly }
+          : { stage: 'qa', model: models.qa, state: 'failed', ms: runMs, loadMs: loadOnly, detail: 'Loaded but scored no answer on the sample.' });
       } catch (error) {
-        checks.push({ stage: 'qa', model: models.qa, state: 'failed', ms: Math.round(performance.now() - s), detail: error instanceof Error ? error.message.slice(0, 160) : 'Could not load.' });
+        const dt = Math.round(performance.now() - s);
+        checks.push({ stage: 'qa', model: models.qa, state: 'failed', ms: dt, loadMs: dt, detail: error instanceof Error ? error.message.slice(0, 160) : 'Could not load.' });
       } finally {
         await this.qa.dispose();
       }
@@ -298,7 +306,7 @@ export class NeuralEnsemblePipeline {
     const modelsUsed: ('router' | 'nli' | 'qa')[] = ['router', 'nli'];
 
     // Optional Stage 3 RoBERTa exact-span grounding for open budget/deadline points on warm devices.
-    const qaProposals = new Map<string, string>();
+    const qaProposals = new Map<string, { answer: string; span: string }>();
     const wantsQa = this.config.memoryProfile === 'warm'
       && active.some((q) => q.decision === 'budget' || q.decision === 'deadline');
     if (wantsQa) {
@@ -309,9 +317,9 @@ export class NeuralEnsemblePipeline {
           const spanText = ext.span.text.trim();
           if (!spanText) continue;
           if (ext.decision === 'budget' && !qaProposals.has('budget')) {
-            qaProposals.set('budget', `${spanText}, as mentioned in the request; confirm the exact budget ceiling with the client.`);
+            qaProposals.set('budget', { answer: `${spanText}, as mentioned in the request; confirm the exact budget ceiling with the client.`, span: spanText });
           } else if (ext.decision === 'deadline' && !qaProposals.has('deadline')) {
-            qaProposals.set('deadline', `Target ${spanText} as mentioned in the request; confirm the exact launch date with the client.`);
+            qaProposals.set('deadline', { answer: `Target ${spanText} as mentioned in the request; confirm the exact launch date with the client.`, span: spanText });
           }
         }
       } catch {
@@ -319,14 +327,14 @@ export class NeuralEnsemblePipeline {
       }
     }
 
-    const reqSnippet = review.request.replace(/\s+/g, ' ').trim().slice(0, 500);
-    const exclSnippet = excluded.replace(/\s+/g, ' ').trim().slice(0, 300);
+    const reqSnippet = review.request.replace(/\s+/g, ' ').trim().slice(0, 1600);
+    const exclSnippet = excluded.replace(/\s+/g, ' ').trim().slice(0, 800);
 
     // Prepare flat texts for one batched MiniLM forward pass.
     const enriched = active.map((q) => {
-      const qaCand = qaProposals.get(q.decision);
-      const list = qaCand ? [qaCand, ...q.candidates.filter((c) => c !== qaCand)] : [...q.candidates];
-      return { ...q, candidates: list };
+      const qaProp = qaProposals.get(q.decision);
+      const list = qaProp ? [qaProp.answer, ...q.candidates.filter((c) => c !== qaProp.answer)] : [...q.candidates];
+      return { ...q, candidates: list, qaSpan: qaProp?.span };
     });
 
     const textsToEmbed: string[] = [];
@@ -380,7 +388,7 @@ export class NeuralEnsemblePipeline {
     for (let qi = 0; qi < enriched.length; qi++) {
       const q = enriched[qi]!;
       const top = shortlisted[qi]!;
-      let best: { text: string; score: number; sim: number; nli: NliThreeWay } | null = null;
+      let best: { text: string; score: number; sim: number; nli: NliThreeWay; isQa: boolean; qaSpan?: string } | null = null;
       let support = Number.NEGATIVE_INFINITY;
       for (const item of top) {
         const rn = reqNli[reqCursor++] ?? { entailment: 0, neutral: 1, contradiction: 0 };
@@ -391,14 +399,15 @@ export class NeuralEnsemblePipeline {
         support = Math.max(support, fit);
         // Reject candidates that DeBERTa flags as strongly contradicting an explicit client exclusion.
         const exclContra = en && en.contradiction >= 0.72 && en.contradiction > en.entailment + 0.35;
-        const combined = 0.65 * item.sim + 0.35 * fit + (item.isQa ? 0.15 : 0) - (exclContra ? 1.5 : 0);
+        if (exclContra) continue;
+        const combined = 0.65 * item.sim + 0.35 * fit + (item.isQa ? 0.15 : 0);
         if (!best || combined > best.score) {
-          best = { text: item.text, score: combined, sim: item.sim, nli: rn };
+          best = { text: item.text, score: combined, sim: item.sim, nli: rn, isQa: item.isQa, ...(item.isQa && q.qaSpan ? { qaSpan: q.qaSpan } : {}) };
         }
       }
       // The client's words argue against every option: leave the point to the rules rather than guess.
       if (best && support >= DECIDE_ABSTAIN_BELOW) {
-        answers.push({ id: q.id, answer: best.text, similarity: best.sim, nli: best.nli });
+        answers.push({ id: q.id, answer: best.text, similarity: best.sim, nli: best.nli, ...(best.isQa ? { fromQa: true, ...(best.qaSpan ? { qaSpan: best.qaSpan } : {}) } : {}) });
       }
     }
 

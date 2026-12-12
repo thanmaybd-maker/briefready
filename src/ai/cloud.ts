@@ -212,7 +212,13 @@ export async function fetchDecisions(
     signal,
   });
   const data = await response.json().catch(() => ({})) as { answers?: unknown; provider?: unknown; error?: string };
-  if (response.status === 400) throw new DecideUnsupported(data.error ?? 'The gateway does not support decide mode.');
+  if (response.status === 400) {
+    const msg = data.error ?? '';
+    if (!msg || /unknown mode|check the refinement fields|unsupported mode/i.test(msg)) {
+      throw new DecideUnsupported(msg || 'The gateway does not support decide mode.');
+    }
+    throw new Error(msg);
+  }
   if (!response.ok) throw new Error(data.error ?? 'The AI is unavailable right now.');
   // A 200 without answers is a gateway that ignored the mode: treat it like one that refused it.
   if (!Array.isArray(data.answers)) throw new DecideUnsupported('The gateway did not return answers for decide mode.');

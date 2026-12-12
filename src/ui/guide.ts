@@ -2,7 +2,8 @@
  * Local help for the guided review: example answers that need no network, and a check that an answer is
  * being saved under the field it actually describes. Everything here is deterministic and offline.
  */
-import { analyze, type DecisionKey } from '../engine';
+import { analyze, classifyMonetaryRole, type DecisionKey } from '../engine';
+import { currencyOf } from '../engine/scalar';
 
 /** Matches an unfilled template slot such as "[date]" so it cannot be saved by accident. */
 export const PLACEHOLDER_RE = /\[[^\]\n]{1,40}\]/;
@@ -265,11 +266,13 @@ export function safeRuleAnswer(key: DecisionKey, request: string, excluded: stri
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const DATE_RE = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b|\b(20\d{2})-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])\b|\b(0?[1-9]|[12]\d|3[01])[/-](0?[1-9]|1[0-2])[/-](20\d{2})\b/gi;
+const DATE_RE = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*(?:[\s,]+(20\d{2}))?\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?(?:[\s,]+(20\d{2}))?\b|\b(20\d{2})-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])\b|\b(0?[1-9]|[12]\d|3[01])[/-](0?[1-9]|1[0-2])[/-](20\d{2})\b/gi;
 const AMOUNT_RE = /(?:([₹$£€])|\b(rs\.?|inr|usd|eur|gbp|rupees?|dollars?|pounds?|euros?)\s*)?(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|cr|crores?|thousand|million|m)?(?:\s*(inr|usd|eur|gbp|rupees?|dollars?|pounds?|euros?))?\b/gi;
 const RESOLUTION_AFTER_RE = /^\s*(?:video|videos|footage|display|displays|screen|screens|monitor|monitors|tv|resolution|camera|cameras|uhd|hdr|streaming?)\b/i;
 const MONEY_BEFORE_RE = /\b(?:budget|cost|price|quote|fee|pay(?:ment)?|spend|worth|around|about|approx\w*|up to|under|max)\b/i;
 const HEDGE_RE = /\b(?:around|about|approx\w*|roughly|nearly|circa|or so|ballpark)\b|~/i;
+const DATE_HANDOFF_LEAD_RE = /\b(?:photos?|images?|pictures?|pics?|logos?|assets?|branding|copy|content|text|wording|footage|videos?|send|supply|provide|share|deliver(?:ing)?\s+(?:the\s+)?(?:photos?|images?|logos?|copy|content|text|files?))\b/i;
+const DATE_LAUNCH_LEAD_RE = /\b(?:launch(?:ed|ing)?|go[- ]?live|live|deadline|due|deliver(?:y|ed)?|release|open(?:ing)?|finish(?:ed)?|ready)\b/i;
 const SERVICES = ['whatsapp', 'google maps', 'instagram', 'facebook', 'mailchimp', 'stripe', 'razorpay', 'paypal', 'calendly', 'zapier', 'hubspot', 'salesforce', 'shopify', 'woocommerce', 'google analytics', 'tawk', 'intercom'];
 
 /** Known exclusion synonym families so "No online shop" also blocks WooCommerce and "No login" blocks Sign-in. */
@@ -341,17 +344,29 @@ export function contradictsExclusion(text: string, excluded: string): boolean {
   return false;
 }
 
-const dates = (text: string): string[] => [...text.matchAll(DATE_RE)].map((m) => {
-  if (m[5] && m[6] && m[7]) return `${Number(m[7])}-${Number(m[6]) - 1}`;
-  if (m[8] && m[9] && m[10]) return `${Number(m[8])}-${Number(m[9]) - 1}`;
-  const day = Number(m[1] ?? m[4]);
-  const month = MONTHS.indexOf((m[2] ?? m[3])!.slice(0, 3).toLowerCase());
-  return `${day}-${month}`;
+interface DateToken {
+  day: number;
+  month: number;
+  year: string;
+  handoffOnly: boolean;
+}
+
+const dates = (text: string): DateToken[] => [...text.matchAll(DATE_RE)].map((m) => {
+  const idx = m.index ?? 0;
+  const lineStart = Math.max(0, text.lastIndexOf('\n', idx) + 1, text.lastIndexOf('.', idx) + 1);
+  const lead = text.slice(lineStart, idx);
+  const handoffOnly = DATE_HANDOFF_LEAD_RE.test(lead) && !DATE_LAUNCH_LEAD_RE.test(lead);
+  if (m[7] && m[8] && m[9]) return { day: Number(m[9]), month: Number(m[8]) - 1, year: m[7], handoffOnly };
+  if (m[10] && m[11] && m[12]) return { day: Number(m[10]), month: Number(m[11]) - 1, year: m[12], handoffOnly };
+  const day = Number(m[1] ?? m[5]);
+  const month = MONTHS.indexOf((m[2] ?? m[4])!.slice(0, 3).toLowerCase());
+  const year = m[3] ?? m[6] ?? '';
+  return { day, month, year, handoffOnly };
 });
 
-/** Money amounts with a currency mark/word or a genuine financial multiplier, each with whether it was hedged. */
-function amounts(text: string): { value: number; hedged: boolean }[] {
-  const out: { value: number; hedged: boolean }[] = [];
+/** Money amounts with a currency mark/word or a genuine financial multiplier, each with currency, role and whether it was hedged. */
+function amounts(text: string): { value: number; currency: string; nonBudget: boolean; hedged: boolean }[] {
+  const out: { value: number; currency: string; nonBudget: boolean; hedged: boolean }[] = [];
   for (const m of text.matchAll(AMOUNT_RE)) {
     const hasMark = Boolean(m[1] || m[2] || m[5]);
     const rawNum = m[3]!;
@@ -363,8 +378,13 @@ function amounts(text: string): { value: number; hedged: boolean }[] {
     // Reject 4K/8K media resolution tokens and bare metric dimensions ("5m wide") unless money-marked.
     if (!hasMark && suffix === 'k' && (RESOLUTION_AFTER_RE.test(after) || (/^[48]$/i.test(rawNum) && !MONEY_BEFORE_RE.test(before)))) continue;
     if (!hasMark && suffix === 'm' && !MONEY_BEFORE_RE.test(before)) continue;
-    const scale = suffix.startsWith('k') || suffix === 'thousand' ? 1e3 : suffix.startsWith('la') ? 1e5 : suffix.startsWith('cr') ? 1e7 : suffix === 'm' || suffix === 'million' ? 1e6 : 1;
-    out.push({ value: Number(rawNum.replace(/,/g, '')) * scale, hedged: HEDGE_RE.test(before.slice(-14)) });
+    const scale = suffix.startsWith('k') || suffix === 'thousand' ? 1e3 : suffix.startsWith('la') || suffix === 'l' ? 1e5 : suffix.startsWith('cr') ? 1e7 : suffix === 'm' || suffix === 'million' ? 1e6 : 1;
+    const sentStart = Math.max(0, text.lastIndexOf('\n', idx) + 1, text.lastIndexOf('.', idx) + 1);
+    const sentEndRaw = text.slice(idx + m[0].length).search(/[.\n]/);
+    const sentText = text.slice(sentStart, sentEndRaw < 0 ? text.length : idx + m[0].length + sentEndRaw);
+    const role = classifyMonetaryRole(sentText, m[0], after);
+    const nonBudget = role === 'turnover' || role === 'installment' || role === 'operating_cost' || role === 'other_price';
+    out.push({ value: Number(rawNum.replace(/,/g, '')) * scale, currency: currencyOf(m[0]), nonBudget, hedged: HEDGE_RE.test(before.slice(-14)) });
   }
   return out;
 }
@@ -372,7 +392,7 @@ function amounts(text: string): { value: number; hedged: boolean }[] {
 /**
  * Checks an AI-suggested answer against what the client actually wrote, before it can be chosen. Returns
  * the answer in the brief's voice ("the client's photos", not "your photos"), or null when it invents a
- * date or amount, turns "around 40k" into a fixed figure, adds a service the client never named, or
+ * date or amount, changes currency or year, promotes turnover/handoffs to budget/deadline, or
  * contradicts something the client ruled out.
  */
 export function fitsClient(suggestion: string, request: string, excluded: string, decision: DecisionKey): string | null {
@@ -381,11 +401,20 @@ export function fitsClient(suggestion: string, request: string, excluded: string
     .replace(/\byou\b/gi, 'the client');
   if (!text) return null;
   const req = request.toLowerCase();
-  const said = new Set(dates(request));
-  if (dates(text).some((d) => !said.has(d))) return null;
+  const saidDates = dates(request);
+  for (const d of dates(text)) {
+    const match = saidDates.find((s) =>
+      s.day === d.day && s.month === d.month
+      && (!d.year || s.year === d.year)
+      && (decision !== 'deadline' || !s.handoffOnly));
+    if (!match) return null;
+  }
   const given = amounts(request);
   for (const a of amounts(text)) {
-    const match = given.find((g) => g.value === a.value);
+    const match = given.find((g) =>
+      g.value === a.value
+      && (!a.currency || !g.currency || g.currency === a.currency)
+      && (decision !== 'budget' || !g.nonBudget));
     if (!match) return null;
     if (match.hedged && !HEDGE_RE.test(text)) return null;
   }

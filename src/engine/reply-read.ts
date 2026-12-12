@@ -443,7 +443,7 @@ export interface MoneyHit extends Range {
 }
 
 const MULT: Record<string, number> = { k: 1e3, thousand: 1e3, l: 1e5, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, cr: 1e7, crore: 1e7, crores: 1e7, m: 1e6, mn: 1e6, million: 1e6 };
-const MONEY_ITEM_RE = /(?:(₹|\brs\.?|\binr\b|\$|\busd\b|€|£)\s?)?(\d[\d,]*(?:\.\d+)?)(?:\s?(crores?|cr|lakhs?|lacs?|lac|thousand|million|mn|k|l|m)(?![\p{L}\p{N}]))?(?:\s?(?:rupees|rupee|rs\.?|inr|bucks)(?![\p{L}]))?/giu;
+const MONEY_ITEM_RE = /(?:(₹|\brs\.?|\binr\b|\$|\b(?:usd|eur|gbp)\b|€|£)\s?)?(\d(?:[\d,]*\d)?(?:\.\d+)?)(?:\s?(crores?|cr|lakhs?|lacs?|lac|thousand|million|mn|k|l|m)(?![\p{L}\p{N}]))?(?:\s?(?:rupees?|rs\.?|inr|bucks|usd|eur|gbp|dollars?|euros?|pounds?)(?![\p{L}]))?/giu;
 const NOT_MONEY_AFTER_RE = /^\s*(?:visitors?|users?|customers?|orders?|products?|photos?|pictures?|people|members?|views?|items?|skus?|followers?|subscribers?|downloads?|requests?|sessions?|pages?|rows?|students?|riders?|employees?|staff|days?|weeks?|months?|years?|hours?|minutes?|mins?|secs?|seconds?|px|kb|mb|gb|km|kg|%|sq|x\b)/i;
 
 /** Amounts in a clause: "40k", "1.5L", "2.5 lakh", "₹60,000", "Rs. 50,000", "60000 rupees". */
@@ -453,7 +453,7 @@ export function findMoney(s: string): MoneyHit[] {
     const cur = m[1];
     const digits = m[2]!;
     const unit = m[3]?.toLowerCase();
-    const hasRupeeWord = /(?:rupees?|rs\.?|inr|bucks)\s*$/i.test(m[0]);
+    const hasRupeeWord = /(?:rupees?|rs\.?|inr|bucks|usd|eur|gbp|dollars?|euros?|pounds?)\s*$/i.test(m[0]);
     const plain = digits.replace(/,/g, '');
     const big = /^\d{5,7}$/.test(plain) || (/,/.test(digits) && /^\d{1,3}(?:,\d{2,3})+$/.test(digits));
     if (!cur && !unit && !hasRupeeWord && !big) continue;
@@ -461,7 +461,7 @@ export function findMoney(s: string): MoneyHit[] {
     const before = s.slice(0, m.index);
     const after = s.slice(m.index + m[0].length);
     if (/\d[:/.-]\s*$/.test(before) || /^[:/]\d/.test(after) || /\b(?:version|v|room|flat|no\.?|phone|call|whatsapp|\+91)\s*$/i.test(before)) continue;
-    if (!cur && NOT_MONEY_AFTER_RE.test(after) && unit !== undefined && /^(?:k|m|l|mn)$/.test(unit)) continue;
+    if (!cur && !hasRupeeWord && NOT_MONEY_AFTER_RE.test(after)) continue;
     if (plain.length >= 8 && !cur) continue;
     const value = Number(plain) * (unit ? (MULT[unit] ?? 1) : 1);
     if (!Number.isFinite(value) || value <= 0) continue;
@@ -632,7 +632,7 @@ export function readManyAnswers(line: string): { numbers: number[]; no: boolean 
   const yes = new RegExp(`\\b${MULTI_AFFIRM}(?![\\p{L}])`, 'giu');
   const deny = new RegExp(`\\b${MULTI_DENY}(?![\\p{L}])`, 'giu');
   const hasYes = new RegExp(`\\b${MULTI_AFFIRM}(?![\\p{L}])`, 'iu').test(rest) || /(?:👍|✅|✔️)/u.test(rest);
-  const hasNo = new RegExp(`\\b${MULTI_DENY}(?![\\p{L}])`, 'iu').test(rest.replace(new RegExp(`\\b(?:no\\.?|number)\\s*$`, 'i'), ''));
+  const hasNo = new RegExp(`\\b${MULTI_DENY}(?![\\p{L}])`, 'iu').test(rest.replace(new RegExp(`\\b(?:no\\.|number)\\s*$`, 'i'), ''));
   if (hasYes === hasNo) return null;
   rest = rest.replace(yes, ' ').replace(deny, ' ').replace(new RegExp(`\\b${MULTI_FILL}(?![\\p{L}])`, 'giu'), ' ').replace(/[\p{Extended_Pictographic}\uFE0F\u200D&+,;:.\-–—/#!()\s]+/gu, '');
   if (rest) return null;

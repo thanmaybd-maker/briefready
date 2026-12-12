@@ -52,7 +52,7 @@ function blankLine(line: string): string {
   if (ts) {
     const rest = line.slice(ts[0].length);
     const sender = SENDER.exec(rest);
-    if (!sender) return blank(line);
+    if (!sender) return isNotice(rest) ? blank(line) : line;
     const bodyStart = ts[0].length + sender[0].length;
     if (isNotice(line.slice(bodyStart))) return blank(line);
     // Some exports omit the space after the sender. Remove just that prefix without moving offsets.

@@ -162,8 +162,15 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
     opts.onStage?.('cloud');
     let unsupported = false;
     try {
-      const { answers, provider } = await (opts.batch ?? fetchDecisions)({ request: review.request, context: settledContext(review, opts.draft), questions: asked(questions) }, withTimeout(signal, 22_000), undefined, { review, draft: opts.draft });
-      for (const q of questions) take(q, answers.find((a) => a.id === q.id)?.answer, provider);
+      const batchFn = opts.batch ?? fetchDecisions;
+      const askedQs = asked(questions);
+      const chunks: typeof askedQs[] = [];
+      for (let i = 0; i < askedQs.length; i += 16) chunks.push(askedQs.slice(i, i + 16));
+      for (const chunk of chunks) {
+        if (signal.aborted) break;
+        const { answers, provider } = await batchFn({ request: review.request, context: settledContext(review, opts.draft), questions: chunk }, withTimeout(signal, 22_000), undefined, { review, draft: opts.draft });
+        for (const q of questions) take(q, answers.find((a) => a.id === q.id)?.answer, provider);
+      }
     } catch (error) {
       unsupported = error instanceof DecideUnsupported;
     }
@@ -205,9 +212,11 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
     // for an answer that is one of the options the point was sent with.
     if (localRes && localRes.modelsUsed.includes('router') && localRes.modelsUsed.includes('nli')) {
       for (const q of localQs) {
-        const pick = localRes.answers.find((a) => a.id === q.id)?.answer;
+        const ans = localRes.answers.find((a) => a.id === q.id);
+        const pick = ans?.answer;
         const target = left().find((x) => x.id === q.id);
-        if (target && pick && q.candidates.includes(pick)) take(target, pick, 'On-device AI');
+        const validQa = Boolean(ans?.fromQa && ans.qaSpan && review.request.includes(ans.qaSpan));
+        if (target && pick && (q.candidates.includes(pick) || validQa)) take(target, pick, 'On-device AI');
       }
     }
   }

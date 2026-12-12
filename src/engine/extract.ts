@@ -18,6 +18,7 @@ import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, typ
 import { buildClauseContexts, finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
 import { dependencyTensions } from './dependencies';
 import { listItemCandidates } from './list-items';
+import { isRejectedScalar } from './scalar';
 
 const ACCEPTANCE_RE = new RegExp(STATEMENT_PATTERNS.find((p) => p.decision === 'acceptance')!.re.source, 'i');
 const HEDGE_ONE = new RegExp(HEDGE_RE.source, 'i');
@@ -245,7 +246,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     const clauseText = request.slice(clause.start, clause.end);
     const sentenceText = request.slice(sentence.start, sentence.end);
     const endPunct = request.slice(sentence.end, Math.min(request.length, sentence.end + 2));
-    const isQuestion = endPunct.includes('?') && !POLITE_REQUEST_Q_RE.test(sentenceText);
+    const isQuestion = (endPunct.includes('?') || (clauseIdx >= 0 && pre[clauseIdx]?.role === 'question')) && !POLITE_REQUEST_Q_RE.test(sentenceText);
     const describesToday = CURRENT_STATE_RE.test(clauseText) && !REQUEST_VERB_RE.test(clauseText);
 
     if (c.kind === 'statement' && c.decision === 'exclusions') {
@@ -523,11 +524,12 @@ export function classifyMonetaryRole(clauseText: string, rawMoney = '', afterMon
   if (isRate) return 'operating_cost';
   // One cost line's cap is part of the total, so it never competes with the project budget (A27 follow-up).
   if (COMPONENT_CAP_RE.test(clauseText)) return 'operating_cost';
+  if (INSTALLMENT_AFTER_RE.test(afterMoney)) return 'installment';
   const hasExplicitBudgetPhrase =
     /\b(?:total\s+budget|project\s+budget|our\s+budget|budget\s*(?:is|of|:|cap|range)|(?:sanctioned|allocated|approved|allotted|earmarked)\s+(?:fund|funds|amount|budget|grant|money)|hard\s+(?:fixed\s+)?(?:budget\s+)?cap|fixed\s+(?:budget|fee)\s+(?:cap\s+)?for\s+(?:this|the)\s+(?:build|project|site|website|app|work)|approved\s+a\s+[^,.;]{0,20}?\bfixed\s+fee\s+for\s+(?:this|the)\s+(?:build|project))\b/i.test(clauseText);
   if (OTHER_PRICE_RE.test(clauseText) && !hasExplicitBudgetPhrase) return 'other_price';
   if (SERVICE_FEE_RE.test(clauseText) && !hasExplicitBudgetPhrase) return 'operating_cost';
-  if ((INSTALLMENT_AFTER_RE.test(afterMoney) || INSTALLMENT_ROLE_RE.test(clauseText)) && !hasExplicitBudgetPhrase) {
+  if (INSTALLMENT_ROLE_RE.test(clauseText) && !hasExplicitBudgetPhrase) {
     return 'installment';
   }
   if (TURNOVER_ROLE_RE.test(clauseText) && !hasExplicitBudgetPhrase) {
@@ -543,17 +545,31 @@ export function classifyMonetaryRole(clauseText: string, rawMoney = '', afterMon
   return 'unknown';
 }
 
+const SUBCLAUSE_SEP_RE = /[:,;()]|\b(?:and|with|but)\b/gi;
+
 /**
- * The role of the amount at `start`. "Budget is 40k, my friend paid 90k for his": someone else's spend right
- * before the amount, in the same comma segment, makes it context even when the clause also names the budget.
+ * The role of the amount at `start`. Evaluates the smallest sub-clause containing the amount first so
+ * "Our budget is tight and our annual turnover is ₹40 lakh" does not promote the turnover into the budget.
  */
 function roleAt(text: string, clause: Range, start: number, raw: string, after: string, fieldLabel?: string): MonetaryRole {
   const lead = text.slice(clause.start, start);
   const local = lead.slice(Math.max(lead.lastIndexOf(','), lead.lastIndexOf(';')) + 1);
   if (OTHER_PRICE_RE.test(local) && !/\bbudget\b/i.test(local)) return 'other_price';
   const clauseText = text.slice(clause.start, clause.end);
-  // "budget 25k, our competitor spent 2 lakh": the other spend sits in another comma segment, so this amount
-  // is read with its own segment only.
+  const relStart = start - clause.start;
+  let segStart = 0;
+  let segEnd = clauseText.length;
+  for (const m of clauseText.matchAll(SUBCLAUSE_SEP_RE)) {
+    const idx = m.index ?? 0;
+    const mEnd = idx + m[0].length;
+    if (mEnd <= relStart && mEnd > segStart) segStart = mEnd;
+    if (idx >= relStart + raw.length && idx < segEnd) { segEnd = idx; break; }
+  }
+  const sub = clauseText.slice(segStart, segEnd);
+  if (sub.trim() && sub.length < clauseText.length) {
+    const subRole = classifyMonetaryRole(sub, raw, after, fieldLabel);
+    if (subRole !== 'unknown' && subRole !== 'project_price') return subRole;
+  }
   if (OTHER_PRICE_RE.test(clauseText)) {
     const tail = text.slice(start + raw.length, clause.end);
     const cut = tail.search(/[,;]/);
@@ -1030,6 +1046,10 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
   const moneyRanges: Range[] = [];
   for (const m of text.matchAll(MONEY_RE)) {
     const raw = m[0].trim();
+    if (isRejectedScalar(text, m.index)) {
+      moneyRanges.push({ start: m.index, end: m.index + raw.length });
+      continue;
+    }
     const clauseIdx = st.clauses.findIndex((cl) => m.index >= cl.start && m.index < cl.end);
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
@@ -1064,6 +1084,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
 
   for (const m of text.matchAll(BARE_BUDGET_RE)) {
     const start = m.index;
+    if (isRejectedScalar(text, start)) continue;
     const raw = m[0].trim();
     const end = start + raw.length;
     if (overlapsAny(moneyRanges, start, end)) continue;
@@ -1096,6 +1117,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
   // its sentence ("Budget, I was thinking sixty thousand, actually fifty thousand"), says so.
   for (const m of text.matchAll(WORD_MONEY_RE)) {
     const start = m.index;
+    if (isRejectedScalar(text, start)) continue;
     const raw = m[0].trim();
     const end = start + raw.length;
     if (overlapsAny(moneyRanges, start, end)) continue;
@@ -2056,7 +2078,7 @@ function compareKey(f: Finding): string {
   if (f.decision === 'deadline') return /\((\d{4}-\d{2}(?:-\d{2})?)\)$/.exec(f.value)?.[1] ?? f.value;
   if (f.decision === 'budget') {
     const clean = f.value.toLowerCase().replace(/,/g, '').trim();
-    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|crores?|million|mn)?$/.exec(clean);
+    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn)?$/.exec(clean);
     if (m) {
       const mult = !m[3] ? 1 : m[3] === 'k' || m[3] === 'thousand' ? 1_000 : /^l/.test(m[3]) ? 100_000 : /^c/.test(m[3]) ? 10_000_000 : 1_000_000;
       const cur = (m[1] ?? '').replace(/^rs\.?$|^inr$/, '₹').replace(/^usd$/, '$').replace(/^eur$/, '€').replace(/^gbp$/, '£');

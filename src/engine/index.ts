@@ -11,6 +11,7 @@ import { buildReview } from './build';
 import type { Finding, Review } from './types';
 
 export { analyze, type AnalyzeOptions } from './analyze';
+export { classifyMonetaryRole } from './extract';
 
 /**
  * Re-derives decisions, brief, checklist and questions after the person

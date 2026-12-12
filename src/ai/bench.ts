@@ -364,7 +364,7 @@ export async function runBenchmark(settings: BenchSettings, options: BenchOption
     const t0 = deps.now();
     const readiness = await untilCancelled(client.warmup(deps.analyze(BENCH_REQUESTS[0]!)), signal);
     loadMs = deps.now() - t0;
-    perModelLoadMs = Object.fromEntries((readiness?.checks ?? []).map((c) => [c.model, Math.round(c.ms)]));
+    perModelLoadMs = Object.fromEntries((readiness?.checks ?? []).map((c) => [c.model, Math.round(c.loadMs ?? c.ms)]));
     const failed = readiness?.checks.find((c) => c.state === 'failed');
     if (!readiness) throw new Error('The models did not report ready');
     if (failed) throw new Error(`${failed.model} failed to load${failed.detail ? `: ${failed.detail}` : ''}`);

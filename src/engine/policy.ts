@@ -85,9 +85,19 @@ export function aiEvidenceVerdict(review: Pick<Review, 'request' | 'clauses' | '
   return bad === 'exclusion' ? 'ruled-out' : bad === 'question' ? 'question' : bad === 'context' ? 'context' : 'tentative';
 }
 
-/** Finds a quote in the request and checks it: the cloud's proposals arrive as text, not offsets. */
+/** Finds a quote in the request and checks all occurrences: cloud proposals arrive as text, not offsets. */
 export function quoteVerdict(review: Pick<Review, 'request' | 'clauses' | 'speakers'>, quote: string, decision: DecisionKey): EvidenceVerdict {
-  const at = review.request.indexOf(quote);
+  if (!quote) return 'not-verbatim';
+  let at = review.request.indexOf(quote);
   if (at < 0) return 'not-verbatim';
-  return aiEvidenceVerdict(review, at, at + quote.length, decision);
+  let firstBad: EvidenceVerdict | null = null;
+  let sawOk = false;
+  while (at >= 0) {
+    const v = aiEvidenceVerdict(review, at, at + quote.length, decision);
+    if (decision !== 'exclusions' && v === 'ruled-out') return 'ruled-out';
+    if (v === 'ok') sawOk = true;
+    else if (!firstBad) firstBad = v;
+    at = review.request.indexOf(quote, at + 1);
+  }
+  return sawOk ? 'ok' : (firstBad ?? 'not-verbatim');
 }
