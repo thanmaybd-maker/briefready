@@ -1,6 +1,6 @@
 # Round 3 known faults
 
-Status on 12 Dec 2026, 05:15 IST: engine rows at `fff5ef8` (branch `finals-engine`), interface rows at `826d613` (branch `finals-ui`); both merge into `finals` at the Sat 10:00 merge point. Every row was re-checked against the code, a test run or a result file, not assumed. Faults that cannot be fixed inside the window are declared in the README's known limitations and the final PDF.
+Status on 12 Dec 2026, 11:50 IST: engine rows at `7698888` (branch `finals-engine`), interface rows at `826d613` (branch `finals-ui`); both merge into `finals` at the Sat 10:00 merge point. Every row was re-checked against the code, a test run or a result file, not assumed. Faults that cannot be fixed inside the window are declared in the README's known limitations and the final PDF.
 
 | id | Fault | Still reproduces? (how checked) | Owner | Fix or declare |
 |---|---|---|---|---|
@@ -25,10 +25,10 @@ Status on 12 Dec 2026, 05:15 IST: engine rows at `fff5ef8` (branch `finals-engin
 | KF-19 | Brief readiness shows 100% while client questions are still open | **no**: fixed in `bf90854` (B1) with a test | Antigravity | fixed |
 | KF-20 | After a merge there is no way back to the remaining question cards | **no**: fixed in `1603df3` (B2) with a test | Antigravity | fixed |
 | KF-21 | A "Moves to later" change card reads "Before: Menu; Online cake orders - After: Blog" | **no**: fixed in `f93ee24` (B3) with a test | Antigravity | fixed |
-| KF-22 | A picked "Online payments" under an integrations question shows as Unclear | **not reproduced** on 12 Dec at `fff5ef8`: the letter ("2C"), the option's words and the client's own words are all applied and stay Confirmed after the merge; guarded by `src/engine/__tests__/reply-payment-pick.test.ts` | Claude | closed unless it reappears in the interface |
+| KF-22 | A picked "Online payments" under an integrations question loses its payment evidence after the merge | **no**: the pick stayed Confirmed in the review, but the merged finding lacked the payment-evidence flag (found by Codex); fixed in `ed5cdfc`, guarded by `src/engine/__tests__/reply-payment-pick.test.ts` | Codex | fixed |
 | KF-23 | Mobile: the "Answered" badge sits right while "Still open" wraps below | **no**: fixed in `9a52bb1` (B5) | Antigravity | fixed |
 | KF-24 | Only some browser specs fail on a console error; the favicon filter in `e2e/workflow.spec.ts` lacks the same-origin check `e2e/smoke.spec.ts` has | **no**: one shared guard in every spec since `e53fdf7` (B4) | Antigravity | fixed |
-| KF-25 | Critic audit C1: a lettered reply ("1A") is not read when the sent message was recorded without its options, and the example reply returned nothing then | **partly, by design**: since `fe046c1` the example reply types the option's words when there is no record; reading a letter without a record stays off (ADR-3), because the message's options can differ from the presets (ruled-out items are dropped, custom choices added) | Claude | declared; the interface always records the options it showed |
+| KF-25 | Critic audit C1: a lettered reply ("1A") is not read when the sent message was recorded without its options | **no**: since `be71375` a record made without the interface's options keeps the built-in options plus custom ones, and an older draft falls back to the built-in options; since `95a3268` never for a question whose options touch a ruled-out item (ADR-3) | Codex, Claude | fixed |
 | KF-26 | Critic audit C2: WhatsApp export lines (`<Media omitted>`, "This message was deleted", the encryption banner) and bidi marks became requirements | **no**: fixed in `26e6052`; `src/engine/__tests__/chat-notices.test.ts` | Claude | fixed |
 | KF-27 | Critic audit C3: a date followed by a chat timestamp on the next line was misread; "go live" became a feature | **no**: fixed in `26e6052` | Claude | fixed |
 | KF-28 | Critic audit C4: "we never want X, even in phase 2" listed X as later; "Hindi version" and qualified "Phase 2 ...:" lists missed | **no**: fixed in `678a79f`; `src/engine/__tests__/never-phase.test.ts` | Claude | fixed |
@@ -40,5 +40,8 @@ Status on 12 Dec 2026, 05:15 IST: engine rows at `fff5ef8` (branch `finals-engin
 | KF-34 | Critic audit C10: a logo question quoting "clean" got style options; curly quotes hid the client's alternatives | **no**: fixed in `fe046c1` | Claude | fixed |
 | KF-35 | Critic audit C11: Device check showed 0 bytes cached when the browser hid file sizes; check-docs failed on Windows | **no**: fixed in `fff5ef8` and `ab51fe6`; Round 2 and Round 3 settings choosing the same model profile is by design (the comparison isolates the thread count) | Claude | fixed |
 | KF-36 | "No login or account needed" lists two exclusions, "User login and accounts" and "Account" (same thing, said twice) | **yes**, cosmetic; found while checking KF-29 | Claude | open |
+| KF-37 | A clean static-site request ("I will email you the photos and the text and you will update it") raised a self-editing alarm; check-all broke a floor on the spent set A2 | **no**: introduced by `be71375`, bisected and fixed in `95a3268` | Claude | fixed |
+| KF-38 | On a draft saved before letters were recorded, "No WordPress" then "5B" was applied as the preset "WordPress" (the interface had shown B "A custom build") | **no**: introduced by `be71375`, fixed in `95a3268`; `src/engine/__tests__/reply-letters.test.ts` | Claude | fixed |
+| KF-39 | An answer written under the wrong number ("1. WordPress" under the domain question) was shown as Unclear even when exactly one other open question asked for it | **no**: found by the first run of fresh set R3; fixed in `7698888` | Claude | fixed |
 
 "List A" and "list B" are the team's work lists: A for Claude, B shared by Antigravity and Codex.

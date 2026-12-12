@@ -51,6 +51,8 @@ Round 2 had no reply merge, so its column is zero by construction. After the fir
 - WhatsApp export notices in a reply ("This message was deleted", missed calls, edited markers) change nothing (`26e6052`, C2).
 - After a merge the remaining question cards can be reopened, and Brief readiness stays below 100% while questions are open (`1603df3`, `bf90854` Antigravity).
 - Checks after these changes: merge fuzz, 10,000 merges with seed 7, 0 invariant faults; the cross-model set G2 (no longer unseen) went from 14 to 15 of 21 with 0 mistaken confirmations; G1 stayed at 15 of 20.
+- A fresh blind reply set, R3 (16 cases), was written inside the window by a code-blind agent and scored once per build before anything was changed for it: 29 of 44 resolved at the start of the window (`0025756`), 27 of 44 after the stricter numbered-line reading (`65f0f9b`, `8f6032a`), with 1 of 14 wrongly confirmed throughout. One general fix for misnumbered answers then brought it back to 29 of 44 (`7698888`, no longer unseen). Details: `gates/finals/sets/extra/README.md`.
+- Letters, "yes to all" and whole-message acknowledgements (`bb36529`, `65f0f9b` Claude; `6927da9` Codex); choices survive a re-check and an "Online payments" pick keeps its payment evidence (`be71375`, `ed5cdfc` Codex).
 
 ## Improvement 2: launch scope vs later phases
 
@@ -118,6 +120,7 @@ Not met yet, stated plainly:
 
 ### Added inside the window (12 Dec)
 
+- On the compact profile the two resident models now load together; on a laptop Chromium with local model files, compact startup averaged 2.93 s with Round 3 settings against 4.03 s with Round 2 settings, with identical output (`5a972fc` Codex). Phones are still to be measured (Thanmay, after the next deploy).
 - The site is served cross-origin isolated, so the on-device models run on up to 4 threads where the Round 2 site had one; the Device check's Round 2 settings keep one thread, so the two can be compared on the same phone, and every result records the thread count (`a78246b`).
 - The Device check saves its result as a JSON file, and its model-cache size no longer reads as zero when a browser hides file sizes (`12f0d5a` Antigravity; `fff5ef8`, C11).
 - Two implied conflicts that were missed now fire: "a static HTML site with zero admin panel or CMS" against "staff log in and update gold rates themselves", and "patients see past visits without signing up" in one sentence; clinic records (visits, prescriptions, reports) count as personal data (`a887526`, C7). Implied conflicts are shown on the Brief with both quotes (`1311d04` Antigravity).

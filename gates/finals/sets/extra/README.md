@@ -32,3 +32,42 @@ The writer was told that product-behaviour "later" phrases must not be confirmed
   - "Memberships and subscriptions", from "freeze membership later"
 - **One deadline confirmed as the deadline, which is correct:** "no later than 20 January".
 - **One real false confirmation:** "Clients can edit their consultation request later, that is how the current form works". This describes the existing site and should be Unclear.
+
+# Fresh blind reply set R3 (written 12 Dec 2026, 06:23 IST, inside the Round 3 window)
+
+Measures Improvement 1 (merge the client's reply) on replies nobody tuned on: numbered answers, free text,
+WhatsApp exports, Hinglish, misnumbered answers, vague agreement next to a real answer, scope changes, moves to
+later, hedges, someone else's idea, corrections, quoted email, partial answers, mixed date and budget formats and
+unusual businesses. 16 cases, 44 expected resolutions, 14 must-not-confirm phrases.
+
+## How it was written
+
+- A code-blind agent (a smaller Claude model) wrote it from the product promise and the case format alone. It was
+  told not to open any file on the machine or search the web, and to report only the case count, its own
+  substring check and the file's hash. It never saw the engine, the tests or the earlier sets.
+- Claude checked the file without reading the cases: 16 cases, 64 phrases, 0 substring errors, unique ids, sha256
+  `e644a50ec0d5f104938e1eb9004d99823aba68c6c003dd08885522efce398d80` (matches the agent's report and `SEALS.sha256`).
+
+## First runs (each build scored once before anything was changed because of the set)
+
+`node gates/finals/score-replies.mjs gates/finals/sets/extra/set-R3.json --totals`
+
+| Build | Resolved right | Filed under another decision | Missed | Wrongly confirmed | Still open right | New scope found | Later found | Dropped | Grounding failures |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `0025756` (start of the window) | 29/44 | 6 | 9 | 1/14 | 45/46 | 2/3 | 3/3 | 0 | 0 |
+| `65f0f9b` (Claude, 06:15) | 27/44 | 7 | 10 | 1/14 | 45/46 | 2/3 | 3/3 | 0 | 0 |
+| `8f6032a` (Codex, 11:03) | 27/44 | 7 | 10 | 1/14 | 45/46 | 2/3 | 3/3 | 0 | 0 |
+| `7698888` (after one fix, no longer unseen) | 29/44 | 6 | 9 | 1/14 | 45/46 | 2/3 | 3/3 | 0 | 0 |
+
+What it shows, honestly:
+
+- The window's stricter reply reading (a numbered line binds to its question only when it answers it, critic audit
+  C6) cost two resolutions on this set, in one case: a client who answered the platform question under "1." and the
+  domain question under "2.". The old reader filed those under the right decisions by accident while binding them to
+  the wrong questions. Wrongly confirmed stayed at 1 of 14.
+- After the first runs were recorded, one general fix (`7698888`: a misnumbered line is filed under the one open
+  question it fits, and the card says so) brought the set back to 29/44. That number is no longer unseen.
+- The inside-window gains for replies are safety cases (hostile numbered replies, vague agreement, Hinglish
+  negation, letters read against what was shown) that this set touches only lightly; they are measured by the unit
+  tests named in `docs/FEATURES.md`.
+- Matching is literal, so the counts are an upper bound on misses.
