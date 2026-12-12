@@ -18,6 +18,7 @@ import {
   findUncoveredQualifier,
   isAlreadySettledDeliverableClause,
   isDescriptiveBackgroundClause,
+  isExclusionReasonClause,
   isReferentRetraction,
   passesCalibratedThreeWay,
   resolveRescueDecision,
@@ -225,6 +226,19 @@ describe('Deliverable 2: top-2 routing and category abstention', () => {
     expect(strong.decision).toBe('content');
   });
 
+  it('keeps equipment alarms out of deadlines while retaining real delivery dates', () => {
+    const route = { decision: 'deadline', score: 0.8, margin: 0.4, label: 'd', secondDecision: 'features', secondScore: 0.4, abstained: false } as const;
+    const decide = (s: string) => resolveRescueDecision(route, s, undefined, DEFAULT_NEURAL_CONFIG);
+    expect(decide('The freezer needs a door alarm').decision).toBe('features');
+    expect(decide('The freezer needs a door alarm').abstainedCategory).toBe(true);
+    expect(decide('Deliver the alarm by Friday').decision).toBe('deadline');
+    expect(decide('The launch deadline is before Diwali').decision).toBe('deadline');
+  });
+  it('distinguishes public access alongside a private view from a blanket exclusion', () => {
+    expect(isExclusionReasonClause('Guests can browse without logging in, and the owner wants contact details kept private', false)).toBe(true);
+    expect(isExclusionReasonClause('Do not include account creation or sign-in', false)).toBe(false);
+    expect(isExclusionReasonClause('Guests can browse without logging in, and we do not want paid accounts', false)).toBe(false);
+  });
   it('abstains when a confident budget route has no monetary cue', () => {
     const r = resolveRescueDecision(
       { decision: 'budget', score: 0.7, margin: 0.3, label: 'b', secondDecision: 'pages', secondScore: 0.4, abstained: false },
@@ -341,6 +355,8 @@ describe('Deliverable 3: calibrated 3-way NLI keeps neutral', () => {
     'I want to create an online shop for handmade items',
     'Build a site for me',
     'Create a website for our family-owned cafe',
+    'We run a local gym and need a website for morning classes',
+    'I own a music school and want a site for guitar lessons',
   ])('does not ask twice about a confirmed deliverable with a beneficiary: %s', text => {
     const base = analyze(text + '. Include Home and Contact.', { now: NOW });
     const s = span(base.request, text);
@@ -363,6 +379,8 @@ describe('Deliverable 3: calibrated 3-way NLI keeps neutral', () => {
   ])('retains extra work in a deliverable sentence: %s', text => {
     const base = analyze(text, { now: NOW });
     expect(isAlreadySettledDeliverableClause(span(text, text), base.findings)).toBe(false);
+    const extra = 'I run a local gym and need a website for members to book classes';
+    expect(isAlreadySettledDeliverableClause(span(extra, extra), analyze(extra).findings)).toBe(false);
   });
 
   it('separates existing manual work from a request to change it', () => {

@@ -125,7 +125,7 @@ const STRONG_OBLIGATION_OR_REQUEST_RE =
   /\b(?:need|needs|needed|want|wants|require|requires|required|must|should|shall|has\s+to|have\s+to|please|build|create|make|develop|deliver|include|allow|enable|support|let\s+\w+|can\s+[a-z]+|will\s+(?:need|have|include|show|display|support|allow|send|export|import|write|supply|provide|share|deliver|prepare|handle|manage)|sign\s+off|export|import|chahiye|chaiye|chahie|zaroori|zaruri|jaruri|must\s+hai|kar\s+sake|bana\s+do|banao)\b/i;
 /** Simple deliverable commission already settled by Stage 0 ("Build a website for our pottery studio"). */
 const SIMPLE_SETTLED_DELIVERABLE_RE =
-  /^(?:(?:hi|hello|hey|dear\s+\w+)[,!:-]?\s+)?(?:(?:please|pls|kindly)\s+)?(?:(?:we|i)(?:'d|’d|\s+would)?\s+(?:need|want|like|require|are\s+looking\s+for|am\s+looking\s+for)\s+(?:to\s+)?)?(?:build|create|make|design|develop|deliver|launch|redo|re-?design|refresh|revamp|set\s+up|get|have)?\s*(?:a|an|the|our|my|new|simple|clean|modern|small|basic|fresh|updated)?\s*(?:[\w'-]+\s+){0,3}?(?:web ?site|site|web ?app|mobile app|app|online store|storefront|store|shop|landing[- ]page|portfolio(?:\s+(?:site|website))?|brochure|logo|portal|dashboard)(?:\s+(?:for|of)\s+(?:us|me|(?:a|an|the|our|my|this)\s+[\w'&.-]+(?:\s+[\w'&.-]+){0,4}|(?:[\w'-]+\s+){0,2}(?:products|items|goods|merchandise)))?[.!?]?$/i;
+  /^(?:(?:hi|hello|hey|dear\s+\w+)[,!:-]?\s+)?(?:(?:please|pls|kindly)\s+)?(?:(?:we|i)(?:'d|’d|\s+would)?\s+(?:need|want|like|require|are\s+looking\s+for|am\s+looking\s+for)\s+(?:to\s+)?)?(?:build|create|make|design|develop|deliver|launch|redo|re-?design|refresh|revamp|set\s+up|get|have)?\s*(?:a|an|the|our|my|new|simple|clean|modern|small|basic|fresh|updated)?\s*(?:[\w'-]+\s+){0,3}?(?:web ?site|site|web ?app|mobile app|app|online store|storefront|store|shop|landing[- ]page|portfolio(?:\s+(?:site|website))?|brochure|logo|portal|dashboard)(?:\s+(?:for|of)\s+(?:us|me|(?:a|an|the|our|my|this)\s+[\w'&.-]+(?:\s+[\w'&.-]+){0,4}|(?:[\w'-]+\s+){0,2}(?:products|items|goods|merchandise|classes|lessons|batches|courses|workshops)))?[.!?]?$/i;
 const EXTRA_SCOPE_IN_DELIV_RE =
   /\d|\b(?:with|that|where|including|include|featuring|and|for\b[^.!?]{1,60}\bto|using|selling|allowing|letting|pdf|svg|png|mp4|csv|1080p|4k|stripe|razorpay|shopify|webflow|wordpress|framer|next\.?js|react|vercel|netlify)\b/i;
 
@@ -200,6 +200,10 @@ export function sharesContentTopic(a: string, b: string): boolean {
  * "I won't keep it updated") rather than an actual scope exclusion.
  */
 export function isExclusionReasonClause(text: string, prevWasExclusion: boolean): boolean {
+  // Public browsing and a separate privacy requirement can coexist. An exclusion
+  // covering that entire sentence would incorrectly discard both requirements.
+  if (/\bwithout\s+(?:logging|signing)\s+in\s*,?\s+and\b[^.?!;]{0,90}\b(?:private|confidential)\b/i.test(text)
+    && !/\b(?:never|no|not|cannot)\b|n['’]t\b/i.test(text)) return true;
   if (SCOPE_EXCLUSION_CUE_RE.test(text)) return false;
   if (CAPACITY_OR_REASON_NEGATION_RE.test(text)) return true;
   if (prevWasExclusion && ANAPHORIC_PRONOUN_RE.test(text) && wordCount(text) <= 9) {
@@ -299,7 +303,8 @@ export function isAlreadySettledDeliverableClause(span: SourceSpan, findings: Fi
       f.spans.some((s) => overlaps(s.start, s.end, span.start, span.end)),
   );
   if (!hasConfirmedDeliverable) return false;
-  const trimmed = span.text.trim();
+  // Strip only a short business introduction. Keep action clauses and all extra specifications.
+  const trimmed = span.text.trim().replace(/^(?:we|i)\s+(?:run|own|manage)\s+(?:a|an|the)\s+(?:[\w'-]+\s+){1,4}and\s+(?=(?:need|want|require)\s+)/i, 'We ');
   if (EXTRA_SCOPE_IN_DELIV_RE.test(trimmed)) return false;
   return SIMPLE_SETTLED_DELIVERABLE_RE.test(trimmed);
 }
@@ -362,6 +367,12 @@ export function resolveRescueDecision(
       candidateDecisions,
       abstainReason: 'budget_without_money_cue',
     };
+  }
+
+  // A device alarm or reminder can be a feature. The word alone is not a schedule.
+  if (route.decision === 'deadline' && /\b(?:alarms?|alerts?|reminders?|notifications?)\b/i.test(text)
+    && !LAUNCH_CUE_RE.test(text) && !/\d|\b(?:by|before|after|until|within|due|today|tomorrow|tonight|next|week|month|day|\w+day|asap|urgent|deliver|ready)\b/i.test(text)) {
+    return { decision: 'features', abstainedCategory: true, candidateDecisions: ['features'], abstainReason: 'alert_without_date' };
   }
 
   // A supply/handoff date ("she'll have it ready by 18 Jan") is never a launch deadline.

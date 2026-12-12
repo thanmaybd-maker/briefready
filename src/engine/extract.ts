@@ -1572,6 +1572,8 @@ function isNegated(
         const between = text.slice(n.end, c.start);
         const commaIdx = between.indexOf(',');
         if (commaIdx >= 0) {
+          // 'without signing in, and our team wants ...' starts a separate request. Keep bare lists negated.
+          if (/^without$/i.test(negWord) && /,\s*(?:and\s+)?(?:we|i|(?:our|the|my)\s+[\w-]+)\s+(?:wants?|needs?|requires?|would like)\b/i.test(between)) continue;
           const beforeComma = between.slice(0, commaIdx);
           const afterComma = text.slice(n.end + commaIdx + 1, clause.end);
           if (/\b(?:for now|right now|at launch|yet|in v1|initially)\b/i.test(beforeComma)
