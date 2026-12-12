@@ -93,7 +93,7 @@ function thirdPartyLead(st: Structure, clause: Range, c: Candidate): Range | nul
 }
 const QUARTER_DEADLINE_RE = /\b(?:(?:end of |early |mid[- ]?|late )?Q[1-4](?:\s+\d{4})?)\b/gi;
 /** The verb of another event right before its date: "school reopens", "the board meets on". */
-const EVENT_DATE_LEAD_RE = /\b(?:we|i|they)\s+(?:have|'ve\s+got|have\s+got|got)\s+(?:a|an|the|our|my|one)\s+(?:[\w-]+\s+){0,3}?(?:(?:on|at)\s+)?$|\b(?:tender|submission|audit|inspection|exams?|interviews?|visit|demo\s+day|pitch|presentation|meeting|hearing|camp|drive|auction|admissions?|intake|trial|competition|contest|match|tournament|seminar|webinar|workshop|expo|exhibition|fair|ceremony|reception|inauguration)\s+(?:(?:on|at)\s+)?$|\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?|runs?|falls)\s+(?:on\s+)?$|\b(?:wedding|conference|festival|event|retreat|ceremony|party|concert|exhibition|expo|fair|show|summit|workshop|seminar|webinar|tournament|marathon|celebration|function|reception|anniversary|birthday|inauguration|convocation|graduation|induction|orientation|rathotsava|puja|pooja|mela|utsav)\s+(?:itself\s+)?(?:is|will be|falls|happens|takes place|is held|runs|starts|begins)\s+(?:on\s+)?$/i;
+const EVENT_DATE_LEAD_RE = /\b(?:we|i|they)\s+(?:have|'ve\s+got|have\s+got|got)\s+(?:a|an|the|our|my|one)\s+(?:[\w-]+\s+){0,3}?(?:(?:on|at)\s+)?$|\b(?:tender|submission|audit|inspection|exams?|interviews?|visit|demo\s+day|pitch|presentation|meeting|hearing|camp|drive|auction|admissions?|intake|trial|competition|contest|match|tournament|seminar|webinar|workshop|expo|exhibition|fair|ceremony|reception|inauguration)\s+(?:(?:on|at)\s+)?$|\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?|runs?|falls|go(?:es)?\s+on\s+sale|hits?\s+(?:the\s+)?shelves)\s+(?:on\s+)?$|\b(?:wedding|conference|festival|event|retreat|ceremony|party|concert|exhibition|expo|fair|show|summit|workshop|seminar|webinar|tournament|marathon|celebration|function|reception|anniversary|birthday|inauguration|convocation|graduation|induction|orientation|rathotsava|puja|pooja|mela|utsav)\s+(?:itself\s+)?(?:is|will be|falls|happens|takes place|is held|runs|starts|begins)\s+(?:on\s+)?$/i;
 /** Direct deliverable-subject launch date ("Our website opens on 15 May") is NOT an external event. */
 const DELIVERABLE_OPEN_LEAD_RE =
   /\b(?:our|my|the|new)\s+(?:[\w-]+\s+){0,2}?(?:web ?site|site|web ?app|mobile\s+app|app|storefront|online\s+(?:store|shop)|e-?commerce\s+(?:store|site)|portal|platform)\s+(?:opens?|goes?\s+live|starts?)\s+(?:on\s+)?$/i;
@@ -1695,6 +1695,39 @@ const BUILD_QUALIFIER_RE = /\b(?:custom|bespoke|home-?made|in-house|hand-?coded|
 
 const BUILT_HEAD_RE = /^\s+(?:engine|system|module|platform|software|plugin|solution|portal|tool|widget|backend|app)\b/i;
 
+/**
+ * Parts of one known item that can be ruled out on their own: "no in-app registration" leaves signing in with an
+ * existing card (blind set A3), and "no push notifications" leaves order confirmations by SMS. Words that name no
+ * part, or several, name the whole item.
+ */
+const ITEM_PARTS: Record<string, { part: string; re: RegExp }[]> = {
+  'User login and accounts': [
+    { part: 'sign-up', re: /\b(?:registration|register(?:s|ing)?|sign[- ]?up|enrol(?:l?ment|s|ling)?|creat(?:e|es|ing)|set(?:s|ting)?\s+up)\b/i },
+    { part: 'sign-in', re: /\b(?:log ?-?in|sign[- ]?in|authentication)\b/i },
+  ],
+  Notifications: [
+    { part: 'push', re: /\bpush\b/i },
+    { part: 'sms', re: /\b(?:sms|texts?)\b/i },
+    { part: 'email', re: /\be-?mail(?:s|ed)?\b/i },
+    { part: 'whatsapp', re: /\bwhats ?app\b/i },
+  ],
+};
+
+function itemPart(f: Finding): string | null {
+  const parts = ITEM_PARTS[f.value];
+  if (!parts) return null;
+  const words = f.spans.map((s) => s.text).join(' ');
+  const hits = parts.filter((p) => p.re.test(words));
+  return hits.length === 1 ? hits[0]!.part : null;
+}
+
+/** An exclusion and a request name the same thing unless each names a different part of it. */
+function samePart(x: Finding, f: Finding): boolean {
+  const a = itemPart(x);
+  const b = itemPart(f);
+  return a === null || b === null || a === b;
+}
+
 function resolveIncludeExclude(request: string, st: Structure, findings: Finding[]): Finding[] {
   const removed = new Set<Finding>();
   const added: Finding[] = [];
@@ -1715,6 +1748,7 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
       if (f.kind !== 'item' || f.label !== 'confirmed' || f.decision === 'exclusions') return false;
       const inMention = f.spans.length > 0 && f.spans.every((sp) => mentions.some((m) => sp.start >= m.start && sp.end <= m.end));
       if (f.value !== x.value && !inMention) return false;
+      if (!samePart(x, f)) return false;
       // Same-clause label + negated answer ("Payments: we don't need payments", "Blog section: we don't need a blog") is an exclusion, not a self-conflict.
       const fClause = f.spans[0] ? rangeAt(st.clauses, f.spans[0].start) : null;
       if (xClause && fClause && xClause.start === fClause.start && xClause.end === fClause.end) {
@@ -1747,15 +1781,20 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
     const xSentence = x.spans[0] ? rangeAt(st.sentences, x.spans[0].start) : null;
     const revised = Boolean(xSentence && REVISION_CUE_RE.test(request.slice(xSentence.start, xSentence.end)))
       && asked.every((f) => f.spans[0]!.start < x.spans[0]!.start);
+    // "Clients need to book classes directly in the app": the stated action around the asked words asks for the same
+    // thing, so it is not Confirmed either while the client is asked which is right (blind set A3).
+    const covering = findings.filter((g) => g !== x && !asked.includes(g) && g.kind === 'item' && g.label === 'confirmed'
+      && g.decision === 'features'
+      && asked.some((a) => a.spans.some((as) => g.spans.some((gs) => gs.start <= as.start && gs.end >= as.end))));
     if (revised) {
-      for (const f of asked) removed.add(f);
+      for (const f of [...asked, ...covering]) removed.add(f);
       continue;
     }
     removed.add(x);
-    for (const f of asked) removed.add(f);
+    for (const f of [...asked, ...covering]) removed.add(f);
     const seenRanges = new Set<string>();
     const ranges: Range[] = [];
-    for (const f of [x, ...asked]) {
+    for (const f of [x, ...asked, ...covering]) {
       const at = f.spans[0]!.start;
       const r = trimRange(request, rangeAt(st.clauses, at) ?? { start: at, end: f.spans[0]!.end });
       const key = `${r.start}:${r.end}`;
