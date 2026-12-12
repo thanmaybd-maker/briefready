@@ -52,7 +52,7 @@ Rules only, without the on-device models:
 | noise-001, found while fixing | "We'll collect payment at the counter" was Confirmed as online payments, so "leave online payments out" became a new alarm | payment taken at a counter, desk or shop, in person or in cash, is not an online payment |
 | control-006, found while fixing | "whenever they open a ticket" read as open timing once its clause mapped to an item | "whenever" before someone the product serves names a trigger |
 
-Every other set scores the same before and after: A2, dev A, G1-A, G2-A, L3, L2, dev L, G1-L, G2-L, R3, dev R, G1-R and G2-R. The AI rows in the first table were not re-run, because the models run only on the laptop with local weights. Two related faults remain open: KF-50 and KF-51 in [KNOWN_FAULTS.md](KNOWN_FAULTS.md).
+Every other set scores the same before and after: A2, dev A, G1-A, G2-A, L3, L2, dev L, G1-L, G2-L, R3, dev R, G1-R and G2-R. The AI rows in the first table were not re-run, because the models run only on the laptop with local weights. Two related faults found while doing this, KF-50 and KF-51 in [KNOWN_FAULTS.md](KNOWN_FAULTS.md), were fixed afterwards (`c7b24a9`, `96fd9c4`); A3 scores the same on both.
 
 ```sh
 node gates/finals/score-ai.mjs gates/finals/sets/extra/set-A3.json --totals

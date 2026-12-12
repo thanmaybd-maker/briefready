@@ -131,6 +131,7 @@ Not met yet, stated plainly:
 - The preview deploy refuses a build whose ONNX runtime is not the one it serves, and never caches a failed fetch of it (`64c00e1`, `8db1c0e`, C9).
 - The rules now catch all six conflicts on the scored set A3, against two before, and raise no false alarm on its 32 consistent requests, against three. These fixes came after A3's first run, so they are no longer unseen; each is a pattern with tests in new wording ("free of user accounts" against "each tutor must create a personal account", "leave class booking out", uploads, automated emails, sign-in versus registration, sketch and on-sale dates) (`58f596d`, [A3 results](../gates/finals/A3_RESULTS.md#a20--rules-fixes-after-a3-was-scored-no-longer-unseen)).
 - A delivery date before a launch date is read as the deadline rather than raised as two different dates ("The app launches on 15 May. Send the finished page by 10 May"); a delivery date after the launch still conflicts (`96fd9c4`).
+- A tentative or relayed exclusion ("Maybe no login", "Our lawyer says the app must never send automated emails") against a request for the same thing is raised as a conflict, so the request is no longer shown as Confirmed beside it (`c7b24a9`).
 
 ## Other work after Round 2
 
