@@ -71,3 +71,33 @@ What it shows, honestly:
   negation, letters read against what was shown) that this set touches only lightly; they are measured by the unit
   tests named in `docs/FEATURES.md`.
 - Matching is literal, so the counts are an upper bound on misses.
+
+# Fresh blind launch/later set L3 (written 12 Dec 2026, 12:05 IST, inside the Round 3 window)
+
+Measures Improvement 2 (launch scope vs later phases vs ruled out) on requests nobody tuned on: "Phase 1 / Phase 2"
+headings (including "Phase-2"), sequences in both orders, contrast inside a sentence, Hinglish, WhatsApp exports,
+"later" traps (deadlines, client tasks, names), hedged later items, "not for now" that is not an exclusion, long
+lists with one later item, unusual businesses. 16 cases, 46 launch items, 25 later items, 16 exclusions, 27
+must-not-confirm phrases.
+
+## How it was written
+
+- A code-blind agent (a smaller Claude model) wrote it from the product promise and the case format alone, with the
+  same rules as R3 (no file access, no web, report only counts and the hash).
+- Claude checked the file without reading the cases: 16 cases, 114 phrases, 0 substring errors, unique ids, sha256
+  `93b3a2370ae968690f25915b2478d08c288e042bd4122d0b84c3fd7513b21353` (matches the agent's report and `SEALS.sha256`).
+
+## First runs (each build scored once, before anything was changed because of the set)
+
+`node gates/finals/score-phase.mjs gates/finals/sets/extra/set-L3.json --totals --compare d8330d8`
+
+| Build | Launch items missed | Later items shown as launch | Later items found | Must-not-confirm shown as launch | Unsupported launch confirmations | Exclusions missed | Quoted nowhere | Grounding failures |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `d8330d8` (Round 2 submission) | 21/46 | 4/25 | 0/25 | 3/27 | 7 | 0/16 | 32 | 0 |
+| `0025756` (start of the window) | 10/46 | 4/25 | 20/25 | 3/27 | 7 | 0/16 | 10 | 0 |
+| `0c4c7ee` (12 Dec, 11:50) | 9/46 | 2/25 | 21/25 | 2/27 | 4 | 0/16 | 10 | 0 |
+
+Inside the window, on requests nobody tuned on, unsupported launch confirmations fell from 7 to 4 and every other
+headline number moved the right way or held. Against the Round 2 submission, missed launch items fell from 21 to 9
+and later items found rose from 0 to 21. Matching is span overlap or literal, so the counts are an upper bound on
+misses.
