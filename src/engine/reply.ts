@@ -626,6 +626,16 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   const value = valueFrom(fr);
   if (tokens(value).length === 0) return [];
   if (how === 'numbered' && bound && !fitsQuestion(qDecision, useD)) {
+    // "1. WordPress" under "Do you have a domain?" while question 2 asks for the platform: a line that answers exactly
+    // one other open question of its kind is filed there, and the card says which number it was written under.
+    const others = ctx.qs.filter((x) => x !== bound && x.open && (x.decision === useD || (!x.decision && x.text && inferDecision(x.text) === useD)));
+    if (others.length === 1) {
+      const target = others[0]!;
+      return [tentative({
+        decision: useD, role: 'value', value, range, item: tokens(value).join(' '), relation: INCLUDE, qid: target.id,
+        reason: `Written as answer ${line.number}, but it answers question ${ctx.qs.indexOf(target) + 1} ("${target.text}").`,
+      })];
+    }
     return [{
       decision: useD, role: 'unclear', origRole: 'add', value, range, item: tokens(value).join(' '), relation: INCLUDE, own: true,
       reason: `Answer ${line.number} names "${value}", which does not answer question ${line.number}. It is shown but not applied, and the question stays open.`,

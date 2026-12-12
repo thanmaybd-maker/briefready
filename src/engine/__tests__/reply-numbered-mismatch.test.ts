@@ -82,3 +82,20 @@ describe('asking for what the request ruled out (critic audit C6)', () => {
     expect((blog?.supersedes ?? []).length).toBeGreaterThan(0);
   });
 });
+
+describe('answers written under the wrong number (fresh set R3, after its first run)', () => {
+  it('a line that answers exactly one other open question of its kind is filed there, and the card says so', () => {
+    const { sent } = read('');
+    const p = sent.findIndex((q) => q.decision === 'platform') + 1;
+    const h = sent.findIndex((q) => q.decision === 'hosting') + 1;
+    expect(p).toBeGreaterThan(0);
+    expect(h).toBeGreaterThan(0);
+    // The client swaps the two numbers.
+    const { a } = read(`${p}. I already have a domain and hosting on GoDaddy\n${h}. WordPress please`);
+    const hosting = a.changes.find((c) => c.decision === 'hosting' && applied(c));
+    const platform = a.changes.find((c) => c.decision === 'platform' && applied(c));
+    expect(hosting?.answersQuestionId).toBe(sent[h - 1]!.id);
+    expect(platform?.answersQuestionId).toBe(sent[p - 1]!.id);
+    expect(hosting?.reason).toMatch(new RegExp(`answer ${p}\\b`));
+  });
+});
