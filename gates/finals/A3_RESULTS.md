@@ -57,3 +57,15 @@ Every other set scores the same before and after: A2, dev A, G1-A, G2-A, L3, L2,
 ```sh
 node gates/finals/score-ai.mjs gates/finals/sets/extra/set-A3.json --totals
 ```
+
+## Verification with local models on ce7bda5
+
+12 December 2026, Windows x64, Node 24.20.0. The A3 seal matched before the checks. This set had already informed the A20 changes. These numbers measure regression coverage only.
+
+| Mode | Conflicts caught / 6 | False alarms on 32 clean | Protected phrases flagged / 115 | AI findings on clean | Grounding failures |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rules | 6 | 0 | 0 | 0 | 0 |
+| Compact | 6 | 0 | 0 | 2 | 0 |
+| Warm | 6 | 0 | 0 | 2 | 0 |
+
+Both model profiles produced five AI findings overall. No AI finding was uncategorised. The two checks on clean requests raised no conflict. For fresh results see [the A4 first run](A4_RESULTS.md).
