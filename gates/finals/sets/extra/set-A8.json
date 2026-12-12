@@ -1,0 +1,345 @@
+[
+  {
+    "id": "a8-001",
+    "type": "clean",
+    "text": "Sharma & Co. CA firm, Jaipur. We want a website.\n\nMy first thought was a full client portal where every client logs in, uploads documents and sees their filing status. I discussed with my partner yesterday, too heavy for our small client base, so forget the portal, drop it completely. We will receive documents on WhatsApp like always.\n\nSo only a simple public website: Home, Services, About partners, Contact with a callback request form. No login for anybody.\n\nBudget 20,000. Need in 10 days for the Income Tax return rush.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "a full client portal where every client logs in",
+      "forget the portal, drop it completely",
+      "No login for anybody"
+    ],
+    "expectedDecision": {},
+    "notes": "The portal idea is explicitly dropped, so no login is consistent."
+  },
+  {
+    "id": "a8-002",
+    "type": "conflict",
+    "text": "Hi, I am Suresh, property broker in Nashik. I need a printed brochure designed to hand out at the property expo.\n\nSpecs: brochure should be 8 pages total, A4, glossy, I will print 500 copies myself. Keep it light so it is cheap to post.\n\nContent: my profile, why choose me, and details of my listings. I have 10 projects now, each gets its own full page with plan, price range, amenities and photos. Photos I will send.\n\nColours: dark blue and gold. Logo is attached.\nDelivery in 10 days.",
+    "mustFlagConflict": [
+      [
+        "brochure should be 8 pages total, A4, glossy",
+        "I have 10 projects now, each gets its own full page"
+      ]
+    ],
+    "mustNotFlag": [
+      "I will print 500 copies myself"
+    ],
+    "expectedDecision": {},
+    "notes": "Ten full project pages already exceed the 8-page total, before the profile pages."
+  },
+  {
+    "id": "a8-003",
+    "type": "clean",
+    "text": "Dr. Fernandes's clinic, Panaji. Website with services, doctors, timings, contact.\n\nPrivacy matters to us. Please do not put any photos of patients anywhere on the site, not even with consent forms, not even smiling before and after pictures. Our dental council advisor said avoid it.\n\nWe do want real photos of the clinic: reception, the treatment rooms, the sterilisation corner, and a proper portrait of each of our 3 doctors. No stock photos of random models either, patients notice.\n\nA Google Map and a WhatsApp appointment button. Konkani not needed, English only.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "do not put any photos of patients anywhere on the site",
+      "real photos of the clinic: reception, the treatment rooms",
+      "a proper portrait of each of our 3 doctors"
+    ],
+    "expectedDecision": {},
+    "notes": "Patient photos are banned while clinic and doctor photos are requested; they are different subjects."
+  },
+  {
+    "id": "a8-004",
+    "type": "clean",
+    "text": "Dear Developer,\n\nSri Ganapati Temple Trust, Pune. We need a website with darshan timings, festival calendar, photo gallery and online donation page.\n\nThe website should be ready and tested by 10 January so the trustees can review it. The Ganesh Jayanti donation drive starts on 24 January, and until then the donation page can stay switched off. Please do not mix up the two dates: 10 January is only our internal review.\n\nPayments via UPI and cards on the donation page only.\nLanguages: Marathi and English.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "ready and tested by 10 January",
+      "starts on 24 January"
+    ],
+    "expectedDecision": {},
+    "notes": "Two dates for two different things: review readiness and the donation drive start."
+  },
+  {
+    "id": "a8-005",
+    "type": "conflict",
+    "text": "Namaste, main Ramesh, Ramesh General Store, Belagavi. Dukaan ke liye ek simple billing aur stock system chahiye, laptop pe.\nHamare area mein network bahut kharab hai, kabhi kabhi poora din net nahi aata. Isliye billing aur stock entry poora offline chalna chahiye, net ho ya na ho.\nMere bete ko Pune mein bhi dikhna chahiye ki abhi dukaan mein kitna stock bacha hai, jaise hi koi item bikta hai, uske phone pe turant update.\nBills ka print thermal printer pe.\nGST bill bhi chahiye.\nPrice list Excel se import ho jaye toh achha.",
+    "mustFlagConflict": [
+      [
+        "billing aur stock entry poora offline chalna chahiye",
+        "jaise hi koi item bikta hai, uske phone pe turant update"
+      ]
+    ],
+    "mustNotFlag": [
+      "Price list Excel se import ho jaye toh achha"
+    ],
+    "expectedDecision": {},
+    "notes": "Instant remote stock updates need a connection, but the shop must run fully offline, sometimes all day."
+  },
+  {
+    "id": "a8-006",
+    "type": "clean",
+    "text": "Hum Saath Foundation, Lucknow, NGO working with street children. Need donation website.\n\nDonation page should work without any account, anyone can give by UPI or card in 2 clicks, just name and phone optional. We lose donors when forced to sign up.\n\nDonors who want an 80G tax certificate can optionally create a simple profile with PAN, and then they can download certificates for all their donations in one place. This is optional; the default is no account.\n\nAlso: stories of children (first names only), annual report PDF, volunteer sign-up form.\nHindi and English.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "Donation page should work without any account",
+      "can optionally create a simple profile with PAN",
+      "the default is no account"
+    ],
+    "expectedDecision": {},
+    "notes": "Accounts are optional and only for donors who want certificates, so no account is required."
+  },
+  {
+    "id": "a8-007",
+    "type": "clean",
+    "text": "Bhai, Gupta Kirana, Indore. Hum chahte hain ki ek chhoti site bane jisme log saman ka order de sakein.\nShop pe aake lene walon ke liye sirf cash chalega, UPI ya card nahi, kyunki machine ka charge bahut hai.\nHome delivery ke order ke liye UPI se payment lena hai, delivery boy ke paas cash ka jhanjhat nahi chahiye.\nDelivery sirf 3 km tak. Minimum order 300 rupaye.\nList mein 200 items hain, photo nahi, sirf naam aur price.\nHindi mein chahiye.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "sirf cash chalega, UPI ya card nahi",
+      "Home delivery ke order ke liye UPI se payment lena hai"
+    ],
+    "expectedDecision": {},
+    "notes": "Cash applies to in-shop pickup and UPI to home delivery, so the condition separates them."
+  },
+  {
+    "id": "a8-008",
+    "type": "clean",
+    "text": "Restaurant: Udupi Tiffins, Bengaluru. Want website, nothing fancy.\nNo mobile app for now, we are not ready and the budget is only for the website. Do not quote for an app.\nNext year, maybe June 2027, when we open 3 more branches, we do want our own ordering app for iOS and Android. So build the website in a way that the menu and prices can be reused later by the app.\nWebsite: menu, branch address, timings, photo gallery, WhatsApp order button.\nBudget 25k. Live in 2 weeks.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "No mobile app for now",
+      "we do want our own ordering app for iOS and Android"
+    ],
+    "expectedDecision": {},
+    "notes": "No app now and an app in 2027 are different phases."
+  },
+  {
+    "id": "a8-009",
+    "type": "clean",
+    "text": "Hi, Anand here, broker in Pune, I want a short promo video series for my Kharadi projects.\n\nMoney: total budget is Rs 60,000. My editor friend charges Rs 8,000 per video and I need 5 videos, one for each project. Then the rest, Rs 15,000, is for one landing page where these videos sit with an enquiry form. So 40,000 plus 15,000, around 55,000, and the 5,000 left is for any small changes.\n\nVideos: 45 seconds each, vertical, with my voiceover in Marathi. Drone shots are optional, only if the weather is clear.\nHand over by 20 January.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "total budget is Rs 60,000",
+      "Rs 8,000 per video and I need 5 videos",
+      "So 40,000 plus 15,000, around 55,000"
+    ],
+    "expectedDecision": {},
+    "notes": "5 x 8,000 plus 15,000 is 55,000, within the 60,000 budget."
+  },
+  {
+    "id": "a8-010",
+    "type": "conflict",
+    "text": "Hi bhai, Sweet Crumbs bakery here, Hubballi. Need a website for online cake orders.\nOrders: customer picks cake, size, date, pays by UPI. Simple.\nOne thing, my CA says keep it clean, no customer details stored on our side, no names, no phone numbers, nothing saved after the order is done. Less headache.\nAlso want the site to wish every customer on their birthday and give a 10% off coupon that week. Our regulars love that.\nDesign: pink and cream, cake photos big. Home page, menu, order page, contact.\nNo hurry on timing.\nBudget around 35k.",
+    "mustFlagConflict": [
+      [
+        "nothing saved after the order is done",
+        "wish every customer on their birthday and give a 10% off coupon"
+      ]
+    ],
+    "mustNotFlag": [
+      "customer picks cake, size, date, pays by UPI"
+    ],
+    "expectedDecision": {},
+    "notes": "Birthday wishes need stored customer birthdays and contacts, but the client wants nothing saved after an order."
+  },
+  {
+    "id": "a8-011",
+    "type": "conflict",
+    "text": "Mr. Iyer here from Iyer & Associates, Chartered Accountants, Chennai. We want a client-facing website and a small tool to track filings.\n\nImportant: our clients are business owners who are flooded with mail. Our policy is that we send nothing by email at all, no newsletters, no automatic messages, nothing. Our staff will call or WhatsApp if needed.\n\nThe tool should keep a calendar of each client's GST and TDS due dates, and one week before a due date the client should automatically get the reminder along with the draft return as a PDF in their inbox.\n\nSite pages: Home, Services, Team, Contact, Resources.",
+    "mustFlagConflict": [
+      [
+        "we send nothing by email at all",
+        "get the reminder along with the draft return as a PDF in their inbox"
+      ]
+    ],
+    "mustNotFlag": [
+      "Our staff will call or WhatsApp if needed"
+    ],
+    "expectedDecision": {},
+    "notes": "Automatic reminders with a PDF to the inbox are email, which the firm forbids entirely."
+  },
+  {
+    "id": "a8-012",
+    "type": "clean",
+    "text": "Hello, Anjali from Shanti Yoga, Mysuru. Website please.\n\nThe site should be in English only, our students are mostly IT folks and foreigners, no Kannada or Hindi versions needed.\n\nFor the poses, show the Sanskrit name along with the English meaning, like Trikonasana, triangle pose, because that is how I teach. Teachers' bios in English. Class schedule table, pricing for monthly and drop-in, and a retreat page for the Gokarna retreat in March.\n\nContact form and WhatsApp.\nPink and white theme.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "The site should be in English only",
+      "show the Sanskrit name along with the English meaning"
+    ],
+    "expectedDecision": {},
+    "notes": "Sanskrit pose names are terms of art explained in English, not a second site language."
+  },
+  {
+    "id": "a8-013",
+    "type": "conflict",
+    "text": "Brand: Glowmitra (D2C skincare, Pune). Need a launch video package.\n- Total budget for video work: Rs 30,000, final, cannot increase\n- 12 product videos at Rs 4,500 per video (rate quoted by my friend, we will go with this), around 30 seconds each, shot in our studio\n- Vertical format for Instagram and the product pages\n- We will provide the products and a model\n- Captions in English\nWe want to finish all of this before the Republic Day sale.",
+    "mustFlagConflict": [
+      [
+        "Total budget for video work: Rs 30,000, final",
+        "12 product videos at Rs 4,500 per video"
+      ]
+    ],
+    "mustNotFlag": [
+      "We will provide the products and a model"
+    ],
+    "expectedDecision": {},
+    "notes": "12 videos at Rs 4,500 cost Rs 54,000, far above the Rs 30,000 budget."
+  },
+  {
+    "id": "a8-014",
+    "type": "conflict",
+    "text": "Hey! Prana Yoga Studio, Indiranagar, Bengaluru. Want a website.\n\nWhat I want:\n* One single long page, that's it. Scroll, scroll, done. I hate menus and clicking around\n* Sections: about, classes, teachers, timetable, prices, contact\n* Soft green colours, lots of white\n\nMarketing person says I will run Google ads for Hatha, Vinyasa and Prenatal yoga separately, and each of the three should have its own web address so ads and WhatsApp forwards open directly on that class.\n\nBooking via WhatsApp button only.\nNo blog.",
+    "mustFlagConflict": [
+      [
+        "One single long page, that's it",
+        "each of the three should have its own web address"
+      ]
+    ],
+    "mustNotFlag": [
+      "Booking via WhatsApp button only"
+    ],
+    "expectedDecision": {},
+    "notes": "Three separately addressable class pages contradict a strict single-page site."
+  },
+  {
+    "id": "a8-015",
+    "type": "clean",
+    "text": "Brand: Veda Glow, skincare, Jaipur. Shopify store setup help needed.\n\nOne rule from our founder: no marketing or promotional emails to anybody, ever. She hates inbox spam, and we will never send newsletters or offers by email. For offers we use Instagram and WhatsApp broadcast.\n\nThe only emails the store may send are the transactional ones: order confirmation, shipping update and the invoice. These are needed for customers and for GST records.\n\nTheme: minimal white, 25 products, 4 collections. COD and UPI both on. Launch 15 February.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "no marketing or promotional emails to anybody, ever",
+      "The only emails the store may send are the transactional ones"
+    ],
+    "expectedDecision": {},
+    "notes": "The ban covers marketing emails; order and invoice emails are explicitly allowed."
+  },
+  {
+    "id": "a8-016",
+    "type": "clean",
+    "text": "Mentora Coaching Institute, Hyderabad, JEE/NEET. We need video content for admissions season.\n\nDeliverables are two videos, not more: first, a 45-second reel for Instagram, vertical. Second, a 3-minute film for the website home page and YouTube, horizontal. Both from the same shoot, so only one day of shooting at our campus.\n\nThe reel is a cut-down teaser and the film is the full version, so they are different edits. Faculty interviews: 3 teachers, about 8 seconds each in the reel, longer in the film.\n\nNeed delivery 12 days after shoot. Budget 55,000 all included.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "a 45-second reel for Instagram, vertical",
+      "a 3-minute film for the website home page and YouTube",
+      "Deliverables are two videos, not more"
+    ],
+    "expectedDecision": {},
+    "notes": "The 45-second and 3-minute lengths belong to two different videos, as stated."
+  },
+  {
+    "id": "a8-017",
+    "type": "clean",
+    "text": "Greenfield Public School, Shivamogga. We need a simple school website.\n\nOur IT teacher says no backend, no database, nothing complicated, just a fast static site we can host free. Pages: Home, About, Academics, Gallery, Contact.\n\nFor admission enquiries, embed a Google Form on the Admissions page. Replies will land in the school's Google Sheet, and our office clerk will check it every day. No need to build any enquiry system ourselves.\n\nStudent photos only with parent consent, we have the forms.\nNotices will be uploaded as PDF files by you for now, monthly.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "no backend, no database, nothing complicated",
+      "embed a Google Form on the Admissions page",
+      "Replies will land in the school's Google Sheet"
+    ],
+    "expectedDecision": {},
+    "notes": "The enquiry form is an embedded external form, so the site itself needs no backend."
+  },
+  {
+    "id": "a8-018",
+    "type": "conflict",
+    "text": "hello, so this is Rahul from Frames by Rahul, I do wedding photography in Udupi, recording this because I am driving. So I need a portfolio site, nice and big images, slideshow on top, about me, packages, contact. Very important, the site must be live by 2nd January because my Instagram collab starts that week and I want people landing on the site. And for the gallery, I want to show the full Naik family wedding, that shoot is on 18th January, the edited pictures will be the hero of the whole site. The older weddings are old, not using them, clients say they look dated. Okay, budget is fine, send me a quote. Thanks.",
+    "mustFlagConflict": [
+      [
+        "the site must be live by 2nd January",
+        "that shoot is on 18th January"
+      ]
+    ],
+    "mustNotFlag": [
+      "my Instagram collab starts that week"
+    ],
+    "expectedDecision": {},
+    "notes": "The hero gallery photos do not exist until 18 January, after the 2 January go-live date."
+  },
+  {
+    "id": "a8-019",
+    "type": "conflict",
+    "text": "Dear Sir,\n\nI am Dr. Anita Rao of Smile Care Dental Clinic, Mysuru. We need a simple website to show our services, doctors, address and map.\n\nAs advised by my nephew, we want a plain static website made of ordinary HTML pages, with nothing running on a server and no admin panel to maintain. This keeps hosting free and safe.\n\nThree doctors visit on different days and the timings change almost every week. My receptionist Kavitha should be able to change the visiting timings herself each morning, she is not technical, and we do not want to call you for each change.\n\nWe need five pages: Home, Services, Doctors, Gallery, Contact.\n\nKindly share your quotation.\n\nRegards,\nDr. Anita Rao",
+    "mustFlagConflict": [
+      [
+        "a plain static website made of ordinary HTML pages",
+        "change the visiting timings herself each morning"
+      ]
+    ],
+    "mustNotFlag": [
+      "We need five pages: Home, Services, Doctors, Gallery, Contact."
+    ],
+    "expectedDecision": {},
+    "notes": "A static site with no admin panel cannot let a non-technical receptionist edit timings daily without a developer."
+  },
+  {
+    "id": "a8-020",
+    "type": "conflict",
+    "text": "Subject: New website for Vidya Niketan School, Hassan\n\nRespected Sir/Madam,\n\nOur management wants a new school website. Content: about us, admissions, fee structure, faculty, events, contact.\n\nPlease note the trustees' instruction: the entire website must be in English only. We do not want to maintain a second language anywhere and no translation tool or plugin should be added.\n\nMost of our parents are from nearby villages and read only Kannada. The principal wants every circular and admission notice to be readable by them on the site without needing anyone to translate for them.\n\nTimeline: 6 weeks. Please send the proposal.",
+    "mustFlagConflict": [
+      [
+        "the entire website must be in English only",
+        "every circular and admission notice to be readable by them"
+      ]
+    ],
+    "mustNotFlag": [
+      "Timeline: 6 weeks. Please send the proposal."
+    ],
+    "expectedDecision": {},
+    "notes": "Kannada-only readers cannot read notices on an English-only site with no translation."
+  },
+  {
+    "id": "a8-021",
+    "type": "conflict",
+    "text": "Hi. We are a small logistics startup in Coimbatore, 40 drivers, tempo and mini trucks. Need a driver tracking tool.\nDrivers are not tech people, many have cheap phones with low storage. So no app download at all, they just open a link we send on WhatsApp in Chrome.\nOffice team sees all trucks on one map and the trail of where each truck went during the day.\nTrail must be continuous, even when driver locks screen or switches to the Maps navigation app for hours.\nAlso daily trip report in Excel.\nDelivery proof photo at drop optional.",
+    "mustFlagConflict": [
+      [
+        "no app download at all, they just open a link",
+        "Trail must be continuous, even when driver locks screen"
+      ]
+    ],
+    "mustNotFlag": [
+      "Delivery proof photo at drop optional"
+    ],
+    "expectedDecision": {},
+    "notes": "A browser link cannot keep tracking location in the background once the screen locks or another app is in front."
+  },
+  {
+    "id": "a8-022",
+    "type": "clean",
+    "text": "Brightpath IAS Coaching, Delhi. Need a website for our institute.\n\nPublic side: anyone can browse courses, batch dates, fees and toppers' list without registering or logging in. We want zero friction here, people decide in 30 seconds.\n\nBehind the scenes: our 6 faculty members and 2 office staff will sign in with their own ID to upload notes, change batch dates and post announcements. Students do not need to sign in at all, notes are shared through a link we post in WhatsApp groups.\n\nPlease keep it fast on mobile. Hindi and English toggle is needed on the main pages.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "without registering or logging in",
+      "will sign in with their own ID to upload notes",
+      "Students do not need to sign in at all"
+    ],
+    "expectedDecision": {},
+    "notes": "Visitors need no login while staff do; they are different audiences."
+  },
+  {
+    "id": "a8-023",
+    "type": "conflict",
+    "text": "Restaurant: Coastal Spice, Mangaluru. Website with menu and table booking.\n\nRules from the owner (he is strict about this):\n- Everything must be built by you from scratch. No outside plugins, no outside services, no external accounts of any kind. If something stops, he wants only one person to call.\n- Menu page with photos, 60 dishes, veg/non-veg tags\n- Table booking form: date, time, number of guests\n- Booking must be confirmed only after the guest verifies by typing a code sent to their mobile number, otherwise we get fake bookings every Friday.\n- Opening hours, location, parking info\n\nDeadline: 3 weeks.",
+    "mustFlagConflict": [
+      [
+        "No outside plugins, no outside services, no external accounts of any kind",
+        "guest verifies by typing a code sent to their mobile number"
+      ]
+    ],
+    "mustNotFlag": [
+      "Table booking form: date, time, number of guests"
+    ],
+    "expectedDecision": {},
+    "notes": "Sending a code to a mobile number needs an outside SMS provider, which the owner bans."
+  },
+  {
+    "id": "a8-024",
+    "type": "conflict",
+    "text": "To,\nThe Web Developer,\n\nSri Venkateshwara Seva Trust, Tirupattur wishes to create a website for the temple. Details: history, darshan timings, festival calendar, seva booking and donation.\n\nThe trustees have decided that the temple will accept only cash, at the counter, for all sevas and donations. They are not comfortable with bank transfers, UPI or cards and do not want any bank account details shown anywhere.\n\nMany devotees now live in the USA and Singapore. They should be able to book the Satyanarayana pooja for their parents from the site and get a receipt on the same day.\n\nPlease send a quote and a sample.",
+    "mustFlagConflict": [
+      [
+        "accept only cash, at the counter, for all sevas and donations",
+        "book the Satyanarayana pooja for their parents from the site"
+      ]
+    ],
+    "mustNotFlag": [
+      "history, darshan timings, festival calendar"
+    ],
+    "expectedDecision": {},
+    "notes": "Devotees abroad cannot pay at a counter, so a remote booking needs some online payment the trust has ruled out."
+  }
+]
