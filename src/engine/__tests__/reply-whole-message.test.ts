@@ -1,7 +1,7 @@
 /**
  * List A3 (12 Dec): short whole-message replies. Letters without question numbers ("A, C, B") are read in the order
  * the questions were sent, but only when there is exactly one letter for every question that offered options;
- * "yes to all" says yes to each question about one item, exactly as "N. Yes" would; "all fine" answers nothing.
+ * "yes to all" says yes to each question about one item, exactly as "N. Yes" would; "all fine" stays tentative until the person reviews it.
  */
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../analyze';
@@ -22,6 +22,16 @@ function read(request: string, reply: string) {
 }
 
 describe('letters in question order (A3)', () => {
+  it.each(['A, C, B', '12/12/26, 9:40 pm - Mira: <Media omitted>\r\n12/12/26, 9:41 pm - Mira: A, C, B'])('reads exactly three choices in sent order: %s', reply => {
+    const review = analyze(BAKERY, { now: NOW });
+    const draft = createDraft(review);
+    const sent = recordSentQuestions({ ...draft, questions: draft.questions.slice(0, 3) });
+    const a = analyzeReply({ request: BAKERY, replies: [] }, review, sent, reply, { now: NOW });
+    expect(a.changes.map(c => c.answersQuestionId)).toEqual(sent.sentQuestionIds);
+    expect(a.changes.map(c => c.quotes[0]?.text)).toEqual(['A', 'C', 'B']);
+    expect(a.unmatched).toEqual([]);
+  });
+
   it('"A, C, B, A, B, A" answers the six questions in the order they were sent', () => {
     const { a, sent, options } = read(BAKERY, 'A, C, B, A, B, A');
     expect(sent.length).toBe(6);
@@ -53,6 +63,26 @@ describe('letters in question order (A3)', () => {
 });
 
 describe('"yes to all" (A3)', () => {
+  it('shows an all-fine acknowledgement against the item but leaves its timing open', () => {
+    const { a, sent } = read(YOGA, 'All fine, thanks!');
+    const blog = a.changes.find(c => c.answersQuestionId === sent[0]!.id);
+    expect(blog?.after.value).toMatch(/blog/i);
+    expect(blog?.defaultAccept).toBe(false);
+    expect(blog?.quotes[0]?.text).toBe('All fine, thanks!');
+    expect(a.stillOpenQuestionIds).toContain(sent[0]!.id);
+    expect(a.changes.every(c => !c.defaultAccept)).toBe(true);
+  });
+
+  it('an exception on the next line cancels blanket approval', () => {
+    const { a } = read(YOGA, 'Yes to all\r\nExcept the blog, still thinking about that.');
+    expect(a.changes.some(c => c.defaultAccept && /blog/i.test(c.after.value ?? ''))).toBe(false);
+  });
+
+  it('a polite ending does not hide explicit approval', () => {
+    const { a, sent } = read(YOGA, 'Yes to all, thanks!');
+    expect(a.changes.some(c => c.answersQuestionId === sent[0]!.id && c.defaultAccept)).toBe(true);
+  });
+
   it('says yes to each question about one item, exactly as "N. Yes" would, and nothing else', () => {
     const all = read(YOGA, 'Yes to all');
     const itemQs = all.sent.filter((q) => /\bat launch, later, or not at all\?/.test(q.text));

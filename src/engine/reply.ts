@@ -1010,11 +1010,11 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   const pickLines = new Map<number, { picks: Pick[]; pure: boolean }>();
   let reading = blankChatNotices(replyText);
   const sentOptions = optionsForReply(draft);
-  const inOrder = sentOptions ? lettersInOrder(replyText, qs, sentOptions) : null;
+  const inOrder = sentOptions ? lettersInOrder(reading, qs, sentOptions) : null;
   if (inOrder) for (const [start, found] of inOrder) pickLines.set(start, found);
   if (sentOptions && !inOrder) {
-    for (const line of parseLines(replyText)) {
-      const found = readPicks(replyText, line, qs, sentOptions);
+    for (const line of parseLines(reading)) {
+      const found = readPicks(reading, line, qs, sentOptions);
       if (!found) continue;
       pickLines.set(line.start, found);
       if (!found.pure) {
@@ -1029,7 +1029,8 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   const usedIds = new Set<string>();
   const pickFrags = new Set<Fragment>();
 
-  for (const line of parseLines(reading)) {
+  const lines = parseLines(reading);
+  for (const line of lines) {
     const numbered = line.number !== undefined ? qs[line.number - 1] : undefined;
     const picked = pickLines.get(line.start);
     let lineCands: { cand: Cand; frag: Fragment }[] = [];
@@ -1055,11 +1056,22 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         unmatched.push(spanOf(doc, replyText, { start: line.start, end: line.end }));
         continue;
       }
-      // "Yes to all": the answer "N. Yes" would give, for each open question about one item; nothing for the others.
-      if (line.number === undefined && YES_TO_ALL_RE.test(reading.slice(line.contentStart, line.end).trim())) {
-        const whole: Fragment = { start: line.contentStart, end: line.end, text: reading.slice(line.contentStart, line.end) };
-        const cands = qs.filter((q) => q.open && isItemQuestion(q.text)).map((q) => itemAnswer(q, false, whole, ctx)).filter((c): c is Cand => c !== null);
-        if (cands.length) lineCands = cands.map((cand) => ({ cand, frag: whole }));
+      // A second line can qualify the first ("Yes to all" followed by "except the blog").
+      const body = reading.slice(line.contentStart, line.end);
+      const approval = body.trim().replace(POLITE_END_RE, '');
+      const acknowledgement = /^(?:all|everything)(?:\s+is)?\s+(?:fine|good|okay|ok)[.!]*$/i.test(approval);
+      if (lines.length === 1 && line.number === undefined && (acknowledgement || YES_TO_ALL_RE.test(approval))) {
+        const whole: Fragment = { start: line.contentStart, end: line.end, text: body };
+        for (const q of qs) {
+          if (!q.open || !isItemQuestion(q.text)) continue;
+          const cand = itemAnswer(q, false, whole, ctx);
+          if (!cand) continue;
+          if (acknowledgement) {
+            cand.role = 'unclear';
+            cand.reason = 'The client acknowledges the proposal. Check the scope and timing before applying it.';
+          }
+          lineCands.push({ cand, frag: whole });
+        }
       }
       // "#2 and #3 yes, locked": one line, the same answer to each question it names.
       const many = lineCands.length ? null : readManyAnswers(reading.slice(line.contentStart, line.end));
