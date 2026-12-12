@@ -379,31 +379,31 @@ describe('the Worker gateway as the browser meets it', () => {
     noKeys(text);
   });
 
-  it('POST: primary OpenRouter 429 falls back to backup OpenRouter key before Cloudflare Workers AI', async () => {
+  it('POST: Cloudflare Workers AI runs before OpenRouter and falls back to OpenRouter primary + backup on failure', async () => {
     network({
       gemini: () => new Response('{}', { status: 500 }),
       'gemini-fallback': () => new Response('{}', { status: 500 }),
       groq: () => new Response('{}', { status: 503 }),
+      cloudflare: () => new Response('{}', { status: 500 }),
       openrouter: (key) => (key === KEYS.OPENROUTER_API_KEY_BACKUP ? openAiOk() : new Response('{}', { status: 429 })),
-      cloudflare: openAiOk,
     });
     const w = await worker();
     const res = await w.fetch(post(CANARY_INPUT), envWithBackups);
     expect(res.status).toBe(200);
     const text = await res.text();
     expect((JSON.parse(text) as { provider: string }).provider).toBe('openrouter');
+    expect(sent.some((s) => s.provider === 'cloudflare')).toBe(true);
     expect(sent.some((s) => s.provider === 'openrouter' && s.key === KEYS.OPENROUTER_API_KEY_BACKUP)).toBe(true);
-    expect(sent.some((s) => s.provider === 'cloudflare')).toBe(false);
     noKeys(text);
   });
 
-  it('POST: all Gemini/Groq/OpenRouter failing reaches Cloudflare Workers AI with json_schema', async () => {
+  it('POST: fast Cloudflare Workers AI wins ahead of OpenRouter when Gemini and Groq fail', async () => {
     network({
       gemini: () => new Response('{}', { status: 500 }),
       'gemini-fallback': () => new Response('{}', { status: 500 }),
       groq: () => new Response('{}', { status: 500 }),
-      openrouter: () => new Response('{}', { status: 500 }),
       cloudflare: () => openAiOk(),
+      openrouter: () => openAiOk(),
     });
     const w = await worker();
     const res = await w.fetch(post(CANARY_INPUT), envWithBackups);
@@ -413,7 +413,39 @@ describe('the Worker gateway as the browser meets it', () => {
     const cfCall = sent.find((s) => s.provider === 'cloudflare');
     expect(cfCall).toBeDefined();
     expect(JSON.parse(cfCall!.body).response_format.type).toBe('json_schema');
+    expect(sent.some((s) => s.provider === 'openrouter')).toBe(false);
     noKeys(text);
+  });
+
+  it('POST: enforces pre-body rate limit and streaming UTF-8 byte cap before parsing JSON', async () => {
+    const w = await worker();
+    const limitedEnv = { ...env, PER_IP_PER_MINUTE: '1' };
+    network({ gemini: geminiOk });
+    expect((await w.fetch(post(CANARY_INPUT), limitedEnv)).status).toBe(200);
+
+    // Rate-limited request must fail 429 before even acquiring a reader or parsing an invalid body.
+    const flooded = new Request('https://gw.test/api/refine', {
+      method: 'POST',
+      headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.7' },
+      body: '{invalid',
+    });
+    const textSpy = vi.spyOn(flooded, 'text');
+    const getReaderSpy = vi.spyOn(flooded.body!, 'getReader');
+    const limitedRes = await w.fetch(flooded, limitedEnv);
+    expect(limitedRes.status).toBe(429);
+    expect(textSpy).not.toHaveBeenCalled();
+    expect(getReaderSpy).not.toHaveBeenCalled();
+
+    // Multibyte UTF-8 exceeding 512 KiB (200k INR chars = 600 KB, though .length < 524,288) returns 413.
+    const multibytePayload = JSON.stringify({ request: '₹'.repeat(200_000), question: 'q', decision: 'budget', currentValue: '' });
+    expect(multibytePayload.length).toBeLessThan(524_288);
+    expect(new TextEncoder().encode(multibytePayload).byteLength).toBeGreaterThan(524_288);
+    const bigReq = new Request('https://gw.test/api/refine', {
+      method: 'POST',
+      headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.99' },
+      body: multibytePayload,
+    });
+    expect((await w.fetch(bigReq, limitedEnv)).status).toBe(413);
   });
 
   it('GET ?check=1 stays ready when primary keys return 429 and backup keys answer 200, including Cloudflare AI', async () => {

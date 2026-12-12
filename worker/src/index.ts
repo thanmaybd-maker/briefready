@@ -61,6 +61,53 @@ function corsHeaders(origin: string): Record<string, string> {
   };
 }
 
+async function readJsonBodyBounded(request: Request, maxBytes: number): Promise<string> {
+  const lenHeader = request.headers.get('Content-Length');
+  if (lenHeader !== null) {
+    const parsedLen = Number(lenHeader);
+    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
+      throw new GatewayError(413, 'Request is too large.');
+    }
+  }
+  if (!request.body) {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) {
+      throw new GatewayError(413, 'Request is too large.');
+    }
+    return raw;
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new GatewayError(413, 'Request is too large.');
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(merged);
+  } catch {
+    throw new GatewayError(400, 'Request contains invalid UTF-8.');
+  }
+}
+
 function json(status: number, body: unknown, origin: string | null): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -134,26 +181,25 @@ export default {
 
     limiter ??= new Limiter(Number(env.PER_IP_PER_MINUTE) || 30, 12);
     const caller = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    let acquired = false;
     try {
       if ((request.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() !== 'application/json') {
         throw new GatewayError(415, 'Send a JSON request.');
       }
-      const raw = await request.text();
-      if (raw.length > MAX_BODY_BYTES) throw new GatewayError(413, 'Request is too large.');
+      if (!limiter.take(caller, Date.now())) throw new GatewayError(429, 'Too many requests. Try again in a minute.');
+      acquired = true;
+      const raw = await readJsonBodyBounded(request, MAX_BODY_BYTES);
       let payload: unknown;
       try { payload = JSON.parse(raw); } catch { throw new GatewayError(400, 'Request contains invalid JSON.'); }
       const input = parseInput(payload);
-      if (!limiter.take(caller, Date.now())) throw new GatewayError(429, 'Too many requests. Try again in a minute.');
-      try {
-        const result = await callAi(input, { gemini, extras, fetcher: (u, init) => fetch(u, init), signal: AbortSignal.timeout(28_000) });
-        return json(200, result, origin);
-      } finally {
-        limiter.release();
-      }
+      const result = await callAi(input, { gemini, extras, fetcher: (u, init) => fetch(u, init), signal: AbortSignal.timeout(28_000) });
+      return json(200, result, origin);
     } catch (error) {
       if (error instanceof GatewayError) return json(error.status, { error: error.message }, origin);
       if (error instanceof Error && error.name === 'TimeoutError') return json(504, { error: 'The AI timed out. Try again.' }, origin);
       return json(502, { error: 'The AI is temporarily unavailable.' }, origin);
+    } finally {
+      if (acquired) limiter.release();
     }
   },
 };

@@ -418,11 +418,6 @@ export function extraProviders(env: Record<string, string | undefined>): ExtraPr
   if (groq.apiKey && PROVIDER_MODEL_RE.test(groqModel)) {
     out.push({ name: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', apiKey: groq.apiKey, ...(groq.backupApiKey ? { backupApiKey: groq.backupApiKey } : {}), model: groqModel });
   }
-  const or = resolveKeyPair(env.OPENROUTER_API_KEY, env.OPENROUTER_API_KEY_BACKUP);
-  const orModel = env.OPENROUTER_MODEL?.trim() || OPENROUTER_DEFAULT_MODEL;
-  if (or.apiKey && PROVIDER_MODEL_RE.test(orModel)) {
-    out.push({ name: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', apiKey: or.apiKey, ...(or.backupApiKey ? { backupApiKey: or.backupApiKey } : {}), model: orModel });
-  }
   const cfToken = env.CLOUDFLARE_AI_TOKEN?.trim();
   const cfAccount = env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const cfModel = env.CLOUDFLARE_AI_MODEL?.trim() || CLOUDFLARE_DEFAULT_MODEL;
@@ -433,6 +428,11 @@ export function extraProviders(env: Record<string, string | undefined>): ExtraPr
       apiKey: cfToken,
       model: cfModel,
     });
+  }
+  const or = resolveKeyPair(env.OPENROUTER_API_KEY, env.OPENROUTER_API_KEY_BACKUP);
+  const orModel = env.OPENROUTER_MODEL?.trim() || OPENROUTER_DEFAULT_MODEL;
+  if (or.apiKey && PROVIDER_MODEL_RE.test(orModel)) {
+    out.push({ name: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', apiKey: or.apiKey, ...(or.backupApiKey ? { backupApiKey: or.backupApiKey } : {}), model: orModel });
   }
   return out;
 }
@@ -520,7 +520,7 @@ export interface AiChainOptions {
   extras: ExtraProvider[];
   fetcher: typeof fetch;
   signal: AbortSignal;
-  /** Time each provider gets before the next one is tried (default 12 s). */
+  /** Time each provider gets before the next one is tried (default 6.5 s). */
   perProviderMs?: number;
 }
 
@@ -563,7 +563,7 @@ export async function callAi(input: CloudInput, options: AiChainOptions): Promis
     if (a.lane === lastLane && !(last instanceof GatewayError)) continue;
     lastLane = a.lane;
     try {
-      const signal = AbortSignal.any([options.signal, AbortSignal.timeout(options.perProviderMs ?? 12_000)]);
+      const signal = AbortSignal.any([options.signal, AbortSignal.timeout(options.perProviderMs ?? 6_500)]);
       return { ...(await a.run(signal)), provider: a.name };
     } catch (error) {
       last = error;
