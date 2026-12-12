@@ -128,6 +128,7 @@ Not met yet, stated plainly:
 - The Device check saves its result as a JSON file, and its model-cache size no longer reads as zero when a browser hides file sizes (`12f0d5a` Antigravity; `fff5ef8`, C11).
 - Two implied conflicts that were missed now fire: "a static HTML site with zero admin panel or CMS" against "staff log in and update gold rates themselves", and "patients see past visits without signing up" in one sentence; clinic records (visits, prescriptions, reports) count as personal data (`a887526`, C7). Implied conflicts are shown on the Brief with both quotes (`1311d04` Antigravity).
 - The preview deploy refuses a build whose ONNX runtime is not the one it serves, and never caches a failed fetch of it (`64c00e1`, `8db1c0e`, C9).
+- The rules now catch all six conflicts on the scored set A3, against two before, and raise no false alarm on its 32 consistent requests, against three. These fixes came after A3's first run, so they are no longer unseen; each is a pattern with tests in new wording ("free of user accounts" against "each tutor must create a personal account", "leave class booking out", uploads, automated emails, sign-in versus registration, sketch and on-sale dates) (`58f596d`, [A3 results](../gates/finals/A3_RESULTS.md#a20--rules-fixes-after-a3-was-scored-no-longer-unseen)).
 
 ## Other work after Round 2
 

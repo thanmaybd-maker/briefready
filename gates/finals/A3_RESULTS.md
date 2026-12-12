@@ -28,3 +28,32 @@ Use `gates/finals/score-ai.mjs` from d744208 with a working directory containing
 node gates/finals/score-ai.mjs gates/finals/sets/extra/set-A3.json --ai --compact --totals
 node gates/finals/score-ai.mjs gates/finals/sets/extra/set-A3.json --ai --totals
 ```
+
+## A20 · Rules fixes after A3 was scored (no longer unseen)
+
+12 December 2026, 17:10 to 18:40 IST, Claude (`58f596d`, branch `finals-engine`). A3 had already been scored, so these fixes come after its first run and the numbers below do not measure unseen requests. Each fix is a pattern with its own tests in new wording (`src/engine/__tests__/self-conflicts.test.ts`, written failing first). No A3 sentence is special-cased.
+
+Rules only, without the on-device models:
+
+| Build | Conflicts caught out of 6 | False alarms on 32 clean | Protected phrases flagged out of 115 | Grounding failures |
+| --- | ---: | ---: | ---: | ---: |
+| 8126bf2, before A20 | 2 | 3 | 5 | 0 |
+| 58f596d, after A20 (no longer unseen) | 6 | 0 | 0 | 0 |
+
+| A3 case | What the rules got wrong | Pattern read now |
+| --- | --- | --- |
+| control-002 | "keep the whole site free of user accounts" asked for accounts; "each tutor must create a personal account" was not read | "free of X" rules X out ("free of charge" does not); someone the product serves creating an account asks for user accounts |
+| control-003 | "Leave class booking out of the app" was not an exclusion | "leave X out" rules X out; the stated action around the asked words joins the conflict instead of staying Confirmed |
+| control-004 | "require tenants to upload a photo" was not file uploads | someone the product serves uploading a photo, receipt or document asks for file uploads; "I will upload the photos" is a handoff |
+| control-006 | neither "automatically email customers" nor "must never send automated emails" was read | automated, confirmation and alert emails are notifications; "never send" rules out the messages that follow |
+| noise-015 | the day the blend goes on sale was a second deadline | the day a product goes on sale or hits the shelves is the client's event, not a deadline |
+| noise-019 | the rough sketch date was a second deadline | a rough or first sketch, a proof or a preview is a milestone; the final art is the deliverable |
+| noise-022 | "no in-app registration" conflicted with signing in with a membership number | signing up and signing in are parts of one item, and so are notification channels: ruling out one part leaves the other |
+| noise-001, found while fixing | "We'll collect payment at the counter" was Confirmed as online payments, so "leave online payments out" became a new alarm | payment taken at a counter, desk or shop, in person or in cash, is not an online payment |
+| control-006, found while fixing | "whenever they open a ticket" read as open timing once its clause mapped to an item | "whenever" before someone the product serves names a trigger |
+
+Every other set scores the same before and after: A2, dev A, G1-A, G2-A, L3, L2, dev L, G1-L, G2-L, R3, dev R, G1-R and G2-R. The AI rows in the first table were not re-run, because the models run only on the laptop with local weights. Two related faults remain open: KF-50 and KF-51 in [KNOWN_FAULTS.md](KNOWN_FAULTS.md).
+
+```sh
+node gates/finals/score-ai.mjs gates/finals/sets/extra/set-A3.json --totals
+```
