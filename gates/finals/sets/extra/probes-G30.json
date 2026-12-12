@@ -1,0 +1,212 @@
+[
+ {
+  "id": 1,
+  "bucket": "FN",
+  "target": "unit-budget / RATE_AFTER_MONEY_RE",
+  "expected": "Raise budget/page question",
+  "text": "Hey bro, steady pipeline of Shopify product pages to redesign. Budget is ₹3,500 a pop, let's start Monday and see how many we need for the Republic Day drop."
+ },
+ {
+  "id": 2,
+  "bucket": "FN",
+  "target": "unit-budget / RATE_AFTER_MONEY_RE",
+  "expected": "Raise budget/deadline/scope question",
+  "text": "Hi, looking for a React dev to build our SaaS dashboard modules. We can pay $40 hourly and want v1 live before our Bengaluru investor demo next month."
+ },
+ {
+  "id": 3,
+  "bucket": "FN",
+  "target": "RATE_AFTER_MONEY_RE",
+  "expected": "Raise budget/page question",
+  "text": "Per landing page we usually do 8k-10k INR depending on length. Need the full Q1 ad campaign batch done in 2 weeks."
+ },
+ {
+  "id": 4,
+  "bucket": "FN",
+  "target": "page-total check",
+  "expected": "Raise page-count question",
+  "text": "Pune dental clinic revamp:\n- Home, About Dr. Mehta, Treatments (root canal, implants, aligners, kids — separate pages), Testimonials, Blog, Contact\n- Budget: ₹65,000\n- Launch: 15 Jan 2027"
+ },
+ {
+  "id": 5,
+  "bucket": "FN",
+  "target": "page-total check",
+  "expected": "Raise page-count mismatch question",
+  "text": "Need a clean 5-page Webflow site for our Chennai logistics startup. Pages: Home, Services, Warehousing, Fleet, Track Shipment, Careers, Blog, About, Contact. Budget $1,200, 3 weeks."
+ },
+ {
+  "id": 6,
+  "bucket": "FN",
+  "target": "COMPONENT_CAP_RE / page-total",
+  "expected": "Raise screen/deadline question",
+  "text": "Not a huge build, just 14 Figma screens for our fintech onboarding + KYC flow plus responsive mobile views. Budget ₹1.2L, go-live end of month."
+ },
+ {
+  "id": 7,
+  "bucket": "FN",
+  "target": "deadline",
+  "expected": "Raise deadline question",
+  "text": "We're exhibiting at TechSparks Bengaluru — need an 18-slide pitch deck and promo microsite live 3 days before the stall opens. ₹45,000 fixed."
+ },
+ {
+  "id": 8,
+  "bucket": "FN",
+  "target": "deadline / data-dependencies",
+  "expected": "Raise deadline/payment dependency question",
+  "text": "Need a WooCommerce store for 120 handmade brass lamps (budget ₹55,000). We'll go live 10 days after our GST registration and Razorpay KYC clear."
+ },
+ {
+  "id": 9,
+  "bucket": "FN",
+  "target": "A25 production-dependencies",
+  "expected": "Raise photo/asset dependency question",
+  "text": "Need an e-com site for our Jaipur kurta label — 80 SKUs, ₹70k budget, launch 28 Feb 2027. Shoot isn't done yet, photographer sends raw pics mid-Feb."
+ },
+ {
+  "id": 10,
+  "bucket": "FN",
+  "target": "A25 / isHandoff",
+  "expected": "Raise missing copy/brand dependency question",
+  "text": "Looking for a 6-page WordPress site for our Mumbai CA firm. Budget ₹40,000, deadline 20 Jan 2027. Note: we don't have brand guidelines, logo files, or written copy yet — partners are swamped."
+ },
+ {
+  "id": 11,
+  "bucket": "FN",
+  "target": "data-dependencies",
+  "expected": "Raise API/sync dependency question",
+  "text": "Next.js B2B catalog for Surat textile wholesaler:\n- Live stock & price sync from Tally Prime desktop server\n- WhatsApp Business API order alerts\n- 6 pages, ₹95,000, target 10 Feb 2027"
+ },
+ {
+  "id": 12,
+  "bucket": "FN",
+  "target": "data-dependencies",
+  "expected": "Raise migration/data dependency question",
+  "text": "Migrating our 2,400-student coaching institute from an old PHP portal to a new LMS + 4 marketing pages. $2,500, deadline 1 Mar 2027. Students must keep old login passwords and quiz history."
+ },
+ {
+  "id": 13,
+  "bucket": "FN",
+  "target": "lexicon site filter",
+  "expected": "Recognize website & raise web questions",
+  "text": "We're a Kochi architecture studio doing a resort project. Need a portfolio site to showcase 12 site visits, drone walkthroughs, and floor plans. Budget ₹80,000, launch 30 Jan 2027."
+ },
+ {
+  "id": 14,
+  "bucket": "FN",
+  "target": "COMPONENT_CAP_RE / unit-budget",
+  "expected": "Raise uncapped component/budget question",
+  "text": "Design system refresh for Hyderabad healthtech app:\n- Paying $65 per reusable React component (Storybook + dark mode)\n- Cover everything currently in the doctor & patient portals\n- PRs merged by 12 Feb 2027"
+ },
+ {
+  "id": 15,
+  "bucket": "FN",
+  "target": "isHandoff \"from us\"",
+  "expected": "Raise asset/payment dependency question",
+  "text": "Need a 4-page D2C Shopify store for our Coorg coffee brand (₹50k, live 18 Feb 2027). Customers mostly buy 250g packs directly from us on Instagram right now — want them checking out online."
+ },
+ {
+  "id": 16,
+  "bucket": "FP",
+  "target": "lexicon site filter",
+  "expected": "No website/budget/deadline question",
+  "text": "Need a 90-sec 3D walkthrough video of our Mysuru villa site for the client review on 25 Jan 2027. CAD drawings and site photos are in the Drive link. Fixed fee ₹35,000."
+ },
+ {
+  "id": 17,
+  "bucket": "FP",
+  "target": "lexicon site filter",
+  "expected": "No website/budget/deadline question",
+  "text": "Hi, need an on-site photographer for our 2-day Bengaluru SaaS summit on 14-15 Feb 2027 (9 AM to 6 PM). Deliverable: 150 edited photos within 5 days. Budget ₹45,000 all-inclusive."
+ },
+ {
+  "id": 18,
+  "bucket": "FP",
+  "target": "RATE_AFTER_MONEY_RE",
+  "expected": "No budget/page/deadline/dependency question",
+  "text": "Building a 5-page Framer site (Home, Product, Pricing, About, Contact). Total budget is ₹60,000 split 50% upfront and 50% on launch (31 Jan 2027). All copy, Figma screens, and domain access are ready today."
+ },
+ {
+  "id": 19,
+  "bucket": "FP",
+  "target": "RATE_AFTER_MONEY_RE / unit-budget",
+  "expected": "No budget/page/deadline/dependency question",
+  "text": "Fixed project fee is $1,800 for a 3-week sprint to build our 4-page Next.js site (Home, Features, Docs landing, Contact). Launch: 20 Feb 2027. Copy, logo SVG, and Vercel access already shared."
+ },
+ {
+  "id": 20,
+  "bucket": "FP",
+  "target": "unit-budget",
+  "expected": "No budget/scope question",
+  "text": "LinkedIn carousel batch for March:\n- Exactly 10 carousels (8 slides each)\n- ₹2,000 per carousel (₹20,000 total)\n- Final delivery: 28 Feb 2027\n- Brand kit, fonts, and finalized Google Doc copy attached."
+ },
+ {
+  "id": 21,
+  "bucket": "FP",
+  "target": "COMPONENT_CAP_RE",
+  "expected": "No component/page question",
+  "text": "Need a frontend dev to build 6 landing sections (Hero, Logos, 3-Card Features, Pricing Toggle, FAQ, Footer) on a 1-page Next.js site. Budget ₹25,000 fixed, due 18 Jan 2027. Final Figma link and copy attached."
+ },
+ {
+  "id": 22,
+  "bucket": "FP",
+  "target": "page-total check",
+  "expected": "No page/budget/deadline/dependency question",
+  "text": "Need a clean 1-page waitlist site for our AI study app (hero, how it works, Tally form embed, footer). Budget $350 fixed, deadline 12 Jan 2027. Logo, copy, and Tally embed URL are ready."
+ },
+ {
+  "id": 23,
+  "bucket": "FP",
+  "target": "page-total / isHandoff",
+  "expected": "No page/dependency question",
+  "text": "WordPress brochure site for our Nashik winery:\n- 6 pages total: Home, Story, Wines, Tasting Room, Events, Contact\n- Budget: ₹55,000 fixed\n- Launch: 10 Feb 2027\n- Photos, copy doc, logo, and Hostinger login will come from us tomorrow."
+ },
+ {
+  "id": 24,
+  "bucket": "FP",
+  "target": "isHandoff \"from us\"",
+  "expected": "No asset dependency question",
+  "text": "Hi, we need a 4-page Webflow site (Home, Work, About, Contact) for our Noida studio. Budget ₹48,000, go-live 5 Feb 2027. Final copy, Figma designs, fonts, and Webflow invite are coming from us on Monday."
+ },
+ {
+  "id": 25,
+  "bucket": "FP",
+  "target": "A25 production-dependencies",
+  "expected": "No dependency question",
+  "text": "Redesigning our 3-page SaaS site (Home, Pricing, Contact) in Astro. Fixed budget $900, deadline 22 Feb 2027. Copy stays identical to our live site, brand kit zip attached, GitHub repo access granted."
+ },
+ {
+  "id": 26,
+  "bucket": "FP",
+  "target": "data-dependencies",
+  "expected": "No data dependency question",
+  "text": "We're a data analytics consultancy in Gurgaon needing a static 5-page HTML/Tailwind site (Home, Services, Case Studies, Team, Contact). No backend, CMS, or login. Budget ₹42,000, due 15 Feb 2027. Copy, headshots, and Netlify login ready."
+ },
+ {
+  "id": 27,
+  "bucket": "FP",
+  "target": "data-dependencies",
+  "expected": "No data dependency question",
+  "text": "Static showcase (4 pages: Home, Catalog, Specs, Contact) for Coimbatore pump manufacturer:\n- 30 pump models from attached products.json + WebP folder\n- No cart or payment gateway, mailto enquiry only\n- Budget: ₹38,000 fixed, deadline: 24 Jan 2027"
+ },
+ {
+  "id": 28,
+  "bucket": "FP",
+  "target": "A25 production-dependencies",
+  "expected": "No dependency question",
+  "text": "Need a B2B copywriter for 4 onboarding email sequences (2,000 words total) for our CRM tool. Fee ₹16,000 fixed, first draft due 19 Jan 2027. Product demo video, ICP doc, and tone guide are in the Notion link."
+ },
+ {
+  "id": 29,
+  "bucket": "FP",
+  "target": "extract.ts / data-dependencies",
+  "expected": "No budget/dependency question",
+  "text": "Hiring a React Native dev to fix 5 documented checkout bugs in our Expo app (repro steps, Looms, repo access, and staging Stripe test keys already in Linear). Fixed fee ₹1,25,000, delivery 30 Jan 2027."
+ },
+ {
+  "id": 30,
+  "bucket": "FP",
+  "target": "deadline / extract.ts",
+  "expected": "No deadline/budget/dependency question",
+  "text": "Need a 12-slide investor pitch deck redesigned in Figma. Fixed budget $600, final file needed by 08/02/2027 (8 Feb 2027). Content outline, financials table, and brand guidelines are in our shared folder."
+ }
+]
