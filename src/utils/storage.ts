@@ -60,6 +60,8 @@ export interface StoredSession {
 export interface LoadResult {
   data: StoredSession | null;
   ok: boolean;
+  /** Only set for a deployment-triggered reload. Replaced on the first normal write. */
+  recoveryText?: string;
 }
 
 function getDefaultStorage(): Storage | undefined {
@@ -75,6 +77,10 @@ function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
+function isStringArray(val: unknown): val is string[] {
+  return Array.isArray(val) && val.every((s) => typeof s === 'string');
+}
+
 function isValidDraftField(val: unknown): boolean {
   if (!isRecord(val)) return false;
   return (
@@ -82,7 +88,10 @@ function isValidDraftField(val: unknown): boolean {
     typeof val.title === 'string' &&
     (val.value === null || typeof val.value === 'string') &&
     (val.original === null || typeof val.original === 'string') &&
-    typeof val.edited === 'boolean'
+    typeof val.edited === 'boolean' &&
+    ['reviewAnswer', 'customWording', 'answeredQuestionId', 'decidedBy'].every(
+      (key) => val[key] === undefined || typeof val[key] === 'string',
+    )
   );
 }
 
@@ -109,6 +118,7 @@ function isValidQuestion(val: unknown): boolean {
     typeof val.text === 'string' &&
     typeof val.original === 'string' &&
     typeof val.included === 'boolean' &&
+    (val.customOptions === undefined || isStringArray(val.customOptions)) &&
     typeof val.edited === 'boolean' &&
     typeof val.added === 'boolean'
   );
@@ -123,7 +133,14 @@ function isValidDraft(val: unknown): val is Draft {
     Array.isArray(val.checklist) &&
     val.checklist.every(isValidChecklistItem) &&
     Array.isArray(val.questions) &&
-    val.questions.every(isValidQuestion)
+    val.questions.every(isValidQuestion) &&
+    (val.reserve === undefined || (Array.isArray(val.reserve) && val.reserve.every(isValidQuestion))) &&
+    (val.sentScopeId === undefined || (typeof val.sentScopeId === 'string' && /^#[0-9A-F]{4}$/.test(val.sentScopeId))) &&
+    (val.sentQuestionIds === undefined || isStringArray(val.sentQuestionIds)) &&
+    (val.sentQuestions === undefined || (Array.isArray(val.sentQuestions) && val.sentQuestions.every(
+      (q) => isRecord(q) && typeof q.id === 'string' && typeof q.text === 'string' && typeof q.answered === 'boolean',
+    ))) &&
+    (val.sentOptions === undefined || (isRecord(val.sentOptions) && Object.values(val.sentOptions).every(isStringArray)))
   );
 }
 
@@ -163,13 +180,28 @@ function isValidAppliedReply(val: unknown): val is StoredAppliedReply {
     typeof val.analysis.text === 'string' &&
     Array.isArray(val.analysis.changes) &&
     Array.isArray(val.analysis.unmatched) &&
-    Array.isArray(val.acceptedIds) &&
+    val.analysis.changes.every((c) => isRecord(c) && typeof c.id === 'string' && isRecord(c.before) && isRecord(c.after) && Array.isArray(c.quotes)) &&
+    isStringArray(val.acceptedIds) &&
     isRecord(val.choices) &&
-    Array.isArray(val.changedDecisions) &&
+    isStringArray(val.changedDecisions) &&
     Array.isArray(val.summaries) &&
+    val.summaries.every((s) => isRecord(s) && typeof s.id === 'string' && typeof s.decision === 'string') &&
     (val.answeredQuestions === undefined ||
       (Array.isArray(val.answeredQuestions) && val.answeredQuestions.every(isValidAnsweredQuestion)))
   );
+}
+
+/** Backups are user-supplied. Validate the full draft before passing it to the workspace. */
+export function isValidStoredSession(val: unknown): val is StoredSession {
+  return isRecord(val) && val.v === SCHEMA_VERSION &&
+    typeof val.request === 'string' && Boolean(val.request.trim()) &&
+    typeof val.savedAt === 'string' && isValidDraft(val.draft) &&
+    Array.isArray(val.findingChanges) && val.findingChanges.every(isValidFindingChange) &&
+    (val.view === undefined || (typeof val.view === 'string' && STORED_VIEWS.includes(val.view))) &&
+    (val.conversation === undefined || (isValidConversation(val.conversation) && val.conversation.request === val.request)) &&
+    (val.appliedReplies === undefined || (Array.isArray(val.appliedReplies) && val.appliedReplies.every(isValidAppliedReply))) &&
+    (val.replyChangedDecisions === undefined || isStringArray(val.replyChangedDecisions)) &&
+    (val.activeLedgerDoc === undefined || (typeof val.activeLedgerDoc === 'string' && /^(request|reply-\d+)$/.test(val.activeLedgerDoc)));
 }
 
 export function shouldPersistSession(
@@ -177,6 +209,9 @@ export function shouldPersistSession(
   draft: Draft | null | undefined,
 ): boolean {
   if (conversation && conversation.replies.length > 0) return true;
+  // Returning from WhatsApp or Gmail may reload a backgrounded mobile tab before
+  // the first reply. Keep the exact question order, letters and scope reference.
+  if (draft?.sentScopeId && draft.sentQuestionIds?.length && draft.sentOptions) return true;
   if (draft && draft.checklist.some((c) => Boolean(c.movedByPerson))) return true;
   return false;
 }
@@ -192,6 +227,7 @@ export function loadSession(storage?: Storage): LoadResult {
     if (!isRecord(parsed) || parsed.v !== SCHEMA_VERSION) {
       return { data: null, ok: true };
     }
+    const recovery = typeof parsed.recoveryText === 'string' ? { recoveryText: parsed.recoveryText } : {};
     if (
       typeof parsed.request !== 'string' ||
       !isValidDraft(parsed.draft) ||
@@ -199,7 +235,7 @@ export function loadSession(storage?: Storage): LoadResult {
       !parsed.findingChanges.every(isValidFindingChange) ||
       typeof parsed.savedAt !== 'string'
     ) {
-      return { data: null, ok: true };
+      return { data: null, ok: true, ...recovery };
     }
     const conversation = isValidConversation(parsed.conversation) ? parsed.conversation : undefined;
     const appliedReplies =
@@ -230,9 +266,22 @@ export function loadSession(storage?: Storage): LoadResult {
         ...(activeLedgerDoc ? { activeLedgerDoc } : {}),
       },
       ok: true,
+      ...recovery,
     };
   } catch {
     return { data: null, ok: false };
+  }
+}
+
+/** One atomic write. A failed update must leave the previous session intact. */
+export function saveChunkRecovery(composerText: string, session: StoredSession | null): boolean {
+  const store = getDefaultStorage();
+  if (!store) return false;
+  try {
+    store.setItem(STORAGE_KEY, JSON.stringify({ v: SCHEMA_VERSION, ...session, recoveryText: composerText }));
+    return true;
+  } catch {
+    return false;
   }
 }
 

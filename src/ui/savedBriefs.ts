@@ -1,4 +1,4 @@
-import type { StoredSession } from '../utils/storage';
+import { isValidStoredSession, type StoredSession } from '../utils/storage';
 
 export const SAVED_BRIEFS_KEY = 'briefready.saved.v1';
 export const MAX_SAVED_BRIEFS = 12;
@@ -31,52 +31,6 @@ function getDefaultLocalStorage(): Storage | undefined {
 
 function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
-}
-
-function isValidDraftField(val: unknown): boolean {
-  if (!isRecord(val)) return false;
-  return (
-    typeof val.key === 'string' &&
-    typeof val.title === 'string' &&
-    (val.value === null || typeof val.value === 'string')
-  );
-}
-
-function isValidDraftQuestion(val: unknown): boolean {
-  if (!isRecord(val)) return false;
-  return (
-    typeof val.id === 'string' &&
-    typeof val.text === 'string' &&
-    typeof val.included === 'boolean'
-  );
-}
-
-function isValidStoredSession(val: unknown): val is StoredSession {
-  if (!isRecord(val)) return false;
-  if (val.v !== 1 || typeof val.savedAt !== 'string' || typeof val.request !== 'string' || !val.request.trim()) {
-    return false;
-  }
-  if (
-    !isRecord(val.draft) ||
-    !Array.isArray(val.draft.fields) ||
-    !val.draft.fields.every(isValidDraftField) ||
-    !Array.isArray(val.draft.questions) ||
-    !val.draft.questions.every(isValidDraftQuestion)
-  ) {
-    return false;
-  }
-  if (val.draft.checklist !== undefined) {
-    if (
-      !Array.isArray(val.draft.checklist) ||
-      !val.draft.checklist.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.text === 'string')
-    ) {
-      return false;
-    }
-  }
-  if (!Array.isArray(val.findingChanges) || !val.findingChanges.every((fc) => isRecord(fc) && typeof fc.id === 'string')) {
-    return false;
-  }
-  return true;
 }
 
 function isValidSavedEntry(val: unknown): val is SavedBriefEntry {
@@ -122,17 +76,26 @@ function deriveEntryFromSession(session: StoredSession): SavedBriefEntry {
   };
 }
 
-export function loadSavedBriefs(storage: Storage | undefined = getDefaultLocalStorage()): SavedBriefEntry[] {
-  if (!storage) return [];
+function readSavedBriefs(storage: Storage | undefined): SavedBriefEntry[] | null {
+  if (!storage) return null;
+  let raw: string | null;
   try {
-    const raw = storage.getItem(SAVED_BRIEFS_KEY);
-    if (!raw) return [];
+    raw = storage.getItem(SAVED_BRIEFS_KEY);
+  } catch {
+    // A blocked read must never turn a subsequent save into a replacement of the entire library.
+    return null;
+  }
+  if (!raw) return [];
+  try {
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isValidSavedEntry).slice(0, MAX_SAVED_BRIEFS);
+    return Array.isArray(parsed) ? parsed.filter(isValidSavedEntry).slice(0, MAX_SAVED_BRIEFS) : [];
   } catch {
     return [];
   }
+}
+
+export function loadSavedBriefs(storage: Storage | undefined = getDefaultLocalStorage()): SavedBriefEntry[] {
+  return readSavedBriefs(storage) ?? [];
 }
 
 function persistSavedBriefs(
@@ -152,48 +115,53 @@ export function upsertSavedBrief(
   session: StoredSession,
   storage: Storage | undefined = getDefaultLocalStorage(),
 ): { entries: SavedBriefEntry[]; saved: SavedBriefEntry; ok: boolean } {
-  const existing = loadSavedBriefs(storage);
+  const existing = readSavedBriefs(storage);
   const nextEntry = deriveEntryFromSession(session);
+  if (!existing) return { entries: [], saved: nextEntry, ok: false };
   const filtered = existing.filter((e) => e.session.request !== session.request);
   const entries = [nextEntry, ...filtered].slice(0, MAX_SAVED_BRIEFS);
   const ok = persistSavedBriefs(entries, storage);
-  return { entries, saved: nextEntry, ok };
+  return { entries: ok ? entries : existing, saved: nextEntry, ok };
 }
 
 export function mergeSavedBriefs(
   imported: SavedBriefEntry[],
   storage: Storage | undefined = getDefaultLocalStorage(),
-): { entries: SavedBriefEntry[]; addedCount: number; ok: boolean } {
-  const existing = loadSavedBriefs(storage);
-  const byRequest = new Map<string, SavedBriefEntry>();
+): { entries: SavedBriefEntry[]; addedCount: number; updatedCount: number; ok: boolean } {
+  const existing = readSavedBriefs(storage);
+  const failed = { entries: existing ?? [], addedCount: 0, updatedCount: 0, ok: false };
+  if (!existing) return failed;
+  const previous = new Map(existing.map((entry) => [entry.session.request, entry]));
+  const byRequest = new Map(previous);
   for (const item of imported) {
-    if (isValidSavedEntry(item)) {
-      byRequest.set(item.session.request, item);
-    }
-  }
-  const newCount = Array.from(byRequest.keys()).filter(
-    (req) => !existing.some((e) => e.session.request === req),
-  ).length;
-  for (const item of existing) {
-    if (!byRequest.has(item.session.request)) {
+    if (!isValidSavedEntry(item)) continue;
+    const local = byRequest.get(item.session.request);
+    if (!local || Date.parse(item.savedAt) > Date.parse(local.savedAt)) {
       byRequest.set(item.session.request, item);
     }
   }
   const merged = Array.from(byRequest.values())
-    .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+    .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))
     .slice(0, MAX_SAVED_BRIEFS);
-  const ok = persistSavedBriefs(merged, storage);
-  return { entries: merged, addedCount: newCount, ok };
+  if (!persistSavedBriefs(merged, storage)) return failed;
+  let addedCount = 0;
+  let updatedCount = 0;
+  for (const entry of merged) {
+    const old = previous.get(entry.session.request);
+    if (!old) addedCount++;
+    else if (entry !== old) updatedCount++;
+  }
+  return { entries: merged, addedCount, updatedCount, ok: true };
 }
 
 export function deleteSavedBrief(
   id: string,
   storage: Storage | undefined = getDefaultLocalStorage(),
-): SavedBriefEntry[] {
+): SavedBriefEntry[] | null {
   const existing = loadSavedBriefs(storage);
   const next = existing.filter((e) => e.id !== id);
-  persistSavedBriefs(next, storage);
-  return next;
+  if (next.length === existing.length) return null;
+  return persistSavedBriefs(next, storage) ? next : null;
 }
 
 export function serializeBackup(entries: SavedBriefEntry[]): string {
@@ -216,7 +184,7 @@ export function parseBackupJson(
     return { ok: false, error: 'Could not read that file as JSON.' };
   }
 
-  if (isRecord(parsed) && parsed.format === 'briefready-backup' && Array.isArray(parsed.entries)) {
+  if (isRecord(parsed) && parsed.format === 'briefready-backup' && parsed.version === 1 && Array.isArray(parsed.entries)) {
     if (parsed.entries.length === 0) {
       return { ok: false, error: 'That backup file contains no saved briefs.' };
     }

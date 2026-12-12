@@ -19,8 +19,8 @@ interface SavedBriefsDrawerProps {
   canSaveCurrent: boolean;
   onSaveCurrent: () => boolean | void;
   onLoadEntry: (entry: SavedBriefEntry) => void;
-  onDeleteEntry: (id: string) => void;
-  onImportEntries: (entries: SavedBriefEntry[]) => boolean | { ok: boolean; addedCount?: number } | void;
+  onDeleteEntry: (id: string) => boolean | void;
+  onImportEntries: (entries: SavedBriefEntry[]) => boolean | { ok: boolean; addedCount?: number; updatedCount?: number } | void;
   onClose: () => void;
 }
 
@@ -141,10 +141,15 @@ export function SavedBriefsDrawer({
       importedResult === false ||
       (typeof importedResult === 'object' && importedResult !== null && !importedResult.ok);
     if (storageFailed) {
-      setErrorMessage('Loaded backup entries, but could not persist to browser storage.');
+      setErrorMessage('Could not import the backup. Browser storage may be full or blocked.');
       return;
     }
-    setStatusMessage(`Imported ${result.entries.length} brief${result.entries.length === 1 ? '' : 's'}.`);
+    const count = typeof importedResult === 'object' && importedResult?.addedCount !== undefined
+      ? importedResult.addedCount + (importedResult.updatedCount ?? 0)
+      : result.entries.length;
+    setStatusMessage(count === 0
+      ? 'No new or newer briefs were added.'
+      : `Imported ${count} brief${count === 1 ? '' : 's'}.`);
   };
 
   return (
@@ -250,7 +255,11 @@ export function SavedBriefsDrawer({
                   aria-label={`Delete ${entry.title}`}
                   onClick={() => {
                     setErrorMessage(null);
-                    onDeleteEntry(entry.id);
+                    if (onDeleteEntry(entry.id) === false) {
+                      setStatusMessage(null);
+                      setErrorMessage('Could not delete this brief. Check browser storage and try again.');
+                      return;
+                    }
                     setStatusMessage('Removed saved brief.');
                   }}
                 >

@@ -1,9 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { sampleReply, SAMPLES, recordSentQuestions, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
-import { clearSession, loadSession, saveSession, shouldPersistSession } from '../utils/storage';
+import { clearSession, loadSession, saveChunkRecovery, saveSession, shouldPersistSession, type StoredSession } from '../utils/storage';
 import { BriefPanel } from './BriefPanel';
 import { copyText } from '../utils/clipboard';
 import { Composer } from './Composer';
@@ -21,7 +21,7 @@ import { ChecklistPanel } from './ChecklistPanel';
 import { ReplyPanel } from './ReplyPanel';
 import { getReplyEngine } from './replyRunner';
 import { ResultsTabs, TAB_ORDER } from './ResultsTabs';
-import { appReducer, deriveReview, INITIAL_STATE, isResultStale, type ResultsTab } from './state';
+import { appReducer, deriveReview, INITIAL_STATE, isResultStale, type AppState, type ResultsTab } from './state';
 import { StatusBanners } from './StatusBanners';
 import { useLocalAi, useLocalAiSettled } from './useLocalAi';
 import { useReadiness } from './useReadiness';
@@ -29,7 +29,7 @@ import { AiStatus } from './AiStatus';
 import { markIntroSeen, REPLAY_INTRO_EVENT } from '../intro/show';
 import { SavedBriefsDrawer } from './SavedBriefsDrawer';
 import { ReplyReview } from './ReplyReview';
-import { reloadOnceForChunkError } from './chunkReload';
+import { beforeChunkReload, reloadOnceForChunkError } from './chunkReload';
 import {
   deleteSavedBrief,
   loadSavedBriefs,
@@ -41,11 +41,21 @@ import {
 const DeviceCheckPanel = lazy(() =>
   import('./DeviceCheckPanel')
     .then((m) => ({ default: m.DeviceCheckPanel }))
-    .catch((err) => {
+    .catch(() => {
       reloadOnceForChunkError();
-      throw err;
+      // If offline or storage is blocked, keep the editor mounted so draft text survives.
+      return { default: DeviceCheckUnavailable };
     }),
 );
+
+function DeviceCheckUnavailable({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="notice-well notice-well--warn" role="alert">
+      <span>Could not load the device check. Save your work before refreshing the page.</span>
+      <button type="button" className="btn btn--quiet" onClick={onClose}>Close</button>
+    </div>
+  );
+}
 
 function revealLedgerSpan(offset?: number): void {
   if (typeof document === 'undefined') return;
@@ -123,7 +133,10 @@ export function App() {
   if (clientShare.payload) {
     return (
       <div className="app-shell">
-        <a className="skip-link" href="#main-workspace">Skip to scope confirmation</a>
+        <a className="skip-link" href="#main-workspace" onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('main-workspace')?.focus();
+        }}>Skip to scope confirmation</a>
         <header className="masthead">
           <div className="container masthead__inner">
             <div className="masthead__brand">
@@ -132,7 +145,7 @@ export function App() {
             </div>
           </div>
         </header>
-        <main id="main-workspace" className="container desk">
+        <main id="main-workspace" className="container desk" tabIndex={-1}>
           <ClientCheckView
             mode="standalone"
             payload={clientShare.payload}
@@ -151,6 +164,30 @@ export function App() {
   );
 }
 
+function initialWorkspace(): AppState {
+  const loaded = loadSession();
+  const { data, recoveryText } = loaded;
+  const restore = data && (recoveryText !== undefined || shouldPersistSession(data.conversation, data.draft));
+  const state = restore ? appReducer(INITIAL_STATE, { type: 'RESTORE_SESSION', session: data }) : INITIAL_STATE;
+  return { ...state, composerText: recoveryText ?? state.composerText, storageOk: loaded.ok };
+}
+
+function currentSession(state: AppState): StoredSession | null {
+  if (!state.reviewed || !state.draft) return null;
+  return {
+    v: 1,
+    savedAt: new Date().toISOString(),
+    request: state.reviewed.text,
+    draft: state.draft,
+    findingChanges: state.reviewed.findingChanges,
+    view: state.view === 'guide' ? 'review' : state.view,
+    conversation: state.conversation ?? { request: state.reviewed.text, replies: [] },
+    appliedReplies: state.appliedReplies,
+    replyChangedDecisions: state.replyChangedDecisions,
+    activeLedgerDoc: state.activeLedgerDoc,
+  };
+}
+
 function BriefReadyWorkspace({
   invalidClientHash,
   onDismissInvalidClientHash,
@@ -158,7 +195,7 @@ function BriefReadyWorkspace({
   invalidClientHash: boolean;
   onDismissInvalidClientHash: () => void;
 }) {
-  const [state, dispatch] = useReducer(appReducer, INITIAL_STATE);
+  const [state, dispatch] = useReducer(appReducer, INITIAL_STATE, initialWorkspace);
   // Derived from the previous render (React's "storing information from previous renders" pattern).
   const [tabMotion, setTabMotion] = useState<{ tab: ResultsTab; dir: 'next' | 'prev' }>({
     tab: state.activeTab,
@@ -193,28 +230,21 @@ function BriefReadyWorkspace({
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const savedBriefsBtnRef = useRef<HTMLButtonElement>(null);
   const prevViewRef = useRef(state.view);
-  const didHydrateRef = useRef(false);
+  const updating = useRef(false);
   useEffect(() => {
     if (state.view === 'editor' && prevViewRef.current !== 'editor') draftHeadingRef.current?.focus();
     prevViewRef.current = state.view;
   }, [state.view]);
 
-  // Restore saved Round 3 multi-reply / Launch-Later session on mount; clear ordinary drafts on refresh.
-  // Also prefill composerText when launched via Android PWA Web Share Target (?text=...&title=...).
+  // Handle Android PWA share targets after reading the session, before stripping the URL parameters.
   useEffect(() => {
-    const loaded = loadSession();
-    if (loaded.data && shouldPersistSession(loaded.data.conversation, loaded.data.draft)) {
-      dispatch({ type: 'RESTORE_SESSION', session: loaded.data });
-    } else {
-      clearSession();
-    }
     if (typeof window !== 'undefined') {
       try {
         const url = new URL(window.location.href);
         const sharedText = url.searchParams.get('text')?.trim() ?? '';
         const sharedTitle = url.searchParams.get('title')?.trim() ?? '';
         const combined = [sharedTitle, sharedText].filter(Boolean).join('\n\n').trim();
-        if (combined && !(loaded.data && shouldPersistSession(loaded.data.conversation, loaded.data.draft))) {
+        if (combined && !state.composerText && !state.reviewed) {
           dispatch({ type: 'SET_COMPOSER', text: combined });
         }
         if (url.searchParams.has('text') || url.searchParams.has('title')) {
@@ -226,26 +256,22 @@ function BriefReadyWorkspace({
         // Ignore URL parsing issues in constrained hosts.
       }
     }
-    didHydrateRef.current = true;
   }, []);
 
+  useLayoutEffect(() => beforeChunkReload(() => {
+    if (!state.reviewed && !state.composerText) return true;
+    updating.current = saveChunkRecovery(state.composerText, currentSession(state));
+    if (!updating.current) dispatch({ type: 'SET_STORAGE_OK', ok: false });
+    return updating.current;
+  }), [state]);
+
   useEffect(() => {
-    if (!didHydrateRef.current) return;
-    if (state.reviewed && state.draft && shouldPersistSession(state.conversation, state.draft)) {
-      const ok = saveSession({
-        request: state.reviewed.text,
-        draft: state.draft,
-        findingChanges: state.reviewed.findingChanges,
-        view: state.view === 'guide' ? 'review' : state.view,
-        conversation: state.conversation ?? { request: state.reviewed.text, replies: [] },
-        appliedReplies: state.appliedReplies,
-        replyChangedDecisions: state.replyChangedDecisions,
-        activeLedgerDoc: state.activeLedgerDoc,
-      });
-      if (!ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
-    } else {
-      clearSession();
-    }
+    if (updating.current) return;
+    const session = currentSession(state);
+    const ok = session && shouldPersistSession(state.conversation, state.draft)
+      ? saveSession(session)
+      : clearSession();
+    if (ok !== state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok });
   }, [
     state.activeLedgerDoc,
     state.appliedReplies,
@@ -253,7 +279,6 @@ function BriefReadyWorkspace({
     state.draft,
     state.replyChangedDecisions,
     state.reviewed,
-    state.storageOk,
     state.view,
   ]);
 
@@ -262,6 +287,7 @@ function BriefReadyWorkspace({
   useEffect(() => {
     if (!hasWorkToLose || typeof window === 'undefined') return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (updating.current) return;
       e.preventDefault();
       e.returnValue = '';
     };
@@ -289,21 +315,10 @@ function BriefReadyWorkspace({
   };
 
   const handleSaveCurrentBrief = (): boolean => {
-    if (!state.reviewed || !state.draft) return false;
-    const saved = upsertSavedBrief({
-      v: 1,
-      savedAt: new Date().toISOString(),
-      request: state.reviewed.text,
-      draft: state.draft,
-      findingChanges: state.reviewed.findingChanges,
-      view: state.view === 'guide' ? 'review' : state.view,
-      conversation: state.conversation ?? { request: state.reviewed.text, replies: [] },
-      appliedReplies: state.appliedReplies,
-      replyChangedDecisions: state.replyChangedDecisions,
-      activeLedgerDoc: state.activeLedgerDoc,
-    });
-    setSavedBriefs(saved.entries);
-    if (!saved.ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
+    const session = currentSession(state);
+    if (!session || isResultStale(state)) return false;
+    const saved = upsertSavedBrief(session);
+    if (saved.ok) setSavedBriefs(saved.entries);
     return saved.ok;
   };
 
@@ -314,26 +329,28 @@ function BriefReadyWorkspace({
   };
 
   const handleDeleteSavedBrief = (id: string) => {
-    setSavedBriefs(deleteSavedBrief(id));
+    const next = deleteSavedBrief(id);
+    if (!next) return false;
+    setSavedBriefs(next);
+    return true;
   };
 
   const handleImportSavedBriefs = (entries: SavedBriefEntry[]) => {
     const merged = mergeSavedBriefs(entries);
-    setSavedBriefs(merged.entries);
-    if (!merged.ok && state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok: false });
-    return { ok: merged.ok, addedCount: merged.addedCount };
+    if (merged.ok) setSavedBriefs(merged.entries);
+    return { ok: merged.ok, addedCount: merged.addedCount, updatedCount: merged.updatedCount };
   };
 
-  const handleCloseSavedDrawer = () => {
+  const handleCloseSavedDrawer = useCallback(() => {
     setSavedDrawerOpen(false);
     window.requestAnimationFrame(() => savedBriefsBtnRef.current?.focus());
-  };
+  }, []);
 
   const hasReviewed = Boolean(state.reviewed);
   useEffect(() => {
     if (state.reviewSeq <= 0) return;
     markIntroSeen();
-    setComposerOpen(false);
+    setComposerOpen(isResultStale(state));
     setMobileOriginalOpen(false);
     setReturnBriefFocusId(null);
     setPointingDecision(null);
@@ -728,7 +745,7 @@ function BriefReadyWorkspace({
         <SavedBriefsDrawer
           open={savedDrawerOpen}
           entries={savedBriefs}
-          canSaveCurrent={Boolean(state.reviewed && state.draft)}
+          canSaveCurrent={Boolean(state.reviewed && state.draft && !stale)}
           onSaveCurrent={handleSaveCurrentBrief}
           onLoadEntry={handleLoadSavedBrief}
           onDeleteEntry={handleDeleteSavedBrief}
@@ -863,6 +880,7 @@ function BriefReadyWorkspace({
         ) : state.view !== 'editor' ? (
           <div className="guided-wrap">
             <GuidedReview
+              key={state.reviewSeq}
               view={state.view}
               review={review}
               draft={state.draft}
@@ -889,7 +907,7 @@ function BriefReadyWorkspace({
             />
           </div>
         ) : (
-          <div className="workspace-grid workspace-grid--reviewed">
+          <div key={state.reviewSeq} className="workspace-grid workspace-grid--reviewed">
             <section className="pane-results pane-sheet" aria-label="Review results">
               <div className="draft-sheet-head">
                 <div className="draft-sheet-head__titles">
