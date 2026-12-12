@@ -156,3 +156,29 @@ describe('a damaged record', () => {
     expect(a.changes[0]!.kind).toBe('defers');
   });
 });
+
+describe('older drafts without recorded letters (review of be71375)', () => {
+  function olderDraft(request: string) {
+    const review = analyze(request, { now: NOW });
+    const draft = recordSentQuestions(createDraft(review));
+    const { sentOptions: _gone, ...older } = draft;
+    return { review, draft: older as typeof draft, conv: { request, replies: [] } };
+  }
+
+  it('never reads a letter as an option the interface would have dropped for a ruled-out item', () => {
+    // The interface drops "WordPress" from the platform choices after "No WordPress", so the client saw
+    // A "Whatever you recommend", B "A custom build". Without a record, "B" must not become the preset "WordPress".
+    const { review, draft, conv } = olderDraft('Need a website for my bakery in Udupi. No WordPress please. Launch by 20 Jan, budget 40k.');
+    const n = draft.questions.filter((q) => q.included && q.text.trim()).findIndex((q) => q.decision === 'platform') + 1;
+    expect(n).toBeGreaterThan(0);
+    const a = analyzeReply(conv, review, draft, `${n}B`, { now: NOW });
+    expect(a.changes.some((c) => /wordpress/i.test(c.after.value ?? '') && c.defaultAccept)).toBe(false);
+  });
+
+  it('still reads letters from the presets when nothing was ruled out', () => {
+    const { review, draft, conv } = olderDraft('Need a website for my salon in Mangalore. Budget 30k, launch by 20 Jan.');
+    const n = draft.questions.filter((q) => q.included && q.text.trim()).findIndex((q) => q.decision === 'features') + 1;
+    const a = analyzeReply(conv, review, draft, `${n}A`, { now: NOW });
+    expect(a.changes.some((c) => c.after.value === 'Just a contact form' && c.defaultAccept)).toBe(true);
+  });
+});

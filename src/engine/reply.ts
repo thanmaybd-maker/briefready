@@ -916,13 +916,22 @@ function lettersInOrder(text: string, qs: SentQ[], sent: Record<string, string[]
 }
 
 /** Only lists of text survive: a stored session edited by hand cannot make the reader throw. */
-function optionsForReply(draft: Draft): Record<string, string[]> | undefined {
+function optionsForReply(draft: Draft, review: Review): Record<string, string[]> | undefined {
   const recorded = cleanSentOptions(draft.sentOptions) ?? {};
+  // The interface drops a preset that asks for something the client ruled out ("No WordPress" removes "WordPress" and
+  // re-letters the rest), so for a question whose presets touch an exclusion the letters the client saw are unknown:
+  // read nothing rather than a preset the client never saw (review of be71375).
+  const ruledOut = liveFindings(review)
+    .filter((f) => isConfirmedFinding(f) && (f.isExclusion || f.kind === 'exclusion' || f.decision === 'exclusions'))
+    .map((f) => tokens(f.value));
   // Preserve an explicit empty list, edited/custom choices and the original numbering.
   for (const id of draft.sentQuestionIds ?? []) {
     if (Object.hasOwn(draft.sentOptions ?? {}, id)) continue;
     const q = draft.questions.find(question => question.id === id);
-    if (q && !q.added && !q.edited && !q.customOptions?.length) recorded[id] = presetReplies(q);
+    if (!q || q.added || q.edited || q.customOptions?.length) continue;
+    const presets = presetReplies(q);
+    if (presets.some((o) => ruledOut.some((ex) => overlapCount(tokens(o), ex) > 0))) continue;
+    recorded[id] = presets;
   }
   return Object.keys(recorded).length ? recorded : undefined;
 }
@@ -1009,7 +1018,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   // answer the question themselves. Without picks, `reading` is the reply itself and nothing below changes.
   const pickLines = new Map<number, { picks: Pick[]; pure: boolean }>();
   let reading = blankChatNotices(replyText);
-  const sentOptions = optionsForReply(draft);
+  const sentOptions = optionsForReply(draft, review);
   const inOrder = sentOptions ? lettersInOrder(reading, qs, sentOptions) : null;
   if (inOrder) for (const [start, found] of inOrder) pickLines.set(start, found);
   if (sentOptions && !inOrder) {

@@ -324,3 +324,15 @@ describe('implied conflicts, critic audit C7', () => {
     expect(tensions(run(text), id)).toEqual([]);
   });
 });
+
+describe('self-editing stays quiet when the developer applies the changes (A2-15 regression from be71375)', () => {
+  it('"I will email you ... and you will update it" on a static site raises no alarm', () => {
+    const text = 'Keep it a static site with no CMS and no admin login. If I want to change a price or add an album, I will email you the photos and the text and you will update it within two days.';
+    expect(tensions(run(text), 'self-editing')).toEqual([]);
+  });
+
+  it('an asset handover by email does not hide a real self-editing gap', () => {
+    const text = 'Static site only, no CMS. Our staff must update the prices themselves every morning. I will email you the photos for the gallery.';
+    expect(tensions(run(text), 'self-editing').length).toBe(1);
+  });
+});
