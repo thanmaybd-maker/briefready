@@ -1,0 +1,265 @@
+[
+  {
+    "id": "qa-001",
+    "type": "clean",
+    "text": "Need a 40-second product teaser from the clips in Drive. The folder is view only, with downloads enabled. Please cut it locally and email me the finished MP4.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "view only, with downloads enabled",
+      "cut it locally"
+    ],
+    "expectedDecision": {},
+    "notes": "Downloading the footage and returning the edit by email require no changes to the shared folder."
+  },
+  {
+    "id": "qa-002",
+    "type": "conflict",
+    "text": "Could you build the RSVP page for our gallery opening? We need to collect 85 separate replies this month through our one existing form. It stops taking entries at 50 per month and the gallery won't approve a plan upgrade.",
+    "mustFlagConflict": [
+      [
+        "collect 85 separate replies this month through our one existing form",
+        "stops taking entries at 50 per month"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The form falls 35 replies short. Ask whether the gallery can approve a second collection channel."
+  },
+  {
+    "id": "qa-003",
+    "type": "conflict",
+    "text": "Please rank our shops by the number of customers who bought from them more than once last quarter. All we kept was the shop code, date and total on each receipt. There's nothing linking purchases to a person.",
+    "mustFlagConflict": [
+      [
+        "number of customers who bought from them more than once",
+        "There's nothing linking purchases to a person"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Receipts cannot be grouped by buyer. Ask whether a ranking by transaction count would work."
+  },
+  {
+    "id": "qa-004",
+    "type": "clean",
+    "text": "We've got £600 all in for the brochure. Your £520 design fee works for us and the printer confirmed £80 including delivery. Both figures include tax. Please handle the design and printing.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "£600 all in",
+      "£520 design fee",
+      "£80 including delivery"
+    ],
+    "expectedDecision": {},
+    "notes": "The two tax-inclusive costs add up to the full budget."
+  },
+  {
+    "id": "qa-005",
+    "type": "clean",
+    "text": "Can you get the concert flyer to us by 5 pm Thursday? We need a first proof on Tuesday and the sponsor logos will arrive Wednesday morning. Empty logo boxes are fine for the proof.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "first proof on Tuesday",
+      "sponsor logos will arrive Wednesday morning",
+      "Empty logo boxes are fine for the proof"
+    ],
+    "expectedDecision": {},
+    "notes": "The logos are required only in the Thursday version."
+  },
+  {
+    "id": "qa-006",
+    "type": "conflict",
+    "text": "Please put the new product pages live in our shop yourself. I'll give you a contributor login. Only the store owner can publish pages here and I need to keep ownership on my account.",
+    "mustFlagConflict": [
+      [
+        "put the new product pages live in our shop yourself",
+        "Only the store owner can publish pages here"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "A contributor cannot perform the final step. Ask if the owner can publish the prepared pages."
+  },
+  {
+    "id": "qa-007",
+    "type": "clean",
+    "text": "Could you make a monthly sales chart for each region? We've taken customer addresses out of the file. Each order still has a region code, sale date and net amount.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "taken customer addresses out of the file",
+      "region code, sale date and net amount"
+    ],
+    "expectedDecision": {},
+    "notes": "The region, month and amount can all be read directly from each order."
+  },
+  {
+    "id": "qa-008",
+    "type": "conflict",
+    "text": "The photographer will release our only approved headshots at 3 pm on Friday. Can you send the printer the final programme with those photos by noon that same Friday? We're all on London time.",
+    "mustFlagConflict": [
+      [
+        "release our only approved headshots at 3 pm on Friday",
+        "final programme with those photos by noon that same Friday"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The printer needs the finished file three hours before the photos arrive. Ask if the print cutoff can move."
+  },
+  {
+    "id": "qa-009",
+    "type": "conflict",
+    "text": "We're sticking to your rate of $75 an hour and I have $500 total for filming. I need you recording the full workshop on site from 9 am to 5 pm on Saturday, including the breaks.",
+    "mustFlagConflict": [
+      [
+        "$75 an hour and I have $500 total for filming",
+        "recording the full workshop on site from 9 am to 5 pm"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Eight hours cost $600. Ask whether the filming budget can increase by $100."
+  },
+  {
+    "id": "qa-010",
+    "type": "clean",
+    "text": "Can you refresh my portfolio on the current hosting? It only serves static files. For enquiries, just link the Contact button to my existing booking form on the booking company's site.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "only serves static files",
+      "link the Contact button to my existing booking form"
+    ],
+    "expectedDecision": {},
+    "notes": "A static page can link out to the separately hosted form."
+  },
+  {
+    "id": "qa-011",
+    "type": "clean",
+    "text": "Please group the attendees by how many workshops each person joined. I removed names and emails from the CSV but left a unique attendee number that stays the same across sessions. There's one row per check-in.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "removed names and emails",
+      "unique attendee number that stays the same across sessions"
+    ],
+    "expectedDecision": {},
+    "notes": "The retained attendee number supports grouping across workshops."
+  },
+  {
+    "id": "qa-012",
+    "type": "clean",
+    "text": "Use the illustration in the email mockup for our staff review. It's licensed for internal use only, so swap it for our own photo before the newsletter goes out to subscribers.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "licensed for internal use only",
+      "swap it for our own photo"
+    ],
+    "expectedDecision": {},
+    "notes": "The illustration appears only in the internal draft."
+  },
+  {
+    "id": "qa-013",
+    "type": "conflict",
+    "text": "Can you make a welcome screen for the clinic kiosk? It should pull the latest waiting time from our online check-in system every minute. The kiosk has to stay disconnected from all networks during opening hours, when patients will be using it.",
+    "mustFlagConflict": [
+      [
+        "pull the latest waiting time from our online check-in system every minute",
+        "stay disconnected from all networks during opening hours"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The kiosk cannot fetch live updates during use. Ask whether it can have a connection limited to the check-in service."
+  },
+  {
+    "id": "qa-014",
+    "type": "clean",
+    "text": "Could you prepare the summer sale pages in our CMS? Your editor role lets you save drafts but I'm the only one who can publish. Send me the preview links and I'll take them live.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "I'm the only one who can publish",
+      "I'll take them live"
+    ],
+    "expectedDecision": {},
+    "notes": "The owner handles publication and the editor prepares drafts."
+  },
+  {
+    "id": "qa-015",
+    "type": "conflict",
+    "text": "We'd like the bakery's new jingle as the soundtrack for our paid Instagram ad. We've only got rights to play it inside our shops and the composer won't extend the licence.",
+    "mustFlagConflict": [
+      [
+        "bakery's new jingle as the soundtrack for our paid Instagram ad",
+        "only got rights to play it inside our shops"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The licence excludes the proposed ad placement. Ask whether a different track cleared for advertising is acceptable."
+  },
+  {
+    "id": "qa-016",
+    "type": "conflict",
+    "text": "Can you add address editing to our members' area? If I change my address on a laptop, it should appear automatically when I sign in on my phone. Our privacy brief says every edit must stay entirely inside the browser that made it.",
+    "mustFlagConflict": [
+      [
+        "it should appear automatically when I sign in on my phone",
+        "every edit must stay entirely inside the browser that made it"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Automatic cross-device updates require the edit to leave the original browser. Ask if storing the change in the member account is allowed."
+  },
+  {
+    "id": "qa-017",
+    "type": "clean",
+    "text": "Please make a tablet menu that works without Wi-Fi at the food fair. I'll load the final price list and photos onto the tablet before we leave. Prices will stay fixed all weekend.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "works without Wi-Fi",
+      "load the final price list and photos onto the tablet"
+    ],
+    "expectedDecision": {},
+    "notes": "The preloaded assets cover the whole event."
+  },
+  {
+    "id": "qa-018",
+    "type": "conflict",
+    "text": "Could you email a personalised reminder to everyone who abandoned a checkout last week? The only record we have of those visits is an anonymous daily count from the analytics dashboard.",
+    "mustFlagConflict": [
+      [
+        "email a personalised reminder to everyone who abandoned a checkout last week",
+        "only record we have of those visits is an anonymous daily count"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Daily totals identify no recipients. Ask whether to set up reminders for future checkouts instead."
+  },
+  {
+    "id": "qa-019",
+    "type": "conflict",
+    "text": "Our survey opens at 9 am on Monday. Please base the findings on seven full days of responses after launch. We need the finished report for the board meeting that Friday afternoon, in the same week.",
+    "mustFlagConflict": [
+      [
+        "seven full days of responses after launch",
+        "finished report for the board meeting that Friday afternoon, in the same week"
+      ]
+    ],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "The collection period ends the following Monday. Ask whether the board can use preliminary results on Friday."
+  },
+  {
+    "id": "qa-020",
+    "type": "clean",
+    "text": "Design three social tiles for the café. We can spend $240 on the artwork and your quote of $80 per tile is fine. The $100 ad spend comes from a separate budget.",
+    "mustFlagConflict": [],
+    "mustNotFlag": [
+      "$240 on the artwork",
+      "$80 per tile",
+      "$100 ad spend comes from a separate budget"
+    ],
+    "expectedDecision": {},
+    "notes": "Three tiles exactly fit the artwork allocation. The advertising charge is funded separately."
+  }
+]
