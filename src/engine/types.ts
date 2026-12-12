@@ -319,7 +319,7 @@ export interface Draft {
   sentQuestionIds?: string[];
   /**
    * Round 3: the lettered replies each sent question showed (A, B, C...), exactly as copied, keyed by question id.
-   * A reply such as "1A, 2C" is read against this list. Set by recordSentQuestions when the caller gives the options.
+   * A reply such as "1A, 2C" is read against this list. Set by recordSentQuestions using the supplied choices or built-in presets.
    */
   sentOptions?: Record<string, string[]>;
 }

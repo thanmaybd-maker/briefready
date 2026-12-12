@@ -34,7 +34,7 @@ flowchart LR
 | Client message and options | `src/engine/options.ts`, `src/ui/changes.ts` | Built-in lettered replies chosen by the question's form; `recordSentQuestions` saves the question ids and the exact options sent. |
 | Reply merge | `src/engine/reply.ts`, `reply-read.ts`, `invisible.ts` | Reads a reply into proposed changes; `applyReply` applies only accepted ones and returns new conversation, review and draft (pure, so Undo keeps the old triple). |
 | Exports | `src/engine/export.ts`, `src/utils/specExport.ts` | Brief, checklist and message in Markdown, plain text and AI-prompt form; SPEC.md. |
-| On-device AI | `src/ai/client.ts` → `worker.ts` → `pipeline.ts` → `merge.ts` | Transformers.js with ONNX Runtime Web in a Web Worker. Compact profile (phones, 4 GB or less) loads two models, warm profile three. |
+| On-device AI | `src/ai/client.ts` → `worker.ts` → `pipeline.ts` → `merge.ts` | Transformers.js with ONNX Runtime Web in a Web Worker. Compact profile (phones, 4 GB or less) loads two models, warm profile three. Up to four threads where the page is cross-origin isolated (`src/ai/threads.ts`), otherwise one. |
 | Device check | `src/ai/bench.ts`, `src/ui/DeviceCheckPanel.tsx` | Fixed-workload benchmark; result JSON carries download bytes, load and request times, memory, output hash and build commit. |
 | Cloud gateway | `server/gemini-core.ts`, `server/refine.ts`, `worker/` | Stateless Cloudflare Worker with provider failover; holds every key as an encrypted secret. |
 | Interface | `src/ui/`, `src/styles/` | React 19 and plain CSS; guided Your brief, full editor, reply review, device check. Session state in `sessionStorage`. |
@@ -45,11 +45,13 @@ flowchart LR
 
 **ADR-2: the person applies; the engine proposes.** `applyReply` applies only the change ids the person ticked. Unclear changes default to unticked. A change that touches a hand-edited field follows the person's choice (Keep my wording by default). Applying is pure, so Undo restores the exact earlier state, and a duplicate paste applies nothing.
 
-**ADR-3: a reply answers the message that was sent.** When the person copies the client message, the draft records the question ids in order and the exact lettered options under each (`sentQuestionIds`, `sentOptions`). A reply such as "1A, 2C" is read against that record, never against today's options, so editing a question later cannot change what an old reply meant. Without a record, letters are not guessed. Each built-in option has a meaning (answer, needed at launch, later, not needed, pending, delegate, unsure, no fixed date or amount, alternatives) that decides the change it makes.
+**ADR-3: a reply answers the message that was sent.** When the person copies the client message, the draft records the question ids in order and the exact lettered options under each (`sentQuestionIds`, `sentOptions`). A reply such as "1A, 2C" is read against that record, never against today's options, so editing a question later cannot change what an old reply meant. A draft recorded by the engine without the interface's options keeps the built-in options plus any custom ones. A draft saved before records existed falls back to the built-in options only for questions that were neither added nor edited, and never for a question whose options touch something the client ruled out, because the interface drops such an option and re-letters the rest; there, letters are not guessed. Each built-in option has a meaning (answer, needed at launch, later, not needed, pending, delegate, unsure, no fixed date or amount, alternatives) that decides the change it makes.
 
 **ADR-4: launch and later are a property of items, not a second review.** Readiness still counts 12 launch decisions. Checklist items and brief values carry a phase; exports split them; a person's move is kept across re-checks and reloads.
 
 **ADR-5: AI can add and warn, never confirm.** On-device and cloud findings keep their source quotes and stay Unclear or Suggested until a person chooses them. Implied conflicts from rules or NLI are always Unclear tensions. A cloud quote that does not match the request exactly is rejected on the server and again in the browser.
+
+**ADR-7: more speed on phones from serving, not from new models.** ONNX Runtime Web can only run on several threads when the page is cross-origin isolated (COOP `same-origin`, COEP `require-corp`). The Round 3 preview and the local dev and preview servers send those headers; GitHub Pages cannot, so the Round 2 site ran every model on one thread. The models, weights and answers are unchanged (same output hash), and every browser test runs under the headers. The Device check's Round 2 settings run on one thread so a phone compares both on the same build.
 
 **ADR-6: evidence names its build.** `vite.config.ts` stamps the commit into the bundle (`-dirty` when tracked files had uncommitted changes). The Device check puts it in its result, so a phone measurement can be traced to the exact build.
 
@@ -63,7 +65,7 @@ flowchart LR
 ## Deployment
 
 - `main` builds to GitHub Pages through `.github/workflows/deploy.yml` (the Round 2 release).
-- The Round 3 build (`finals`) is on Cloudflare Pages (`briefready-finals.pages.dev`) through `scripts/deploy-pages-preview.mjs`. Pages caps one file at 25 MiB and the ONNX Runtime WebAssembly file is 26.9 MB, so the script serves that one file through a small `_worker.js` from the identical file on GitHub Pages; the script stops if the build's runtime file is not that exact file.
+- The Round 3 build (`finals`) is on Cloudflare Pages (`briefready-finals.pages.dev`) through `scripts/deploy-pages-preview.mjs`. Its `_worker.js` adds the cross-origin isolation headers to every response (ADR-7); `BRIEFREADY_PAGES_BRANCH` deploys a trial to another branch alias. Pages caps one file at 25 MiB and the ONNX Runtime WebAssembly file is 26.9 MB, so the script serves that one file through a small `_worker.js` from the identical file on GitHub Pages; the script stops if the build's runtime file is not that exact file.
 
 ## Performance
 

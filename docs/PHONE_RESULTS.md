@@ -16,9 +16,9 @@ The Round 2 promise: measure speed, download size and memory of the on-device AI
 
 Each result is saved as `gates/finals/phones/<phone-model>-<round2|round3>-<cold|warm>.json` (or sent to Claude to name and commit). `scripts/phone-ram.ps1` can also read Chrome's memory over USB (`adb shell dumpsys meminfo com.android.chrome`).
 
-What each result contains: settings profile, model profile (`warm` or `compact`), download size, cold and warm load per model, per-request inference times, JS heap when the browser exposes it, device memory bucket and Chrome version, an output hash, and the build commit. The same output hash as a laptop on the same profile means the phone produced the same answers.
+What each result contains: settings profile, model profile (`warm` or `compact`), threads, whether the page was cross-origin isolated, download size, cold and warm load per model, per-request inference times, JS heap when the browser exposes it, device memory bucket and Chrome version, an output hash, and the build commit. The same output hash as a laptop on the same profile means the phone produced the same answers.
 
-Round 2 and Round 3 settings currently choose the model profile the same way (`src/ai/bench.ts`), so any difference between the two rows of one phone comes from the pipeline, not from a smaller download. If Round 3 is not faster on a phone, the table says so.
+Both settings load the same models, so the download is the same. They differ in threads: Round 2 settings run the models on one thread, as the Round 2 site on GitHub Pages had to (it cannot send the cross-origin isolation headers that several threads need); Round 3 settings use up to four threads, because since 12 Dec the Round 3 site sends those headers. Each result records its `threads` and `device.crossOriginIsolated`. If Round 3 is not faster on a phone, the table says so.
 
 ## Devices
 
@@ -30,12 +30,12 @@ Round 2 and Round 3 settings currently choose the model profile the same way (`s
 
 ## Results
 
-| Phone | Settings | Model profile | Download (MB) | Cold load (s) | Warm load (s) | Request median (ms) | Memory (MB) | Output hash | Same as laptop |
-|---|---|---|---:|---:|---:|---:|---:|---|---|
-| Budget | Round 2 | | | | | | | | |
-| Budget | Round 3 | | | | | | | | |
-| Mid-range | Round 2 | | | | | | | | |
-| Mid-range | Round 3 | | | | | | | | |
+| Phone | Settings | Model profile | Threads | Download (MB) | Cold load (s) | Warm load (s) | Request median (ms) | Memory (MB) | Output hash | Same as laptop |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|---|
+| Budget | Round 2 | | | | | | | | | |
+| Budget | Round 3 | | | | | | | | | |
+| Mid-range | Round 2 | | | | | | | | | |
+| Mid-range | Round 3 | | | | | | | | | |
 
 ## What changed and what is still slow
 

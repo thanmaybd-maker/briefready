@@ -5,8 +5,8 @@ import { BENCH_REQUESTS, BenchUnavailableError, benchSummary, runBenchmark, type
 import type { LocalReadiness, NeuralProgressEvent } from '../types';
 
 const RESULT: BenchResult = {
-  harness: 'r3-device-check-1', build: 'test', settings: 'round3', profile: 'compact',
-  device: { userAgent: 'test', deviceMemoryGb: 4, cores: 8, webgpu: false, online: true },
+  harness: 'r3-device-check-1', build: 'test', settings: 'round3', profile: 'compact', threads: 1,
+  device: { userAgent: 'test', deviceMemoryGb: 4, cores: 8, webgpu: false, online: true, crossOriginIsolated: false },
   download: { modelBytes: 115_800_000, runtimeBytes: 26_860_000, cachedModelBytes: 115_800_000, fromCache: false },
   timings: { coldLoadMs: 14_190, perModelLoadMs: { minilm: 2_000, deberta: 9_000 }, requestMs: [400, 410, 420] },
   memory: { jsHeapUsedMb: 212.4, jsHeapLimitMb: 4096 },
@@ -43,11 +43,12 @@ function deps(over: Partial<BenchDeps> & { cache?: number[]; client?: BenchClien
     build: 'test',
     available: () => true,
     profileFor: () => 'compact',
+    threadsFor: () => 1,
     createClient: () => over.client ?? fakeClient(),
     analyze: (text) => analyze(text, { now: NOW }),
     now: () => (t += 500),
     clearModelCache: vi.fn(async () => {}),
-    cacheBytes: async () => (sizes.length > 1 ? sizes.shift()! : sizes[0] ?? null),
+    cacheBytes: async () => ({ models: sizes.length > 1 ? sizes.shift()! : sizes[0] ?? null, runtime: 0 }),
     device: () => ({ userAgent: 'test', cores: 8, webgpu: false, online: true }),
     heap: () => ({ jsHeapUsedMb: 100 }),
     sha256: async (text) => `h${text.length}`,
@@ -56,6 +57,50 @@ function deps(over: Partial<BenchDeps> & { cache?: number[]; client?: BenchClien
 }
 
 describe('device check', () => {
+  it('overlaps model loading only on the Round 3 compact path, even with one thread', async () => {
+    const createClient = vi.fn(() => fakeClient());
+    const d = deps({ createClient });
+    await runBenchmark('round2', {}, d);
+    await runBenchmark('round3', {}, d);
+    await runBenchmark('round3', {}, { ...d, profileFor: () => 'warm' });
+    expect(createClient.mock.calls).toEqual([
+      ['compact', 1, false],
+      ['compact', 1, true],
+      ['warm', 1, false],
+    ]);
+  });
+
+  it('counts only live model files when old cache generations still contribute to storage usage', async () => {
+    const { browserBenchDeps } = await import('../bench');
+    const match = async (key: string) => key === 'router'
+      ? new Response(new Uint8Array(120))
+      : new Response(null, { headers: { 'content-length': '250' } });
+    vi.stubGlobal('caches', { has: async () => true, open: async () => ({ keys: async () => ['router', 'nli'], match }) });
+    vi.stubGlobal('navigator', { storage: { estimate: async () => ({ usage: 9000, usageDetails: { caches: 7000 } }) } });
+    try {
+      expect(await browserBenchDeps().cacheBytes()).toEqual({ models: 370, runtime: 0 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('separates the WASM runtime and loader from model bytes across cold and warm runs', async () => {
+    const { browserBenchDeps } = await import('../bench');
+    const files = ['model.onnx', 'ort-wasm-simd.wasm', 'ort-wasm-simd.mjs'].map(name => new Request('https://local.test/' + name));
+    const cache = { keys: async () => files, match: async () => new Response(new Uint8Array(100)) };
+    const has = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    vi.stubGlobal('caches', { has, open: async () => cache });
+    try {
+      const d = deps({ cacheBytes: browserBenchDeps().cacheBytes });
+      const cold = await runBenchmark('round3', {}, d);
+      expect(cold.download).toEqual({ modelBytes: 100, runtimeBytes: 200, cachedModelBytes: 100, fromCache: false });
+      const warm = await runBenchmark('round3', {}, d);
+      expect(warm.download).toEqual({ modelBytes: 0, runtimeBytes: 0, cachedModelBytes: 100, fromCache: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('a cold run measures the download from cache growth, load time, per-model times and three requests', async () => {
     const d = deps();
     const steps: string[] = [];
@@ -80,7 +125,7 @@ describe('device check', () => {
     expect(r.settings).toBe('round2');
   });
   it('falls back to download progress when the browser hides cached file sizes', async () => {
-    const r = await runBenchmark('round3', {}, deps({ client: fakeClient({ progressBytes: 23_000_000 }), cacheBytes: async () => null }));
+    const r = await runBenchmark('round3', {}, deps({ client: fakeClient({ progressBytes: 23_000_000 }), cacheBytes: async () => ({ models: null, runtime: 0 }) }));
     expect(r.download.modelBytes).toBe(23_000_000);
     expect(r.download.fromCache).toBe(false);
   });

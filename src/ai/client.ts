@@ -53,9 +53,18 @@ export class NeuralAiClient {
   public lastReadiness: LocalReadiness | null = null;
   private progressListeners = new Set<(ev: NeuralProgressEvent) => void>();
   public readonly memoryProfile: NeuralMemoryProfile;
+  /** Cap on ONNX Runtime threads for this client's worker; unset means what the page allows. */
+  private readonly threads: number | undefined;
+  private readonly parallelLoad: boolean;
 
-  constructor(memoryProfile: NeuralMemoryProfile = detectMemoryProfile()) {
+  constructor(memoryProfile: NeuralMemoryProfile = detectMemoryProfile(), options: { threads?: number; parallelLoad?: boolean } = {}) {
     this.memoryProfile = memoryProfile;
+    this.threads = options.threads;
+    this.parallelLoad = options.parallelLoad ?? (memoryProfile === 'compact');
+  }
+
+  private threadOpt(): { threads?: number } {
+    return this.threads ? { threads: this.threads } : {};
   }
 
   onProgress(listener: (ev: NeuralProgressEvent) => void): () => void {
@@ -152,7 +161,7 @@ export class NeuralAiClient {
     if (!canary && this.warmupPromise) return this.warmupPromise;
     const promise = new Promise<LocalReadiness | null>((resolve, reject) => {
       this.warmQueue.push({ resolve, reject });
-      this.post({ type: 'warmup', memoryProfile: this.memoryProfile, ...(canary ? { canary } : {}) });
+      this.post({ type: 'warmup', memoryProfile: this.memoryProfile, parallelLoad: this.parallelLoad, ...this.threadOpt(), ...(canary ? { canary } : {}) });
     });
     if (canary) {
       this.selfTestPromise = promise;
@@ -191,7 +200,7 @@ export class NeuralAiClient {
     this.latestRequestId = requestId;
     return new Promise<NeuralEnhanceResponse>((resolve, reject) => {
       this.pending.set(requestId, { resolve, reject });
-      this.post({ type: 'enhance', requestId, review: stage0Review, memoryProfile: this.memoryProfile });
+      this.post({ type: 'enhance', requestId, review: stage0Review, memoryProfile: this.memoryProfile, ...this.threadOpt() });
     });
   }
 
@@ -200,7 +209,7 @@ export class NeuralAiClient {
     const requestId = this.nextRequestId++;
     return new Promise<LocalDecideResult>((resolve, reject) => {
       this.pendingDecide.set(requestId, { resolve, reject });
-      this.post({ type: 'decide', requestId, review, questions, excluded, memoryProfile: this.memoryProfile });
+      this.post({ type: 'decide', requestId, review, questions, excluded, memoryProfile: this.memoryProfile, ...this.threadOpt() });
     });
   }
 

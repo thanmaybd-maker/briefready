@@ -59,6 +59,16 @@ const cspInBuild = (csp: string): Plugin => ({
     ),
 });
 
+/**
+ * Cross-origin isolation, so ONNX Runtime Web can run the on-device models on several threads (src/ai/threads.ts).
+ * The Cloudflare Pages preview sends the same headers (scripts/deploy-pages-preview.mjs); GitHub Pages cannot send
+ * headers, so the build it serves runs the models on one thread.
+ */
+export const ISOLATION_HEADERS = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+} as const;
+
 export default defineConfig(({ mode }) => ({
   base: './',
   define: { __BRIEFREADY_COMMIT__: JSON.stringify(buildCommit()) },
@@ -67,8 +77,8 @@ export default defineConfig(({ mode }) => ({
     cspInBuild(buildCsp(refineOrigin(loadEnv(mode, process.cwd(), 'VITE_').VITE_REFINE_URL))),
     refinePlugin(process.env.BRIEFREADY_DISABLE_CLOUD === '1' ? {} : loadEnv(mode, process.cwd(), 'GEMINI_')),
   ],
-  server: { host: '127.0.0.1' },
-  preview: { host: '127.0.0.1' },
+  server: { host: '127.0.0.1', headers: ISOLATION_HEADERS },
+  preview: { host: '127.0.0.1', headers: ISOLATION_HEADERS },
   worker: {
     format: 'es',
   },

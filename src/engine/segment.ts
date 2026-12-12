@@ -96,6 +96,8 @@ const SPEAKER_RE =
 const INLINE_SPEAKER_RE =
   /^((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?[A-Z][\w'’.-]*(?: [A-Z][\w'’.-]*){0,2}(?:[ \t]+\([^()\n:]{1,40}\))?))[ \t]*:[ \t]+(?=\S)/;
 
+const PHASE_HEADING_RE = /^(?:phase|version|stage|release)[-–](?:\d+|one|two|three|ii|iii)$/i;
+
 const INLINE_SENTENCE_BOUNDARY_RE = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?।。！？]+[ \t]+/gi;
 
 const FIELD_LABEL_PREFIX_RE = /^(?:[*_]{0,2})([A-Za-z][A-Za-z0-9 /\-'.]{0,28}?)(?:[*_]{0,2})\s*:(?:\s+|$)/;
@@ -115,7 +117,7 @@ export function detectFieldLabel(cleanText: string): string | undefined {
 
 const SENTENCE_SEP = /\.{3}|…|(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?।。！？]+(?=\s|$)|\n+/gi;
 const CLAUSE_SEP =
-  /;|\bbut\b(?<!\b(?:anything|everything|all|nothing)\s{1,3}but)|\bhowever\b|\balthough\b|\bthough\b|\bwhereas\b|—|(?<=\s)–(?=\s)|(?=\brather than\b|\binstead of\b)|,\s+(?=(?:just|only|instead|rather|include|add|build|make|create|design|use)\b)|,\s+(?=no\s+(?!(?:later|more|less|matter|one|rush|hurry|worries|problem|doubt|wait|need)\b)[a-z][\w-]*(?:\s+[a-z][\w-]*)?\s*(?:[,.;!)]|$))|(?:,|\band\b)\s+(?=(?:we|i|you|they|he|she|the client)\b)(?!(?:we|i)\s+(?:think|guess|suppose|believe)\s*,)/gi;
+  /;|\bbut\b(?<!\b(?:anything|everything|all|nothing)\s{1,3}but)|\bhowever\b|\balthough\b|\bthough\b|\bwhereas\b|\blekin\b|\bmagar\b|\bkintu\b|\bparantu\b|,\s+(?=par\s)|—|(?<=\s)–(?=\s)|(?=\brather than\b|\binstead of\b)|,\s+(?=(?:just|only|instead|rather|include|add|build|make|create|design|use)\b)|,\s+(?=no\s+(?!(?:later|more|less|matter|one|rush|hurry|worries|problem|doubt|wait|need)\b)[a-z][\w-]*(?:\s+[a-z][\w-]*)?\s*(?:[,.;!)]|$))|(?:,|\band\b)\s+(?=(?:we|i|you|they|he|she|the client)\b)(?!(?:we|i)\s+(?:think|guess|suppose|believe)\s*,)/gi;
 const PHASE_LEAD_RE =
   /^(?:for\s+(?:this|the|our)\s+(?:release|version|phase|stage|round|sprint|launch|mvp|v1|first\s+(?:version|release|phase))|in\s+(?:this\s+(?:release|version|phase|stage)|v1|version\s*1|phase\s*(?:1|one|i)|the\s+first\s+(?:version|release|phase))|at\s+launch|for\s+(?:now|v1|phase\s*1|launch)|on\s+launch|this\s+(?:release|version|time|phase))$/i;
 const PHRASE_SEP = /,|\band\b|&|\bplus\b|\bwith\b|\balso\b|\bas well as\b|\bor\b|\/|—|–|:|\(|\)/gi;
@@ -164,6 +166,7 @@ function findSpeakers(text: string): SpeakerMatch[] {
       const isChatRoleSpeaker = /^(?:client|customer|founder|owner|manager|designer|developer|lead)$/i.test(name) && restWords >= 4;
       const hasTimestamp = /\d{1,2}:\d{2}/.test(fullLead);
       const isLabel =
+        PHASE_HEADING_RE.test(name) ||
         (!isChatRoleSpeaker && (FIELD_LABELS.has(first) || FIELD_LABELS.has(name.toLowerCase()) || MULTIWORD_FIELD_LABELS.has(name.toLowerCase()))) ||
         /^(?:not |out of |no )/i.test(name) ||
         /[*_`]/.test(fullLead) ||
@@ -192,6 +195,7 @@ function findSpeakers(text: string): SpeakerMatch[] {
       const isChatRoleSpeaker = /^(?:client|customer|founder|owner|manager|designer|developer|lead)$/i.test(name) && restWords >= 4;
       const isAllCapsAcronym = /^[A-Z]{2,5}$/.test(cleaned);
       const isLabel =
+        PHASE_HEADING_RE.test(name) ||
         (!isChatRoleSpeaker && (FIELD_LABELS.has(first) || FIELD_LABELS.has(name.toLowerCase()) || MULTIWORD_FIELD_LABELS.has(name.toLowerCase()))) ||
         NON_SPEAKER_LEAD.has(first) ||
         isAllCapsAcronym ||

@@ -131,7 +131,7 @@ export interface Fragment extends Range {
   text: string;
 }
 
-const CLAUSE_START_RE = /^(?:and\s+)?(?:maybe|perhaps|probably|possibly|but|so|because|since|as|first|then|also|we|i|it|they|that|which|this|the|our|my|let\s+me|not|no|only|just|if|once|after|before|until|for\s+now|till|later|please|can|will|would|should|still|otherwise)\b/i;
+const CLAUSE_START_RE = /^(?:and\s+)?(?:maybe|perhaps|probably|possibly|but|so|because|since|as|first|then|also|we|i|it|they|that|which|this|the|our|my|let\s+me|not|no|only|just|if|once|after|before|until|for\s+now|till|later|please|can|will|would|should|still|otherwise|skip|drop|remove|exclude|cancel|scrap|forget|leave\s+out|hata(?:o|\s+do)?|nikal(?:o|\s+do)?|(?:also\s+)?(?:add|include)\s+(?:a|an|the|some|more|another|online|our))\b/i;
 
 /**
  * Splits the client's words into sentences, then clauses: at full stops, semicolons, "but", a comma before a

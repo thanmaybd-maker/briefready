@@ -2,9 +2,11 @@
 // every relative Markdown link, and every `npm run <script>`. Run: node scripts/check-docs.mjs
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, dirname, join, normalize } from 'node:path';
+// git ls-files and the docs use forward slashes on every platform, so all path work uses posix rules
+// (node:path's default emits backslashes on Windows and made every lookup miss there).
+import { posix } from 'node:path';
 
-const root = process.cwd();
+const { basename, dirname, join, normalize } = posix;
 // Tracked files plus new files not yet committed (ignored files such as coordination/ are left out:
 // a fresh clone does not have them).
 const tracked = execSync('git ls-files --cached --others --exclude-standard', { encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -56,7 +58,7 @@ for (const doc of docs) {
         if (!scripts[m[1]]) problems.push(`${where}  npm script not found: ${m[1]}`);
       }
       for (const raw of span.split(/\s+/)) {
-        const token = raw.replace(/^[('"]+|[),;:'".]+$/g, '').replace(/#.*$/, '').replace(/:\d+(-\d+)?$/, '');
+        const token = raw.replaceAll('\\', '/').replace(/^[('"]+|[),;:'".]+$/g, '').replace(/#.*$/, '').replace(/:\d+(-\d+)?$/, '');
         if (!token || /^(https?:|mailto:)/.test(token) || /[<>*{}$=@]/.test(token)) continue;
         if (token.startsWith('-') || token.startsWith('/') || token.includes('://')) continue;
         if (/^\.[a-z0-9]+$/i.test(token) || /^[\d/.,%]+$/.test(token) || OUTPUT_NAMES.has(token)) continue;
@@ -76,7 +78,7 @@ for (const doc of docs) {
     }
     if (fenced) return;
     for (const m of line.matchAll(/\]\(([^)\s]+)\)/g)) {
-      const target = m[1].replace(/#.*$/, '');
+      const target = m[1].replaceAll('\\', '/').replace(/#.*$/, '');
       if (!target || /^(https?:|mailto:)/.test(target)) continue;
       checked++;
       if (!known(target, doc)) problems.push(`${where}  link target not found: ${m[1]}`);

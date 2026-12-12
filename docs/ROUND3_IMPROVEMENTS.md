@@ -44,6 +44,16 @@ Measured (`gates/finals/R_RESULTS.md`, `gates/finals/GEMINI_RESULTS.md`):
 
 Round 2 had no reply merge, so its column is zero by construction. After the first runs, the misses were fixed as patterns; on the same cross-model sets (no longer unseen) the merge now gets 15 of 20 and 14 of 21, with 1 of 17 and 0 of 17 mistaken confirmations. Only the first-run numbers are a claim about new replies.
 
+### Added inside the window (12 Dec)
+
+- An example client reply, built from the questions that were actually sent; every line is checked against the real reply engine before it is offered, and the review screen keeps a banner saying it is not from the client (`802aca7` Claude; `a0ce0c7`, `ceb64da` Antigravity).
+- A numbered line binds to the question its number points at only when it answers that question. "1. Online payments" under "Who will write the text?" and "2. Sab theek hai, go ahead" are shown as Unclear and leave the question open; "3. Actually add a blog too, and skip UPI" becomes two scope changes; asking for something the request ruled out ("No blog", then "add a blog") is shown as a change of that decision (`be3d35c`, critic audit C6).
+- WhatsApp export notices in a reply ("This message was deleted", missed calls, edited markers) change nothing (`26e6052`, C2).
+- After a merge the remaining question cards can be reopened, and Brief readiness stays below 100% while questions are open (`1603df3`, `bf90854` Antigravity).
+- Checks after these changes: merge fuzz, 10,000 merges with seed 7, 0 invariant faults; the cross-model set G2 (no longer unseen) went from 14 to 15 of 21 with 0 mistaken confirmations; G1 stayed at 15 of 20.
+- A fresh blind reply set, R3 (16 cases), was written inside the window by a code-blind agent and scored once per build before anything was changed for it: 29 of 44 resolved at the start of the window (`0025756`), 27 of 44 after the stricter numbered-line reading (`65f0f9b`, `8f6032a`), with 1 of 14 wrongly confirmed throughout. One general fix for misnumbered answers then brought it back to 29 of 44 (`7698888`, no longer unseen). Details: `gates/finals/sets/extra/README.md`.
+- Letters, "yes to all" and whole-message acknowledgements (`bb36529`, `65f0f9b` Claude; `6927da9` Codex); choices survive a re-check and an "Online payments" pick keeps its payment evidence (`be71375`, `ed5cdfc` Codex).
+
 ## Improvement 2: launch scope vs later phases
 
 Round 2 form: "Split "launch" from "phase 2" across the brief, checklist and exports, measured on 30 fresh labelled requests against the Round 2 baseline. For the user: a clear launch scope and no surprise extras."
@@ -70,6 +80,15 @@ Measured on a fresh set of 30 labelled requests (15 development, 15 held out, se
 | Grounding failures | 0 | 0 |
 
 One more trap phrase was shown as launch than in Round 2 (3 against 2); it is published as measured. On the two cross-model sets (first run) unsupported launch confirmations went from 4 to 1 and from 4 to 3, and later items listed under Later from 0 of 16 to 9 of 16 and from 0 of 14 to 5 of 14.
+
+### Added inside the window (12 Dec)
+
+- "We never want a blog, not even in phase 2" is an exclusion, never a later item; "Hindi version" and "site in Kannada too" are language requests; "Phase 2 (after Diwali):" lists are read (`678a79f`, critic audit C4).
+- "Go live by 1 Feb" is the deadline and never a feature, and a chat timestamp on the next line no longer changes the date (`26e6052`, C3).
+- Items move between Launch and Later straight from the Brief, and a "Moves to later" card shows only the item that moves (`39aa240`, `f93ee24` Antigravity).
+- A fresh blind launch/later set, L3 (16 cases), was written inside the window by a code-blind agent and scored once per build before anything was changed for it (`9730f4b`): the Round 2 submission missed 21 of 46 launch items and found 0 of 25 later items; the start of the window missed 10, found 20, with 7 unsupported launch confirmations; `0c4c7ee` missed 9, found 21, with 4 (`gates/finals/sets/extra/README.md`).
+- Fixes from reading its failures and the spent Gemini sets, each a pattern with its own test in new wording (`71ab079`, `89b1160`): "Version 1:" and Hinglish "chahiye" lists, the last item after "and", bracketed and mid-list phase words, volume and funding triggers ("only after we cross 100 orders", "Once we get funding"), "Later" inside a business name, a "- Phase 2:" bullet that coloured the bullets after it, "Right now launch needs X", and a client handoff that also confirmed a feature. After them (no longer unseen, so not an accuracy claim) L3 misses 0 of 46 launch items and finds 25 of 25 later ones; the spent Gemini sets went from 9 to 14 of 16 (g1-L) and 5 to 12 of 14 (g2-L) later items found, with no floor broken.
+- The development half (dev set L, open for tuning) went from 7 to 3 of 50 launch items missed and from 1 to 0 later items shown as launch ("MVP =" lists, "No:" label lines, "X with Y can be considered in phase 2"; `cdaf439`).
 
 ## Improvement 3: sharper on-device AI, proven on real phones
 
@@ -102,11 +121,20 @@ Not met yet, stated plainly:
 - **Real phones.** The Device check is built and deployed on the exact final build, and it records the build commit in its result. The budget-phone and mid-range-phone runs are being done now; their raw results go into `docs/PHONE_RESULTS.md` as measured, including if Round 3 is not faster.
 - **Final blind score.** The held-out half of set A is sealed and will be scored once on the frozen final build; the first-run numbers will be published unchanged in `gates/finals/A_RESULTS.md`.
 
+### Added inside the window (12 Dec)
+
+- On the compact profile the two resident models now load together; on a laptop Chromium with local model files, compact startup averaged 2.93 s with Round 3 settings against 4.03 s with Round 2 settings, with identical output (`5a972fc` Codex). Phones are still to be measured (Thanmay, after the next deploy).
+- The site is served cross-origin isolated, so the on-device models run on up to 4 threads where the Round 2 site had one; the Device check's Round 2 settings keep one thread, so the two can be compared on the same phone, and every result records the thread count (`a78246b`).
+- The Device check saves its result as a JSON file, and its model-cache size no longer reads as zero when a browser hides file sizes (`12f0d5a` Antigravity; `fff5ef8`, C11).
+- Two implied conflicts that were missed now fire: "a static HTML site with zero admin panel or CMS" against "staff log in and update gold rates themselves", and "patients see past visits without signing up" in one sentence; clinic records (visits, prescriptions, reports) count as personal data (`a887526`, C7). Implied conflicts are shown on the Brief with both quotes (`1311d04` Antigravity).
+- The preview deploy refuses a build whose ONNX runtime is not the one it serves, and never caches a failed fetch of it (`64c00e1`, `8db1c0e`, C9).
+
 ## Other work after Round 2
 
 - Client handoff: open the brief in ChatGPT, Claude, Gemini or Grok, download SPEC.md, send questions by WhatsApp or email, print a scope sign-off sheet, see the scope history, recover the request after an error, and share text into the app from a phone (PWA share target).
 - Judge pass on 11 Dec: lettered replies ("1A, 2C") now merge; built-in replies fit each question (the blog question offered "Just a contact form" before); typed answers close to an option are read as meant; the message preview is reachable by keyboard; the Device check names its build.
 - Accessibility: 0 axe violations and 0 console errors on every main screen tested, desktop and mobile (see `docs/TESTING.md`).
+- Inside the window, 12 Dec: Hinglish requests are read more safely. "Koi login ya account nahi hona chahiye" rules login out (it was read as a request for login); "Mere cousin ne bola chatbot lagwa lo, dekh lenge baad mein" is someone else's idea that the client has not decided, never a confirmed chatbot; "abhi fix nahi" leaves a budget open (`a887526`, critic audit C5). A Saved briefs drawer with JSON backup and WhatsApp `.txt` import were added (`d1ea1ef`, `232e9b2` Antigravity).
 
 ## Timeline
 

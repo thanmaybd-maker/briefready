@@ -14,6 +14,7 @@ import extraL2 from '../../../gates/finals/sets/extra/set-L2.json';
 import unseen1 from '../../../gates/engine-repair/unseen-set-1.json';
 import unseen2 from '../../../gates/engine-repair/unseen-set-2.json';
 import { analyze } from '../analyze';
+import { blankChatNotices } from '../chat-notices';
 import { createDraft, editField, recordSentQuestions } from '../draft';
 import { analyzeReply, applyReply, docTexts, replyDocId, sentQuestionIds } from '../reply';
 import { verifyGrounding } from '../build';
@@ -75,6 +76,8 @@ const HOSTILE = [
   '“go with 20 December”', '‘skip the blog’', 'x'.repeat(600), 'budget '.repeat(40), '1. 2. 3.', '0. nothing', '99. 40k', '-1. 40k',
   '(2) 40k', 'Q2: 40k', 'Ans 2 - 40k', '>> earlier message quoted', '> need it live by 20 January', '-- \nThanks, Meera',
   'Sent from my iPhone', 'On Tue, 10 Dec 2026 at 9:41 pm, you wrote:', '{"budget": "40k"}', 'NULL', 'undefined', '\\n\\n',
+  '12/12/26, 9:41 pm - Messages and calls are end-to-end encrypted. No one outside of this chat, not even WhatsApp, can read or listen to them.',
+  '12/12/26, 9:50 pm - Asha: <Media omitted>', '[12/12/26, 9:51:02 PM] Asha: \u200eimage omitted',
 ];
 
 const NUMBERING = [(k: number) => `${k}. `, (k: number) => `${k}) `, (k: number) => `Q${k} `, (k: number) => `#${k} `, (k: number) => `(${k}) `, (k: number) => `${k} - `, (k: number) => `${k}.`];
@@ -158,14 +161,16 @@ export function runSequence(seed: number, limit = 3): { merges: number; faults: 
     const ids = analysis.changes.map((c) => c.id);
     if (new Set(ids).size !== ids.length) fail('unique-ids', ids.join(','));
     const doc = replyDocId(analysis.replyIndex);
-    // Shown, never dropped: every line with a letter or digit is quoted by a change or listed as unmatched.
+    // Shown, never dropped: every line with a letter or digit is quoted by a change or listed as unmatched. The only
+    // exception is a WhatsApp export notice (encryption banner, deleted or media placeholder): the client never wrote it.
     if (analysis.duplicateOf === undefined) {
+      const clientText = blankChatNotices(reply);
       const shown = [...analysis.changes.flatMap((c) => c.quotes), ...analysis.unmatched];
       for (const u of analysis.unmatched) {
         if (u.doc !== doc || reply.slice(u.start, u.end) !== u.text) fail('unmatched-exact', JSON.stringify(u));
       }
       for (const ln of lineRanges(reply)) {
-        if (!/[\p{L}\p{N}]/u.test(reply.slice(ln.start, ln.end))) continue;
+        if (!/[\p{L}\p{N}]/u.test(clientText.slice(ln.start, ln.end))) continue;
         if (!shown.some((q) => q.start < ln.end && q.end > ln.start)) fail('clause-covered', JSON.stringify(reply.slice(ln.start, ln.end)));
       }
       const sent = new Set(sentQuestionIds(draft));

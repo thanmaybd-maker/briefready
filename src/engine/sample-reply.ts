@@ -6,8 +6,9 @@
  * or not at all" question it picks "Later, after launch" so the example also shows a move to a later phase. It
  * answers at most three questions, so the person also sees questions that stay open.
  */
-import { PHASE_REPLIES, presetReplies, sameReply } from './options';
+import { isWhichOneQuestion, PHASE_REPLIES, presetReplies, quotedAlternatives, sameReply } from './options';
 import { analyzeReply, sentQuestionIds } from './reply';
+import { findDates } from './reply-read';
 import type { ChangeKind, Conversation, Draft, DraftQuestion, Review } from './types';
 
 export interface SampleReplyOptions {
@@ -33,6 +34,8 @@ function isPhaseQuestion(options: string[]): boolean {
 }
 
 function typedAnswer(q: DraftQuestion, now: Date): string | null {
+  // "Which date is the real deadline?": the client already named the dates; the example picks one of theirs (C8).
+  if (isWhichOneQuestion(q.text)) return null;
   if (q.decision === 'deadline') {
     const d = new Date(now.getTime() + DATE_OFFSET_DAYS * 86_400_000);
     return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
@@ -41,8 +44,22 @@ function typedAnswer(q: DraftQuestion, now: Date): string | null {
   return null;
 }
 
-/** Lines to try for one question, best first: a typed answer where one fits, then the options as letter picks. */
+/**
+ * Lines to try for one question, best first: a typed answer where one fits, then the options. A letter means the option
+ * the client saw, so letters are used only when the sent message was recorded with its options; otherwise the option's
+ * own words are typed ("2. Later, after launch"), which the reply reader understands without a record (C1).
+ */
 function candidates(draft: Draft, q: DraftQuestion, n: number, now: Date): string[] {
+  if (q.decision === 'deadline') {
+    // A rewritten question may have different letter choices, or no recorded letters at all.
+    const dates = quotedAlternatives(q.text).filter(text => findDates(text, now).some(date => date.certainDay && !date.isRange));
+    if (dates.length >= 2) {
+      return dates.map(date => {
+        const i = draft.sentOptions?.[q.id]?.findIndex(option => sameReply(option, date)) ?? -1;
+        return i >= 0 && i < LETTERS.length ? `${n}${LETTERS[i]}` : `${n}. ${date}`;
+      });
+    }
+  }
   const out: string[] = [];
   const typed = typedAnswer(q, now);
   if (typed) out.push(`${n}. ${typed}`);
@@ -52,7 +69,8 @@ function candidates(draft: Draft, q: DraftQuestion, n: number, now: Date): strin
     const later = options.findIndex((o) => sameReply(o, LATER));
     order.sort((a, b) => Number(b === later) - Number(a === later));
   }
-  for (const i of order) out.push(`${n}${LETTERS[i]}`);
+  const recorded = Boolean(draft.sentOptions?.[q.id]?.length);
+  for (const i of order) out.push(recorded ? `${n}${LETTERS[i]}` : `${n}. ${options[i]}`);
   return out;
 }
 

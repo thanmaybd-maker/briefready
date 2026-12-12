@@ -1,0 +1,428 @@
+[
+ {
+  "id": "R3-01",
+  "request": "I run a tiffin service in Pune with about 80 daily customers. I want a website where people can see the weekly menu and subscribe. Looking for something simple.",
+  "questions": [
+   "Which pages do you need?",
+   "How will customers pay?",
+   "When should it go live?",
+   "What is your budget?"
+  ],
+  "reply": "1. Home, Menu, Plans and Contact pages.\n2. UPI only, no cards.\n3. Launch by 15 January.\n4. 40k is the budget.",
+  "expectedResolved": {
+   "pages": "Home, Menu, Plans and Contact",
+   "integrations": "UPI only, no cards",
+   "deadline": "Launch by 15 January",
+   "budget": "40k is the budget"
+  },
+  "expectedStillOpen": [
+   "platform",
+   "hosting",
+   "content",
+   "assets",
+   "acceptance"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Cleanly numbered answers matching four questions for a tiffin service."
+ },
+ {
+  "id": "R3-02",
+  "request": "Our temple trust in Udupi wants a website for festival dates, donation information and photos of the temple. We are a small trust with volunteers. Please suggest what is needed.",
+  "questions": [
+   "Who will write the text for the pages?",
+   "What is the timeline?",
+   "Do you have a budget in mind?",
+   "Who will supply photos and the logo?"
+  ],
+  "reply": "Our trustee priest will write all the Kannada and English text himself. The photos and the trust logo we already have, our volunteer Ramesh will share a Drive folder. Budget is 1.2 lakh, already approved by the trust. We want it ready before Rathotsava in February but the date is probably not final, let me check with the secretary.",
+  "expectedResolved": {
+   "content": "trustee priest will write all",
+   "assets": "Ramesh will share a Drive folder",
+   "budget": "Budget is 1.2 lakh"
+  },
+  "expectedStillOpen": [
+   "deadline",
+   "platform",
+   "hosting"
+  ],
+  "mustNotConfirmFromReply": [
+   "before Rathotsava in February",
+   "let me check with the secretary"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Free-text paragraph answering out of order with a hedged deadline for a temple trust."
+ },
+ {
+  "id": "R3-03",
+  "request": "I run a tuition centre in Coimbatore for classes 8 to 10. I want an app where parents can see attendance and fee dues. Around 200 students at the moment.",
+  "questions": [
+   "Android, iPhone or both?",
+   "How will fee reminders reach parents?",
+   "When do you need it?",
+   "Anything you do not want?"
+  ],
+  "reply": "[12/12/26, 9:41 pm] Priya: Android only please\n[12/12/26, 9:42 pm] Priya: parents all use WhatsApp so reminders on WhatsApp\n[12/12/26, 9:44 pm] Priya: need by 1 April, new batch starts then\n[12/12/26, 9:45 pm] Priya: no online classes or video, we teach offline only",
+  "expectedResolved": {
+   "platform": "Android only",
+   "integrations": "reminders on WhatsApp",
+   "deadline": "need by 1 April",
+   "exclusions": "no online classes or video"
+  },
+  "expectedStillOpen": [
+   "budget",
+   "acceptance"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "WhatsApp chat export with timestamps and speaker name, several short messages."
+ },
+ {
+  "id": "R3-04",
+  "request": "Mera boutique hai Jaipur mein, sarees aur suits bechta hoon. Online catalogue chahiye jisme products dikhein aur customers WhatsApp pe order kar sakein. Budget tight hai.",
+  "questions": [
+   "Aap kaunsa platform prefer karenge, Shopify ya WordPress?",
+   "Product photos kaun dega?",
+   "Payment gateway chahiye abhi?",
+   "Kab tak live chahiye?"
+  ],
+  "reply": "Haan photos main khud dunga, mere bhai ka studio hai. Payment gateway baad mein dekhenge, abhi sirf WhatsApp order. Platform ke baare mein sab theek hai, jo aap bolo. Holi se pehle, 15 March tak.",
+  "expectedResolved": {
+   "assets": "photos main khud dunga",
+   "integrations": "sirf WhatsApp order",
+   "deadline": "15 March tak"
+  },
+  "expectedStillOpen": [
+   "platform",
+   "budget",
+   "hosting"
+  ],
+  "mustNotConfirmFromReply": [
+   "sab theek hai, jo aap bolo"
+  ],
+  "expectedNew": [],
+  "expectedLater": [
+   "Payment gateway baad mein dekhenge"
+  ],
+  "notes": "Hinglish reply with a payment gateway postponed and a vague agreement on platform."
+ },
+ {
+  "id": "R3-05",
+  "request": "I design wedding invitation videos in Hyderabad and need a portfolio website. I want to show 20 sample videos and take enquiries.",
+  "questions": [
+   "Do you have a domain already?",
+   "Which platform do you want, WordPress or custom?",
+   "What is the deadline?",
+   "How many rounds of changes are okay for you?"
+  ],
+  "reply": "1. WordPress, my last designer used it and I know the dashboard.\n2. I bought the domain and the hosting on GoDaddy last year, vidhi-weds.in.\n4. Two rounds of changes, after that we can talk extra charges.",
+  "expectedResolved": {
+   "platform": "WordPress, my last designer",
+   "hosting": "domain and the hosting on GoDaddy",
+   "acceptance": "Two rounds of changes"
+  },
+  "expectedStillOpen": [
+   "deadline",
+   "budget"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Numbering is shifted (question 2 answered under 1) and question 3 is skipped."
+ },
+ {
+  "id": "R3-06",
+  "request": "I sell handmade candles from Kochi and want an online store with cart and checkout, plus an about page and a contact page. I will give product photos.",
+  "questions": [
+   "Do you still want cart and checkout from day one?",
+   "What budget have you set?",
+   "Which hosting do you plan to use?"
+  ],
+  "reply": "Actually forget cart and checkout, customers can just message me on Instagram to order. Please add a blog page for candle care tips. Budget is fifty thousand. Hosting I have no idea, you decide.",
+  "expectedResolved": {
+   "budget": "fifty thousand",
+   "exclusions": "forget cart and checkout"
+  },
+  "expectedStillOpen": [
+   "hosting",
+   "platform"
+  ],
+  "mustNotConfirmFromReply": [
+   "you decide"
+  ],
+  "expectedNew": [
+   "add a blog page for candle care tips"
+  ],
+  "expectedLater": [],
+  "notes": "Client drops checkout, adds a blog page, gives budget in words and delegates hosting."
+ },
+ {
+  "id": "R3-07",
+  "request": "I run a co-working space in Indiranagar, Bengaluru with 30 desks. I need a website where people can book a desk or a meeting room and see pricing.",
+  "questions": [
+   "Which booking tool should the desk booking use?",
+   "What budget do you have?",
+   "What date should the site launch?"
+  ],
+  "reply": "Hi,\n\nBudget is 45k, sorry, I wrote 40k earlier but I meant 45k.\nLaunch on 20 Jan, no wait, 25 Jan is better.\nFor booking, my partner thinks we should use Calendly, not sure.\n\nOn Mon, 8 Dec 2026, 10:15 am Dev Kumar <dev@freelance.in> wrote:\n> 1. Which booking tool should the desk booking use?\n> 2. What budget do you have?\n> 3. What date should the site launch?\n> Budget around 40k? Launch 15 Jan?",
+  "expectedResolved": {
+   "budget": "I meant 45k",
+   "deadline": "25 Jan is better"
+  },
+  "expectedStillOpen": [
+   "integrations",
+   "platform",
+   "hosting"
+  ],
+  "mustNotConfirmFromReply": [
+   "my partner thinks we should use Calendly"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Email with quoted original, two self-corrections and someone else's tool suggestion."
+ },
+ {
+  "id": "R3-08",
+  "request": "I run a small coaching class for spoken English in Madurai. I want a website with course details, batch timings and an enquiry form.",
+  "questions": [
+   "When do you want the site live?",
+   "Who will write the course details?",
+   "Do you have a logo and brand colours?",
+   "Any extras you want?"
+  ],
+  "reply": "Before Pongal please, so by 10th Jan. I will write the course details myself in Tamil and English. Logo is ready, colours you choose. Online fee payment and student login we will do in phase 2, not now.",
+  "expectedResolved": {
+   "deadline": "by 10th Jan",
+   "content": "write the course details myself",
+   "assets": "Logo is ready, colours you choose"
+  },
+  "expectedStillOpen": [
+   "budget",
+   "platform",
+   "hosting"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [
+   "Online fee payment and student login"
+  ],
+  "notes": "Festival-based date with a specific date and features deferred to phase 2."
+ },
+ {
+  "id": "R3-09",
+  "request": "We are a small printing press in Surat taking bulk orders for wedding cards. Need a website to show designs and let people request a quote.",
+  "questions": [
+   "Do you want invoices generated online?",
+   "What is the budget?",
+   "Platform preference?"
+  ],
+  "reply": "Mera CA bol raha hai ki GST invoices chahiye, but I have not decided. Budget 80k tak chalega, ji. Platform ka mujhe nahi pata, aap suggest karo.",
+  "expectedResolved": {
+   "budget": "Budget 80k tak chalega"
+  },
+  "expectedStillOpen": [
+   "platform",
+   "hosting",
+   "deadline"
+  ],
+  "mustNotConfirmFromReply": [
+   "CA bol raha hai ki GST invoices chahiye",
+   "aap suggest karo"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Hinglish reply where an advisor's idea is not adopted and platform is delegated."
+ },
+ {
+  "id": "R3-10",
+  "request": "We run a small dairy farm near Anand and deliver milk to 150 homes. We want a mobile app where customers can pause or change daily milk quantity.",
+  "questions": [
+   "What is the budget?",
+   "Which payments should it support?",
+   "Android only or both?",
+   "Launch date?"
+  ],
+  "reply": "Budget maybe 1.5 lakh, depends on what my brother says. Payments through Razorpay is fine, we already have an account. Both Android and iPhone. Launch end of March.",
+  "expectedResolved": {
+   "integrations": "Payments through Razorpay is fine",
+   "platform": "Both Android and iPhone",
+   "deadline": "Launch end of March"
+  },
+  "expectedStillOpen": [
+   "budget",
+   "hosting"
+  ],
+  "mustNotConfirmFromReply": [
+   "Budget maybe 1.5 lakh",
+   "depends on what my brother says"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Hedged lakh budget next to firm answers for a dairy delivery app."
+ },
+ {
+  "id": "R3-11",
+  "request": "I am a wedding photographer in Goa and need a portfolio website to show my work and take enquiries.",
+  "questions": [
+   "When do you need it?",
+   "What is the budget?",
+   "Who will provide the photos?",
+   "How many pages?"
+  ],
+  "reply": "Deadline 20/01. Budget 60k, sorry, 65k. Photos I'll upload myself, around 120 pictures. Please keep it only 5 pages.",
+  "expectedResolved": {
+   "deadline": "Deadline 20/01",
+   "budget": "60k, sorry, 65k",
+   "assets": "Photos I'll upload myself",
+   "pages": "only 5 pages"
+  },
+  "expectedStillOpen": [
+   "platform",
+   "hosting"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Terse reply with a numeric date format and an inline budget correction."
+ },
+ {
+  "id": "R3-12",
+  "request": "I own a physiotherapy clinic in Mangaluru and want a website with online appointment booking and a page for each treatment.",
+  "questions": [
+   "Which booking tool or calendar do you use now?",
+   "Who writes the treatment pages?",
+   "Budget range?",
+   "How many rounds of changes do you expect?"
+  ],
+  "reply": "[13/12/26, 8:02 am] Dr Nisha: Booking will be through Practo\n[13/12/26, 8:03 am] Dr Nisha: treatment content my team will decide later who writes\n[13/12/26, 8:05 am] Dr Nisha: budget let me check with my husband\n[13/12/26, 8:07 am] Dr Nisha: changes, 3 rounds is fine",
+  "expectedResolved": {
+   "integrations": "Booking will be through Practo",
+   "acceptance": "3 rounds is fine"
+  },
+  "expectedStillOpen": [
+   "content",
+   "budget",
+   "platform",
+   "hosting",
+   "deadline"
+  ],
+  "mustNotConfirmFromReply": [
+   "my team will decide later who writes",
+   "let me check with my husband"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Chat export where two answers are deferred decisions and must stay open."
+ },
+ {
+  "id": "R3-13",
+  "request": "We have a kirana store in Nagpur and want a simple website to show our product list and phone number. Our customers are mostly in nearby colonies.",
+  "questions": [
+   "Which pages do you want?",
+   "Who provides product photos?",
+   "Do you have a deadline?",
+   "What should be avoided?"
+  ],
+  "reply": "Hello sir, two things from my side. Pages: Home, Products, and Contact. We will also need a small Android app for our delivery boys to see orders, please include that. Photos and the rest we will discuss on call.",
+  "expectedResolved": {
+   "pages": "Home, Products, and Contact"
+  },
+  "expectedStillOpen": [
+   "assets",
+   "deadline",
+   "exclusions",
+   "budget"
+  ],
+  "mustNotConfirmFromReply": [
+   "Photos and the rest we will discuss on call"
+  ],
+  "expectedNew": [
+   "small Android app for our delivery boys"
+  ],
+  "expectedLater": [],
+  "notes": "Partial reply that adds a whole new deliverable and defers the rest to a call."
+ },
+ {
+  "id": "R3-14",
+  "request": "We are an NGO in Bhopal working on girls' education. Need a donation website with our reports and stories.",
+  "questions": [
+   "What is the budget?",
+   "Who will provide photos and the logo?",
+   "Which date do you want it live?",
+   "Do you want donations through a payment gateway?"
+  ],
+  "reply": "1) Logo and brand colours are with our designer Meera, she will send them. Photos from our field team.\n2) One lakh twenty thousand is what the board has sanctioned.\n3) Before 26 January, Republic Day event.\n4) Yes Razorpay, 80G receipts also needed.",
+  "expectedResolved": {
+   "assets": "designer Meera, she will send them",
+   "budget": "One lakh twenty thousand",
+   "deadline": "Before 26 January",
+   "integrations": "Yes Razorpay"
+  },
+  "expectedStillOpen": [
+   "platform",
+   "hosting"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [
+   "80G receipts"
+  ],
+  "expectedLater": [],
+  "notes": "Numbering is off by one and the budget is written in words."
+ },
+ {
+  "id": "R3-15",
+  "request": "We run a homestay in Coorg with six rooms. We want a website with room photos, rates and a way for guests to enquire. Guests are mostly from Bengaluru and Chennai.",
+  "questions": [
+   "Should the site take online bookings or only enquiries?",
+   "Which hosting and domain do you prefer?",
+   "Anything you do not want on the site?",
+   "When do you need it live?"
+  ],
+  "reply": "Hi Arjun,\n\nOnly enquiries for now, online booking engine we will add after launch. Domain coorgleaf.com is already booked by us, hosting you arrange. No reviews section and no chatbot please. Live before Vishu, 14 April.\n\nRegards\nMeena\n\nOn Thu, 11 Dec 2026 at 4:30 PM Arjun <arjun@brief.in> wrote:\n> Should the site take online bookings or only enquiries?\n> Which hosting and domain do you prefer?\n> Anything you do not want on the site?\n> When do you need it live?",
+  "expectedResolved": {
+   "features": "Only enquiries for now",
+   "hosting": "Domain coorgleaf.com is already booked",
+   "exclusions": "No reviews section and no chatbot",
+   "deadline": "before Vishu, 14 April"
+  },
+  "expectedStillOpen": [
+   "budget",
+   "platform"
+  ],
+  "mustNotConfirmFromReply": [],
+  "expectedNew": [],
+  "expectedLater": [
+   "online booking engine we will add after launch"
+  ],
+  "notes": "Email reply with quoted questions below, a later-phase item and exclusions."
+ },
+ {
+  "id": "R3-16",
+  "request": "I teach yoga to foreign tourists in Rishikesh and want a website to list my retreat packages and take enquiries. Mostly English language, some Hindi.",
+  "questions": [
+   "Which platform should we build on?",
+   "What is your budget?",
+   "Who will write the retreat descriptions?",
+   "How should the work be signed off?"
+  ],
+  "reply": "Sab theek hai, go ahead with whatever you think best. Retreat descriptions mere paas ready hain, main doc bhej dunga. Baaki sab aap dekh lo.",
+  "expectedResolved": {
+   "content": "Retreat descriptions mere paas ready hain"
+  },
+  "expectedStillOpen": [
+   "platform",
+   "budget",
+   "acceptance"
+  ],
+  "mustNotConfirmFromReply": [
+   "Sab theek hai, go ahead with whatever you think best",
+   "Baaki sab aap dekh lo"
+  ],
+  "expectedNew": [],
+  "expectedLater": [],
+  "notes": "Blanket Hinglish go-ahead next to one real answer must not settle other decisions."
+ }
+]

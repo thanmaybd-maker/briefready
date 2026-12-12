@@ -30,9 +30,9 @@ Node 22 or newer. Six unit tests run the real ONNX models; the first run downloa
 | Layer | Command | Result on the final build |
 |---|---|---|
 | Type check (app and build config) | `npm run typecheck` | 0 errors |
-| Static safety check (CSP, no network calls from the engine, no stateful `/g` regex `.test()`, and more) | `npm run check:static` | 91 source files, 0 violations |
-| Unit, engine, AI and UI tests (Vitest) | `npm test` | 71 files, 1,225 tests passed (offline: 1,219 passed, 6 skipped) |
-| Browser tests (Playwright, desktop and mobile) | `npm run test:e2e` | 159 passed, 9 skipped, 0 failed |
+| Static safety check (CSP, no network calls from the engine, no stateful `/g` regex `.test()`, and more) | `npm run check:static` | 93 source files, 0 violations |
+| Unit, engine, AI and UI tests (Vitest) | `npm test` | 73 files, 1,239 tests passed (without access to huggingface.co, the 6 real-model tests are skipped) |
+| Browser tests (Playwright, desktop and mobile, served cross-origin isolated) | `npm run test:e2e` | 161 passed, 9 skipped, 0 failed |
 | Production build | `npm run build` | builds; CSP written into the page |
 | Docs check (every path, test and script the docs name exists) | `npm run check:docs` | 13 docs, 0 missing references |
 

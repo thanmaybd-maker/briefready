@@ -12,6 +12,7 @@ import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import type { Review } from '../engine/types';
 import { NeuralEnsemblePipeline } from './pipeline';
+import { pageThreads } from './threads';
 import type { LocalDecideQuestion, LocalDecideResult, LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
 
 // Never probe local filesystem /models paths first, and guard browser Cache API in Private/sandboxed contexts.
@@ -32,21 +33,20 @@ try {
 if (env.backends?.onnx?.wasm) {
   env.backends.onnx.wasm.proxy = false;
   env.backends.onnx.wasm.wasmPaths = { mjs: ortMjsUrl, wasm: ortWasmUrl };
-  const isolated =
-    typeof self !== 'undefined' &&
-    'crossOriginIsolated' in self &&
-    Boolean(self.crossOriginIsolated);
-  const cores =
-    typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number'
-      ? navigator.hardwareConcurrency
-      : 2;
-  env.backends.onnx.wasm.numThreads = isolated ? Math.min(4, cores) : 1;
+  env.backends.onnx.wasm.numThreads = pageThreads();
+}
+
+/** Threads are read once, when the first model session is created; a cap asked for after that changes nothing. */
+let threadsLocked = false;
+function capThreads(requested: number | undefined): void {
+  if (threadsLocked || !requested || !env.backends?.onnx?.wasm) return;
+  env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(Math.floor(requested), pageThreads()));
 }
 
 export type WorkerInboundMessage =
-  | { type: 'warmup'; memoryProfile: NeuralMemoryProfile; /** BriefReady's synthetic sample, reviewed by the rules: the self-test input. */ canary?: Review }
-  | { type: 'enhance'; requestId: number; review: Review; memoryProfile: NeuralMemoryProfile }
-  | { type: 'decide'; requestId: number; review: Review; questions: LocalDecideQuestion[]; excluded: string; memoryProfile: NeuralMemoryProfile }
+  | { type: 'warmup'; memoryProfile: NeuralMemoryProfile; parallelLoad?: boolean; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number; /** BriefReady's synthetic sample, reviewed by the rules: the self-test input. */ canary?: Review }
+  | { type: 'enhance'; requestId: number; review: Review; memoryProfile: NeuralMemoryProfile; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number }
+  | { type: 'decide'; requestId: number; review: Review; questions: LocalDecideQuestion[]; excluded: string; memoryProfile: NeuralMemoryProfile; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number }
   | { type: 'dispose' };
 
 export type WorkerOutboundMessage =
@@ -66,7 +66,9 @@ function post(msg: WorkerOutboundMessage): void {
   self.postMessage(msg);
 }
 
-async function ensurePipeline(profile: NeuralMemoryProfile): Promise<NeuralEnsemblePipeline> {
+async function ensurePipeline(profile: NeuralMemoryProfile, threads?: number): Promise<NeuralEnsemblePipeline> {
+  capThreads(threads);
+  threadsLocked = true;
   if (activePipeline && activeProfile === profile) return activePipeline;
   if (activePipeline) {
     await activePipeline.dispose();
@@ -94,20 +96,20 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
     }
 
     if (msg.type === 'warmup') {
-      const pipe = await ensurePipeline(msg.memoryProfile);
+      const pipe = await ensurePipeline(msg.memoryProfile, msg.threads);
       if (msg.canary) {
         // Load and prove every model on the synthetic sample; a failing model is reported, not thrown.
-        const report = await pipe.selfTest(msg.canary, (event) => post({ type: 'progress', event }));
+        const report = await pipe.selfTest(msg.canary, (event) => post({ type: 'progress', event }), msg.parallelLoad);
         post({ type: 'ready', report });
         return;
       }
-      await pipe.warmup((event) => post({ type: 'progress', event }));
+      await pipe.warmup((event) => post({ type: 'progress', event }), msg.parallelLoad);
       post({ type: 'ready' });
       return;
     }
 
     if (msg.type === 'enhance') {
-      const pipe = await ensurePipeline(msg.memoryProfile);
+      const pipe = await ensurePipeline(msg.memoryProfile, msg.threads);
       const { review, bundle } = await pipe.enhance(msg.review, {
         onProgress: (event) => post({ type: 'progress', event, requestId: msg.requestId }),
       });
@@ -116,7 +118,7 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
     }
 
     if (msg.type === 'decide') {
-      const pipe = await ensurePipeline(msg.memoryProfile);
+      const pipe = await ensurePipeline(msg.memoryProfile, msg.threads);
       const result = await pipe.decide(
         msg.review,
         msg.questions,

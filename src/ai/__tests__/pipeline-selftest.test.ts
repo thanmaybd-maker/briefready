@@ -58,6 +58,32 @@ describe('on-device self-test: three models, each reported on its own line', () 
     expect(r.checks[1]!.detail).toMatch(/no valid probabilities/);
   });
 
+  it('starts both phone loaders before the first settles and delays QA until both finish', async () => {
+    const router = stage();
+    const nli = stage();
+    const qa = stage();
+    let release!: () => void;
+    router.load.mockReturnValueOnce(new Promise<void>((resolve) => { release = resolve; }));
+    const { pipe } = pipeline('compact', { router, nli, qa });
+    const pending = pipe.selfTest(canary);
+    const started = nli.load.mock.calls.length;
+    expect(qa.load).not.toHaveBeenCalled();
+    release();
+    const report = await pending;
+    expect(started).toBe(1);
+    expect(lines(report)).toEqual(['router:ready', 'nli:ready', 'qa:verified-unloaded']);
+  });
+
+  it('keeps the sequential baseline and reports a failed compact model independently', async () => {
+    const nli = stage('network interrupted');
+    const { pipe } = pipeline('compact', { router: stage(), nli, qa: stage() });
+    const pending = pipe.selfTest(canary, undefined, false);
+    expect(nli.load).not.toHaveBeenCalled();
+    const report = await pending;
+    expect(lines(report)).toEqual(['router:failed', 'nli:failed', 'qa:verified-unloaded']);
+    expect(report.checks[1]?.detail).toBe('network interrupted');
+  });
+
   it('phone profile: QA is proved on the sample, then released to save memory', async () => {
     const qa = stage();
     const { pipe } = pipeline('compact', { router: stage(), nli: stage(), qa });

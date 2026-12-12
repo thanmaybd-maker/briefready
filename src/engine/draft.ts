@@ -3,6 +3,7 @@
  * spans are never changed by an edit.
  */
 import { MAX_QUESTIONS } from './build';
+import { presetReplies } from './options';
 import type { ClientQuestion, Draft, DraftChecklistItem, DraftField, DraftQuestion, Review, ScopeGroup } from './types';
 
 const toDraftQuestion = (q: ClientQuestion): DraftQuestion => ({
@@ -321,7 +322,8 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original, ...(old.customOptions?.length ? { customOptions: old.customOptions } : {}) });
   }
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
-  const sent = prev.sentQuestionIds ? { sentQuestionIds: prev.sentQuestionIds } : {};
+  // Question numbers and their letter choices describe one message. Carry both through a recheck.
+  const sent = prev.sentQuestionIds ? { sentQuestionIds: prev.sentQuestionIds, sentOptions: prev.sentOptions } : {};
   return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent });
 }
 
@@ -335,12 +337,11 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
 export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => string[]): Draft {
   const sent = d.questions.filter((q) => q.included && q.text.trim());
   const ids = sent.map((q) => q.id);
-  if (!optionsOf) {
-    const { sentOptions: _dropped, ...rest } = d;
-    return { ...rest, sentQuestionIds: ids };
-  }
   const sentOptions: Record<string, string[]> = {};
-  for (const q of sent) sentOptions[q.id] = optionsOf(q).map((o) => o.trim()).filter(Boolean);
+  for (const q of sent) {
+    const options = optionsOf ? optionsOf(q) : [...presetReplies(q), ...(q.customOptions ?? [])];
+    sentOptions[q.id] = options.map((o) => o.trim()).filter(Boolean);
+  }
   return { ...d, sentQuestionIds: ids, sentOptions };
 }
 

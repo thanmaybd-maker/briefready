@@ -9,6 +9,7 @@
  *
  * The AI never creates a Confirmed value here: every finding comes from a rule reading the client's own words.
  */
+import { blankChatNotices } from './chat-notices';
 import { buildReview, hasInvalidConfirmedRelation } from './build';
 import { rebaseDraft } from './draft';
 import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
@@ -19,7 +20,7 @@ import {
   leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
   CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE,
 } from './reply-read';
-import { isItemQuestion, replyMeaning, sameReply } from './options';
+import { isItemQuestion, presetReplies, replyMeaning, sameReply } from './options';
 import type {
   ChangeKind, Conversation, DecisionKey, DocText, Draft, EditChoice, Finding, FindingRelation, Label, ReplyAnalysis, ReplyChange,
   ReplyDoc, Review, SourceSpan,
@@ -135,6 +136,20 @@ function lexicalQuestion(clause: string, qs: SentQ[], min = 2): SentQ | undefine
 const PROJECT_PRICE: FindingRelation = { polarity: 'include', phase: 'current', monetaryRole: 'project_price' };
 const LAUNCH_DATE: FindingRelation = { polarity: 'include', phase: 'current', milestoneRole: 'launch' };
 const INCLUDE: FindingRelation = { polarity: 'include', phase: 'current' };
+
+/** Decisions that hold a list of items: a numbered line naming any such item can answer a question about another one. */
+const LIST_DECISIONS = new Set<DecisionKey>(['deliverable', 'pages', 'features', 'integrations', 'exclusions']);
+/** A line's reading can answer the question its number points at (critic audit C6). */
+function fitsQuestion(qDecision: DecisionKey | undefined, d: DecisionKey): boolean {
+  return !qDecision || qDecision === d || (LIST_DECISIONS.has(qDecision) && LIST_DECISIONS.has(d));
+}
+/** Words that only agree ("Sab theek hai, go ahead", "all good, proceed") without saying what. */
+const VAGUE_WORDS = new Set(['sab', 'sabkuch', 'kuch', 'theek', 'thik', 'sahi', 'badhiya', 'accha', 'achha', 'acha', 'hai', 'h', 'hain', 'ji', 'haan', 'han', 'bilkul', 'chalega', 'chalo', 'go', 'ahead', 'proceed', 'carry', 'on', 'continue', 'ok', 'okay', 'fine', 'good', 'great', 'perfect', 'cool', 'nice', 'all', 'everything', 'looks', 'look', 'sounds', 'sound', 'is', 'its', "it's", 'thats', "that's", 'yes', 'yeah', 'yep', 'yup', 'sure', 'done', 'please', 'pls', 'kar', 'karo', 'kardo', 'do', 'aage', 'badho', 'then', 'so']);
+const VAGUE_CORE = new Set(['theek', 'thik', 'sahi', 'badhiya', 'accha', 'achha', 'acha', 'chalega', 'ahead', 'proceed', 'ok', 'okay', 'fine', 'good', 'great', 'perfect', 'cool', 'nice', 'yes', 'yeah', 'yep', 'yup', 'sure', 'done', 'haan', 'ji', 'bilkul']);
+function isVagueAgreement(s: string): boolean {
+  const words = s.toLowerCase().replace(/’/g, "'").match(/[\p{L}']+/gu) ?? [];
+  return words.length > 0 && words.length <= 8 && words.every((w) => VAGUE_WORDS.has(w)) && words.some((w) => VAGUE_CORE.has(w));
+}
 
 const REQUEST_VERB_LEAD = /^(?:(?:and|also|oh|plus|one\s+more\s+thing|btw|maybe|perhaps|probably|possibly|hmm+|ok(?:ay)?|so|then)\b[\s,:-]*)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:also\s+)?)?(?:(?:please|pls)\s+)?(?:add|include|build|make|create|put|pull|show|display|embed|place|need|needs|want|wants|would\s+like|also\s+need|also\s+want|should\s+(?:also\s+)?(?:get|have)|must\s+have|forgot|let'?s\s+add)\b/i;
 const REQUEST_VERB_ANY = /\b(?:(?:also|please|pls)\s+(?:add|include|need|want)|can\s+you\s+(?:please\s+)?(?:also\s+)?add|(?:we|i)\s+(?:also\s+)?(?:need|want)|(?:should|must|needs?\s+to)\s+(?:also\s+)?(?:get|have|see|be\s+able)|(?:we|i)\s+forgot|add(?:ing)?\s+(?:a|an|the|some)\b|(?:and|also)\s+(?:a|an)\b|(?:we|you|u)\s+(?:should|can|could|must)\s+(?:also\s+)?(?:add|include|put|pull|show|display|embed|place)\b|(?:suggest\w*|says?|said)\s+(?:that\s+)?(?:we\s+)?(?:should\s+)?(?:add|include|put|pull|show|display|embed|place)\b)/i;
@@ -320,6 +335,17 @@ function answerToQuestion(bound: SentQ, no: boolean, range: Range, ctx: Ctx): Ca
   // The thing asked about, not the site it goes on: "Should the site include a blog?" is about the blog.
   const subject = items.find((i) => i.decision === d && i.decision !== 'deliverable') ?? items.find((i) => i.decision !== 'deliverable') ?? items[0];
   if (!d || !subject) return null;
+  // "Which pages do you need (for example Home, About, Services, Contact)?", "... such as payments, WhatsApp, maps or a
+  // booking tool?": a bare yes or no does not say which of the examples, so nothing is applied and the question stays
+  // open. Only a question about one item ("Should the site include a blog?") is answered by yes or no.
+  const ask = (/[^.?!]*\?\s*$/.exec(bound.text ?? '')?.[0] ?? bound.text ?? '').trim();
+  const examples = new Set(items.filter((i) => i.decision === subject.decision).map((i) => cleanPhrase(i.text).toLowerCase()));
+  if (examples.size >= 2 || /^(?:which|what|who|whom|how|when|where)\b/i.test(ask)) {
+    return {
+      decision: d, role: 'unclear', value: no ? 'No' : 'Yes', range, item: '', relation: INCLUDE,
+      reason: `"${no ? 'No' : 'Yes'}" does not say which of the examples in "${bound.text}", so nothing is applied and the question stays open.`,
+    };
+  }
   const value = capitalise(cleanPhrase(subject.text));
   return {
     decision: no ? 'exclusions' : subject.decision, role: no ? 'remove' : 'value', value, range, item: value,
@@ -372,7 +398,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   const weak = bound ? undefined : lexicalQuestion(cleanPhrase(s), ctx.qs, 1);
   const qidFor = (d: DecisionKey, lenient: boolean): string | undefined => {
     if (!bound) return lenient ? weak?.id : undefined;
-    if (how === 'numbered' || (qDecision === d) || (lenient && how === 'lexical')) return bound.id;
+    if ((how === 'numbered' && fitsQuestion(qDecision, d)) || (qDecision === d) || (lenient && how === 'lexical')) return bound.id;
     return undefined;
   };
   const tentative = (c: Cand): Cand => (hedge && c.role !== 'remove' ? { ...c, origRole: c.role, role: 'unclear', reason: `Tentative wording ("${hedge.text}"), so it is shown but not applied.` } : c);
@@ -385,6 +411,14 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     return one ? [one] : [];
   }
   if (delegating && !/\d/.test(s)) return [];
+  // "2. Sab theek hai, go ahead": it agrees but does not say what, so nothing is applied and the question stays open.
+  if (bound && isVagueAgreement(s)) {
+    if (!qDecision || qDecision === 'deadline' || qDecision === 'budget') return [];
+    return [{
+      decision: qDecision, role: 'unclear', value: capitalise(cleanPhrase(s)), range, item: tokens(s).join(' '), relation: INCLUDE,
+      reason: `"${s.trim()}" agrees but does not say what, so nothing is applied and the question stays open.`,
+    }];
+  }
   // "No fixed date yet", "no hard deadline": nothing is ruled out; the date or amount stays open.
   const noFixed = NO_FIXED_RE.exec(s);
   if (noFixed && !findDates(s, ctx.now).length && !findMoney(s).length) {
@@ -560,10 +594,19 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     }
   }
 
+  // A correction inside one answer can name the same service on both sides of the negation.
+  const reversal = /[,–—]\s*(?:(?:actually|but|wait|sorry)\s*,?\s*)?(?:no|skip|remove|exclude|drop)\s+(.+)/i.exec(s);
+  if (reversal && qDecision && overlapCount(tokens(s.slice(0, reversal.index)), tokens(reversal[1]!)) > 0) {
+    return [{
+      decision: qDecision, role: 'unclear', value: cleanPhrase(s), range, item: reversal[1]!, relation: INCLUDE,
+      reason: 'The reply both names and rules out the same item. Ask the client which wording to keep.',
+    }];
+  }
+
   // Generic: an item the client names, from the engine's own vocabulary
   const addCue = REQUEST_VERB_LEAD.test(s) || REQUEST_VERB_ANY.test(s);
   const items = engineItems(s, ctx.now).filter((i) => i.kind !== 'exclusion' && i.decision !== 'exclusions');
-  if (addCue && !(bound && how === 'numbered')) {
+  if (addCue && !(bound && how === 'numbered' && (!qDecision || LIST_DECISIONS.has(qDecision)))) {
     const pieces = splitList(fr);
     const out: Cand[] = [];
     for (const p of pieces) {
@@ -582,6 +625,22 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   if (!bound && !items.length && !line.labelDecision) return [];
   const value = valueFrom(fr);
   if (tokens(value).length === 0) return [];
+  if (how === 'numbered' && bound && !fitsQuestion(qDecision, useD)) {
+    // "1. WordPress" under "Do you have a domain?" while question 2 asks for the platform: a line that answers exactly
+    // one other open question of its kind is filed there, and the card says which number it was written under.
+    const others = ctx.qs.filter((x) => x !== bound && x.open && (x.decision === useD || (!x.decision && x.text && inferDecision(x.text) === useD)));
+    if (others.length === 1) {
+      const target = others[0]!;
+      return [tentative({
+        decision: useD, role: 'value', value, range, item: tokens(value).join(' '), relation: INCLUDE, qid: target.id,
+        reason: `Written as answer ${line.number}, but it answers question ${ctx.qs.indexOf(target) + 1} ("${target.text}").`,
+      })];
+    }
+    return [{
+      decision: useD, role: 'unclear', origRole: 'add', value, range, item: tokens(value).join(' '), relation: INCLUDE, own: true,
+      reason: `Answer ${line.number} names "${value}", which does not answer question ${line.number}. It is shown but not applied, and the question stays open.`,
+    }];
+  }
   return [tentative({
     decision: useD, role: 'value', value, range, item: tokens(value).join(' '), relation: INCLUDE, reason: bound ? `The client answers "${bound.text || META[useD].title}".` : `The client states ${META[useD].title.toLowerCase()}.`,
     qid: bound && (how === 'numbered' || how === 'sole' || qDecision === useD || how === 'lexical') ? bound.id : undefined,
@@ -682,6 +741,10 @@ function resolveKind(c: Cand, review: Review): Resolved {
   if (unclearRel.length) return { kind: 'answers', supersedes: ids(unclearRel) };
   const ct = tokens(c.item);
   const confirmedRel = rel.filter(isConfirmedFinding);
+  // "No blog" in the request, "Actually add a blog too" in the reply: the client now wants what they ruled out, which is
+  // a change of their earlier decision, never a restatement of it (critic audit C6).
+  const reversed = liveFindings(review).filter((f) => isConfirmedFinding(f) && (f.isExclusion || f.kind === 'exclusion' || f.decision === 'exclusions') && related(c, f));
+  if (reversed.length && c.relation.polarity !== 'exclude') return { kind: 'changes', supersedes: ids([...reversed, ...confirmedRel]) };
   if (!c.qid && c.role !== 'add' || c.role === 'add') {
     const all = liveFindings(review).filter((f) => isConfirmedFinding(f) && related(c, f));
     const union = new Set(all.flatMap(findingTokens));
@@ -740,7 +803,7 @@ function beforeOf(review: Review, draft: Draft, d: DecisionKey): ReplyChange['be
 /**
  * A letter the client picked under a sent question ("2B", "3) a", "Q1: C"), or the option text itself copied after
  * the question number ("2. Later, after launch"). Read against the replies the message actually showed
- * (draft.sentOptions), never against today's options: a reply answers the message that was sent.
+ * (draft.sentOptions). Older drafts can lack the standard option snapshot.
  */
 interface Pick {
   q: SentQ;
@@ -753,8 +816,14 @@ interface Pick {
   end: number;
   /** The client wrote the option's words rather than its letter. */
   copied?: boolean;
+  /** A letter without a number, read in the order the questions were sent ("A, C, B"). */
+  inOrder?: boolean;
 }
 
+/** "... please", "... thanks", "... ji": a polite ending after an answer. */
+const POLITE_END_RE = /[\s,.!]+(?:please|pls|plz|thanks?|thank\s+you|thx|ty|ji|sir|madam)[\s.!]*$/i;
+/** "Yes to all", "yes for everything", "haan sab": yes to every question about one item. */
+const YES_TO_ALL_RE = /^(?:(?:ok(?:ay)?|sure|haan|ji)[\s,!.]+)?(?:(?:yes|yeah|yep|haan|ok(?:ay)?)\s+(?:to|for)\s+(?:all|everything|all\s+of\s+(?:them|these|those)|every\s+(?:one|question))|all\s+yes|sab(?:\s+ke\s+liye)?\s+haan|haan\s+sab(?:\s+ke\s+liye)?(?:\s+(?:mein|me))?)[\s.!]*$/i;
 /** "1A", "1 a", "1-A", "1) A", "1: A", "1(a)", "Q1 A", "#1 A". Not "10am" or "2 a.m.": a letter that runs into a word is no pick. */
 const PICK_TOKEN_RE = /(?<![\p{L}\p{N}])(?:(?:q(?:uestion)?|no\.?|#)\s*)?(\d{1,2})(\s*[-–—.:)]?\s*)\(?([a-h])\)?(?![\p{L}\p{N}])(?!\.?\s?m\b)/giu;
 /** Words that may sit around a list of picks without saying anything: "Answers: 1A 2C. Thanks!" */
@@ -799,7 +868,8 @@ function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<stri
     }
   }
   // The option's own words: "2. Later, after launch"; unnumbered only when one sent question offered them.
-  const own = text.slice(line.bodyStart, to);
+  // A polite ending is not part of the answer: "A custom build please", "WordPress thanks".
+  const own = text.slice(line.bodyStart, to).replace(POLITE_END_RE, '');
   if (line.number !== undefined) {
     const q = qs[line.number - 1];
     const opts = q ? sent[q.id] : undefined;
@@ -823,7 +893,59 @@ function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<stri
   return null;
 }
 
+/**
+ * "A, C, B" (or one letter per line): letters without numbers, read in the order the questions were sent, but only
+ * when the reply holds nothing else and has exactly one letter for every sent question that offered options. Any
+ * other count could mean skipped questions, so nothing is guessed (list A3).
+ */
+function lettersInOrder(text: string, qs: SentQ[], sent: Record<string, string[]>): Map<number, { picks: Pick[]; pure: boolean }> | null {
+  const withOpts = qs.map((q, i) => ({ q, n: i + 1 })).filter((x) => (sent[x.q.id]?.length ?? 0) >= 2);
+  if (withOpts.length < 2) return null;
+  const found: { lineStart: number; letter: string; start: number; end: number }[] = [];
+  for (const line of parseLines(text)) {
+    if (line.number !== undefined) return null;
+    const from = line.contentStart;
+    const body = text.slice(from, line.end);
+    const letters = [...body.matchAll(/(?<![\p{L}\p{N}])\(?([a-h])\)?(?![\p{L}\p{N}'’])/giu)];
+    let rest = body;
+    for (const m of [...letters].reverse()) rest = `${rest.slice(0, m.index)} ${rest.slice(m.index! + m[0].length)}`;
+    if (!onlyFiller(rest)) return null;
+    for (const m of letters) found.push({ lineStart: line.start, letter: m[1]!, start: from + m.index!, end: from + m.index! + m[0].length });
+  }
+  if (found.length !== withOpts.length) return null;
+  const out = new Map<number, { picks: Pick[]; pure: boolean }>();
+  for (let i = 0; i < found.length; i++) {
+    const t = found[i]!;
+    const p = pickOf(qs, sent, withOpts[i]!.n, t.letter, t.start, t.end);
+    if (!p) return null;
+    const entry = out.get(t.lineStart) ?? { picks: [], pure: true };
+    entry.picks.push({ ...p, inOrder: true });
+    out.set(t.lineStart, entry);
+  }
+  return out;
+}
+
 /** Only lists of text survive: a stored session edited by hand cannot make the reader throw. */
+function optionsForReply(draft: Draft, review: Review): Record<string, string[]> | undefined {
+  const recorded = cleanSentOptions(draft.sentOptions) ?? {};
+  // The interface drops a preset that asks for something the client ruled out ("No WordPress" removes "WordPress" and
+  // re-letters the rest), so for a question whose presets touch an exclusion the letters the client saw are unknown:
+  // read nothing rather than a preset the client never saw (review of be71375).
+  const ruledOut = liveFindings(review)
+    .filter((f) => isConfirmedFinding(f) && (f.isExclusion || f.kind === 'exclusion' || f.decision === 'exclusions'))
+    .map((f) => tokens(f.value));
+  // Preserve an explicit empty list, edited/custom choices and the original numbering.
+  for (const id of draft.sentQuestionIds ?? []) {
+    if (Object.hasOwn(draft.sentOptions ?? {}, id)) continue;
+    const q = draft.questions.find(question => question.id === id);
+    if (!q || q.added || q.edited || q.customOptions?.length) continue;
+    const presets = presetReplies(q);
+    if (presets.some((o) => ruledOut.some((ex) => overlapCount(tokens(o), ex) > 0))) continue;
+    recorded[id] = presets;
+  }
+  return Object.keys(recorded).length ? recorded : undefined;
+}
+
 function cleanSentOptions(raw: unknown): Record<string, string[]> | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const out: Record<string, string[]> = {};
@@ -851,7 +973,9 @@ function pickCands(p: Pick, ctx: Ctx): Cand[] {
   const letter = String.fromCharCode(65 + p.idx);
   const head = p.copied
     ? `The client answers question ${p.n} with option ${letter}: "${p.option}".`
-    : `The client picks ${letter} for question ${p.n}: "${p.option}".`;
+    : p.inOrder
+      ? `The client's letters follow the order of the questions; ${letter} for question ${p.n} is "${p.option}".`
+      : `The client picks ${letter} for question ${p.n}: "${p.option}".`;
   const d = questionDecision(p.q, 'stored');
   const meaning = replyMeaning(p.option);
   const base = { range, qid: p.q.id, own: true };
@@ -903,11 +1027,13 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   // on in the client's own words ("3A 45k") is also read as "3. 45k"; the pick counts only when those words do not
   // answer the question themselves. Without picks, `reading` is the reply itself and nothing below changes.
   const pickLines = new Map<number, { picks: Pick[]; pure: boolean }>();
-  let reading = replyText;
-  const sentOptions = cleanSentOptions(draft.sentOptions);
-  if (sentOptions) {
-    for (const line of parseLines(replyText)) {
-      const found = readPicks(replyText, line, qs, sentOptions);
+  let reading = blankChatNotices(replyText);
+  const sentOptions = optionsForReply(draft, review);
+  const inOrder = sentOptions ? lettersInOrder(reading, qs, sentOptions) : null;
+  if (inOrder) for (const [start, found] of inOrder) pickLines.set(start, found);
+  if (sentOptions && !inOrder) {
+    for (const line of parseLines(reading)) {
+      const found = readPicks(reading, line, qs, sentOptions);
       if (!found) continue;
       pickLines.set(line.start, found);
       if (!found.pure) {
@@ -922,7 +1048,8 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   const usedIds = new Set<string>();
   const pickFrags = new Set<Fragment>();
 
-  for (const line of parseLines(reading)) {
+  const lines = parseLines(reading);
+  for (const line of lines) {
     const numbered = line.number !== undefined ? qs[line.number - 1] : undefined;
     const picked = pickLines.get(line.start);
     let lineCands: { cand: Cand; frag: Fragment }[] = [];
@@ -948,8 +1075,25 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         unmatched.push(spanOf(doc, replyText, { start: line.start, end: line.end }));
         continue;
       }
+      // A second line can qualify the first ("Yes to all" followed by "except the blog").
+      const body = reading.slice(line.contentStart, line.end);
+      const approval = body.trim().replace(POLITE_END_RE, '');
+      const acknowledgement = /^(?:all|everything)(?:\s+is)?\s+(?:fine|good|okay|ok)[.!]*$/i.test(approval);
+      if (lines.length === 1 && line.number === undefined && (acknowledgement || YES_TO_ALL_RE.test(approval))) {
+        const whole: Fragment = { start: line.contentStart, end: line.end, text: body };
+        for (const q of qs) {
+          if (!q.open || !isItemQuestion(q.text)) continue;
+          const cand = itemAnswer(q, false, whole, ctx);
+          if (!cand) continue;
+          if (acknowledgement) {
+            cand.role = 'unclear';
+            cand.reason = 'The client acknowledges the proposal. Check the scope and timing before applying it.';
+          }
+          lineCands.push({ cand, frag: whole });
+        }
+      }
       // "#2 and #3 yes, locked": one line, the same answer to each question it names.
-      const many = readManyAnswers(reading.slice(line.contentStart, line.end));
+      const many = lineCands.length ? null : readManyAnswers(reading.slice(line.contentStart, line.end));
       if (many && many.numbers.every((n) => n >= 1 && n <= qs.length)) {
         const whole: Fragment = { start: line.contentStart, end: line.end, text: reading.slice(line.contentStart, line.end) };
         const cands = many.numbers.map((n) => answerToQuestion(qs[n - 1]!, many.no, whole, ctx)).filter((c): c is Cand => c !== null);
@@ -1040,6 +1184,10 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         if (same.length === 1) cand.qid = same[0]!.id;
       }
       const { kind, supersedes } = resolveKind(cand, review);
+      // The reply asks for something the request ruled out: say so, rather than "which the request did not mention".
+      if (kind === 'changes' && cand.role === 'add' && supersedes.some((sid) => review.findings.some((f) => f.id === sid && (f.isExclusion || f.kind === 'exclusion' || f.decision === 'exclusions')))) {
+        cand.reason = `The client now asks for "${cand.value}", which the request ruled out.`;
+      }
       const relation = relationFor({ decision: cand.decision, kind: cand.role === 'remove' ? 'removes' : cand.role === 'defer' ? 'defers' : 'answers', after: { value: cand.value } } as ReplyChange);
       const quote = spanOf(doc, replyText, cand.range);
       let id = `${doc}:${cand.decision}:${cand.range.start}-${cand.range.end}`;
@@ -1078,7 +1226,10 @@ function relationFor(ch: ReplyChange): FindingRelation {
   if (ch.decision === 'budget') return PROJECT_PRICE;
   if (ch.kind === 'removes') return { polarity: 'exclude', phase: 'current' };
   if (ch.kind === 'unclear' && ch.after.phase === 'later') return { polarity: 'include', phase: 'later' };
-  const evidence = /\b(?:payments?|checkout|gateway|upi|cards?)\b/i.test(ch.after.value ?? '') && ch.decision === 'features' ? { userPaymentEvidence: true } : {};
+  const value = ch.after.value ?? '';
+  const paymentFeature = ch.decision === 'features' && /\b(?:payments?|checkout|gateway|upi|cards?)\b/i.test(value);
+  const onlinePaymentPick = ch.decision === 'integrations' && sameReply(value, 'Online payments');
+  const evidence = paymentFeature || onlinePaymentPick ? { userPaymentEvidence: true } : {};
   if (ch.kind === 'defers') return { polarity: 'include', phase: 'later', ...evidence };
   return { ...INCLUDE, ...evidence };
 }

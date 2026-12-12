@@ -9,6 +9,8 @@ Every feature below is in the live Round 3 build (https://briefready-finals.page
 - The request is mapped onto 12 scoping decisions: deliverable, pages, features, integrations, content, assets, platform, hosting, deadline, budget, acceptance and exclusions.
 - Each decision is **Confirmed** (the client said it plainly), **Unclear** (hedged, conflicting, conditional, someone else's idea) or **Missing**.
 - Every Confirmed or Unclear item quotes the client's exact words at checked character offsets; nothing is confirmed without a quote.
+- WhatsApp export lines that are not the client's words ("This message was deleted", media placeholders, the encryption banner, missed calls, edited markers) are ignored, and chat timestamps never change a date **(R3, 12 Dec; `src/engine/__tests__/chat-notices.test.ts`)**.
+- Hinglish is read safely: negation after the item ("koi login nahi hona chahiye", "blog ki zaroorat nahi") rules it out, someone else's idea ("cousin ne bola") and "dekh lenge" stay Unclear, and "abhi fix nahi" leaves a budget open **(R3, 12 Dec; `src/engine/__tests__/hinglish-safety.test.ts`)**.
 - The reader handles hedges ("maybe", "if possible"), negations and exclusions ("no blog"), conflicts (two deadlines), dates (day-first, named occasions such as "before Diwali"), budgets (₹, Rs, lakh, k), lists, soft line wraps, CRLF, emoji and invisible characters.
 - Pastes up to 50,000 characters are reviewed in one pass; longer pastes ask to trim.
 
@@ -54,13 +56,15 @@ Tests: `src/ui/changes.test.ts`, `src/engine/__tests__/reply-letters.test.ts`, `
 - The reply becomes a list of proposed changes: answers, additions, removals, moves to later, corrections and Unclear items, each quoting the reply exactly.
 - Reads numbered answers, lettered picks ("1A, 2C", "3) b", "Q1: B", "3A 45k"), option words copied back, free text, chat exports, yes/no to the question's item ("we don't need it"), and Hinglish phrases ("baad mein dekhenge").
 - Hedges, conditions, other people's ideas, pending items ("logo not sent yet") and "quote first" are shown but not applied.
+- A numbered answer closes its question only when it answers it: a line about something else, or one that only agrees ("Sab theek hai, go ahead"), is shown as Unclear and the question stays open; "add a blog too, and skip UPI" becomes two scope changes; asking for something the request ruled out is shown as a change of that decision **(R3, 12 Dec; `src/engine/__tests__/reply-numbered-mismatch.test.ts`)**.
 - Side-by-side review: Original request, Changes, Client reply, with the quote highlighted in both texts; on a phone each text opens in turn.
 - Accept or reject each change; Unclear changes start unticked; nothing applies without a click.
 - Hand-edited fields are kept unless you choose **Use client's answer** (**Keep my wording** is the default).
 - Each sent question shows **Answered** or **Still open**; the next message asks only what is still open.
+- No client at hand? An example reply built from the questions that were sent merges cleanly and leaves some questions open **(R3)**.
 - Several replies in a row, duplicate paste detection ("This reply is already merged"), and exact Undo.
 
-Tests: `src/engine/__tests__/reply.test.ts`, `reply-quality.test.ts`, `reply-critic.test.ts`, `reply-l8.test.ts`, `reply-l10.test.ts`, `reply-letters.test.ts`, `reply-nearcopy.test.ts`, `reply-edits.property.test.ts`, `contract-r3.test.ts`, `src/ai/__tests__/merge-replies.test.ts`, `src/ui/reply-merge.test.tsx`; e2e `reply-merge.spec.ts`, `reply-merge-real.spec.ts`, `reply-letters.spec.ts`, `hostile.spec.ts`.
+Tests: `src/engine/__tests__/reply.test.ts`, `sample-reply.test.ts`, `reply-quality.test.ts`, `reply-critic.test.ts`, `reply-l8.test.ts`, `reply-l10.test.ts`, `reply-letters.test.ts`, `reply-nearcopy.test.ts`, `reply-edits.property.test.ts`, `contract-r3.test.ts`, `src/ai/__tests__/merge-replies.test.ts`, `src/ui/reply-merge.test.tsx`; e2e `reply-merge.spec.ts`, `reply-merge-real.spec.ts`, `reply-letters.spec.ts`, `hostile.spec.ts`.
 
 ## 7. Launch scope and later phases (Improvement 2, R3)
 
@@ -76,6 +80,7 @@ Tests: `src/engine/__tests__/phase.test.ts`, `export-phase.test.ts`, `contract-r
 - The models add checks the rules missed, always with the source quote and never as Confirmed.
 - 22 requires/excludes rules catch implied conflicts (for example a personal dashboard with "no login"), and on-device NLI catches paraphrased ones; each is shown as Unclear with both quotes and one question **(R3)**.
 - Every AI-rescued clause is filed under one of the 12 decisions; a close call says "Filed under X - check" **(R3)**.
+- The models run on up to four threads where the site is cross-origin isolated, as the Round 3 site is; the Round 2 site on GitHub Pages could only use one **(R3)**.
 - AI status shows what is loaded. A failed model or gateway check is retried every 10 seconds, up to six times (15 seconds after a rate limit); if the models cannot run, the rules review still completes.
 
 Tests: `src/engine/__tests__/dependencies.test.ts`, `r3-l7-patterns.test.ts`, `ai-provenance.test.ts`, `src/ai/__tests__/dependency-nli.test.ts`, `merge.test.ts`, `pipeline-selftest.test.ts`, `context-pipeline.test.ts`, `stage3-qa.test.ts`, `local-decide.test.ts`, `local-decide-guards.test.ts`, `engine5-ai.test.ts`, `client-warmup.test.ts`, `src/ui/useLocalAi.test.ts`.
@@ -84,10 +89,10 @@ Tests: `src/engine/__tests__/dependencies.test.ts`, `r3-l7-patterns.test.ts`, `a
 
 - From AI status, **Run device check** measures this device with a fixed workload: model download size, cold and warm load, request times, memory and an output hash (the same hash as a laptop means the same answers).
 - A Round 2 or Round 3 settings profile, Start cold (clears the model cache), a Wi-Fi notice before the 120–250 MB download, live progress and Cancel.
-- The result names the exact build it ran on (`briefready-production@<commit>`) and copies as JSON or a short summary.
+- The result names the exact build it ran on (`briefready-production@<commit>`), the threads the models used and whether the page was cross-origin isolated, and copies as JSON or a short summary. Round 2 settings run on one thread, as the Round 2 site had to.
 - `scripts/phone-ram.ps1` reads Chrome's memory on an Android phone over USB.
 
-Tests: `src/ai/__tests__/bench-contract.test.ts`, `src/ui/device-check.test.tsx`; e2e `device-check.spec.ts`.
+Tests: `src/ai/__tests__/bench-contract.test.ts`, `src/ai/__tests__/bench-threads.test.ts`, `src/ui/device-check.test.tsx`; e2e `device-check.spec.ts`, `isolation.spec.ts`.
 
 ## 10. Cloud AI gateway (optional)
 

@@ -21,7 +21,6 @@ function setup(record = true) {
   let draft: Draft = createDraft(review);
   draft = { ...draft, questions: draft.questions.map((q, i) => ({ ...q, included: i < 3 })) };
   if (record) draft = recordSentQuestions(draft, (q) => presetReplies(q));
-  else draft = recordSentQuestions(draft);
   const conv: Conversation = { request: BAKERY, replies: [] };
   const sent = draft.questions.filter((q) => q.included);
   return { review, draft, conv, sent };
@@ -33,6 +32,27 @@ function read(reply: string, record = true) {
 }
 const forQ = (a: ReplyAnalysis, q: DraftQuestion): ReplyChange[] => a.changes.filter((c) => c.answersQuestionId === q.id);
 const exactQuotes = (a: ReplyAnalysis) => a.changes.every((c) => c.quotes.every((x) => a.text.slice(x.start, x.end) === x.text));
+
+describe('questions sent using built-in options', () => {
+  it('records the presets when no formatter is supplied and reads the original numbered picks', () => {
+    const { review, conv } = setup();
+    const draft = recordSentQuestions(createDraft(review));
+    const q = draft.questions[0]!;
+    expect(draft.sentOptions?.[q.id]).toEqual(presetReplies(q));
+    const a = analyzeReply(conv, review, draft, '1A, 2C', { now: NOW });
+    expect(a.changes.map(c => c.answersQuestionId)).toEqual(draft.sentQuestionIds?.slice(0, 2));
+    expect(exactQuotes(a)).toBe(true);
+  });
+
+  it('recovers standard options for legacy sent IDs but respects an explicitly empty list', () => {
+    const { review, draft, conv, sent } = setup();
+    const legacy = { ...draft, sentOptions: undefined };
+    const result = analyzeReply(conv, review, legacy, '2B', { now: NOW });
+    expect(forQ(result, sent[1]!)[0]?.kind).toBe('defers');
+    const empty = recordSentQuestions(draft, () => []);
+    expect(analyzeReply(conv, review, empty, '2B').changes).toEqual([]);
+  });
+});
 
 describe('built-in options fit the question', () => {
   it('the phase question offers launch, later or not needed', () => {
@@ -121,7 +141,7 @@ describe('what is not a pick', () => {
     const { a } = read('4A, 2D');
     expect(a.changes).toEqual([]);
   });
-  it('without a record of the sent options nothing is guessed', () => {
+  it('before any questions are sent nothing is guessed', () => {
     const { a } = read('1A, 2B, 3B', false);
     expect(a.changes).toEqual([]);
   });
@@ -134,5 +154,31 @@ describe('a damaged record', () => {
     const a = analyzeReply(s.conv, s.review, draft, '1A, 2A', { now: NOW });
     expect(a.changes.map((c) => c.after.value)).toEqual(['Blog']);
     expect(a.changes[0]!.kind).toBe('defers');
+  });
+});
+
+describe('older drafts without recorded letters (review of be71375)', () => {
+  function olderDraft(request: string) {
+    const review = analyze(request, { now: NOW });
+    const draft = recordSentQuestions(createDraft(review));
+    const { sentOptions: _gone, ...older } = draft;
+    return { review, draft: older as typeof draft, conv: { request, replies: [] } };
+  }
+
+  it('never reads a letter as an option the interface would have dropped for a ruled-out item', () => {
+    // The interface drops "WordPress" from the platform choices after "No WordPress", so the client saw
+    // A "Whatever you recommend", B "A custom build". Without a record, "B" must not become the preset "WordPress".
+    const { review, draft, conv } = olderDraft('Need a website for my bakery in Udupi. No WordPress please. Launch by 20 Jan, budget 40k.');
+    const n = draft.questions.filter((q) => q.included && q.text.trim()).findIndex((q) => q.decision === 'platform') + 1;
+    expect(n).toBeGreaterThan(0);
+    const a = analyzeReply(conv, review, draft, `${n}B`, { now: NOW });
+    expect(a.changes.some((c) => /wordpress/i.test(c.after.value ?? '') && c.defaultAccept)).toBe(false);
+  });
+
+  it('still reads letters from the presets when nothing was ruled out', () => {
+    const { review, draft, conv } = olderDraft('Need a website for my salon in Mangalore. Budget 30k, launch by 20 Jan.');
+    const n = draft.questions.filter((q) => q.included && q.text.trim()).findIndex((q) => q.decision === 'features') + 1;
+    const a = analyzeReply(conv, review, draft, `${n}A`, { now: NOW });
+    expect(a.changes.some((c) => c.after.value === 'Just a contact form' && c.defaultAccept)).toBe(true);
   });
 });
