@@ -142,7 +142,8 @@ function overflowsSlot(text: string): boolean {
  * generic product or listing when the count is listed, or be "each" beside the only count. Same currency only.
  */
 const WORK_COUNT = String.raw`(?:\b(?:list|make|design|create|write|edit|shoot|film|produce|translate|print|build|draw|illustrate|record|need|want|deliver)\s+(?:(?:the|all|our|about|around|approx(?:imately)?|best)\s+){0,2}(\d[\d,]*)\s+((?:[a-z][\w-]*\s+){0,2}?[a-z][\w-]*?s)\b|\b(\d[\d,]*)\s+((?:[a-z][\w-]*\s+){0,2}?[a-z][\w-]*?s)\s+(?:to\s+be\s+[a-z]+ed|that\s+need)\b)`;
-const TOTAL_CUE = String.raw`\b(?:total|overall|budget|all-?in|altogether|in\s+all|spend)\b`;
+// A ceiling counts as the total too: "do not go above ₹60,000 for the whole run" (A7 a7-009), "keep it within $1,000".
+const TOTAL_CUE = String.raw`\b(?:total|overall|budget|all-?in|altogether|in\s+all|spend|cap(?:ped)?|ceiling|limit|max(?:imum)?|within|(?:not|never)\s+(?:go\s+)?(?:above|over|beyond|exceed))\b`;
 const TOTAL_BUDGET = new RegExp(String.raw`${TOTAL_CUE}[^.!?;\n]{0,40}?${MONEY.source}|${MONEY.source}[^.!?;\n]{0,40}?${TOTAL_CUE}`, 'i');
 const UNIT_RATE = new RegExp(MONEY.source + String.raw`\s*(?:(?:per|a|an|\/)\s*((?:[a-z][\w-]*\s+){0,1}?[a-z][\w-]*)|(each|apiece))\b`, 'gi');
 const NOT_WORK_UNIT = /^(?:day|week|month|year|hour|hr|minute|min|second|sec|lakh|crore|rupee|dollar|percent|kg|km|people|person|member|user|customer|student|guest|visitor|employee|staff)$/;
