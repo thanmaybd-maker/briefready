@@ -673,10 +673,17 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
   for (const m of text.matchAll(PAGE_RANGE_RE)) {
     out.push({ decision: 'pages', value: `${m[0].replace(/[- ]pages?$/i, '').trim()} pages`, start: m.index, end: m.index + m[0].length, kind: 'pagerange' });
   }
+  // Beside a stated total ("max 24 pages in total"), "6 pages each" and "4 pages for audited financials"
+  // are parts of that total, not competing page counts (A7 a7-011).
+  const hasPageTotal = /\b(?:total|overall|altogether|max(?:imum)?|at\s+most|up\s+to|no\s+more\s+than)\b[^.!?;\n]{0,25}?\b\d+\s*[- ]?pages?\b|\b\d+\s*[- ]?pages?\b[^.!?;\n]{0,12}?\b(?:in\s+total|total|overall|altogether|max(?:imum)?)\b/i.test(text);
   for (const m of text.matchAll(PAGE_COUNT_RE)) {
     const numWord = m[0].replace(/^a /i, '').split(/[- ]/)[0] ?? '';
     const n = toNumber(numWord);
     if (n === null) continue;
+    if (hasPageTotal) {
+      const after = text.slice(m.index + m[0].length, m.index + m[0].length + 40);
+      if (/^\s*(?:each|apiece|per\s+\w+)\b/i.test(after) || /^\s*for\s+(?:the\s+)?(?!(?:whole|entire|full|complete|total)\b)[a-z]/i.test(after)) continue;
+    }
     out.push({ decision: 'pages', value: n === 1 ? '1 page' : `${n} pages`, start: m.index, end: m.index + m[0].length, kind: 'pagecount', key: String(n) });
   }
   for (const m of text.matchAll(SCREEN_TAB_COUNT_RE)) {
