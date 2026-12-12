@@ -1732,7 +1732,10 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
   const removed = new Set<Finding>();
   const added: Finding[] = [];
   for (const x of findings) {
-    if (x.kind !== 'exclusion' || x.label !== 'confirmed') continue;
+    if (x.kind !== 'exclusion' || (x.label !== 'confirmed' && x.label !== 'unclear')) continue;
+    // "Our lawyer says the app must never send automated emails", "Maybe no login": a tentative or relayed exclusion
+    // against a request for the same thing is a conflict to ask about too (KF-50), never a Confirmed request beside it.
+    const tentative = x.label === 'unclear';
     const xClause = x.spans[0] ? rangeAt(st.clauses, x.spans[0].start) : null;
     // An earlier clause that names the excluded thing in the client's words ("Also a pet-shop section for food
     // and toys" ... "Actually skip the pet-shop section"): items quoted inside that mention were asked for too.
@@ -1779,7 +1782,7 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
     // "Actually skip the online store" after asking for one: the later, revised word stands. The exclusion stays
     // Confirmed and what it takes back goes; without a revision cue the client is asked which is right.
     const xSentence = x.spans[0] ? rangeAt(st.sentences, x.spans[0].start) : null;
-    const revised = Boolean(xSentence && REVISION_CUE_RE.test(request.slice(xSentence.start, xSentence.end)))
+    const revised = !tentative && Boolean(xSentence && REVISION_CUE_RE.test(request.slice(xSentence.start, xSentence.end)))
       && asked.every((f) => f.spans[0]!.start < x.spans[0]!.start);
     // "Clients need to book classes directly in the app": the stated action around the asked words asks for the same
     // thing, so it is not Confirmed either while the client is asked which is right (blind set A3).
@@ -1803,7 +1806,9 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
         ranges.push(r);
       }
     }
-    const cf = make(request, asked[0]!.decision, 'conflict', 'unclear', x.value, ranges, 'The request both rules this out and asks for it.');
+    const cf = make(request, asked[0]!.decision, 'conflict', 'unclear', x.value, ranges, tentative
+      ? 'The request asks for this, and a tentative or relayed line rules it out. Check which holds.'
+      : 'The request both rules this out and asks for it.');
     cf.relation = { subject: x.value, polarity: 'unclear', phase: 'current', ambiguous: true };
     added.push(cf);
   }
