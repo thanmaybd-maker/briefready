@@ -249,7 +249,7 @@ export function ruleReading(key: DecisionKey, request: string, question = ''): s
  * ruled out (for example "big" proposing a Blog page when the client wrote "No blog"), try the remaining
  * built-in options and finally a neutral exclusion-free default.
  */
-export function safeRuleAnswer(key: DecisionKey, request: string, excluded: string, question = ''): string {
+export function safeRuleAnswer(key: DecisionKey, request: string, excluded: string, question = '', allowed?: (answer: string) => boolean): string {
   const candidates = [
     ruleAnswer(key, request, question),
     ...localSuggestions(key, key === 'features' ? question || request : request, question),
@@ -259,7 +259,7 @@ export function safeRuleAnswer(key: DecisionKey, request: string, excluded: stri
     const trimmed = raw.trim();
     if (!trimmed || PLACEHOLDER_RE.test(trimmed) || /^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(trimmed) || trimmed.endsWith('?')) continue;
     const checked = fitsClient(trimmed, request, excluded, key);
-    if (checked) return checked;
+    if (checked && (!allowed || allowed(checked))) return checked;
   }
   return SAFE_FALLBACK[key];
 }

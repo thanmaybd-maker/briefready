@@ -70,6 +70,21 @@ function mentions(part: string, limit: Limit): boolean {
   return words(part).includes(words(subject));
 }
 
+function inScope(parts: string[], limit: Limit): string[] {
+  return parts.filter(part => !limit.later || !deferred.test(part) || immediate.test(part));
+}
+
+/** Reuse the same exclusions and phase limits when a local fallback takes over,
+ * or when the person has edited the brief since a cloud response was requested. */
+export function proposalAllowed(review: Review, draft?: Draft) {
+  const limits = scopeLimits(review.request, { review, draft });
+  return (proposal: Proposal): boolean => {
+    if (!limits.length) return true;
+    const parts = positiveParts(proposal);
+    return !limits.some(limit => inScope(parts, limit).some(part => mentions(part, limit)));
+  };
+}
+
 /** Rule matches always veto. A warm verifier can additionally veto paraphrases.
  * Bounded batches share one time budget. On abstention the deterministic checks still apply to every item.
  */
@@ -86,7 +101,7 @@ export async function auditCloud<T>(
     const proposal = describe(item);
     const parts = positiveParts(proposal);
     for (const limit of limits) {
-      const active = parts.filter(part => !limit.later || !deferred.test(part) || immediate.test(part));
+      const active = inScope(parts, limit);
       if (!active.length) continue;
       if (active.some(part => mentions(part, limit))) {
         blocked.add(index);

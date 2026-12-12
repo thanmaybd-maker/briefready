@@ -11,6 +11,7 @@
  * invented date, amount or service falls through to the next tier instead of reaching the brief.
  */
 import { isClarification, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { proposalAllowed } from '../ai/proposal-audit';
 import { DecideUnsupported, fetchDecisions, fetchSuggestions } from '../ai/cloud';
 import { decideWithBrowserAi } from '../ai/browserAi';
 import { localClient } from '../ai/localClient';
@@ -144,13 +145,15 @@ export interface DecideOptions {
 
 export async function decideOpenPoints(review: Review, questions: DraftQuestion[], opts: DecideOptions): Promise<DecidedItem[]> {
   const signal = opts.signal ?? new AbortController().signal;
+  if (signal.aborted) return [];
+  const allowed = proposalAllowed(review, opts.draft);
   const excluded = excludedText(review);
   const keyOf = (q: DraftQuestion): DecisionKey => q.decision ?? 'features';
   const out = new Map<string, DecidedItem>();
   const take = (q: DraftQuestion, raw: string | undefined, source: string) => {
     if (!raw || out.has(q.id)) return;
     const checked = fitsClient(raw, review.request, excluded, keyOf(q));
-    if (checked && usableAnswer(checked)) out.set(q.id, { id: q.id, key: keyOf(q), answer: checked, source });
+    if (checked && usableAnswer(checked) && allowed({ text: checked, decision: keyOf(q), question: q.text })) out.set(q.id, { id: q.id, key: keyOf(q), answer: checked, source });
   };
   const left = () => questions.filter((q) => !out.has(q.id));
   const asked = (qs: DraftQuestion[]) => qs.map((q) => ({ id: q.id, decision: keyOf(q), question: q.text }));
@@ -183,6 +186,7 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
     }
   }
 
+  if (signal.aborted) return [];
   // The models only choose among checked options, so a point is sent to them only when there is a real
   // choice: two or more options, and no reading of the client's own words (a vague word read, a figure
   // kept) that already answers it. Everything else stays with the rules and is labelled as theirs.
@@ -214,10 +218,12 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
     if (answers) for (const q of left()) take(q, answers.find((a) => a.id === q.id)?.answer, 'Chrome AI');
   }
 
+  if (signal.aborted) return [];
   if (left().length) {
     opts.onStage?.('rules');
     for (const q of left()) {
-      const answer = safeRuleAnswer(keyOf(q), review.request, excluded, q.text);
+      const answer = safeRuleAnswer(keyOf(q), review.request, excluded, q.text,
+        text => allowed({ text, decision: keyOf(q), question: q.text }));
       out.set(q.id, { id: q.id, key: keyOf(q), answer, source: 'Rules' });
     }
   }
