@@ -22,6 +22,7 @@ export function ClientCheckView({
   onExitStandalone,
 }: ClientCheckViewProps) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [scopeConfirmed, setScopeConfirmed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [manualText, setManualText] = useState<string | null>(null);
   const manualRef = useRef<HTMLTextAreaElement>(null);
@@ -38,7 +39,13 @@ export function ClientCheckView({
     return () => window.clearTimeout(t);
   }, [copied]);
 
+  const hasQuestions = payload.questions.length > 0;
   const replyText = buildClientReplyText(payload, answers);
+  const effectiveReplyText = replyText.trim()
+    ? replyText
+    : !hasQuestions && scopeConfirmed
+      ? `Scope ${payload.scopeId} confirmed: Launch vs Phase 2 looks good.`
+      : '';
   const answeredCount = payload.questions.filter((q) => (answers[q.id] ?? '').trim().length > 0).length;
 
   const pickOption = (qid: string, option: string) => {
@@ -49,20 +56,30 @@ export function ClientCheckView({
   };
 
   const handleCopyReply = async () => {
-    if (!replyText.trim()) return;
-    const result = await copyText(replyText);
+    const msg = effectiveReplyText.trim();
+    if (!msg) return;
+    const result = await copyText(msg);
     if (result === 'copied') {
       setManualText(null);
       setCopied(true);
     } else {
       setCopied(false);
-      setManualText(replyText);
+      setManualText(msg);
     }
   };
 
-  const handleSendWhatsApp = () => {
-    if (!replyText.trim()) return;
-    openExternalHandoff(buildWhatsAppUrl(replyText).url);
+  const handleSendWhatsApp = async () => {
+    const msg = effectiveReplyText.trim();
+    if (!msg) return;
+    const opened = openExternalHandoff(buildWhatsAppUrl(msg).url);
+    const copiedRes = await copyText(msg);
+    if (copiedRes === 'copied') {
+      setManualText(null);
+      setCopied(true);
+    } else if (!opened) {
+      setCopied(false);
+      setManualText(msg);
+    }
   };
 
   const handleUseInBriefReady = () => {
@@ -91,7 +108,9 @@ export function ClientCheckView({
           <span className="tag tag--you">Scope {payload.scopeId} · No login needed</span>
           <h2 className="client-check__title">{payload.title}</h2>
           <p className="client-check__sub">
-            Review what is in Launch vs Phase 2, then tap your answers below.
+            {hasQuestions
+              ? 'Review what is in Launch vs Phase 2, then tap your answers below.'
+              : 'Review what is in Launch vs Phase 2, then confirm and reply below.'}
           </p>
         </div>
         {mode === 'standalone' && onExitStandalone ? (
@@ -171,7 +190,7 @@ export function ClientCheckView({
                   id={`client-custom-${q.id}`}
                   type="text"
                   className="field-input client-check__custom"
-                  placeholder="Or type your own answer…"
+                  placeholder={q.options.length > 0 ? 'Or type your own answer…' : 'Type your answer…'}
                   value={q.options.includes(current) ? '' : current}
                   onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
                 />
@@ -180,26 +199,40 @@ export function ClientCheckView({
           })}
         </ol>
       ) : (
-        <p className="client-check__empty">All client questions are already answered.</p>
+        <div className="client-check__zero">
+          <p className="client-check__empty">All client questions are already answered.</p>
+          <button
+            type="button"
+            className={`client-check__opt${scopeConfirmed ? ' is-selected' : ''}`}
+            aria-pressed={scopeConfirmed}
+            onClick={() => setScopeConfirmed((prev) => !prev)}
+          >
+            {scopeConfirmed ? '✓ Launch vs Phase 2 scope confirmed' : 'Confirm Launch vs Phase 2 scope'}
+          </button>
+        </div>
       )}
 
-      {replyText.trim() ? (
+      {effectiveReplyText.trim() ? (
         <p className="client-check__reply-preview">
           <strong>Reply ready to send:</strong>{' '}
-          <code>{replyText.replace(/\n/g, ' · ')}</code>
+          <code>{effectiveReplyText.replace(/\n/g, ' · ')}</code>
         </p>
       ) : null}
 
       <div className="client-check__footer">
         <p className="client-check__count">
-          {answeredCount} of {payload.questions.length} answered
+          {hasQuestions
+            ? `${answeredCount} of ${payload.questions.length} answered`
+            : scopeConfirmed
+              ? 'Scope confirmed'
+              : 'Tap above to confirm'}
         </p>
         <div className="client-check__actions">
           {mode === 'preview' && onUseReplyInApp ? (
             <button
               type="button"
               className="btn btn--primary"
-              disabled={payload.questions.length === 0}
+              disabled={!hasQuestions}
               onClick={handleUseInBriefReady}
             >
               Review &amp; merge reply in BriefReady
@@ -209,7 +242,7 @@ export function ClientCheckView({
             type="button"
             className={mode === 'standalone' ? 'btn btn--primary' : 'btn btn--secondary'}
             data-done={copied ? 'true' : undefined}
-            disabled={!replyText.trim()}
+            disabled={!effectiveReplyText.trim()}
             onClick={() => void handleCopyReply()}
           >
             {copied ? 'Copied confirmation' : 'Copy confirmation reply'}
@@ -217,8 +250,8 @@ export function ClientCheckView({
           <button
             type="button"
             className="btn btn--quiet"
-            disabled={!replyText.trim()}
-            onClick={handleSendWhatsApp}
+            disabled={!effectiveReplyText.trim()}
+            onClick={() => void handleSendWhatsApp()}
           >
             Send on WhatsApp
           </button>

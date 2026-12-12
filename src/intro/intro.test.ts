@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideIntro } from './show';
+import { decideIntro, isClientShareLocation } from './show';
 import { loopRows, POSTER, slotPoster } from './posterWall';
 import { atlasCell, POSTERS } from './posters';
 import { PHYS, softwareGl, stepDot } from './dotField';
@@ -18,6 +18,13 @@ describe('decideIntro', () => {
   it('honours ?intro=0 and ?intro=1', () => {
     expect(decideIntro({ ...base, search: '?intro=0' })).toBe(false);
     expect(decideIntro({ ...base, seen: true, search: '?x=2&intro=1' })).toBe(true);
+  });
+  it('skips the new-user intro when opened from a WhatsApp #client= or ?client= link', () => {
+    expect(isClientShareLocation('#client=2_abc_2', '')).toBe(true);
+    expect(isClientShareLocation('', '?client=2_abc_2')).toBe(true);
+    expect(decideIntro({ ...base, hash: '#client=2_abc_2' })).toBe(false);
+    expect(decideIntro({ ...base, search: '?client=2_abc_2' })).toBe(false);
+    expect(decideIntro({ ...base, hash: '#client=2_abc_2', search: '?intro=1' })).toBe(true);
   });
 });
 

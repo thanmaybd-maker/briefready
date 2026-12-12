@@ -83,3 +83,83 @@ export function blankChatNotices(text: string): string {
   }
   return changed ? out : text;
 }
+
+const QUOTED_MAYBE = /(?:^\s*>|wrote:|-----Original Message-----|Forwarded message|^_{5,})/im;
+const ON_WROTE_LINE_RE = /^\s*On\s+.+\bwrote:\s*$/i;
+const ON_LEAD_LINE_RE = /^\s*On\s+\S.*\S\s*$/i;
+const WROTE_CONT_RE = /^\s*.+\bwrote:\s*$/i;
+const EMAIL_DIVIDER_RE = /^\s*(?:-{2,}\s*(?:Original Message|Forwarded message)\s*-{2,}|_{5,})\s*$/i;
+const EMAIL_HEADER_RE = /^\s*(?:From|Sent|To|Subject|Date|Cc|Reply-To):\s+\S/i;
+
+/** Splits text into line bounds treating `\r\n`, `\n`, and bare `\r` identically. */
+export function scanLineBounds(text: string): { start: number; bodyEnd: number; eolEnd: number }[] {
+  const lines: { start: number; bodyEnd: number; eolEnd: number }[] = [];
+  let pos = 0;
+  for (const m of text.matchAll(/\r\n?|\n/g)) {
+    const end = m.index;
+    const eolEnd = end + m[0].length;
+    lines.push({ start: pos, bodyEnd: end, eolEnd });
+    pos = eolEnd;
+  }
+  lines.push({ start: pos, bodyEnd: text.length, eolEnd: text.length });
+  return lines;
+}
+
+/**
+ * Blanks quoted email reply history (`>` lines, "On ... wrote:" attributions, and
+ * "-----Original Message-----" / header tails) with equal-length spaces so KF-11
+ * quoted thread text is ignored while every reply span offset stays exact across LF, CRLF, and CR.
+ */
+export function blankQuotedEmail(text: string): string {
+  if (!QUOTED_MAYBE.test(text)) return text;
+  const lines = scanLineBounds(text);
+
+  let seenReplyBody = false;
+  let blankRest = false;
+  let changed = false;
+  let out = '';
+
+  for (let i = 0; i < lines.length; i++) {
+    const cur = lines[i]!;
+    const raw = text.slice(cur.start, cur.bodyEnd);
+    const nextRaw = i + 1 < lines.length ? text.slice(lines[i + 1]!.start, lines[i + 1]!.bodyEnd) : '';
+    const prevRaw = i > 0 ? text.slice(lines[i - 1]!.start, lines[i - 1]!.bodyEnd) : '';
+    const eol = text.slice(cur.bodyEnd, cur.eolEnd);
+    let hide = blankRest;
+
+    if (!hide) {
+      if (/^\s*>/.test(raw)) {
+        hide = true;
+      } else if (ON_WROTE_LINE_RE.test(raw)) {
+        hide = true;
+        if (seenReplyBody && EMAIL_HEADER_RE.test(nextRaw)) {
+          blankRest = true;
+        }
+      } else if (ON_LEAD_LINE_RE.test(raw) && WROTE_CONT_RE.test(nextRaw)) {
+        hide = true;
+      } else if (i > 0 && WROTE_CONT_RE.test(raw) && ON_LEAD_LINE_RE.test(prevRaw)) {
+        hide = true;
+        if (seenReplyBody && EMAIL_HEADER_RE.test(nextRaw)) {
+          blankRest = true;
+        }
+      } else if (seenReplyBody && EMAIL_DIVIDER_RE.test(raw)) {
+        hide = true;
+        blankRest = true;
+      } else if (seenReplyBody && EMAIL_HEADER_RE.test(raw) && EMAIL_HEADER_RE.test(nextRaw)) {
+        hide = true;
+        blankRest = true;
+      }
+    }
+
+    if (!hide && raw.trim().length > 0) {
+      seenReplyBody = true;
+    }
+    if (hide && raw.length > 0) {
+      changed = true;
+      out += blank(raw) + eol;
+    } else {
+      out += raw + eol;
+    }
+  }
+  return changed ? out : text;
+}

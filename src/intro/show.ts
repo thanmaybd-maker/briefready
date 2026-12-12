@@ -12,14 +12,23 @@ export const REPLAY_INTRO_EVENT = 'briefready:replay-intro';
 
 export interface IntroEnv {
   search: string;
+  hash?: string;
   webdriver: boolean;
   seen: boolean;
+}
+
+/** Shared client confirmation links (#client=... or ?client=...) must land straight on the scope view, never the new-user intro. */
+export function isClientShareLocation(hash?: string, search?: string): boolean {
+  const cleanHash = (hash ?? '').trim();
+  if (cleanHash.startsWith('#client=')) return true;
+  return /(?:^|[?&])client=/.test(search ?? '');
 }
 
 export function decideIntro(env: IntroEnv): boolean {
   const flag = new URLSearchParams(env.search).get('intro');
   if (flag === '1') return true;
   if (flag === '0') return false;
+  if (isClientShareLocation(env.hash, env.search)) return false;
   if (env.webdriver) return false;
   return !env.seen;
 }
@@ -34,6 +43,7 @@ export function shouldShowIntro(): boolean {
   }
   return decideIntro({
     search: window.location.search,
+    hash: window.location.hash,
     webdriver: typeof navigator !== 'undefined' && navigator.webdriver === true,
     seen,
   });

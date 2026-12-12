@@ -508,4 +508,49 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(clip).toContain('Each uploaded photo must be under 2 MB');
     expect(clip).toContain('Follow client handover checklist');
   });
+
+  test('12. WhatsApp client scope link opens cleanly as a standalone client flow with no new-user intro overlay', async ({
+    page,
+    browser,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Try this request' }).click();
+    await page.getByRole('button', { name: 'Client questions', exact: true }).click();
+
+    // Stub window.open to capture the generated WhatsApp share URL.
+    await page.evaluate(() => {
+      (window as unknown as { __openedWaUrl?: string }).__openedWaUrl = '';
+      window.open = ((url?: string | URL) => {
+        (window as unknown as { __openedWaUrl?: string }).__openedWaUrl = String(url ?? '');
+        return {} as Window;
+      }) as typeof window.open;
+    });
+
+    await page.getByRole('button', { name: 'WhatsApp link', exact: true }).click();
+    const waUrl = await page.evaluate(() => (window as unknown as { __openedWaUrl?: string }).__openedWaUrl ?? '');
+    expect(waUrl).toContain('https://wa.me/?text=');
+    const decodedInvite = decodeURIComponent(waUrl.split('?text=')[1] ?? '');
+    expect(decodedInvite).not.toContain('…');
+    const urlMatch = decodedInvite.match(/https?:\/\/[^\s]+/);
+    expect(urlMatch).not.toBeNull();
+
+    // Open in a fresh browser context with navigator.webdriver spoofed to false (simulating real client click from WhatsApp).
+    const clientCtx = await browser.newContext();
+    await clientCtx.addInitScript(() => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => false });
+    });
+    const clientPage = await clientCtx.newPage();
+    try {
+      await clientPage.goto(urlMatch![0]);
+      await expect(clientPage.locator('#intro-root')).toHaveCount(0);
+      await expect(clientPage.getByRole('region', { name: 'Client scope confirmation view' })).toBeVisible();
+      const firstGroup = clientPage.getByRole('group', { name: 'Choices for question 1' });
+      await firstGroup.getByRole('button').first().click();
+      await expect(clientPage.locator('.client-check__reply-preview')).toContainText('1A');
+    } finally {
+      await clientCtx.close();
+    }
+  });
 });

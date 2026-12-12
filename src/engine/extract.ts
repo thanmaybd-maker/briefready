@@ -1270,6 +1270,15 @@ function pageNames(st: Structure): Candidate[] {
         if (!capital && !qualified) continue;
         if (!qualified && !/^\s*(?:$|[,;/&|\n.)]|(?:and|or|aur)\b)/.test(after)) continue;
       }
+      // "6 landing sections (Hero, Logos, 3-Card Features, Pricing Toggle, FAQ, Footer)": names inside a
+      // parenthetical headed by "section(s)" are page sections, not separate pages (KF-57).
+      if (!/\b(?:page|section)\b/i.test(word)) {
+        const beforeMatch = text.slice(0, start);
+        const openParen = beforeMatch.lastIndexOf('(');
+        if (openParen > beforeMatch.lastIndexOf(')') && /\bsections?\s*$/i.test(beforeMatch.slice(Math.max(0, openParen - 30), openParen))) {
+          continue;
+        }
+      }
       const sentence = rangeAt(st.sentences, start) ?? { start: 0, end: text.length };
       raw.push({ c: { decision: 'pages', value: p.value, start, end, kind: 'pagename' }, sentence });
     }
@@ -2082,6 +2091,42 @@ function addTensions(request: string, st: Structure, findings: Finding[], cands:
       [{ start: speed.spans[0]!.start, end: speed.spans[0]!.end }, { start: notReady.spans[0]!.start, end: notReady.spans[0]!.end }],
       'The request is urgent, but the content it depends on is not ready.'));
   }
+  // Stated numeric page count vs longer list of distinct named pages ("5-page site: Home, ..., Contact" with 9 pages; KF-57).
+  const confirmedPages = findings.filter(
+    (f) => f.decision === 'pages' && f.kind === 'item' && f.label === 'confirmed' && f.relation?.phase !== 'later',
+  );
+  const pageCounts = confirmedPages
+    .map((f) => ({ f, m: /^(\d+)\s+pages?$/i.exec(f.value) }))
+    .filter((x): x is { f: Finding; m: RegExpExecArray } => x.m !== null && Number(x.m[1]) >= 2);
+  const distinctNamedPages = new Map<string, Finding>();
+  for (const f of confirmedPages) {
+    if (/^\d+(?:\s*[-–to]+\s*\d+)?\s*(?:pages?|sections?|screens?|tabs?)$/i.test(f.value)) continue;
+    const k = f.value.trim().toLowerCase();
+    if (!distinctNamedPages.has(k)) distinctNamedPages.set(k, f);
+  }
+  const namedList = [...distinctNamedPages.values()];
+  const existingPagesIssue = findings.some((f) => f.decision === 'pages' && (f.kind === 'conflict' || f.kind === 'tension'));
+  if (!existingPagesIssue && pageCounts.length === 1 && namedList.length > Number(pageCounts[0]!.m[1])) {
+    const countFinding = pageCounts[0]!.f;
+    const firstNamed = Math.min(...namedList.map((f) => f.spans[0]?.start ?? Infinity));
+    const lastNamed = Math.max(...namedList.map((f) => f.spans[0]?.end ?? -Infinity));
+    if (countFinding.spans[0] && Number.isFinite(firstNamed) && Number.isFinite(lastNamed)) {
+      out.push(
+        make(
+          request,
+          'pages',
+          'tension',
+          'unclear',
+          `${countFinding.value} vs ${namedList.length} listed pages`,
+          [
+            { start: countFinding.spans[0].start, end: countFinding.spans[0].end },
+            { start: firstNamed, end: lastNamed },
+          ],
+          `The request says ${countFinding.value} but lists ${namedList.length} distinct pages.`,
+        ),
+      );
+    }
+  }
   // The Round 2 "personal dashboard + no login" rule now lives in the dependency table (dependencies.ts, rule 'accounts').
   return out;
 }
@@ -2140,6 +2185,11 @@ function make(request: string, decision: DecisionKey, kind: FindingKind, label: 
 function dedupe(findings: Finding[]): Finding[] {
   const seen = new Set<string>();
   const hasRedesign = findings.some((f) => f.decision === 'deliverable' && f.value === 'Website redesign' && f.label === 'confirmed');
+  const loginExclusions = new Set(
+    findings
+      .filter((f) => f.kind === 'exclusion' && f.value === 'User login and accounts')
+      .map((f) => `${f.label}|${f.relation?.phase === 'later' ? 'later' : 'now'}`),
+  );
   const out: Finding[] = [];
   const deliverables = findings.filter((f) => f.decision === 'deliverable' && f.kind === 'item');
   for (const f of findings.sort((a, b) => (a.spans[0]?.start ?? 0) - (b.spans[0]?.start ?? 0))) {
@@ -2147,6 +2197,9 @@ function dedupe(findings: Finding[]): Finding[] {
     // "online store" is the deliverable; its word "store" is not a second feature.
     if (s0 && f.decision === 'features' && deliverables.some((d) => d.spans.some((x) => x.start <= s0.start && s0.end <= x.end))) continue;
     if (hasRedesign && f.decision === 'deliverable' && f.value === 'Website' && f.kind === 'item') continue;
+    // "No login or account needed" emits "User login and accounts" plus a bare split "Accounts" (KF-36).
+    const phaseKey = `${f.label}|${f.relation?.phase === 'later' ? 'later' : 'now'}`;
+    if (f.kind === 'exclusion' && /^accounts?$/i.test(f.value) && loginExclusions.has(phaseKey)) continue;
     const k = `${f.decision}|${f.kind}|${f.label}|${f.relation?.phase === 'later' ? 'later' : 'now'}|${f.value.toLowerCase()}`;
     if (seen.has(k)) continue;
     seen.add(k);

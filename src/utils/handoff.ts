@@ -14,7 +14,7 @@ export const AI_ASSISTANTS: readonly AiAssistantOption[] = [
 ] as const;
 
 const PREFILL_MAX_CHARS = 2000;
-const LINK_BODY_MAX_CHARS = 1800;
+const LINK_BODY_MAX_CHARS = 3500;
 
 export function buildAiAssistantUrl(
   id: AiAssistantId,
@@ -42,6 +42,18 @@ export function buildWhatsAppUrl(message: string): { url: string; truncated: boo
   const clean = message.trim();
   if (clean.length <= LINK_BODY_MAX_CHARS) {
     return { url: `https://wa.me/?text=${encodeURIComponent(clean)}`, truncated: false };
+  }
+  const urlMatch = /https?:\/\/\S+/.exec(clean);
+  if (urlMatch && urlMatch[0].length + 2 < LINK_BODY_MAX_CHARS) {
+    const shareUrl = urlMatch[0];
+    const headBudget = LINK_BODY_MAX_CHARS - shareUrl.length - 2;
+    const head = clean.slice(0, urlMatch.index).trimEnd();
+    const shortHead =
+      head.length > headBudget
+        ? `${head.slice(0, Math.max(0, headBudget - 1)).trimEnd()}…`
+        : head;
+    const combined = shortHead ? `${shortHead}\n${shareUrl}` : shareUrl;
+    return { url: `https://wa.me/?text=${encodeURIComponent(combined)}`, truncated: true };
   }
   const clipped = `${clean.slice(0, LINK_BODY_MAX_CHARS - 1).trimEnd()}…`;
   return { url: `https://wa.me/?text=${encodeURIComponent(clipped)}`, truncated: true };

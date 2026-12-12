@@ -16,9 +16,11 @@ import { App } from './App';
 import { clientOptions } from './changes';
 import {
   buildClientSharePayload,
+  buildClientWhatsAppShareText,
   computeScopeId,
   decodeClientShareHash,
   encodeClientShareHash,
+  readClientShareFromLocation,
   type ClientSharePayload,
 } from './clientLink';
 import { ClientCheckView } from './ClientCheckView';
@@ -332,5 +334,101 @@ describe('B18 — Final Brutal Critic Audit Hardening (TDD)', () => {
     state = appReducer(state, { type: 'TOGGLE_QUESTION', id: firstSentIds[0]! });
     state = appReducer(state, { type: 'RECORD_SENT_QUESTIONS' });
     expect(state.draft?.sentQuestionIds?.[0]).not.toBe(firstSentIds[0]);
+  });
+
+  it('12. All built-in samples encode <= 1450 hash chars, never truncate wa.me links, and round-trip losslessly', () => {
+    for (const s of SAMPLES) {
+      const rev = analyze(s.text);
+      const draft = createDraft(rev);
+      const payload = buildClientSharePayload(draft, rev);
+      const hash = encodeClientShareHash(payload);
+      expect(hash.length).toBeLessThanOrEqual(1_450);
+
+      const url = `https://briefready-finals.pages.dev/${hash}`;
+      const invite = buildClientWhatsAppShareText(url, payload);
+      const wa = handoff.buildWhatsAppUrl(invite);
+      expect(wa.truncated).toBe(false);
+
+      const waText = decodeURIComponent(wa.url.split('?text=')[1]!);
+      const extractedHash = waText.match(/#client=[^\s]+/)?.[0] ?? '';
+      const decoded = decodeClientShareHash(extractedHash);
+      expect(decoded).not.toBeNull();
+      expect(decoded!.scopeId).toBe(payload.scopeId);
+      expect(decoded!.questions.map((q) => q.text)).toEqual(payload.questions.map((q) => q.text));
+      expect(decoded!.launch).toEqual(payload.launch);
+    }
+  });
+
+  it('13. decodeClientShareHash tolerates trailing chat punctuation, rejects malformed v2 compression, and supports ?client=', () => {
+    const rev = analyze('Build a dental website in Pune. Launch by 25 Jan 2027.');
+    const payload = buildClientSharePayload(createDraft(rev), rev);
+    const hash = encodeClientShareHash(payload);
+
+    expect(decodeClientShareHash(`${hash}…).`)?.scopeId).toBe(payload.scopeId);
+    expect(decodeClientShareHash('#client=2_!!!_2')).toBeNull();
+    expect(readClientShareFromLocation({ search: `?client=${hash.slice('#client='.length)}` }).payload?.scopeId).toBe(
+      payload.scopeId,
+    );
+  });
+
+  it('14. App with #client= renders standalone ClientCheckView without mounting local AI or sessionStorage', () => {
+    const rev = analyze(SAMPLES[0]!.text);
+    const payload = buildClientSharePayload(createDraft(rev), rev);
+    window.location.hash = encodeClientShareHash(payload);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    render(<App />);
+    expect(screen.getByRole('region', { name: 'Client scope confirmation view' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /Client request/i })).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('15. ClientCheckView with 0 open questions allows one-tap Launch vs Phase 2 confirmation and WhatsApp copy', async () => {
+    const user = userEvent.setup();
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const payload: ClientSharePayload = {
+      v: 1,
+      scopeId: '#99AA',
+      title: 'Shopfront website',
+      launch: ['Website', 'Contact page'],
+      later: ['Blog'],
+      excluded: ['Online payments'],
+      questions: [],
+    };
+    render(<ClientCheckView mode="standalone" payload={payload} />);
+    const copyBtn = screen.getByRole('button', { name: /Copy confirmation reply/i }) as HTMLButtonElement;
+    expect(copyBtn.disabled).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: /Confirm Launch vs Phase 2 scope/i }));
+    expect(copyBtn.disabled).toBe(false);
+    await user.click(screen.getByRole('button', { name: /Send on WhatsApp/i }));
+    expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('wa.me/?text='), '_blank', 'noopener,noreferrer');
+  });
+
+  it('16. Late APPLY_AI_REVIEW or CLEAR_AI_REVIEW preserves merged reply state once a reply has been applied', () => {
+    const req = 'Build a bakery website in Pune. Need a contact form.';
+    let state = appReducer(INITIAL_STATE, { type: 'LOAD_SAMPLE', text: req });
+    state = appReducer(state, { type: 'OPEN_REPLY_PANEL' });
+    const conv = state.conversation!;
+    const rev = analyze(req);
+    const analysis = analyzeReply(conv, rev, state.draft!, 'Budget is ₹35,000.');
+    state = appReducer(state, {
+      type: 'APPLY_REPLY',
+      analysis,
+      acceptedIds: analysis.changes.map((c) => c.id),
+    });
+    const budgetAfterReply = state.draft?.fields.find((f) => f.key === 'budget')?.value;
+    expect(budgetAfterReply).toContain('35,000');
+
+    state = appReducer(state, {
+      type: 'APPLY_AI_REVIEW',
+      record: { text: req, review: rev, totalMs: 120, memoryProfile: 'compact', addedCount: 0 },
+    });
+    expect(state.draft?.fields.find((f) => f.key === 'budget')?.value).toBe(budgetAfterReply);
+    expect(state.appliedReplies.length).toBe(1);
+
+    state = appReducer(state, { type: 'CLEAR_AI_REVIEW' });
+    expect(state.draft?.fields.find((f) => f.key === 'budget')?.value).toBe(budgetAfterReply);
+    expect(state.appliedReplies.length).toBe(1);
   });
 });

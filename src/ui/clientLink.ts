@@ -11,6 +11,8 @@ import { clientOptions, openQuestions } from './changes';
 
 export const CLIENT_HASH_PREFIX = '#client=';
 const MAX_HASH_CHARS = 8_000;
+const WHATSAPP_SAFE_HASH_CHARS = 1_450;
+const MAX_DECOMPRESSED_BYTES = 32_768;
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 export interface ClientShareQuestion {
@@ -88,23 +90,125 @@ export function buildClientSharePayload(draft: Draft, review: Review): ClientSha
   };
 }
 
-function toBase64Url(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+function toBase64UrlBytes(bytes: Uint8Array): string {
   let binary = '';
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function fromBase64Url(encoded: string): string | null {
+function fromBase64UrlBytes(encoded: string): Uint8Array | null {
   try {
     const padLen = (4 - (encoded.length % 4)) % 4;
     const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
     const binary = atob(base64);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+function fromBase64Url(encoded: string): string | null {
+  const bytes = fromBase64UrlBytes(encoded);
+  if (!bytes) return null;
+  try {
     return new TextDecoder().decode(bytes);
   } catch {
     return null;
   }
+}
+
+/** Lightweight deterministic byte-level LZ77 codec so normal client scope links stay well under WhatsApp limits. */
+function compressBytes(input: Uint8Array): Uint8Array {
+  const out: number[] = [];
+  const lits: number[] = [];
+  const flushLits = () => {
+    let off = 0;
+    while (off < lits.length) {
+      const n = Math.min(128, lits.length - off);
+      out.push(n - 1);
+      for (let k = 0; k < n; k++) out.push(lits[off + k]!);
+      off += n;
+    }
+    lits.length = 0;
+  };
+  let i = 0;
+  while (i < input.length) {
+    const maxDist = Math.min(2048, i);
+    let bestLen = 0;
+    let bestDist = 0;
+    const maxLen = Math.min(18, input.length - i);
+    if (maxLen >= 3) {
+      for (let d = 1; d <= maxDist; d++) {
+        let len = 0;
+        while (len < maxLen && input[i - d + len] === input[i + len]) len++;
+        if (len > bestLen) {
+          bestLen = len;
+          bestDist = d;
+          if (bestLen === 18) break;
+        }
+      }
+    }
+    if (bestLen >= 3) {
+      flushLits();
+      const b0 = 0x80 | (((bestLen - 3) & 0x0f) << 3) | (((bestDist - 1) >> 8) & 0x07);
+      const b1 = (bestDist - 1) & 0xff;
+      out.push(b0, b1);
+      i += bestLen;
+    } else {
+      lits.push(input[i]!);
+      i++;
+    }
+  }
+  flushLits();
+  return Uint8Array.from(out);
+}
+
+function decompressBytes(src: Uint8Array): Uint8Array | null {
+  const out: number[] = [];
+  let i = 0;
+  while (i < src.length) {
+    const tag = src[i++]!;
+    if ((tag & 0x80) === 0) {
+      const litLen = tag + 1;
+      if (i + litLen > src.length || out.length + litLen > MAX_DECOMPRESSED_BYTES) return null;
+      for (let k = 0; k < litLen; k++) out.push(src[i++]!);
+    } else {
+      if (i >= src.length) return null;
+      const b1 = src[i++]!;
+      const matchLen = ((tag >> 3) & 0x0f) + 3;
+      const dist = (((tag & 0x07) << 8) | b1) + 1;
+      if (dist > out.length || out.length + matchLen > MAX_DECOMPRESSED_BYTES) return null;
+      for (let k = 0; k < matchLen; k++) out.push(out[out.length - dist]!);
+    }
+  }
+  return Uint8Array.from(out);
+}
+
+type CompactV2Tuple = [
+  2,
+  string,
+  string,
+  string[],
+  string[],
+  string[],
+  [string, DecisionKey | null, string, string[]][],
+];
+
+function toCompactTuple(payload: ClientSharePayload): CompactV2Tuple {
+  return [
+    2,
+    payload.scopeId,
+    payload.title,
+    payload.launch,
+    payload.later,
+    payload.excluded,
+    payload.questions.map((q) => [q.id, q.decision, q.text, q.options]),
+  ];
+}
+
+function encodeV2Candidate(payload: ClientSharePayload): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(toCompactTuple(payload)));
+  return `${CLIENT_HASH_PREFIX}2_${toBase64UrlBytes(compressBytes(bytes))}_2`;
 }
 
 function clipText(text: string, max: number): string {
@@ -112,9 +216,12 @@ function clipText(text: string, max: number): string {
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
 
-export function encodeClientShareHash(payload: ClientSharePayload): string {
-  const direct = `${CLIENT_HASH_PREFIX}${toBase64Url(JSON.stringify(payload))}`;
-  if (direct.length <= MAX_HASH_CHARS) return direct;
+export function encodeClientShareHash(
+  payload: ClientSharePayload,
+  maxHashChars: number = WHATSAPP_SAFE_HASH_CHARS,
+): string {
+  const direct = encodeV2Candidate(payload);
+  if (direct.length <= maxHashChars) return direct;
 
   const compactItemCaps = [120, 64, 40];
   for (const itemCap of compactItemCaps) {
@@ -125,8 +232,8 @@ export function encodeClientShareHash(payload: ClientSharePayload): string {
       later: payload.later.map((s) => clipText(s, itemCap)),
       excluded: payload.excluded.map((s) => clipText(s, itemCap)),
     };
-    const encoded = `${CLIENT_HASH_PREFIX}${toBase64Url(JSON.stringify(candidate))}`;
-    if (encoded.length <= MAX_HASH_CHARS) return encoded;
+    const encoded = encodeV2Candidate(candidate);
+    if (encoded.length <= maxHashChars) return encoded;
   }
 
   for (const countCap of [6, 4, 2, 0]) {
@@ -137,8 +244,8 @@ export function encodeClientShareHash(payload: ClientSharePayload): string {
       later: payload.later.slice(0, countCap).map((s) => clipText(s, 48)),
       excluded: payload.excluded.slice(0, countCap).map((s) => clipText(s, 48)),
     };
-    const encoded = `${CLIENT_HASH_PREFIX}${toBase64Url(JSON.stringify(candidate))}`;
-    if (encoded.length <= MAX_HASH_CHARS) return encoded;
+    const encoded = encodeV2Candidate(candidate);
+    if (encoded.length <= maxHashChars) return encoded;
   }
 
   const trimmedQuestions: ClientSharePayload = {
@@ -154,7 +261,7 @@ export function encodeClientShareHash(payload: ClientSharePayload): string {
       options: q.options.slice(0, 6).map((opt) => clipText(opt, 72)),
     })),
   };
-  return `${CLIENT_HASH_PREFIX}${toBase64Url(JSON.stringify(trimmedQuestions))}`;
+  return encodeV2Candidate(trimmedQuestions);
 }
 
 function isStringArray(val: unknown): val is string[] {
@@ -171,11 +278,59 @@ function isClientQuestion(val: unknown): val is ClientShareQuestion {
   );
 }
 
-export function decodeClientShareHash(hash: string): ClientSharePayload | null {
-  if (!hash || !hash.startsWith(CLIENT_HASH_PREFIX) || hash.length > MAX_HASH_CHARS) {
+function decodeV2Tuple(parsed: unknown): ClientSharePayload | null {
+  if (!Array.isArray(parsed) || parsed.length !== 7 || parsed[0] !== 2) return null;
+  const [, scopeId, title, launch, later, excluded, rawQuestions] = parsed;
+  if (
+    typeof scopeId !== 'string' ||
+    typeof title !== 'string' ||
+    !isStringArray(launch) ||
+    !isStringArray(later) ||
+    !isStringArray(excluded) ||
+    !Array.isArray(rawQuestions)
+  ) {
     return null;
   }
-  const json = fromBase64Url(hash.slice(CLIENT_HASH_PREFIX.length));
+  const questions: ClientShareQuestion[] = [];
+  for (const item of rawQuestions) {
+    if (!Array.isArray(item) || item.length !== 4) return null;
+    const [id, decision, text, options] = item;
+    if (
+      typeof id !== 'string' ||
+      (decision !== null && typeof decision !== 'string') ||
+      typeof text !== 'string' ||
+      !isStringArray(options)
+    ) {
+      return null;
+    }
+    questions.push({ id, decision: decision as DecisionKey | null, text, options });
+  }
+  return { v: 1, scopeId, title, launch, later, excluded, questions };
+}
+
+function stripTrailingChatPunctuation(raw: string): string {
+  return raw.trim().replace(/[.,;:!?…)\]}>'"]+$/, '');
+}
+
+export function decodeClientShareHash(hash: string): ClientSharePayload | null {
+  const cleaned = stripTrailingChatPunctuation(hash);
+  if (!cleaned || !cleaned.startsWith(CLIENT_HASH_PREFIX) || cleaned.length > MAX_HASH_CHARS) {
+    return null;
+  }
+  const token = cleaned.slice(CLIENT_HASH_PREFIX.length);
+  if (token.startsWith('2_') && token.endsWith('_2') && token.length > 4) {
+    const compressed = fromBase64UrlBytes(token.slice(2, -2));
+    if (!compressed) return null;
+    const rawBytes = decompressBytes(compressed);
+    if (!rawBytes) return null;
+    try {
+      const json = new TextDecoder().decode(rawBytes);
+      return decodeV2Tuple(JSON.parse(json));
+    } catch {
+      return null;
+    }
+  }
+  const json = fromBase64Url(token);
   if (!json) return null;
   try {
     const parsed: unknown = JSON.parse(json);
@@ -197,6 +352,27 @@ export function decodeClientShareHash(hash: string): ClientSharePayload | null {
   } catch {
     return null;
   }
+}
+
+export function readClientShareFromLocation(loc: {
+  hash?: string;
+  search?: string;
+}): { payload: ClientSharePayload | null; invalid: boolean } {
+  const hash = (loc.hash ?? '').trim();
+  if (hash.startsWith(CLIENT_HASH_PREFIX)) {
+    const payload = decodeClientShareHash(hash);
+    return { payload, invalid: payload === null };
+  }
+  try {
+    const param = new URLSearchParams(loc.search ?? '').get('client');
+    if (param !== null && param.trim().length > 0) {
+      const payload = decodeClientShareHash(`${CLIENT_HASH_PREFIX}${stripTrailingChatPunctuation(param)}`);
+      return { payload, invalid: payload === null };
+    }
+  } catch {
+    // Ignore malformed search query strings.
+  }
+  return { payload: null, invalid: false };
 }
 
 /**

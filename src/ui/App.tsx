@@ -11,7 +11,7 @@ import { ExportBar } from './ExportBar';
 import { GuidedReview } from './GuidedReview';
 import { clientOptions, decisionChanges } from './changes';
 import { ClientCheckView } from './ClientCheckView';
-import { CLIENT_HASH_PREFIX, decodeClientShareHash, type ClientSharePayload } from './clientLink';
+import { CLIENT_HASH_PREFIX, readClientShareFromLocation, type ClientSharePayload } from './clientLink';
 import { Findings } from './Findings';
 import { PrintScopeSheet } from './PrintScopeSheet';
 import { ProofLedger } from './ProofLedger';
@@ -82,6 +82,78 @@ function ledgerReturnLabel(returnId: string | null): string {
 }
 
 export function App() {
+  const [clientShare, setClientShare] = useState<{
+    payload: ClientSharePayload | null;
+    invalid: boolean;
+  }>(() =>
+    typeof window !== 'undefined'
+      ? readClientShareFromLocation(window.location)
+      : { payload: null, invalid: false },
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFromLocation = () => setClientShare(readClientShareFromLocation(window.location));
+    window.addEventListener('hashchange', syncFromLocation);
+    window.addEventListener('popstate', syncFromLocation);
+    return () => {
+      window.removeEventListener('hashchange', syncFromLocation);
+      window.removeEventListener('popstate', syncFromLocation);
+    };
+  }, []);
+
+  const clearClientShareFromUrl = () => {
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (url.hash.startsWith(CLIENT_HASH_PREFIX)) url.hash = '';
+        url.searchParams.delete('client');
+        window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      } catch {
+        window.location.hash = '';
+      }
+    }
+    setClientShare({ payload: null, invalid: false });
+  };
+
+  if (clientShare.payload) {
+    return (
+      <div className="app-shell">
+        <a className="skip-link" href="#main-workspace">Skip to scope confirmation</a>
+        <header className="masthead">
+          <div className="container masthead__inner">
+            <div className="masthead__brand">
+              <h1 className="masthead__wordmark">BriefReady</h1>
+              <span className="masthead__subtitle">Client scope confirmation · No login needed</span>
+            </div>
+          </div>
+        </header>
+        <main id="main-workspace" className="container desk">
+          <ClientCheckView
+            mode="standalone"
+            payload={clientShare.payload}
+            onExitStandalone={clearClientShareFromUrl}
+          />
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <BriefReadyWorkspace
+      invalidClientHash={clientShare.invalid}
+      onDismissInvalidClientHash={clearClientShareFromUrl}
+    />
+  );
+}
+
+function BriefReadyWorkspace({
+  invalidClientHash,
+  onDismissInvalidClientHash,
+}: {
+  invalidClientHash: boolean;
+  onDismissInvalidClientHash: () => void;
+}) {
   const [state, dispatch] = useReducer(appReducer, INITIAL_STATE);
   // Derived from the previous render (React's "storing information from previous renders" pattern).
   const [tabMotion, setTabMotion] = useState<{ tab: ResultsTab; dir: 'next' | 'prev' }>({
@@ -110,25 +182,6 @@ export function App() {
   const [pendingReplyIsExample, setPendingReplyIsExample] = useState(false);
   const [savedBriefs, setSavedBriefs] = useState<SavedBriefEntry[]>(() => loadSavedBriefs());
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
-  const [clientHashPayload, setClientHashPayload] = useState<ClientSharePayload | null>(() =>
-    typeof window !== 'undefined' ? decodeClientShareHash(window.location.hash) : null,
-  );
-  const [invalidClientHash, setInvalidClientHash] = useState<boolean>(() =>
-    typeof window !== 'undefined' &&
-    window.location.hash.startsWith(CLIENT_HASH_PREFIX) &&
-    decodeClientShareHash(window.location.hash) === null,
-  );
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onHashChange = () => {
-      const h = window.location.hash;
-      const decoded = decodeClientShareHash(h);
-      setClientHashPayload(decoded);
-      setInvalidClientHash(h.startsWith(CLIENT_HASH_PREFIX) && decoded === null);
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
   // Local models are part of every review: they preload while typing and refine each result.
   const localAi = useLocalAi({ composerText: state.composerText, reviewed: state.reviewed, aiEnhanced: state.aiEnhanced, dispatch });
   const readiness = useReadiness();
@@ -616,42 +669,6 @@ export function App() {
     </div>
   );
 
-  const handleExitStandaloneClient = () => {
-    if (typeof window !== 'undefined') {
-      try {
-        const url = new URL(window.location.href);
-        url.hash = '';
-        window.history.replaceState(null, '', `${url.pathname}${url.search}`);
-      } catch {
-        window.location.hash = '';
-      }
-    }
-    setClientHashPayload(null);
-  };
-
-  if (clientHashPayload) {
-    return (
-      <div className="app-shell">
-        <a className="skip-link" href="#main-workspace">Skip to scope confirmation</a>
-        <header className="masthead">
-          <div className="container masthead__inner">
-            <div className="masthead__brand">
-              <h1 className="masthead__wordmark">BriefReady</h1>
-              <span className="masthead__subtitle">Client scope confirmation</span>
-            </div>
-          </div>
-        </header>
-        <main id="main-workspace" className="container desk">
-          <ClientCheckView
-            mode="standalone"
-            payload={clientHashPayload}
-            onExitStandalone={handleExitStandaloneClient}
-          />
-        </main>
-      </div>
-    );
-  }
-
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-workspace">Skip to workspace</a>
@@ -692,18 +709,7 @@ export function App() {
               <button
                 type="button"
                 className="btn btn--quiet"
-                onClick={() => {
-                  setInvalidClientHash(false);
-                  if (typeof window !== 'undefined') {
-                    try {
-                      const url = new URL(window.location.href);
-                      url.hash = '';
-                      window.history.replaceState(null, '', `${url.pathname}${url.search}`);
-                    } catch {
-                      window.location.hash = '';
-                    }
-                  }
-                }}
+                onClick={onDismissInvalidClientHash}
               >
                 Dismiss
               </button>

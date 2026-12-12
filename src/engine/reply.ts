@@ -10,7 +10,7 @@
  * The AI never creates a Confirmed value here: every finding comes from a rule reading the client's own words.
  */
 import { checkReplyDependencies } from './reply-dependencies';
-import { blankChatNotices } from './chat-notices';
+import { blankChatNotices, blankQuotedEmail, scanLineBounds } from './chat-notices';
 import { buildReview, hasInvalidConfirmedRelation } from './build';
 import { rebaseDraft } from './draft';
 import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
@@ -1028,7 +1028,8 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   // on in the client's own words ("3A 45k") is also read as "3. 45k"; the pick counts only when those words do not
   // answer the question themselves. Without picks, `reading` is the reply itself and nothing below changes.
   const pickLines = new Map<number, { picks: Pick[]; pure: boolean }>();
-  let reading = blankChatNotices(replyText);
+  const noticesBlanked = blankChatNotices(replyText);
+  let reading = blankQuotedEmail(noticesBlanked);
   const sentOptions = optionsForReply(draft, review);
   const inOrder = sentOptions ? lettersInOrder(reading, qs, sentOptions) : null;
   if (inOrder) for (const [start, found] of inOrder) pickLines.set(start, found);
@@ -1214,6 +1215,17 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       }
       if (cand.qid && !change.answersQuestionId) change.answersQuestionId = cand.qid;
       changes.push(change);
+    }
+  }
+  if (reading !== noticesBlanked) {
+    for (const ln of scanLineBounds(replyText)) {
+      if (
+        ln.bodyEnd > ln.start &&
+        /[\p{L}\p{N}]/u.test(noticesBlanked.slice(ln.start, ln.bodyEnd)) &&
+        !/\S/.test(reading.slice(ln.start, ln.bodyEnd))
+      ) {
+        unmatched.push(spanOf(doc, replyText, { start: ln.start, end: ln.bodyEnd }));
+      }
     }
   }
   const answered = new Set(changes.filter((c) => c.kind !== 'unclear' && c.answersQuestionId).map((c) => c.answersQuestionId!));

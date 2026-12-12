@@ -410,6 +410,7 @@ function questionFor(f: Finding, quotes: string[]): string {
         if (dq) return dq;
       }
       if (f.decision === 'deadline') return `You wrote "${quotes[0]}" and "${quotes[1]}". When will the text be ready, and is the launch date fixed?`;
+      if (f.decision === 'pages') return `You wrote "${quotes[0]}" but also listed "${quotes[1]}". How many pages should be in launch scope, and which ones?`;
       if (/how users access/i.test(f.reason)) {
         return `You wrote "${quotes[0]}" and "${quotes[1]}". How should users access this without a login (for example via a private link or magic link)?`;
       }

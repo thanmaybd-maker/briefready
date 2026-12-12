@@ -1051,6 +1051,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       if (!state.reviewed || !state.draft || state.reviewed.text !== action.record.text) {
         return state;
       }
+      // A client reply has already advanced the draft and review beyond the pre-reply text: keep AI metadata
+      // without rebasing the post-reply draft back to pre-reply AI findings.
+      if (state.reviewed.replyReview || state.appliedReplies.length > 0) {
+        return { ...state, aiEnhanced: action.record };
+      }
       const merged =
         state.reviewed.findingChanges.length > 0
           ? applyFindingChanges(action.record.review, state.reviewed.findingChanges)
@@ -1065,7 +1070,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'CLEAR_AI_REVIEW': {
       if (!state.aiEnhanced) return state;
-      if (!state.reviewed || !state.draft) {
+      if (!state.reviewed || !state.draft || state.reviewed.replyReview || state.appliedReplies.length > 0) {
         return { ...state, aiEnhanced: null };
       }
       const rulesOnlyChanges = state.reviewed.findingChanges.filter((c) => !c.id.startsWith('ai-'));
