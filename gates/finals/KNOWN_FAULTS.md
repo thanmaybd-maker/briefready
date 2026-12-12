@@ -1,6 +1,6 @@
 # Round 3 known faults
 
-Status on 12 Dec 2026, 13:30 IST: engine rows at `cdaf439` (branch `finals-engine`), interface rows at `826d613` (branch `finals-ui`); both merge into `finals` at the Sat 10:00 merge point. Every row was re-checked against the code, a test run or a result file, not assumed. Faults that cannot be fixed inside the window are declared in the README's known limitations and the final PDF.
+Status on 12 Dec 2026, 17:05 IST: engine rows at `8468782` (branch `finals-engine`), interface rows at `826d613` (branch `finals-ui`); both merge into `finals` at the Sat 10:00 merge point. Every row was re-checked against the code, a test run or a result file, not assumed. Faults that cannot be fixed inside the window are declared in the README's known limitations and the final PDF.
 
 | id | Fault | Still reproduces? (how checked) | Owner | Fix or declare |
 |---|---|---|---|---|
@@ -50,6 +50,7 @@ Status on 12 Dec 2026, 13:30 IST: engine rows at `cdaf439` (branch `finals-engin
 | KF-44 | "Launch is Saturday" written on a Saturday was dated that same day | **no**: L3; fixed in `71ab079` (the coming Saturday) | Claude | fixed |
 | KF-45 | L3 still counts 2 of 27 must-not-confirm phrases as launch: "I will share price list tomorrow" is confirmed as who supplies the content, and "Launch is Saturday" as the deadline | **yes**, by design: the scorer counts any confirmed finding, not only scope items; both are recorded in `gates/finals/sets/extra/README.md` | Claude | declared |
 | KF-46 | "Maybe in future we can add X" is a question, not a Later entry; on the spent Gemini sets these are all four remaining later misses (two on g1-L, two on g2-L) | **yes**, by design: doubt about the item makes it a question (Round 3 contract, Improvement 2) | Claude | declared |
+| KF-49 | After a plain-sentence reply ("We need it live by 20 January."), the brief, review pack and SPEC.md listed the answered question as "Still open" while the screen tagged it Answered | **no**: found by Claude's independent check of `aa5449a`; fixed in `8468782` (same rule as the on-screen tag), `src/engine/__tests__/sent-exports.test.ts` | Claude | fixed |
 | KF-48 | Development half (dev set L): "MVP = a, b and c" was not a list; "Want a simple X on the web: a, b, c" lost its first item; "Test list with prices" was blocked by the word "prices"; "X with Y can be considered in phase 2" stayed at launch; a "No: blog" line confirmed the blog | **no**: fixed in `cdaf439` (dev L launch missed 7 to 3 of 50, later in launch 1 to 0, not excluded 3 to 2) | Claude | fixed |
 | KF-47 | Spent set g1-L: "a free trial milk request form that emails our manager", the last item of a "we only need ..." list, is not read | **yes**: found while reading the spent Gemini sets; not yet traced | Claude | open |
 
