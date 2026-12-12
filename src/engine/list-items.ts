@@ -27,9 +27,10 @@ const INTRO_RE = new RegExp(
     String.raw`\b(?:hume|humein|hamein|humhe|humko|hamko|mujhe|muje)\s+(?:bas\s+|sirf\s+|abhi\s+)?(?:(?:ye|yeh)\s+(?:sab\s+)?)?(?:chahiye|chahie|chaiye)\b\s*:?`,
     String.raw`\b(?:for\s+now|to\s+start(?:\s+with)?|initially|abhi|at\s+launch|for\s+(?:v1|launch|the\s+launch))\s*,?\s*(?:(?:we|i)\s+)?(?:just|only|bas)?\s*(?:put|add|build|make|include|show|give|need|want|create)\b(?:\s+(?:us|me))?`,
     // "Version 1:", "Version 1 (launch):", "Phase-1 (MVP):" (blind set L3).
-    String.raw`\b(?:launch|v1|mvp|phase[\s-]*(?:1|one|i)\b|version\s*(?:1|one)\b|first\s+(?:version|release))(?:\s+[\w-]+){0,2}(?:\s*\([^)\n]{1,40}\))?\s*:`,
-    String.raw`^\W*(?:need|want|required?|requirements?)\b`,
+    String.raw`\b(?:launch|v1|mvp|phase[\s-]*(?:1|one|i)\b|version\s*(?:1|one)\b|first\s+(?:version|release))(?:\s+[\w-]+){0,2}(?:\s*\([^)\n]{1,40}\))?\s*[:=]`,
+    // "Want a simple sales dashboard on the web: a, b, c": the longer form first, or the bare "Want" would win (dev L-25).
     String.raw`\b(?:want|need)\s+(?:a|an)\s+[^:,.;\n]{3,60}?:`,
+    String.raw`^\W*(?:need|want|required?|requirements?)\b`,
   ].join('|'),
   'gi',
 );

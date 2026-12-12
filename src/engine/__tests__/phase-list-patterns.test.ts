@@ -252,3 +252,38 @@ describe('later items read from the words a cue governs (spent Gemini sets g1-L,
   });
 });
 
+describe('development-half patterns (dev set L)', () => {
+  it('reads "MVP = a, b and c" as the launch list', () => {
+    const p = phaseOf('Sam: the yoga app. MVP = class calendar, member check-in via QR code and renewal reminders\nSam: trainer booking is for v2');
+    expect(p.launch('member check-in')).toBe(true);
+  });
+
+  it('reads "Want a simple X: a, b, c" including the first item', () => {
+    const p = phaseOf('Want a simple reporting dashboard on the web: revenue by branch, top 10 clients, CSV download.');
+    expect(p.launch('revenue by branch')).toBe(true);
+  });
+
+  it('keeps a listed item that mentions prices ("Test list with prices")', () => {
+    const p = phaseOf('Diagnostic lab website\n\nTo start with:\n- Test list with prices\n- Home sample collection booking');
+    expect(p.launch('Test list with prices')).toBe(true);
+  });
+
+  it('reads "X with Y can be considered in phase 2" as later for the whole X', () => {
+    const p = phaseOf('For the first version: course pages and an enquiry form.\n\nA student portal with mock tests can be considered in phase 2.');
+    expect(p.launch('student portal')).toBe(false);
+    expect(p.later('student portal')).toBe(true);
+  });
+
+  it('reads a "No:" label line as an exclusion', () => {
+    const r = analyze('Lab website.\nNo: blog\n- No: insurance claim processing', { now: NOW });
+    const ex = r.findings.filter((f) => f.kind === 'exclusion' && f.label === 'confirmed').map((f) => f.value);
+    expect(ex).toEqual(expect.arrayContaining(['Blog', 'Insurance claim processing']));
+    expect(r.findings.some((f) => f.value === 'Blog' && f.kind !== 'exclusion' && f.label === 'confirmed')).toBe(false);
+  });
+
+  it('keeps the website at launch when only a relative clause is deferred', () => {
+    const p = phaseOf('We need a website with online booking that can be added later.');
+    expect(p.launch('website')).toBe(true);
+  });
+});
+

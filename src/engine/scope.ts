@@ -459,6 +459,11 @@ function inlineVerdict(info: SentenceInfo, text: string, start: number, end: num
     for (const c of ranked) {
       if (c.start >= end) {
         const between = text.slice(end, c.start);
+        // "A student portal with mock tests can be considered in phase 2": the cue is said of the whole subject (dev L-09).
+        // Not across a relative clause: "a website with booking that can be added later" defers only the booking.
+        const predicate = !/\b(?:that|which|who|where|and|or|plus)\b/i.test(between)
+          && /\b(?:can|could|will|would|should|may|might)\s+(?:be\s+)?(?:considered|added|done|built|planned|taken\s+up|launched|introduced|come|follow)\b[\s\w]{0,12}$/i.test(between);
+        if (predicate) return verdict(c, 'inline');
         if (ITEM_BOUNDARY_RE.test(between)) continue;
         // "A, B, C later" is one list; "Loyalty points ... later" in another sentence part is not reached here.
         // A deliverable ("a website with booking later") only follows a cue next to it.
@@ -577,10 +582,12 @@ export interface ScopedPiece extends Range {
 const LEAD_JUNK_RE = /^(?:(?:and|plus|also|then|so|but|or|add|adding|want|wants|need|needs|we\s+(?:need|want|will|can|would\s+like)|can|could|will|would|should|shall|come|comes|in|for|to|have|get|do|build|make|include|including|a\s+few|more|new|maybe|probably|perhaps|ok|okay|please|pls|kindly|only|just|also|the|a|an|some|our|my|your|their|his|her|its|that|this|these|those|any|all|with)\b[\s,]*)+/i;
 const TRAIL_JUNK_RE = /(?:\s+(?:later|hum|ham|humlog|hamlog|na|yaar|bhai|hai|hain|please|pls|too|also|as\s+well|ok|okay|only|now|first|can\s+wait|eventually|maybe|then|and|or|for|to|in|of|is|are|will|can|be|come|comes|done|added|considered|if\s+possible|mein|me|ka|ki|ke))+\s*[.,;:!?]*\s*$/i;
 const STOP_START_RE = /^(?:once|until|unless|whenever|from|via|through|will|would|can|could|should|shall|is|are|was|were|be|been|do|does|did|have|has|had|it|this|that|these|those|they|we|i|you|he|she|there|here|when|if|so|as|not|no|nothing|everything|something|anything|everyone|nobody|someone|what|which|who|how|why|where|let|lets|please|thanks?|thank|hi|hello|dear|regards|warm|best|sure|yes|yeah|okay|ok|hope|sorry|actually|however|also)\b/i;
-const BLOCK_PIECE_RE = /\b(?:budget|price|prices|pricing|cost|costs|payment\s+terms?|invoice|deadline|date|dates|timeline|delivery(?![\s-]+(?:boys?|agents?|staff|partners?|tracking|tracker|areas?|zones?|maps?|slots?|apps?|charges?|radius|checker|status|fees?|options?|routes?|routing))|call|meeting|email|e-?mail|message|domain|hosting|brand|branding|feedback|approval|sign-?off|revisions?|rounds?|quote|quotation|estimate|proposal|contract|advance|deposit|decision|answer|reply|details?|thoughts?|time|week|weeks|month|months|year|years|today|tonight|tomorrow|launch|go-?live|version|phase|scope|work|project|site|website|idea|ideas|thing|things|stuff|rest|others?|more|lot|bit)\b/i;
+const BLOCK_PIECE_RE = /\b(?:budget|cost|costs|payment\s+terms?|invoice|deadline|date|dates|timeline|delivery(?![\s-]+(?:boys?|agents?|staff|partners?|tracking|tracker|areas?|zones?|maps?|slots?|apps?|charges?|radius|checker|status|fees?|options?|routes?|routing))|call|meeting|email|e-?mail|message|domain|hosting|brand|branding|feedback|approval|sign-?off|revisions?|rounds?|quote|quotation|estimate|proposal|contract|advance|deposit|decision|answer|reply|details?|thoughts?|time|week|weeks|month|months|year|years|today|tonight|tomorrow|launch|go-?live|version|phase|scope|work|project|site|website|idea|ideas|thing|things|stuff|rest|others?|more|lot|bit)\b/i;
 const NOUNISH_RE = /[A-Za-z]{3,}/;
 /** Material the client sends ("the photos", "brand colours") is not an item; "AI photo doubt-solver scanner" is. */
-const BLOCK_HEAD_RE = /\b(?:photos?|pictures?|images?|logo|logos|content|text|copy|wording|colours?|colors?|fonts?)$/i;
+const BLOCK_HEAD_RE = /\b(?:photos?|pictures?|images?|logo|logos|content|text|copy|wording|colours?|colors?|fonts?|price|prices|pricing)$/i;
+/** The words before a trailing phrase: "Test list with prices" is a list, not prices (dev L-21). */
+const headOf = (s: string) => s.split(/\s+(?:with|for|of|on|by|via|from|including|showing)\s+/i)[0] ?? s;
 /** "dekh lenge" (we'll see), "soch ke batayenge": a Hinglish verb phrase is never an item (critic audit C5). */
 const HINGLISH_VERB_PIECE_RE = /^(?:dekh|soch|sochte|dekhte|decide|baat)\b|\b(?:lenge|lunga|lungi|denge|dunga|dungi|karenge|karunga|karungi|dekhenge|sochenge|batayenge|bataunga|hoga|hogi|honge)\s*$/i;
 
@@ -621,7 +628,7 @@ export function cleanPiece(text: string, r: Range): Range | null {
     }
   }
   if (!words.length || words.length > 7) return null;
-  if (!NOUNISH_RE.test(s) || STOP_START_RE.test(s) || BLOCK_PIECE_RE.test(s) || BLOCK_HEAD_RE.test(s) || HINGLISH_VERB_PIECE_RE.test(s)) return null;
+  if (!NOUNISH_RE.test(s) || STOP_START_RE.test(s) || BLOCK_PIECE_RE.test(s) || BLOCK_HEAD_RE.test(headOf(s)) || HINGLISH_VERB_PIECE_RE.test(s)) return null;
   if (/[?]/.test(s)) return null;
   return { start, end };
 }
