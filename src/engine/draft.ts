@@ -3,6 +3,7 @@
  * spans are never changed by an edit.
  */
 import { MAX_QUESTIONS } from './build';
+import { presetReplies } from './options';
 import type { ClientQuestion, Draft, DraftChecklistItem, DraftField, DraftQuestion, Review, ScopeGroup } from './types';
 
 const toDraftQuestion = (q: ClientQuestion): DraftQuestion => ({
@@ -332,13 +333,9 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
  * `optionsOf` gives the lettered replies the message showed under each question (the UI's clientOptions), so a
  * reply such as "1A, 2C" can be read against exactly what the client saw.
  */
-export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => string[]): Draft {
+export function recordSentQuestions(d: Draft, optionsOf: (q: DraftQuestion) => string[] = presetReplies): Draft {
   const sent = d.questions.filter((q) => q.included && q.text.trim());
   const ids = sent.map((q) => q.id);
-  if (!optionsOf) {
-    const { sentOptions: _dropped, ...rest } = d;
-    return { ...rest, sentQuestionIds: ids };
-  }
   const sentOptions: Record<string, string[]> = {};
   for (const q of sent) sentOptions[q.id] = optionsOf(q).map((o) => o.trim()).filter(Boolean);
   return { ...d, sentQuestionIds: ids, sentOptions };

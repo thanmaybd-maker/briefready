@@ -20,7 +20,7 @@ import {
   leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
   CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE,
 } from './reply-read';
-import { isItemQuestion, replyMeaning, sameReply } from './options';
+import { isItemQuestion, presetReplies, replyMeaning, sameReply } from './options';
 import type {
   ChangeKind, Conversation, DecisionKey, DocText, Draft, EditChoice, Finding, FindingRelation, Label, ReplyAnalysis, ReplyChange,
   ReplyDoc, Review, SourceSpan,
@@ -594,6 +594,15 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     }
   }
 
+  // A correction inside one answer can name the same service on both sides of the negation.
+  const reversal = /[,–—]\s*(?:(?:actually|but|wait|sorry)\s*,?\s*)?(?:no|skip|remove|exclude|drop)\s+(.+)/i.exec(s);
+  if (reversal && qDecision && overlapCount(tokens(s.slice(0, reversal.index)), tokens(reversal[1]!)) > 0) {
+    return [{
+      decision: qDecision, role: 'unclear', value: cleanPhrase(s), range, item: reversal[1]!, relation: INCLUDE,
+      reason: 'The reply both names and rules out the same item. Ask the client which wording to keep.',
+    }];
+  }
+
   // Generic: an item the client names, from the engine's own vocabulary
   const addCue = REQUEST_VERB_LEAD.test(s) || REQUEST_VERB_ANY.test(s);
   const items = engineItems(s, ctx.now).filter((i) => i.kind !== 'exclusion' && i.decision !== 'exclusions');
@@ -784,7 +793,7 @@ function beforeOf(review: Review, draft: Draft, d: DecisionKey): ReplyChange['be
 /**
  * A letter the client picked under a sent question ("2B", "3) a", "Q1: C"), or the option text itself copied after
  * the question number ("2. Later, after launch"). Read against the replies the message actually showed
- * (draft.sentOptions), never against today's options: a reply answers the message that was sent.
+ * (draft.sentOptions). Older drafts can lack the standard option snapshot.
  */
 interface Pick {
   q: SentQ;
@@ -907,6 +916,17 @@ function lettersInOrder(text: string, qs: SentQ[], sent: Record<string, string[]
 }
 
 /** Only lists of text survive: a stored session edited by hand cannot make the reader throw. */
+function optionsForReply(draft: Draft): Record<string, string[]> | undefined {
+  const recorded = cleanSentOptions(draft.sentOptions) ?? {};
+  // Preserve an explicit empty list, edited/custom choices and the original numbering.
+  for (const id of draft.sentQuestionIds ?? []) {
+    if (Object.hasOwn(draft.sentOptions ?? {}, id)) continue;
+    const q = draft.questions.find(question => question.id === id);
+    if (q && !q.added && !q.edited && !q.customOptions?.length) recorded[id] = presetReplies(q);
+  }
+  return Object.keys(recorded).length ? recorded : undefined;
+}
+
 function cleanSentOptions(raw: unknown): Record<string, string[]> | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const out: Record<string, string[]> = {};
@@ -989,7 +1009,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   // answer the question themselves. Without picks, `reading` is the reply itself and nothing below changes.
   const pickLines = new Map<number, { picks: Pick[]; pure: boolean }>();
   let reading = blankChatNotices(replyText);
-  const sentOptions = cleanSentOptions(draft.sentOptions);
+  const sentOptions = optionsForReply(draft);
   const inOrder = sentOptions ? lettersInOrder(replyText, qs, sentOptions) : null;
   if (inOrder) for (const [start, found] of inOrder) pickLines.set(start, found);
   if (sentOptions && !inOrder) {

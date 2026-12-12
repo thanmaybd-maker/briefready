@@ -26,6 +26,16 @@ const applied = (c: ReplyChange) => c.defaultAccept;
 describe('numbered reply lines that do not answer their question (critic audit C6)', () => {
   const REPLY = '1. Online payments\n2. Sab theek hai, go ahead\n3. Actually add a blog too, and skip UPI';
 
+  it.each(['2. Pata nahi, baad mein batata hoon', '3. WordPress nahi chahiye', '2. Online payments, actually no online payments'])('does not confirm uncertainty or a reversed choice as literal text: %s', reply => {
+    const { a } = read(reply);
+    expect(a.changes.filter(c => c.defaultAccept && c.kind !== 'removes')).toEqual([]);
+  });
+
+  it('leaves a direct reversal visible for review with its own exact quote', () => {
+    const { a, quoteOf } = read('2. Online payments, actually no online payments');
+    expect(a.changes.some(c => c.after.label === 'unclear' && /actually no online payments/i.test(quoteOf(c)))).toBe(true);
+  });
+
   it('the sent questions are the ones the audit names', () => {
     const { sent } = read(REPLY);
     expect(sent.slice(0, 3).map((q) => q.decision)).toEqual(['content', 'integrations', 'platform']);

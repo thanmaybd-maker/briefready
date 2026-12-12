@@ -96,6 +96,8 @@ const SPEAKER_RE =
 const INLINE_SPEAKER_RE =
   /^((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?[A-Z][\w'’.-]*(?: [A-Z][\w'’.-]*){0,2}(?:[ \t]+\([^()\n:]{1,40}\))?))[ \t]*:[ \t]+(?=\S)/;
 
+const PHASE_HEADING_RE = /^(?:phase|version|stage|release)[-–](?:\d+|one|two|three|ii|iii)$/i;
+
 const INLINE_SENTENCE_BOUNDARY_RE = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?।。！？]+[ \t]+/gi;
 
 const FIELD_LABEL_PREFIX_RE = /^(?:[*_]{0,2})([A-Za-z][A-Za-z0-9 /\-'.]{0,28}?)(?:[*_]{0,2})\s*:(?:\s+|$)/;
@@ -164,6 +166,7 @@ function findSpeakers(text: string): SpeakerMatch[] {
       const isChatRoleSpeaker = /^(?:client|customer|founder|owner|manager|designer|developer|lead)$/i.test(name) && restWords >= 4;
       const hasTimestamp = /\d{1,2}:\d{2}/.test(fullLead);
       const isLabel =
+        PHASE_HEADING_RE.test(name) ||
         (!isChatRoleSpeaker && (FIELD_LABELS.has(first) || FIELD_LABELS.has(name.toLowerCase()) || MULTIWORD_FIELD_LABELS.has(name.toLowerCase()))) ||
         /^(?:not |out of |no )/i.test(name) ||
         /[*_`]/.test(fullLead) ||
@@ -192,6 +195,7 @@ function findSpeakers(text: string): SpeakerMatch[] {
       const isChatRoleSpeaker = /^(?:client|customer|founder|owner|manager|designer|developer|lead)$/i.test(name) && restWords >= 4;
       const isAllCapsAcronym = /^[A-Z]{2,5}$/.test(cleaned);
       const isLabel =
+        PHASE_HEADING_RE.test(name) ||
         (!isChatRoleSpeaker && (FIELD_LABELS.has(first) || FIELD_LABELS.has(name.toLowerCase()) || MULTIWORD_FIELD_LABELS.has(name.toLowerCase()))) ||
         NON_SPEAKER_LEAD.has(first) ||
         isAllCapsAcronym ||

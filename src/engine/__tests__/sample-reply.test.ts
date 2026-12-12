@@ -105,7 +105,7 @@ describe('sampleReply, critic audit C1 and C8', () => {
   it('works when the sent message was not recorded with its options: it types the option instead of a letter', () => {
     const request = 'Need a 5 page website for my boutique in Jaipur. Budget is 40k. No blog. Launch by 25 January please.';
     const review = analyze(request, { now: NOW });
-    const draft = recordSentQuestions(createDraft(review));
+    const draft = { ...recordSentQuestions(createDraft(review)), sentOptions: undefined };
     const conv = { request, replies: [] };
     const text = sampleReply(conv, review, draft, { now: NOW });
     expect(text).toBeTruthy();

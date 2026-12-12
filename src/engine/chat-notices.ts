@@ -18,7 +18,7 @@ const TIMESTAMP = new RegExp(
   `${LEAD}(?:\\[${DATE}${TIME}\\]\\s*|${DATE}${TIME}\\s*[-–]\\s+|\\[${TIME},\\s*\\d{1,2}[\\/.-]\\d{1,2}[\\/.-]\\d{2,4}\\]\\s*)`,
   'i',
 );
-const SENDER = /^[^:\n]{1,60}:\s/;
+const SENDER = /^[^:\n]{1,60}:\s*/;
 const INVISIBLE = /[‎‏‪-‮⁦-⁩﻿]/g;
 
 /** A whole message body that is a notice or a placeholder, not something the client wrote. */
@@ -55,6 +55,8 @@ function blankLine(line: string): string {
     if (!sender) return blank(line);
     const bodyStart = ts[0].length + sender[0].length;
     if (isNotice(line.slice(bodyStart))) return blank(line);
+    // Some exports omit the space after the sender. Remove just that prefix without moving offsets.
+    if (sender[0].endsWith(':')) out = blank(line.slice(0, bodyStart)) + line.slice(bodyStart);
   } else if (isNotice(line)) {
     return blank(line);
   }

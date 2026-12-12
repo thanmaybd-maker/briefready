@@ -14,6 +14,23 @@ const on = (f: Finding) => !f.dismissed && f.kind !== 'missing';
 const blogConfirmed = (r: Review) => r.findings.some((f) => on(f) && f.label === 'confirmed' && f.kind !== 'exclusion' && f.spans.some((s) => /blog/i.test(s.text)));
 const blogExcluded = (r: Review) => r.findings.some((f) => on(f) && f.kind === 'exclusion' && f.spans.some((s) => /blog/i.test(s.text)));
 
+it('separates an explicit permanent exclusion from the language version in a phase list', () => {
+  const text = 'For v1 just Home, About, Contact and WhatsApp button. Phase 2 after we raise funds: Razorpay checkout, Hindi version, and customer portal. Definitely never want a blog even in phase 2.';
+  const r = analyze(text, { now: NOW });
+  const later = laterEntries(createDraft(r), r).map(item => item.value).join(' ');
+  expect(later).toMatch(/Hindi/i);
+  expect(later).not.toMatch(/blog/i);
+  expect(blogExcluded(r)).toBe(true);
+  expect(blogConfirmed(r)).toBe(false);
+});
+
+it('keeps a hyphenated Phase-2 heading out of the speaker list', () => {
+  const r = analyze('I want a website. Phase-2: Hindi version, customer portal.', { now: NOW });
+  const later = laterEntries(createDraft(r), r).map(item => item.value).join(' ');
+  expect(later).toMatch(/Hindi/i);
+  expect(later).toMatch(/portal|web app/i);
+});
+
 describe('never rules a thing out', () => {
   it.each([
     'We never want a blog.',

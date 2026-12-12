@@ -286,6 +286,17 @@ describe('what a dependency tension never does', () => {
 });
 
 describe('implied conflicts, critic audit C7', () => {
+  it.each([
+    ['Need a static HTML only website. Staff must log in and update prices daily.', 'self-editing'],
+    ['Build a website for our clinic. Patients should see previous visits without creating an account.', 'accounts'],
+  ])('pairs both requirements in %s', (text, id) => {
+    const r = run(text);
+    const pair = r.findings.filter(f => !f.dismissed && f.kind === 'tension' && f.dependency === id);
+    expect(pair).toHaveLength(1);
+    expect(pair[0]!.spans).toHaveLength(2);
+    expect(verifyGrounding(text, r.findings, r.brief).ok).toBe(true);
+  });
+
   it('static HTML with zero admin panel or CMS, while staff log in and update prices themselves', () => {
     const text = 'Need a static HTML website only with zero admin panel or CMS. Our staff must be able to log in and update daily gold rates and product prices themselves every morning.';
     const r = run(text);

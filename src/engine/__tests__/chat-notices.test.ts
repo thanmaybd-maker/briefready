@@ -80,6 +80,15 @@ describe('a WhatsApp export reviewed as a request', () => {
   });
 });
 
+it('keeps a compact iOS message after an invisible header and ignores the media placeholder', () => {
+  const text = '\uFEFF[12/12/26, 9:41:19 PM] Riya:\u200E<Media omitted>\r\n[12/12/26, 9:42:20 PM] Riya:Need a website. Budget 40k. Live before 1 Feb.';
+  const r = analyze(text, { now: NOW });
+  expect(r.findings.some(f => on(f) && f.decision === 'budget' && /40/.test(f.value))).toBe(true);
+  expect(r.findings.some(f => on(f) && f.decision === 'deadline' && f.spans.some(s => /1 Feb/.test(s.text)))).toBe(true);
+  expect(quotes(r).join(' ')).not.toMatch(/omitted|Riya/i);
+  expect(verbatim(r, text)).toBe(true);
+});
+
 describe('a WhatsApp export pasted as the client reply', () => {
   it('makes no change from the banner or placeholders', () => {
     const request = 'Need a website for my bakery with menu and online cake orders. Budget around 40-50k. Launch before Christmas if possible. Maybe a blog too?';

@@ -20,6 +20,17 @@ const AUDIT_C5 =
   'Bhai website chahiye clinic ke liye. Mere cousin ne bola chatbot lagwa lo, dekh lenge baad mein. Budget abhi fix nahi hai, shayad 35k-45k ya kam. Payment gateway mat lagana. Patients apni purani prescriptions download kar sakein, lekin koi login ya account nahi hona chahiye.';
 
 describe('Hinglish safety (critic audit C5)', () => {
+  it.each(['Koi login nahi, please.', 'Patients apni purani prescriptions download kar sakein bina login ke.'])('does not demand a login that was ruled out: %s', line => {
+    const r = run('Need a website. ' + line);
+    expect(confirmed(r, 'features', /login|accounts/i)).toEqual([]);
+    expect(exclusions(r, /login/i).length).toBeGreaterThan(0);
+  });
+  it('keeps a family suggestion tentative and a declined login out of scope', () => {
+    const r = run('Clinic website chahiye. Meri behen ne bola chatbot laga do, baad mein dekhenge. Login nahi chahiye.');
+    expect(confirmed(r, 'features', /chatbot|login|dekhenge/i)).toEqual([]);
+    expect(exclusions(r, /login/i)).toHaveLength(1);
+  });
+
   it('reads the audit request without confirming anything the client did not decide', () => {
     const r = run(AUDIT_C5);
     // "dekh lenge" means "we'll see": it is never a feature.
