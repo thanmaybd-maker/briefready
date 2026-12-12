@@ -404,6 +404,13 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
       }
     }
 
+    // "Once we get funding we will build a native Android routing app": a platform named only for a later app is
+    // not the launch platform; the later piece keeps the whole item (spent Gemini set g2-L).
+    if (c.kind === 'item' && c.decision === 'platform') {
+      const v = scopeFor(scopeIdx, st, c.start, c.end, {});
+      if (v && v.side === 'later' && !v.hedged && !v.past && (v.via === 'inline' || v.via === 'lead')) continue;
+    }
+
     // Round 3: the client's own scope words. A firm "phase 2" / "after launch" / heading makes a confirmed item
     // that is kept out of the launch scope; doubt about the item itself ("maybe later") stays a question.
     if (c.kind === 'item' && SCOPED_KEYS.has(c.decision)) {

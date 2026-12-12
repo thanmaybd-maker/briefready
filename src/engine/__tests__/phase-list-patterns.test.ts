@@ -212,4 +212,43 @@ describe('later items read from the words a cue governs (spent Gemini sets g1-L,
     const p = phaseOf('Once we grow, later we can add a full subscription app and route tracker for delivery boys.');
     expect(p.later('route tracker for delivery boys')).toBe(true);
   });
+
+  it('reads "In phase 2 we will add X" after another sentence', () => {
+    const p = phaseOf('Do not take foreign donations on the site. In phase 2 we will add an alumni mentorship directory.');
+    expect(p.later('alumni mentorship directory')).toBe(true);
+  });
+
+  it('does not turn "from our angel group" into a later item', () => {
+    const p = phaseOf('We need a landing page. Once we get funding from our angel group, later we can add a subscription app.');
+    expect(p.values.some((v) => /^from\b/i.test(v))).toBe(false);
+  });
+
+  it('does not carry "- Phase 2: X" to the next bullet', () => {
+    const p = phaseOf('Tuition app scope:\n- v1 must ship: chapter notes and OTP login.\n- Phase 2: weekly parent SMS digest.\n- Like PhysicsWallah has live quiz polls inside classes, students love that.');
+    expect(p.laterValues.some((v) => /students love that/i.test(v))).toBe(false);
+    expect(p.later('weekly parent SMS digest')).toBe(true);
+  });
+
+  it('reads "Once we get funding: AI photo doubt-solver scanner" as a later item', () => {
+    const p = phaseOf('Tuition app scope:\n- v1 must ship: chapter notes and OTP login.\n- Once we get funding: AI photo doubt-solver scanner.');
+    expect(p.later('AI photo doubt-solver scanner')).toBe(true);
+  });
+
+  it('does not confirm a platform named only for a later app', () => {
+    const p = phaseOf('Website first with a trial signup form. Once we get funding we will build a native Android routing app.');
+    expect(p.r.findings.some((f) => f.decision === 'platform' && f.label === 'confirmed')).toBe(false);
+    expect(p.later('native Android routing app')).toBe(true);
+  });
+
+  it('reads "Right now launch needs X" as a request, not as how things work today', () => {
+    const p = phaseOf('We want a website for our dance academy. Right now launch needs batch timings and a guru biography.');
+    expect(p.launch('batch timings')).toBe(true);
+    expect(p.launch('guru biography')).toBe(true);
+  });
+
+  it('reads "our old brochure microsite had X" as past, also after a "- Phase 2:" bullet', () => {
+    const p = phaseOf('Kitchen showroom brief:\n- Launch: catalogue site, PDF brochure, WhatsApp visit request.\n- Phase 2: dealer login.\n- Note: our old brochure microsite had a chat auto-bot, not sure it worked.');
+    expect(p.launch('microsite')).toBe(false);
+  });
 });
+

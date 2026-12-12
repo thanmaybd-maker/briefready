@@ -270,7 +270,9 @@ export function buildScopeIndex(st: Structure): ScopeIndex {
       continue;
     }
     const isBullet = BULLET_RE.test(text.slice(ln.start, ln.end));
-    if (ln.label) { bulletState = ln.label; continue; }
+    // "Phase 2: these\n- a\n- b" carries to the bullets under it; "- Phase 2: X" is one bullet and its
+    // siblings stay launch ("- Like PhysicsWallah has quiz polls" is not phase 2; spent Gemini set g2-L).
+    if (ln.label) { bulletState = isBullet ? null : ln.label; continue; }
     if (state) ln.carried = state;
     else if (bulletState && isBullet) ln.carried = bulletState;
     else bulletState = null;
@@ -409,6 +411,22 @@ export interface ScopeOptions {
   decision?: string;
 }
 
+/** True when cue `c` sits in a bracket that also holds other words and the candidate is outside that bracket. */
+function asideCue(text: string, seg: Range, c: Cue, start: number, end: number, cues: Cue[]): boolean {
+  let open = -1;
+  let depth = 0;
+  for (let i = seg.start; i < c.start; i++) {
+    const ch = text[i];
+    if (ch === '(' || ch === '[') { if (depth === 0) open = i; depth++; }
+    else if ((ch === ')' || ch === ']') && depth > 0) depth--;
+  }
+  if (depth === 0 || open < 0) return false;
+  let close = c.end;
+  while (close < seg.end && text[close] !== ')' && text[close] !== ']') close++;
+  if (start > open && end <= close + 1) return false;
+  return !isCueOnly(text, { start: open + 1, end: close }, cues);
+}
+
 function inlineVerdict(info: SentenceInfo, text: string, start: number, end: number, opts: ScopeOptions): ScopeVerdict | null {
   const { segs, cues } = info;
   let k = segs.findIndex((s) => start >= s.start && start < s.end);
@@ -420,8 +438,9 @@ function inlineVerdict(info: SentenceInfo, text: string, start: number, end: num
   const usable = (c: Cue) => !strict || (c.side === 'later' ? !c.timing && /^(?:phase|v[2-9]|version|second|next|later\s+phase|future|after|post|down|eventually|in\s+(?:the\s+)?future|not|can|could|will|may|hold|park|postpone|defer|nice|wish|stretch|if)/i.test(text.slice(c.start, c.end)) || text.slice(c.start, c.end).toLowerCase() === 'later' : true);
   const verdict = (c: Cue, via: ScopeVerdict['via']): ScopeVerdict => ({ side: c.side, hedged: !!c.conditional, cue: c, via, ...(info.past ? { past: true } : {}) });
 
-  // 1. A cue in the candidate's own segment.
-  let own = cues.filter((c) => c.start >= seg.start && c.end <= seg.end && usable(c));
+  // 1. A cue in the candidate's own segment. A cue inside a bracket that says more than the cue ("Canva please
+  // (our team edits later)") is an aside about that bracket only; "online report download (next year)" still counts.
+  let own = cues.filter((c) => c.start >= seg.start && c.end <= seg.end && usable(c) && !asideCue(text, seg, c, start, end, cues));
   if (own.length) {
     // Both sides in one segment ("start with X and add Y next year"): cut at the "and" between them.
     if (own.some((c) => c.side === 'later') && own.some((c) => c.side === 'launch')) {
@@ -557,9 +576,11 @@ export interface ScopedPiece extends Range {
 
 const LEAD_JUNK_RE = /^(?:(?:and|plus|also|then|so|but|or|add|adding|want|wants|need|needs|we\s+(?:need|want|will|can|would\s+like)|can|could|will|would|should|shall|come|comes|in|for|to|have|get|do|build|make|include|including|a\s+few|more|new|maybe|probably|perhaps|ok|okay|please|pls|kindly|only|just|also|the|a|an|some|our|my|your|their|his|her|its|that|this|these|those|any|all|with)\b[\s,]*)+/i;
 const TRAIL_JUNK_RE = /(?:\s+(?:later|hum|ham|humlog|hamlog|na|yaar|bhai|hai|hain|please|pls|too|also|as\s+well|ok|okay|only|now|first|can\s+wait|eventually|maybe|then|and|or|for|to|in|of|is|are|will|can|be|come|comes|done|added|considered|if\s+possible|mein|me|ka|ki|ke))+\s*[.,;:!?]*\s*$/i;
-const STOP_START_RE = /^(?:once|until|unless|whenever|will|would|can|could|should|shall|is|are|was|were|be|been|do|does|did|have|has|had|it|this|that|these|those|they|we|i|you|he|she|there|here|when|if|so|as|not|no|nothing|everything|something|anything|everyone|nobody|someone|what|which|who|how|why|where|let|lets|please|thanks?|thank|hi|hello|dear|regards|warm|best|sure|yes|yeah|okay|ok|hope|sorry|actually|however|also)\b/i;
-const BLOCK_PIECE_RE = /\b(?:budget|price|prices|pricing|cost|costs|payment\s+terms?|invoice|deadline|date|dates|timeline|delivery(?![\s-]+(?:boys?|agents?|staff|partners?|tracking|tracker|areas?|zones?|maps?|slots?|apps?|charges?|radius|checker|status|fees?|options?|routes?|routing))|call|meeting|email|e-?mail|message|photos?|pictures?|images?|logo|logos|content|text|copy|wording|domain|hosting|colours?|colors?|fonts?|brand|branding|feedback|approval|sign-?off|revisions?|rounds?|quote|quotation|estimate|proposal|contract|advance|deposit|decision|answer|reply|details?|thoughts?|time|week|weeks|month|months|year|years|today|tonight|tomorrow|launch|go-?live|version|phase|scope|work|project|site|website|idea|ideas|thing|things|stuff|rest|others?|more|lot|bit)\b/i;
+const STOP_START_RE = /^(?:once|until|unless|whenever|from|via|through|will|would|can|could|should|shall|is|are|was|were|be|been|do|does|did|have|has|had|it|this|that|these|those|they|we|i|you|he|she|there|here|when|if|so|as|not|no|nothing|everything|something|anything|everyone|nobody|someone|what|which|who|how|why|where|let|lets|please|thanks?|thank|hi|hello|dear|regards|warm|best|sure|yes|yeah|okay|ok|hope|sorry|actually|however|also)\b/i;
+const BLOCK_PIECE_RE = /\b(?:budget|price|prices|pricing|cost|costs|payment\s+terms?|invoice|deadline|date|dates|timeline|delivery(?![\s-]+(?:boys?|agents?|staff|partners?|tracking|tracker|areas?|zones?|maps?|slots?|apps?|charges?|radius|checker|status|fees?|options?|routes?|routing))|call|meeting|email|e-?mail|message|domain|hosting|brand|branding|feedback|approval|sign-?off|revisions?|rounds?|quote|quotation|estimate|proposal|contract|advance|deposit|decision|answer|reply|details?|thoughts?|time|week|weeks|month|months|year|years|today|tonight|tomorrow|launch|go-?live|version|phase|scope|work|project|site|website|idea|ideas|thing|things|stuff|rest|others?|more|lot|bit)\b/i;
 const NOUNISH_RE = /[A-Za-z]{3,}/;
+/** Material the client sends ("the photos", "brand colours") is not an item; "AI photo doubt-solver scanner" is. */
+const BLOCK_HEAD_RE = /\b(?:photos?|pictures?|images?|logo|logos|content|text|copy|wording|colours?|colors?|fonts?)$/i;
 /** "dekh lenge" (we'll see), "soch ke batayenge": a Hinglish verb phrase is never an item (critic audit C5). */
 const HINGLISH_VERB_PIECE_RE = /^(?:dekh|soch|sochte|dekhte|decide|baat)\b|\b(?:lenge|lunga|lungi|denge|dunga|dungi|karenge|karunga|karungi|dekhenge|sochenge|batayenge|bataunga|hoga|hogi|honge)\s*$/i;
 
@@ -600,7 +621,7 @@ export function cleanPiece(text: string, r: Range): Range | null {
     }
   }
   if (!words.length || words.length > 7) return null;
-  if (!NOUNISH_RE.test(s) || STOP_START_RE.test(s) || BLOCK_PIECE_RE.test(s) || HINGLISH_VERB_PIECE_RE.test(s)) return null;
+  if (!NOUNISH_RE.test(s) || STOP_START_RE.test(s) || BLOCK_PIECE_RE.test(s) || BLOCK_HEAD_RE.test(s) || HINGLISH_VERB_PIECE_RE.test(s)) return null;
   if (/[?]/.test(s)) return null;
   return { start, end };
 }
@@ -657,7 +678,8 @@ export function scopedPieces(idx: ScopeIndex, st: Structure): ScopedPiece[] {
       for (const c of info.cues) {
         if (c.start >= from && c.end <= to) {
           // ", and after launch we want X": only joining words before the cue, so it leads its part.
-          if (c.start - from <= 3 || /^[\s,]*(?:(?:and|then|so|also|but|plus|or|aur|phir)\s+)+$/i.test(text.slice(from, c.start))) from = c.end;
+          // " In phase 2 we will add X": the sentence can start with a space, and "in/for/during" belong to the cue.
+          if (c.start - from <= 3 || /^[\s,(]*(?:(?:and|then|so|also|but|plus|or|aur|phir|in|for|during|from|at)\s+)*$/i.test(text.slice(from, c.start))) from = c.end;
           else if (to - c.end <= 3 || /^\s*(?:na|yaar|bhai|hai)?[\s,.;]*$/i.test(text.slice(c.end, to))) to = c.start;
           else if (c.start > from) to = c.start;
         }
