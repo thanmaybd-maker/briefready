@@ -208,6 +208,11 @@ export const ITEM_PATTERNS: ItemPattern[] = [
     accept: (c) => !/\bpages?\b|\bmenu\b|\bnav(?:igation)?\b/i.test(c.sentence)
       && !/\b(?!(?:a|an|the|and|or|our|my|with|plus|also|photo|image|picture)\b)[a-z]+\s+$/i.test(c.before),
     re: /\b(?:photo |image |picture )?galler(?:y|ies)\b/gi },
+  // "clinic timings", "opening hours", "batch timings": small businesses list their hours as a site item (blind set L3).
+  // Not "call me during office hours", which is about the conversation.
+  { decision: 'features', value: 'Opening hours', valueFromMatch: true,
+    accept: (c) => !/\b(?:during|in|outside|after|before|within|between|by|till|until)\s+(?:our\s+|my\s+|the\s+)?$/i.test(c.before),
+    re: /\b(?:opening|business|working|clinic|shop|store|office|visiting|studio|class|batch|darshan|consultation|delivery|puja|pooja)\s+(?:hours|timings?)\b/gi },
   { decision: 'features', value: 'Price list', valueFromMatch: true,
     re: /\b(?:(?:price|prices|pricing|rate|fee)s?\s+(?:list|card|table|sheet|chart|menu)s?|rate ?cards?|menu with prices)(?:\s+in\s+(?:rupees|inr|₹|dollars|usd|euros?|pounds|aed|dirhams))?\b/gi },
   /* motion and 3D. A library or effect named as someone else's example ("like their Three.js intro") is a

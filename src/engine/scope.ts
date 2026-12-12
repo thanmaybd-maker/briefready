@@ -51,13 +51,19 @@ const LATER_CUES: { re: RegExp; conditional?: boolean; timing?: boolean }[] = [
   { re: g(String.raw`\bnice[\s-]*to[\s-]*haves?\b|\bgood[\s-]to[\s-]have\b|\bwish[\s-]?list\b|\bstretch[\s-]goals?\b|\bif\s+(?:the\s+)?(?:budget|time|money|funds?)\s+(?:allows|permits)\b|\bif\s+there(?:'s|\s+is)\s+(?:an[y]\s+)?(?:budget|money|time)(?:\s+(?:left|remaining|to\s+spare))?\b|\b(?:budget|time)\s+permitting\b|\bif\s+we\s+(?:have|get)\s+(?:the\s+)?(?:budget|money|time)\b`), conditional: true },
   { re: g(String.raw`\bnot\s+(?:for\s+)?now\b|\bnot\s+(?:in|for)\s+(?:the\s+)?(?:first\s+(?:version|release|phase)|v1|mvp|launch|initial\s+(?:version|release|launch))\b|\b(?:can|could|will|may|should|must)\s+wait\b|\bhold(?:ing)?\s+off\b|\bpark(?:ed)?\s+(?:for|until)\b|\bpostpone(?:d)?\b|\bdefer(?:red)?\b|\bnot\s+a\s+priority\b|\bfor\s+later\b|\bonce\s+we\s+(?:grow|scale|expand|have\s+more|get\s+more|get\s+bigger|are\s+bigger)\b|\bwhen\s+we\s+(?:grow|scale|expand|have\s+more)\b`) },
   { re: g(String.raw`\bbaad\s*(?:me|mein|mai)\b|\bagle\s+(?:phase|saal|version)\b`) },
+  // A volume trigger ("only after we cross 100 orders", "once we reach 1,000 customers") and "can come after Diwali"
+  // put the item after launch (blind set L3).
+  { re: g(String.raw`\b(?:only\s+)?(?:after|once|when)\s+we\s+(?:cross|reach|hit|touch|pass|get\s+to|grow\s+to|have|get|make|do)\s+(?:(?:about|around|over|more\s+than|at\s+least)\s+)?(?:\d[\d,.]*\s*(?:k|lakh|lakhs|crore|thousand|hundred)?|a\s+(?:few\s+)?(?:hundred|thousand|lakh))\s+(?:\w+\s+)?(?:orders|customers|clients|users|members|sales|subscribers|students|followers|visitors|bookings|downloads|patients|guests|sign-?ups)\b`) },
+  { re: g(String.raw`\b(?:can|could|will|should|may|might)\s+(?:come|follow|be\s+(?:added|done|built))\s+(?:later|afterwards|after\s+(?!(?:that|this)\b)[\w']+)`) },
+  // "Once we get funding", "jab orders badhenge" (when orders grow): after launch (spent Gemini sets g1-L, g2-L).
+  { re: g(String.raw`\bonce\s+(?:we\s+)?(?:get|have|raise|secure|receive|close)\s+(?:the\s+|some\s+|more\s+|our\s+|enough\s+)?(?:funding|funds|investment|investors?|money|grant|capital|seed\s+round)\b|\bjab\s+(?:orders?|business|sales|customers?|members?|students?)\s+(?:badh\w*|zyada\s+ho\w*)`) },
 ];
 
 const LATER_WORD_RE = g(String.raw`\blater\b`);
 
 const LAUNCH_CUES: { re: RegExp }[] = [
   { re: g(String.raw`\bfor\s+(?:the\s+)?(?:launch|first\s+(?:version|release|phase)|mvp|v1|initial\s+(?:launch|release|version)|phase[\s-]*(?:1|one))\b|\b(?:at|on)\s+launch\b|\bday[\s-]*(?:one|1)\b`) },
-  { re: g(String.raw`\b(?:launch|launching|start|starting|begin|beginning)\s+(?:live\s+)?with\b|\bto\s+(?:start|begin)\s+with\b|\binitially\b|\bfirst\s+(?:version|release|phase)\b|\bv1\b|\bmvp\b|\bphase[\s-]*(?:1|one)\b|\bmust[\s-]*haves?\b|\bfor\s+now\b|\bright\s+now\b`) },
+  { re: g(String.raw`\b(?:launch|launching|start|starting|begin|beginning)\s+(?:live\s+)?with\b|\bto\s+(?:start|begin)\s+with\b|\binitially\b|\bfirst\s+(?:version|release|phase)\b|\bv1\b|\bversion\s*(?:1|one)\b|\bmvp\b|\bphase[\s-]*(?:1|one)\b|\bmust[\s-]*haves?\b|\bfor\s+now\b|\babhi\s+ke\s+liye\b|\bright\s+now\b`) },
   // "basic search for classes now", "Android first": only as the last word of the piece (before a comma or stop).
   { re: g(String.raw`\b(?:now|first|right\s+away|straight\s+away|immediately)\b(?=\s*(?:na|yaar|please|pls)?\s*(?:$|[,;.]))`) },
 ];
@@ -86,6 +92,8 @@ function laterWordVerdict(s: string, start: number, end: number): LaterWordVerdi
   const after = s.slice(end);
   // Deadline wording: "no later than 20 Dec", "later than the 5th".
   if (/^\s+than\b/i.test(after)) return 'trap';
+  // A capitalised "Later" after another capitalised word is part of a name: "a cloud kitchen called Dinner Later".
+  if (/^L/.test(s.slice(start, end)) && /\b[A-Z][\w'&-]*\s+$/.test(before) && !/(?:^|[.!?:;\n]\s*)[A-Z][\w'&-]*\s+$/.test(before)) return 'trap';
   // Timing: "later this month", "later today", "later tonight".
   if (TIMING_AFTER_RE.test(after)) return 'provision';
   // Document references: "see the later section", "more on this later in this email".
@@ -318,7 +326,8 @@ function segmentsOf(text: string, sent: Range): Seg[] {
     const ch = s[i]!;
     if (ch === '(' || ch === '[') depth = Math.min(depth + 1, 65535);
     else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
-    else if (depth === 0 && ch === ',') seps.push({ start: sent.start + i, end: sent.start + i + 1, hard: false });
+    // "1,000 customers" is one number, not two segments.
+    else if (depth === 0 && ch === ',' && !(/\d/.test(s[i - 1] ?? '') && /\d/.test(s[i + 1] ?? ''))) seps.push({ start: sent.start + i, end: sent.start + i + 1, hard: false });
   }
   depthAt[s.length] = depth;
   for (const m of s.matchAll(HARD_SEP_RE)) {
@@ -402,7 +411,9 @@ export interface ScopeOptions {
 
 function inlineVerdict(info: SentenceInfo, text: string, start: number, end: number, opts: ScopeOptions): ScopeVerdict | null {
   const { segs, cues } = info;
-  const k = segs.findIndex((s) => start >= s.start && start < s.end);
+  let k = segs.findIndex((s) => start >= s.start && start < s.end);
+  // A candidate that starts on a separator ("then measurement form later"): use the segment it reaches into.
+  if (k < 0) k = segs.findIndex((s) => s.start < end && s.end > start);
   if (k < 0 || !cues.length) return null;
   const seg = segs[k]!;
   const strict = opts.decision === 'deliverable';
@@ -446,6 +457,12 @@ function inlineVerdict(info: SentenceInfo, text: string, start: number, end: num
       if (sj.hard) break;
       const c = cues.find((x) => x.start >= sj.start && x.end <= sj.end && usable(x));
       if (c) {
+        // A bracketed cue ("online report download (next year)") belongs to its own item, and a cue in the middle
+        // of a list ("a, b later, c and d") only to the item it sits with (blind set L3).
+        const pre = text.slice(sj.start, c.start);
+        if ((pre.match(/[([]/g)?.length ?? 0) > (pre.match(/[)\]]/g)?.length ?? 0)) break;
+        const next = segs[j + 1];
+        if (next && !next.hard && !isCueOnly(text, next, cues) && !HEDGE_FILLER_RE.test(text.slice(next.start, next.end))) break;
         const run = segs.slice(k, j);
         const plain = run.every((sg) => {
           const t = text.slice(sg.start, sg.end);
@@ -539,30 +556,49 @@ export interface ScopedPiece extends Range {
 }
 
 const LEAD_JUNK_RE = /^(?:(?:and|plus|also|then|so|but|or|add|adding|want|wants|need|needs|we\s+(?:need|want|will|can|would\s+like)|can|could|will|would|should|shall|come|comes|in|for|to|have|get|do|build|make|include|including|a\s+few|more|new|maybe|probably|perhaps|ok|okay|please|pls|kindly|only|just|also|the|a|an|some|our|my|your|their|his|her|its|that|this|these|those|any|all|with)\b[\s,]*)+/i;
-const TRAIL_JUNK_RE = /(?:\s+(?:later|na|yaar|bhai|hai|hain|please|pls|too|also|as\s+well|ok|okay|only|now|first|can\s+wait|eventually|maybe|then|and|or|for|to|in|of|is|are|will|can|be|come|comes|done|added|considered|if\s+possible|mein|me|ka|ki|ke))+\s*[.,;:!?]*\s*$/i;
-const STOP_START_RE = /^(?:will|would|can|could|should|shall|is|are|was|were|be|been|do|does|did|have|has|had|it|this|that|these|those|they|we|i|you|he|she|there|here|when|if|so|as|not|no|nothing|everything|something|anything|everyone|nobody|someone|what|which|who|how|why|where|let|lets|please|thanks?|thank|hi|hello|dear|regards|warm|best|sure|yes|yeah|okay|ok|hope|sorry|actually|however|also)\b/i;
-const BLOCK_PIECE_RE = /\b(?:budget|price|prices|pricing|cost|costs|payment\s+terms?|invoice|deadline|date|dates|timeline|delivery|call|meeting|email|e-?mail|message|photos?|pictures?|images?|logo|logos|content|text|copy|wording|domain|hosting|colours?|colors?|fonts?|brand|branding|feedback|approval|sign-?off|revisions?|rounds?|quote|quotation|estimate|proposal|contract|advance|deposit|decision|answer|reply|details?|thoughts?|time|week|weeks|month|months|year|years|today|tonight|tomorrow|launch|go-?live|version|phase|scope|work|project|site|website|idea|ideas|thing|things|stuff|rest|others?|more|lot|bit)\b/i;
+const TRAIL_JUNK_RE = /(?:\s+(?:later|hum|ham|humlog|hamlog|na|yaar|bhai|hai|hain|please|pls|too|also|as\s+well|ok|okay|only|now|first|can\s+wait|eventually|maybe|then|and|or|for|to|in|of|is|are|will|can|be|come|comes|done|added|considered|if\s+possible|mein|me|ka|ki|ke))+\s*[.,;:!?]*\s*$/i;
+const STOP_START_RE = /^(?:once|until|unless|whenever|will|would|can|could|should|shall|is|are|was|were|be|been|do|does|did|have|has|had|it|this|that|these|those|they|we|i|you|he|she|there|here|when|if|so|as|not|no|nothing|everything|something|anything|everyone|nobody|someone|what|which|who|how|why|where|let|lets|please|thanks?|thank|hi|hello|dear|regards|warm|best|sure|yes|yeah|okay|ok|hope|sorry|actually|however|also)\b/i;
+const BLOCK_PIECE_RE = /\b(?:budget|price|prices|pricing|cost|costs|payment\s+terms?|invoice|deadline|date|dates|timeline|delivery(?![\s-]+(?:boys?|agents?|staff|partners?|tracking|tracker|areas?|zones?|maps?|slots?|apps?|charges?|radius|checker|status|fees?|options?|routes?|routing))|call|meeting|email|e-?mail|message|photos?|pictures?|images?|logo|logos|content|text|copy|wording|domain|hosting|colours?|colors?|fonts?|brand|branding|feedback|approval|sign-?off|revisions?|rounds?|quote|quotation|estimate|proposal|contract|advance|deposit|decision|answer|reply|details?|thoughts?|time|week|weeks|month|months|year|years|today|tonight|tomorrow|launch|go-?live|version|phase|scope|work|project|site|website|idea|ideas|thing|things|stuff|rest|others?|more|lot|bit)\b/i;
 const NOUNISH_RE = /[A-Za-z]{3,}/;
 /** "dekh lenge" (we'll see), "soch ke batayenge": a Hinglish verb phrase is never an item (critic audit C5). */
 const HINGLISH_VERB_PIECE_RE = /^(?:dekh|soch|sochte|dekhte|decide|baat)\b|\b(?:lenge|lunga|lungi|denge|dunga|dungi|karenge|karunga|karungi|dekhenge|sochenge|batayenge|bataunga|hoga|hogi|honge)\s*$/i;
+
+const HINGLISH_TRAIL_VERB_RE = /\s+(?:add|daal|dal|bana|banwa|rakh|laga|lagwa|chalu|shuru|start|include)\s+(?:kar(?:enge|unga|ungi|na|ni|o|do|e|en|ke)?|karwa(?:enge|na|do)?|denge|dena|dunga|dungi|lenge|do)(?:\s+(?:hai|hain|he|hoga|chahiye))?[\s.,;:!?]*$/i;
 
 /** Cleans a candidate phrase down to the client's noun phrase; returns null when nothing item-like is left. */
 export function cleanPiece(text: string, r: Range): Range | null {
   let start = r.start;
   let end = r.end;
   let s = text.slice(start, end);
+  // " we will add a macro calculator": leading space defeated the junk strip, and "we" then stopped the piece.
+  const ws = /^\s+/.exec(s);
+  if (ws) { start += ws[0].length; s = text.slice(start, end); }
   const lead = LEAD_JUNK_RE.exec(s);
   if (lead) { start += lead[0].length; s = text.slice(start, end); }
   const bullet = BULLET_RE.exec(s);
   if (bullet) { start += bullet[0].length; s = text.slice(start, end); }
   const trail = TRAIL_JUNK_RE.exec(s);
   if (trail) { end = start + trail.index; s = text.slice(start, end); }
+  // "online test series add karenge": the noun phrase before a Hinglish verb is the item (blind set L3).
+  const hv = HINGLISH_TRAIL_VERB_RE.exec(s);
+  if (hv && hv.index > 0) { end = start + hv.index; s = text.slice(start, end); }
   s = s.replace(/[\s.,;:!?*_)-]+$/, '').replace(/^[\s(*_-]+/, '');
   const trimmedStart = start + (text.slice(start, end).length - text.slice(start, end).trimStart().length);
   start = trimmedStart;
   end = start + s.length;
   if (end <= start) return null;
-  const words = s.split(/\s+/).filter(Boolean);
+  let words = s.split(/\s+/).filter(Boolean);
+  // "private client galleries where couples pick album photos": keep the item before a clause or long phrase.
+  if (words.length > 7) {
+    const firstEnd = s.search(/\s/);
+    const cut = /\s+(?:where|which|that|so\s+that|from|for|in|at|with|by|across|within)\s+/i.exec(s.slice(firstEnd));
+    if (cut) {
+      const keep = s.slice(0, firstEnd + cut.index);
+      s = keep;
+      end = start + s.length;
+      words = s.split(/\s+/).filter(Boolean);
+    }
+  }
   if (!words.length || words.length > 7) return null;
   if (!NOUNISH_RE.test(s) || STOP_START_RE.test(s) || BLOCK_PIECE_RE.test(s) || HINGLISH_VERB_PIECE_RE.test(s)) return null;
   if (/[?]/.test(s)) return null;
@@ -581,7 +617,7 @@ export function splitPieces(text: string, r: Range): Range[] {
     else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
     if (depth > 0) continue;
     if (ch === ',' || ch === '+' || ch === '&' || ch === ';') { cuts.push({ start: from, end: i }); from = i + 1; }
-    else if (/\s/.test(ch) && /^\s(?:and|plus)\s/i.test(s.slice(i, i + 6))) { cuts.push({ start: from, end: i }); from = i + (s.slice(i, i + 6).match(/^\s(?:and|plus)\s/i)![0].length); i = from - 1; }
+    else if (/\s/.test(ch) && /^\s(?:and|plus|aur)\s/i.test(s.slice(i, i + 6))) { cuts.push({ start: from, end: i }); from = i + (s.slice(i, i + 6).match(/^\s(?:and|plus|aur)\s/i)![0].length); i = from - 1; }
   }
   cuts.push({ start: from, end: s.length });
   const out: Range[] = [];
@@ -620,7 +656,8 @@ export function scopedPieces(idx: ScopeIndex, st: Structure): ScopedPiece[] {
       // Take the words after a leading verb/cue ("Phase 2: ...", "we can add ...").
       for (const c of info.cues) {
         if (c.start >= from && c.end <= to) {
-          if (c.start - from <= 3) from = c.end;
+          // ", and after launch we want X": only joining words before the cue, so it leads its part.
+          if (c.start - from <= 3 || /^[\s,]*(?:(?:and|then|so|also|but|plus|or|aur|phir)\s+)+$/i.test(text.slice(from, c.start))) from = c.end;
           else if (to - c.end <= 3 || /^\s*(?:na|yaar|bhai|hai)?[\s,.;]*$/i.test(text.slice(c.end, to))) to = c.start;
           else if (c.start > from) to = c.start;
         }

@@ -19,11 +19,15 @@ const INTRO_RE = new RegExp(
     String.raw`\b(?:launch|v1|version\s+(?:1|one)|phase\s*(?:1|one|i)|first\s+(?:version|release)|mvp)\s+(?:needs?|must\s+have|should\s+have|includes?|will\s+have|has)\b\s*:?`,
     String.raw`\b(?:for|in)\s+(?:the\s+)?(?:first\s+(?:version|release)|launch|v1|phase\s*(?:1|one)|mvp|now)\s*[:,]`,
     // "Phase 2 after we raise funds:": a short qualifier may sit between the phase and the colon (critic audit C4).
-    String.raw`\b(?:phase\s*(?:2|two|ii)|v2|version\s+(?:2|two)|later|after\s+launch|future)(?:\s+[\w'-]+){0,5}\s*[:—–]`,
-    String.raw`\b(?:features?|pages?|requirements?|scope|must\s+include|should\s+include|it\s+should\s+have|it\s+needs|needs?|wants?)\s*:`,
+    // "Version 2 (later):": a short bracket may sit between the label and the colon (blind set L3).
+    String.raw`\b(?:phase[\s-]*(?:2|two|ii)\b|v2|version\s*(?:2|two)\b|later|after\s+launch|future)(?:\s+[\w'-]+){0,5}(?:\s*\([^)\n]{1,40}\))?\s*[:—–]`,
+    // "Abhi ke liye hume chahiye: a, b aur c" is the Hinglish "we need: a, b and c" (blind set L3).
+    String.raw`\b(?:features?|pages?|requirements?|scope|must\s+include|should\s+include|it\s+should\s+have|it\s+needs|needs?|wants?|chahiye|chahie|chaiye)\s*:`,
     String.raw`\b(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+|only\s+|must\s+)?(?:need|want|require|include)\b(?:\s+the\s+following)?\s*:?`,
+    String.raw`\b(?:hume|humein|hamein|humhe|humko|hamko|mujhe|muje)\s+(?:bas\s+|sirf\s+|abhi\s+)?(?:(?:ye|yeh)\s+(?:sab\s+)?)?(?:chahiye|chahie|chaiye)\b\s*:?`,
     String.raw`\b(?:for\s+now|to\s+start(?:\s+with)?|initially|abhi|at\s+launch|for\s+(?:v1|launch|the\s+launch))\s*,?\s*(?:(?:we|i)\s+)?(?:just|only|bas)?\s*(?:put|add|build|make|include|show|give|need|want|create)\b(?:\s+(?:us|me))?`,
-    String.raw`\b(?:launch|v1|mvp|phase\s*(?:1|one)|first\s+version)(?:\s+[\w-]+){0,2}\s*:`,
+    // "Version 1:", "Version 1 (launch):", "Phase-1 (MVP):" (blind set L3).
+    String.raw`\b(?:launch|v1|mvp|phase[\s-]*(?:1|one|i)\b|version\s*(?:1|one)\b|first\s+(?:version|release))(?:\s+[\w-]+){0,2}(?:\s*\([^)\n]{1,40}\))?\s*:`,
     String.raw`^\W*(?:need|want|required?|requirements?)\b`,
     String.raw`\b(?:want|need)\s+(?:a|an)\s+[^:,.;\n]{3,60}?:`,
   ].join('|'),
@@ -40,7 +44,9 @@ const INFINITIVE_RE = /\bto\s+(?!(?:the|our|my|your|a|an|each|every|all)\b)[a-z]
 const NEGATED_INTRO_RE = /\b(?:no|not|never|without|don'?t|doesn'?t|won'?t|nahi|nahin|nobody|nothing)\b[^.;:\n]{0,30}$/i;
 /** "go live by 20 January", "live before 1 Feb", "ready by Diwali": a launch phrase, never a buildable thing (critic audit C3). */
 const LAUNCH_PHRASE_RE = /^(?:(?:and|or|also|plus|&)\s+)*(?:(?:go(?:es|ing)?|be|is|are|should\s+be|must\s+be|get(?:ting)?)\s+)?(?:live|launch(?:ed|es|ing)?|ready|delivered|up\s+and\s+running|completed?|finished|done)(?:\s+(?:by|before|on|in|until|till|within|from|after|around|latest|asap|soon|next|this|end)\b|\s*$)/i;
-const LEAD_DROP_RE = /^(?:(?:and|or|also|plus|&)\s+)*(?:(?:a|an|the|some|our|my)\s+)?/i;
+const LEAD_DROP_RE = /^(?:(?:and|or|also|plus|&|then|after\s+that|followed\s+by)\s+)*(?:(?:a|an|the|some|our|my)\s+)?/i;
+/** "online report download (next year)", "measurement form later": the phase words are a cue for scope.ts, not part of the name. */
+const TRAIL_CUE_RE = /(?:\s*\([^()]*\b(?:later|next\s+(?:year|month|quarter|phase|version)|phase[\s-]*\w+|v[2-9]|version\s*[2-9]|after\s+launch|eventually|future|maybe|optional|if\s+(?:budget|time|possible)|nice[\s-]to[\s-]have|for\s+now|at\s+launch|first)\b[^()]*\)?|\s+(?:later(?:\s+on)?|eventually|afterwards|right\s+away|first|too|as\s+well))+$/i;
 const PP_RE = /\s+(?:with|via|through|using|for|from|on|in|of|by|to|showing|that|which)\s+/i;
 const ADJ_ONLY_RE = /^(?:fast|quick|cheap|good|simple|clean|modern|nice|beautiful|responsive|easy|minimal|professional|elegant|colou?rful|attractive|premium|affordable|secure|safe|mobile[- ]friendly|seo[- ]friendly|bright|dark|light|big|small|basic|proper|neat|fresh|cool|classy)$/i;
 /** One-word elements are kept only when they name a buildable thing. */
@@ -59,6 +65,11 @@ function trimPiece(text: string, p: Piece): Piece | null {
   while (end > start && /[\s"'“”‘’)*.!,;:]/.test(text[end - 1]!)) end--;
   const lead = LEAD_DROP_RE.exec(text.slice(start, end));
   if (lead) start += lead[0].length;
+  const cue = TRAIL_CUE_RE.exec(text.slice(start, end));
+  if (cue && cue.index > 0) {
+    end = start + cue.index;
+    while (end > start && /[\s"'“”‘’)*.!,;:]/.test(text[end - 1]!)) end--;
+  }
   return end > start ? { start, end } : null;
 }
 
@@ -77,7 +88,21 @@ function splitList(text: string, body: Piece, colon: boolean): Piece[] | null {
   // The last element may hold "X and a Y": split it only when both sides look like separate things.
   const last = parts.pop()!;
   const lastText = text.slice(last.start, last.end);
-  const and = /\s+(?:and|&)\s+(?=(?:a|an|the|our|my|some)\s)/i.exec(lastText.replace(/^\s*(?:and|&)\s+/i, (s) => ' '.repeat(s.length)));
+  const masked = lastText.replace(/^\s*(?:and|&)\s+/i, (s) => ' '.repeat(s.length));
+  let and = /\s+(?:and|&)\s+(?=(?:a|an|the|our|my|some)\s)/i.exec(masked);
+  // "an enquiry form and studio timings", "fee details aur toppers page": the list's own last "and" (blind set L3).
+  // Kept whole when one side is a lone word that names nothing ("terms and conditions page", "cakes and pastries").
+  if (!and && (parts.length > 0 || colon)) {
+    const m = /\s+(?:and|&|aur)\s+/i.exec(masked);
+    if (m && m.index > 0) {
+      const side = (x: string) => x.trim().replace(/^(?:a|an|the|our|my|some)\s+/i, '').replace(/[.!,;:]+$/, '');
+      const left = side(masked.slice(0, m.index));
+      const right = side(masked.slice(m.index + m[0].length));
+      const n = (x: string) => x.split(/\s+/).filter(Boolean).length;
+      const named = (x: string) => n(x) === 1 && HEAD_NOUN_RE.test(x);
+      if ((n(left) >= 2 && (n(right) >= 2 || named(right))) || (n(right) >= 2 && named(left))) and = m;
+    }
+  }
   if (and && and.index > 0) {
     parts.push({ start: last.start, end: last.start + and.index }, { start: last.start + and.index + and[0].length, end: last.end });
   } else {

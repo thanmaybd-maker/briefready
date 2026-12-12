@@ -207,6 +207,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   const negColonPost = matches(request, NEGATION_COLON_POST_RE);
 
   const scopeIdx = buildScopeIndex(st);
+  const laterPieces = scopedPieces(scopeIdx, st).filter((p) => p.side === 'later');
   const findings: Finding[] = [];
   const itemFindings: { f: Finding; c: Candidate; clause: Range }[] = [];
 
@@ -328,6 +329,9 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     if (c.kind === 'statement') {
       if (c.label !== 'unclear' && hedge) {
         const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
+        // "Phase 2 we will add a mood tracker and a recipe archive": firm later pieces name each item as a Later entry,
+        // so the whole-clause statement gives way to them (spent Gemini sets). A doubted clause stays one question.
+        if (deferred && laterPieces.some((p) => p.side === 'later' && !p.hedged && p.start >= clause.start && p.end <= clause.end && p.start < c.end && p.end > c.start)) continue;
         const f = tag(make(request, c.decision, 'hedge', 'unclear', c.value, candRanges(),
           deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : hedgeReason(request.slice(hedge.start, hedge.end), 'Stated tentatively, so confirm before relying on it.')), c);
         f.relation = { ...(f.relation ?? { polarity: 'unclear', phase: deferred ? 'later' : 'unknown' }), polarity: 'unclear', phase: deferred ? 'later' : 'unknown', ambiguous: true };
@@ -616,6 +620,15 @@ function resolveAnaphoricChallenges(request: string, clauseContexts: ClauseConte
 
 /* ------------------------------------------------------------------ collect */
 
+const HANDOFF_VERB_RE = /\b(?:send|sending|share|sharing|give|giving|e-?mail|mail|upload|provide|forward|whatsapp|hand\s+over|bhej(?:enge|unga|ungi|dunga|dungi|du|do|dena)?)\b/i;
+
+/** True when the words at `at` are the object of a handoff clause ("I will share price list tomorrow"). */
+function handedOver(st: Structure, at: number): boolean {
+  const cl = rangeAt(st.clauses, at);
+  if (!cl) return false;
+  return HANDOFF_VERB_RE.test(st.text.slice(cl.start, at)) && isHandoff(st.text.slice(cl.start, cl.end));
+}
+
 function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Candidate[] {
   const text = st.text;
   const out: Candidate[] = [];
@@ -628,6 +641,8 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       // "shop-floor footage", "app-based booking": a word joined by a hyphen to the next word modifies it,
       // so it is not that item ("-only" still names it: "Android-only").
       if (/^-(?!only\b)[a-z]/i.test(text.slice(end, end + 8))) continue;
+      // "I will share price list tomorrow": the client hands the material over; it is not a feature to build.
+      if ((p.decision === 'features' || p.decision === 'pages') && handedOver(st, start)) continue;
       if (p.accept && !p.accept({
         before: text.slice(Math.max(0, start - 48), start),
         after: text.slice(end, end + 30),
@@ -855,7 +870,9 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       });
       continue;
     }
-    const d = r.start.date();
+    let d = r.start.date();
+    // "Launch is Saturday" written on a Saturday means the coming Saturday, not today (blind set L3).
+    if (!r.start.isCertain('day') && r.start.isCertain('weekday') && d.toDateString() === now.toDateString()) d = new Date(d.getTime() + 7 * 86400000);
     const isPastDate = r.start.isCertain('year') && d < today;
     if (isPastDate && /\b(?:opened|founded|started|established|created|was built|since)\b/i.test(text.slice(clause.start, start))) {
       continue;
@@ -2048,8 +2065,20 @@ function synthesizeScoped(request: string, st: Structure, idx: ScopeIndex, findi
   const out: Finding[] = [];
   const pieces = scopedPieces(idx, st);
   for (const p of pieces) {
-    if (p.side === 'tentative' || p.hedged) continue;
     if (taken.some((t) => t.start < p.end && t.end > p.start)) continue;
+    // "Maybe in future we can add a referral club": a doubted item is a question, not dropped (spent Gemini sets).
+    if (p.side === 'tentative' || p.hedged) {
+      const text = request.slice(p.start, p.end);
+      if (p.side !== 'later' && p.side !== 'tentative') continue;
+      const bare = text.replace(/^(?:an?|the|some|our|my)\s+(?=\S)/i, '');
+      const value = bare.charAt(0).toUpperCase() + bare.slice(1);
+      const f = make(request, pieceDecision(text), 'hedge', 'unclear', value, [{ start: p.start, end: p.end }],
+        'Mentioned as a maybe for later, so it is a question, not part of the launch scope.');
+      f.relation = { subject: value, polarity: 'include', phase: 'later', ambiguous: true };
+      out.push(f);
+      taken.push(...f.spans);
+      continue;
+    }
     const r = { start: p.start, end: p.end };
     const text = request.slice(r.start, r.end);
     const decision = pieceDecision(text);
