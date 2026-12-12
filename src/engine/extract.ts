@@ -1810,6 +1810,36 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
   return [...findings.filter((f) => !removed.has(f)), ...added];
 }
 
+/** Words that hand the finished work over: "send the finished page by", "must reach us by", "is due on". */
+const DELIVERY_LEAD_RE =
+  /\b(?:send|sent|deliver(?:ed|s)?|submit(?:ted|s)?|hand(?:ed)?\s+(?:[\w-]+\s+){0,3}?over|handover|reach(?:es)?\s+(?:us|me)|get\s+(?:it|them|the\s+[\w-]+)\s+to\s+(?:us|me)|turn(?:ed)?\s+(?:it\s+|them\s+)?in|due|deadline)\b/i;
+/** Words for the day the client puts something out: "the app launches on", "our store goes live on". */
+const LAUNCH_LEAD_RE = /\b(?:launch(?:es|ed|ing)?|go(?:es)?\s+live|live|opens?|opening|premieres?|is\s+released|releases?)\b/i;
+
+/** A date's own words: its clause up to the date, after the last comma, semicolon or joining word. */
+function dateLead(request: string, st: Structure, f: Finding): string {
+  const at = f.spans[0]!.start;
+  const clause = rangeAt(st.clauses, at) ?? { start: 0, end: request.length };
+  const lead = request.slice(clause.start, at);
+  const cut = [...lead.matchAll(/[,;]|\b(?:but|while|then|so|and)\b/gi)].pop();
+  return cut ? lead.slice((cut.index ?? 0) + cut[0].length) : lead;
+}
+
+/** Two dates where the work is handed over before something launches: the delivery date and the launch date. */
+function deliveryBeforeLaunch(request: string, st: Structure, parts: Finding[]): { delivery: Finding; launch: Finding } | null {
+  const iso = (f: Finding) => /\((\d{4}-\d{2}-\d{2})\)$/.exec(f.value)?.[1] ?? null;
+  const roles = parts.map((f) => {
+    const lead = dateLead(request, st, f);
+    return { f, delivery: DELIVERY_LEAD_RE.test(lead), launch: LAUNCH_LEAD_RE.test(lead) };
+  });
+  const delivery = roles.filter((r) => r.delivery);
+  const launch = roles.filter((r) => !r.delivery && r.launch);
+  if (delivery.length !== 1 || launch.length !== 1) return null;
+  const d = iso(delivery[0]!.f);
+  const l = iso(launch[0]!.f);
+  return d && l && d < l ? { delivery: delivery[0]!.f, launch: launch[0]!.f } : null;
+}
+
 /** Different confirmed or revised values for one decision become a single Unclear conflict. */
 function resolveConflicts(request: string, st: Structure, findings: Finding[]): Finding[] {
   const out: Finding[] = [];
@@ -1856,6 +1886,17 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
         });
         if (!laterHasRev) {
           out.push(...list);
+          continue;
+        }
+      }
+      // "The app launches on 15 May. Send the finished page by 10 May": the work is due before the launch, so the
+      // delivery date is the deadline and the launch is when the client uses the work, not a second deadline (KF-51).
+      if (decision === 'deadline' && parts.length === 2) {
+        const due = deliveryBeforeLaunch(request, st, parts);
+        if (due) {
+          const key = compareKey(due.delivery);
+          const when = due.launch.spans[0]!.text.replace(/^on\s+/i, '');
+          out.push(...list.filter((f) => compareKey(f) === key).map((f) => ({ ...f, reason: `Due before the launch on ${when}.` })));
           continue;
         }
       }
