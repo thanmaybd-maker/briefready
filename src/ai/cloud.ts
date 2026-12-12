@@ -5,6 +5,7 @@
  * the rules review keeps working.
  */
 import type { DecisionKey } from '../engine';
+import { auditCloud, type ProposalContext } from './proposal-audit';
 
 export interface CloudAddition {
   quote: string;
@@ -147,23 +148,25 @@ export interface SuggestRequest {
   currentValue: string;
 }
 
-export async function fetchSuggestions(input: SuggestRequest, signal: AbortSignal, endpoint = refineEndpoint()): Promise<string[]> {
+export async function fetchSuggestions(input: SuggestRequest, signal: AbortSignal, endpoint = refineEndpoint(), scope?: ProposalContext): Promise<string[]> {
   if (!endpoint) throw new Error('Gemini is not set up for this site.');
   const data = await post<{ suggestions?: unknown }>(endpoint, input, signal);
   if (!Array.isArray(data.suggestions)) throw new Error('Gemini did not return suggestions.');
-  return data.suggestions.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3);
+  const suggestions = data.suggestions.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3);
+  return auditCloud(suggestions, text => ({ text, question: input.question, decision: input.decision }), input.request, signal, scope);
 }
 
 /**
  * Asks Gemini for requirements the rules missed. Every item is re-checked here: its quote must appear in
  * the request exactly, so nothing paraphrased or invented can reach the screen.
  */
-export async function fetchAdditions(request: string, context: string, signal: AbortSignal, endpoint = refineEndpoint()): Promise<CloudAddition[]> {
+export async function fetchAdditions(request: string, context: string, signal: AbortSignal, endpoint = refineEndpoint(), scope?: ProposalContext): Promise<CloudAddition[]> {
   if (!endpoint) throw new Error('Gemini is not set up for this site.');
   const data = await post<{ additions?: unknown; provider?: unknown }>(endpoint, { mode: 'review', request, context }, signal);
   if (!Array.isArray(data.additions)) throw new Error('Gemini did not return review items.');
   const provider = typeof data.provider === 'string' ? PROVIDER_NAMES[data.provider] ?? 'AI' : 'Gemini';
-  return verifiedAdditions(data.additions, request).map((a) => ({ ...a, provider }));
+  const items = verifiedAdditions(data.additions, request).map((a) => ({ ...a, provider }));
+  return auditCloud(items, a => ({ text: a.item, decision: a.decision }), request, signal, scope);
 }
 
 export interface CloudDecision {
@@ -184,6 +187,7 @@ export async function fetchDecisions(
   input: { request: string; context?: string; questions: { id: string; decision: string; question: string }[] },
   signal: AbortSignal,
   endpoint = refineEndpoint(),
+  scope?: ProposalContext,
 ): Promise<{ answers: CloudDecision[]; provider: string }> {
   if (!endpoint) throw new Error('No AI gateway is set up for this site.');
   const response = await fetch(endpoint, {
@@ -197,11 +201,23 @@ export async function fetchDecisions(
   if (!response.ok) throw new Error(data.error ?? 'The AI is unavailable right now.');
   // A 200 without answers is a gateway that ignored the mode: treat it like one that refused it.
   if (!Array.isArray(data.answers)) throw new DecideUnsupported('The gateway did not return answers for decide mode.');
-  const answers = data.answers
+  const candidates = data.answers
     .filter((a): a is CloudDecision => typeof a === 'object' && a !== null && typeof (a as CloudDecision).id === 'string' && typeof (a as CloudDecision).answer === 'string')
     .map((a) => ({ id: a.id, answer: a.answer.trim() }))
     .filter((a) => a.answer);
   const provider = typeof data.provider === 'string' ? PROVIDER_NAMES[data.provider] ?? 'AI' : 'Gemini';
+  const asked = new Map(input.questions.map(q => [q.id, q]));
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { id } of candidates) {
+    if (seen.has(id)) duplicates.add(id);
+    seen.add(id);
+  }
+  const answers = await auditCloud(
+    candidates.filter(a => asked.has(a.id) && !duplicates.has(a.id)),
+    a => ({ text: a.answer, question: asked.get(a.id)?.question, decision: asked.get(a.id)?.decision }),
+    input.request, signal, scope,
+  );
   return { answers, provider };
 }
 

@@ -159,7 +159,7 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
     opts.onStage?.('cloud');
     let unsupported = false;
     try {
-      const { answers, provider } = await (opts.batch ?? fetchDecisions)({ request: review.request, context: settledContext(review, opts.draft), questions: asked(questions) }, withTimeout(signal, 22_000));
+      const { answers, provider } = await (opts.batch ?? fetchDecisions)({ request: review.request, context: settledContext(review, opts.draft), questions: asked(questions) }, withTimeout(signal, 22_000), undefined, { review, draft: opts.draft });
       for (const q of questions) take(q, answers.find((a) => a.id === q.id)?.answer, provider);
     } catch (error) {
       unsupported = error instanceof DecideUnsupported;
@@ -172,7 +172,7 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
       const worker = async () => {
         for (let q = queue.shift(); q && !budget.aborted; q = queue.shift()) {
           try {
-            const options = await each({ request: review.request, question: q.text, decision: keyOf(q), currentValue: '' }, withTimeout(budget, 10_000));
+            const options = await each({ request: review.request, question: q.text, decision: keyOf(q), currentValue: '' }, withTimeout(budget, 10_000), undefined, { review, draft: opts.draft });
             for (const o of options) take(q, o, 'AI'); // suggest mode does not say which model answered
           } catch {
             // The next tier answers it.

@@ -8,6 +8,7 @@
  *   - Discards stale worker responses if a newer request is analysed first.
  */
 import type { Review } from '../engine/types';
+import { validProposalPairs, validProposalScores, type NliThreeWay, type ProposalPair } from './types';
 import type { LocalDecideQuestion, LocalDecideResult, LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './worker';
 
@@ -33,6 +34,7 @@ export class NeuralAiClient {
   private worker: Worker | null = null;
   private nextRequestId = 1;
   private latestRequestId = 0;
+  private pendingVerify = new Map<number, (scores: NliThreeWay[] | null) => void>();
   private pending = new Map<
     number,
     { resolve: (res: NeuralEnhanceResponse) => void; reject: (err: Error) => void }
@@ -83,6 +85,10 @@ export class NeuralAiClient {
     const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     w.addEventListener('message', (ev: MessageEvent<WorkerOutboundMessage>) => {
       const msg = ev.data;
+      if (msg.type === 'verify-result') {
+        this.pendingVerify.get(msg.requestId)?.(msg.scores);
+        return;
+      }
       if (msg.type === 'progress') {
         if (msg.requestId === undefined || this.isLatest(msg.requestId)) this.emitProgress(msg.event);
         return;
@@ -111,6 +117,7 @@ export class NeuralAiClient {
       if (msg.type === 'error') {
         const err = new Error(msg.message);
         if (typeof msg.requestId === 'number') {
+          this.pendingVerify.get(msg.requestId)?.(null);
           const entry = this.pending.get(msg.requestId);
           if (entry) {
             this.pending.delete(msg.requestId);
@@ -130,6 +137,7 @@ export class NeuralAiClient {
       }
     });
     w.addEventListener('error', (ev) => {
+      if (w !== this.worker) return;
       const err = new Error(ev.message || 'On-device AI worker crashed.');
       // A crashed worker cannot answer: start a fresh one next time.
       this.worker?.terminate();
@@ -139,6 +147,7 @@ export class NeuralAiClient {
       this.pending.clear();
       for (const [, p] of this.pendingDecide) p.reject(err);
       this.pendingDecide.clear();
+      for (const finish of this.pendingVerify.values()) finish(null);
       this.emitProgress({ stage: 'error', status: err.message });
     });
     this.worker = w;
@@ -213,6 +222,32 @@ export class NeuralAiClient {
     });
   }
 
+  /** Optional check. Never start a worker or replace a review's progress for a cloud proposal. */
+  verifyProposals(pairs: ProposalPair[], signal?: AbortSignal): Promise<NliThreeWay[] | null> {
+    const worker = this.worker;
+    if (!worker || signal?.aborted || !validProposalPairs(pairs)) return Promise.resolve(null);
+    const requestId = this.nextRequestId++;
+    const count = pairs.length;
+    return new Promise(resolve => {
+      const finish = (scores: NliThreeWay[] | null) => {
+        this.pendingVerify.delete(requestId);
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+        resolve(validProposalScores(scores, count) ? scores : null);
+      };
+      const cancel = () => finish(null);
+      const timer = setTimeout(cancel, 4000);
+      this.pendingVerify.set(requestId, finish);
+      signal?.addEventListener('abort', cancel, { once: true });
+      try {
+        worker.postMessage({ type: 'verify-proposals', requestId, pairs } satisfies WorkerInboundMessage);
+      } catch {
+        // The worker could not accept the request. Release the timer and fall back immediately.
+        cancel();
+      }
+    });
+  }
+
   isLatest(requestId: number): boolean {
     return requestId === this.latestRequestId;
   }
@@ -229,5 +264,6 @@ export class NeuralAiClient {
     this.pending.clear();
     for (const [, p] of this.pendingDecide) p.reject(stopped);
     this.pendingDecide.clear();
+    for (const finish of this.pendingVerify.values()) finish(null);
   }
 }

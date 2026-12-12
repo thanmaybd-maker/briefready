@@ -16,6 +16,9 @@ import { Stage2Nli, type ClauseNliScores } from './stage2-nli';
 import { Stage3Qa, type Stage3Output } from './stage3-qa';
 import {
   DEFAULT_NEURAL_CONFIG,
+  validProposalPairs,
+  validProposalScores,
+  type ProposalPair,
   type LocalDecideAnswer,
   type LocalDecideQuestion,
   type LocalDecideResult,
@@ -50,6 +53,18 @@ export class NeuralEnsemblePipeline {
     this.router = new Stage1Router(this.config.models.router);
     this.nli = new Stage2Nli(this.config.models.nli);
     this.qa = new Stage3Qa(this.config.models.qa);
+  }
+
+  /** Optional cloud audit uses the resident NLI session on either profile, even when QA is unloaded. */
+  async verifyProposals(pairs: ProposalPair[]): Promise<NliThreeWay[] | null> {
+    if (!validProposalPairs(pairs)) return null;
+    try {
+      const scores = await this.nli.scorePairsIfLoaded(pairs);
+      return validProposalScores(scores, pairs.length) ? scores : null;
+    } catch {
+      // Inference could not complete. Return an explicit abstention to the caller's scope checks.
+      return null;
+    }
   }
 
   async warmup(onProgress?: (ev: NeuralProgressEvent) => void, parallelLoad = this.config.memoryProfile === 'compact'): Promise<void> {

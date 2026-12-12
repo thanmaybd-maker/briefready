@@ -564,6 +564,11 @@ export class Stage2Nli {
     onProgress?: (ev: NeuralProgressEvent) => void,
   ): Promise<NliThreeWay[]> {
     await this.load(onProgress);
+    return this.scorePairsIfLoaded(pairs);
+  }
+
+  /** Inference only. A cloud response must never initiate a model download. */
+  async scorePairsIfLoaded(pairs: { premise: string; hypothesis: string }[]): Promise<NliThreeWay[]> {
     if (!this.tokenizer || !this.model || pairs.length === 0) return [];
     const logits = await this.inferBatch(
       pairs.map((p) => p.premise),

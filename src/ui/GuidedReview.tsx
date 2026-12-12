@@ -219,7 +219,7 @@ function BriefPage({
     const controller = new AbortController();
     const found = r.findings.filter((f) => !f.dismissed && f.kind !== 'missing').map((f) => `${f.decision}: ${f.value}`).join('\n').slice(0, 4_000);
     setAdditionsBusy(true);
-    fetchAdditions(r.request, found, controller.signal)
+    fetchAdditions(r.request, found, controller.signal, undefined, { review: r, draft })
       .then((items) => setAdditions({ seq: reviewSeq, items }))
       .catch(() => undefined)
       .finally(() => {
@@ -958,7 +958,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch }: Props & { guid
     const controller = new AbortController();
     const key = askKey;
     setCloudState({ key, state: { status: 'loading' } });
-    fetchSuggestions({ request: review.request, question: question.text, decision: question.decision ?? asked, currentValue: '' }, controller.signal)
+    fetchSuggestions({ request: review.request, question: question.text, decision: question.decision ?? asked, currentValue: '' }, controller.signal, undefined, { review, draft })
       .then((items) => setCloudState((s) => (s.key === key ? { key, state: { status: 'ready', items } } : s)))
       .catch(() => {
         if (!controller.signal.aborted) setCloudState((s) => (s.key === key ? { key, state: { status: 'error' } } : s));

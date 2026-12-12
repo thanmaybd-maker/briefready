@@ -13,7 +13,7 @@ import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url
 import type { Review } from '../engine/types';
 import { NeuralEnsemblePipeline } from './pipeline';
 import { pageThreads } from './threads';
-import type { LocalDecideQuestion, LocalDecideResult, LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent } from './types';
+import type { LocalDecideQuestion, LocalDecideResult, LocalReadiness, NeuralBundle, NeuralMemoryProfile, NeuralProgressEvent, NliThreeWay, ProposalPair } from './types';
 
 // Never probe local filesystem /models paths first, and guard browser Cache API in Private/sandboxed contexts.
 env.allowLocalModels = false;
@@ -44,12 +44,14 @@ function capThreads(requested: number | undefined): void {
 }
 
 export type WorkerInboundMessage =
+  | { type: 'verify-proposals'; requestId: number; pairs: ProposalPair[] }
   | { type: 'warmup'; memoryProfile: NeuralMemoryProfile; parallelLoad?: boolean; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number; /** BriefReady's synthetic sample, reviewed by the rules: the self-test input. */ canary?: Review }
   | { type: 'enhance'; requestId: number; review: Review; memoryProfile: NeuralMemoryProfile; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number }
   | { type: 'decide'; requestId: number; review: Review; questions: LocalDecideQuestion[]; excluded: string; memoryProfile: NeuralMemoryProfile; /** Cap on ONNX Runtime threads (the Device check's Round 2 settings use 1). */ threads?: number }
   | { type: 'dispose' };
 
 export type WorkerOutboundMessage =
+  | { type: 'verify-result'; requestId: number; scores: NliThreeWay[] | null }
   | { type: 'progress'; event: NeuralProgressEvent; requestId?: number }
   | { type: 'ready'; report?: LocalReadiness }
   | { type: 'result'; requestId: number; review: Review; bundle: NeuralBundle }
@@ -95,6 +97,12 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
       return;
     }
 
+    if (msg.type === 'verify-proposals') {
+      const scores = activePipeline ? await activePipeline.verifyProposals(msg.pairs) : null;
+      post({ type: 'verify-result', requestId: msg.requestId, scores });
+      return;
+    }
+
     if (msg.type === 'warmup') {
       const pipe = await ensurePipeline(msg.memoryProfile, msg.threads);
       if (msg.canary) {
@@ -131,7 +139,7 @@ async function handleMessage(msg: WorkerInboundMessage): Promise<void> {
     const message = err instanceof Error ? err.message : 'On-device AI worker failed.';
     post({
       type: 'error',
-      ...(msg.type === 'enhance' || msg.type === 'decide' ? { requestId: msg.requestId } : {}),
+      ...('requestId' in msg ? { requestId: msg.requestId } : {}),
       message,
     });
   }

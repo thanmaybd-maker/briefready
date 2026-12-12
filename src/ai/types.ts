@@ -92,6 +92,28 @@ export interface NliThreeWay {
   contradiction: number;
 }
 
+export type ProposalPair = { premise: string; hypothesis: string };
+
+/** Enforce the same small inference budget on each side of the worker boundary. */
+export function validProposalPairs(pairs: ProposalPair[]): boolean {
+  if (!Array.isArray(pairs) || !pairs.length || pairs.length > 24) return false;
+  const valid = (s: string) => typeof s === 'string' && s.length <= 320 && s.trim().length > 0;
+  for (const p of pairs) if (!p || !valid(p.premise) || !valid(p.hypothesis)) return false;
+  return true;
+}
+
+/** Partial batches and invalid probabilities cannot establish that a proposal is safe. */
+export function validProposalScores(scores: NliThreeWay[] | null, expected: number): scores is NliThreeWay[] {
+  if (!Array.isArray(scores) || scores.length !== expected) return false;
+  for (const row of scores) {
+    if (!row) return false;
+    const { entailment, neutral, contradiction } = row;
+    if (![entailment, neutral, contradiction].every(p => Number.isFinite(p) && p >= 0 && p <= 1)) return false;
+    if (Math.abs(entailment + neutral + contradiction - 1) > 0.001) return false;
+  }
+  return true;
+}
+
 export interface NeuralDecisionCandidate {
   decision: DecisionKey;
   score: number;
