@@ -213,3 +213,16 @@ it('opens a clean composer from the standalone link and lets the sender resume t
   expect(screen.getByRole('button', { name: 'Paste client reply' })).toBeTruthy();
   expect(loadSession().data?.draft.sentOptions).toEqual(shared.sentOptions);
 });
+
+it('preserves the entire oversized paste for editing before any truncated review', () => {
+  const text = 'Build a website. ' + 'x'.repeat(50_000) + ' Keep this final line.';
+  render(<App />);
+  fireEvent.change(screen.getByLabelText('Client request'), { target: { value: text } });
+  cleanup();
+  render(<App />);
+  expect(screen.getByLabelText('Client request')).toHaveProperty('value', '');
+  fireEvent.click(screen.getByRole('button', { name: 'Resume draft' }));
+  expect(screen.getByLabelText('Client request')).toHaveProperty('value', text);
+  fireEvent.click(screen.getByRole('button', { name: 'Review request' }));
+  expect(screen.getByText(/reviews up to 50,000/)).toBeTruthy();
+});

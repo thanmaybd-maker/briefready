@@ -505,10 +505,9 @@ export function loadDraftRecovery(storage?: Storage): DraftRecovery | null {
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return null;
-    const composerText =
-      typeof parsed.composerText === 'string' && parsed.composerText.length <= MAX_REQUEST_CHARS
-        ? parsed.composerText
-        : undefined;
+    // Only reviewed requests have a 50,000-character limit. Keep the original paste
+    // available for editing, including the tail of a larger imported text file.
+    const composerText = typeof parsed.composerText === 'string' ? parsed.composerText : undefined;
     const session = isValidStoredSession(parsed.session) ? parsed.session : undefined;
     if (!composerText && !session) return null;
     return { ...(composerText !== undefined ? { composerText } : {}), ...(session ? { session } : {}) };
