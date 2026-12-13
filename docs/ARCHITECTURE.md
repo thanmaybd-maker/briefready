@@ -69,4 +69,4 @@ flowchart LR
 
 ## Performance
 
-Large pastes are reviewed in one pass; on the 2-core cloud test machine the slowest of six hostile pastes takes 1.35 s (40 KB WhatsApp export 0.88 s, 45 KB single sentence 1.02 s, 40 KB of tabs 0.80 s, "no" repeated 15,000 times 1.35 s; `node gates/finals/perf-large.mjs`, one run each). The rules review needs no download; the models download once and are cached: 115.8 MB on the compact profile and 241.1 MB on the warm profile, measured as observed content length in `gates/neural-ensemble/BROWSER_RUN.md`.
+The rules engine reads a normalized copy and maps quotes back to the original text. The [large-paste tests](TESTING.md#bad-input-and-repeated-actions) include form fields separated by thousands of spaces. Rules analysis works without a download. The browser caches model files after the first download. Earlier measurements recorded 115.8 MB for the compact profile and 241.1 MB for the warm profile by observed content length in `gates/neural-ensemble/BROWSER_RUN.md`.

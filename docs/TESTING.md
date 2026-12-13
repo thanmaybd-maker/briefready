@@ -70,7 +70,7 @@ The 31 skipped browser checks are intentional viewport-gated tests across `deskt
 
 Random merges: `node gates/finals/fuzz-merge.mjs --n 10000 --seed 7` merges random replies into random requests and checks invariants after each merge (exact quotes, unmatched text exact, no Confirmed change without a quote, every clause covered, hand edits kept unless "Use client's answer" was chosen). 40,000 merges over seeds 7, 1, 20261210 and 424242: 0 faults. `src/engine/__tests__/reply-edits.property.test.ts` runs 1,000 random edit-and-reply sequences.
 
-Large pastes: `node gates/finals/perf-large.mjs` reviews six hostile pastes of 29 to 45 KB; the slowest takes 1.35 s on the 2-core cloud test machine (one run each, 12 Dec).
+Run `node gates/finals/perf-large.mjs` to time seven large pastes. The script reports the median of three runs per input. On the Windows development machine, the form with 48,000 padding spaces took 34 ms in the 13 December regression run at `500b5ac`. The slowest median across the seven was 2.00 s. These timings cover rules analysis on this computer only.
 
 ## Accessibility
 
