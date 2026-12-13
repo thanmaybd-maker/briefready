@@ -684,7 +684,20 @@ export function engineItems(clause: string, now: Date): EngineItem[] {
 /* --------------------------------------------------------------------------------------- phrases */
 
 const LEAD_FILLER_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|yes|yeah|yep|yup|ya|haan|sure|please|pls|(?:do\s+)?you\s+(?:want|need)|would\s+you\s+like|(?:should|shall|do)\s+we\s+(?:add|have|include|need)|can\s+you|could\s+you|would\s+you|will\s+you|we\s+(?:want|need|would\s+like|also\s+need|also\s+want)|i\s+(?:want|need|would\s+like)|let'?s|add|include|have|go\s+with|going\s+with|with|just|only|one\s+more\s+thing|forgot\s+to\s+(?:say|mention)|forgot|by\s+the\s+way|another\s+thing|also\s+add|and\s+also)\b[\s,:.-]*)+/i;
-const TRAIL_FILLER_RE = /(?:\s*[,.;!?]+|\s+(?:(?:is|are|will\s+be|would\s+be)\s+(?:fine|ok|okay|good|great|needed|required|necessary|enough|sufficient|perfect|alright|all\s+right)|for\s+now|at\s+launch|please|pls|thanks|thank\s+you|too|also|as\s+well|both|only\s+for\s+now|we\s+forgot\s+to\s+mention\s+it|right\s+now|as\s+of\s+now|in\s+the\s+first\s+(?:version|release|launch)|to\s+start\s+with|initially))+\s*$/i;
+const TRAIL_FILLER_RE = /(?:\s*[,.;!?]+|\s+(?:(?:is|are|will\s+be|would\s+be)\s+(?:fine|ok|okay|good|great|needed|required|necessary|enough|sufficient|perfect|alright|all\s+right)|works?\s+(?:for\s+(?:us|me|both\s+of\s+us)|fine|well|perfectly)|suits?\s+(?:us|me)(?:\s+(?:fine|well))?|sounds?\s+(?:good|great|fine|perfect)|(?:is|are)\s+good\s+(?:for|with)\s+(?:us|me)|for\s+now|at\s+launch|please|pls|thanks|thank\s+you|too|also|as\s+well|both|only\s+for\s+now|we\s+forgot\s+to\s+mention\s+it|right\s+now|as\s+of\s+now|in\s+the\s+first\s+(?:version|release|launch)|to\s+start\s+with|initially))+\s*$/i;
+
+/** True when nothing but agreement wording is left ("works for us.", "is fine", "sounds good"). */
+export function onlyFiller(s: string): boolean {
+  let t = s.trim();
+  for (let i = 0; i < 4; i++) {
+    const before = t;
+    t = t.replace(LEAD_FILLER_RE, '').trim();
+    // The trailing patterns start at a space ("15 March| works for us"), so put one back after the trim.
+    t = ` ${t}`.replace(TRAIL_FILLER_RE, '').trim();
+    if (t === before) break;
+  }
+  return !/[\p{L}\p{N}]/u.test(t);
+}
 
 /** The client's own words for what they want, without the yes/please/is-fine wrapping. */
 export function cleanPhrase(s: string): string {

@@ -20,7 +20,7 @@ import {
   inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, isSpeedRequirement, itemAroundCue, lastCorrectedDate, lastCorrectedMoney,
   PENDING_RE, CONSIDER_LATER_RE, HANDOVER_RE, STRICT_LAUNCH_RE,
   leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
-  CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE,
+  CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE, onlyFiller as onlyAgreementWords,
 } from './reply-read';
 import { isItemQuestion, presetReplies, replyMeaning, sameReply } from './options';
 import type {
@@ -347,6 +347,21 @@ function sentenceDoubt(text: string, sentences: Range[], i: number, c: Cand, hed
 /** A yes or no to a sent question, valued with the item the question names; null when the question names none. */
 function answerToQuestion(bound: SentQ, no: boolean, range: Range, ctx: Ctx): Cand | null {
   const d = questionDecision(bound, 'stored');
+  // "Can we move the launch to 15 March?" — "Yes." agrees to the one firm date the question proposes. A "No" keeps
+  // the request's date, so nothing changes.
+  if (!no && bound.text) {
+    const ask = (/[^.?!]*\?\s*$/.exec(bound.text)?.[0] ?? '').trim();
+    const dates = findDates(ask, ctx.now);
+    const date = dates.length === 1 ? dates[0]! : null;
+    if (date && date.certainDay && !date.isRange && !date.isRelativeOffset
+      && /^(?:can|could|shall|should|may|would|will|is|are|does|do|how\s+about|what\s+about)\b/i.test(ask)
+      && (d === 'deadline' || LAUNCH_WORDS_RE.test(ask) || /\b(?:deadline|date|due|deliver(?:y|ed)?|launch|go[\s-]?live|live|ready)\b/i.test(ask))) {
+      return {
+        decision: 'deadline', role: 'value', value: `${date.text} (${date.iso})`, range, item: 'deadline', relation: LAUNCH_DATE,
+        qid: bound.id, scalar: date.iso, reason: `Yes to "${bound.text}".`, own: true,
+      };
+    }
+  }
   const items = bound.text ? engineItems(bound.text, ctx.now).filter((i) => i.kind !== 'exclusion') : [];
   // The thing asked about, not the site it goes on: "Should the site include a blog?" is about the blog.
   const subject = items.find((i) => i.decision === d && i.decision !== 'deliverable') ?? items.find((i) => i.decision !== 'deliverable') ?? items[0];
@@ -581,7 +596,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
         : photo.test(s) || (sent ? photo.test(ctx.text.slice(sent.start, sent.end)) : false) ? 'assets' : 'content';
       return [tentative({ decision: d, role: 'value', value: valueFrom(fr), range, item: tokens(s).join(' '), relation: INCLUDE, reason: 'The client says when they will hand this over.', qid: qidFor(d, true) })];
     }
-    if (want === 'deadline' || LAUNCH_WORDS_RE.test(s) || tokens(s.replace(date.text, '')).length <= 1) {
+    if (want === 'deadline' || LAUNCH_WORDS_RE.test(s) || tokens(s.replace(date.text, '')).length <= 1 || onlyAgreementWords(s.replace(date.text, ''))) {
       const rejected = findDates(s, ctx.now).length === 1 && REJECT_VALUE_RE.test(s);
       const firm = !rejected && date.certainDay && !date.isRange && !date.isRelativeOffset;
       const c: Cand = {
