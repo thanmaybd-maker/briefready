@@ -1,4 +1,5 @@
 import {
+  isSettledLaunchField,
   NON_COMMITTING_ANSWER_RE,
   projectScope,
   scopeOf,
@@ -44,17 +45,31 @@ export function PrintScopeSheet({
   const openFields = splits.filter((s) => !s.settled).map((s) => s.field);
   const launchItems = scope.launch;
   const excludedItems = scope.exclusions;
+  const responsibilityItems = draft.checklist.filter((c) => !c.open && c.kind === 'responsibility' && c.text.trim());
+  const constraintItems = draft.checklist.filter((c) => !c.open && c.kind === 'constraint' && c.text.trim());
   const movedItems = draft.checklist.filter((c) => c.movedByPerson && !c.open && c.kind !== 'exclusion');
   const openQuestions = draft.questions.filter((q) => q.included && q.text.trim());
   const scopeId = computeScopeId(draft, review);
-  const conflicts = review.findings.filter(
-    (f) =>
-      !f.dismissed &&
-      !f.userConfirmed &&
-      !f.supersededBy &&
-      f.label === 'unclear' &&
-      (f.kind === 'tension' || f.kind === 'conflict'),
-  );
+  const conflicts = review.findings.filter((f) => {
+    if (
+      f.dismissed ||
+      f.userConfirmed ||
+      f.supersededBy ||
+      f.label !== 'unclear' ||
+      (f.kind !== 'tension' && f.kind !== 'conflict')
+    ) {
+      return false;
+    }
+    const field = draft.fields.find((x) => x.key === f.decision);
+    if (
+      field &&
+      (field.edited || field.answeredInReview || Boolean(field.customWording)) &&
+      isSettledLaunchField(draft, field, review)
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   return (
     <section className="print-sheet" aria-label="Printable scope sign-off sheet">
@@ -67,6 +82,11 @@ export function PrintScopeSheet({
           <span>Scope ID: {scopeId}</span>
           <span>Readiness: {confirmedFields.length} / 12 confirmed</span>
           <span>Still open: {openFields.length}</span>
+          {draft.confirmedScope ? (
+            <span>
+              Client confirmed {draft.confirmedScope.scopeId} (Reply {draft.confirmedScope.replyIndex})
+            </span>
+          ) : null}
         </div>
       </header>
 
@@ -88,7 +108,10 @@ export function PrintScopeSheet({
               {extraPersonal.map(([id, qa]) => (
                 <div key={id} className="print-sheet__row">
                   <dt>{qa.text}</dt>
-                  <dd><span>{qa.answer}</span></dd>
+                  <dd>
+                    <span>{qa.answer}</span>
+                    {qa.by === 'client' ? <span> (from client reply)</span> : null}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -114,6 +137,22 @@ export function PrintScopeSheet({
               <p className="print-sheet__subhead">Not included ({excludedItems.length})</p>
               <ul className="print-sheet__list">
                 {excludedItems.map((c) => <li key={c.id}>{c.text.replace(/^Not included:\s*/i, '')}</li>)}
+              </ul>
+            </>
+          ) : null}
+          {responsibilityItems.length > 0 ? (
+            <>
+              <p className="print-sheet__subhead">Responsibilities ({responsibilityItems.length})</p>
+              <ul className="print-sheet__list">
+                {responsibilityItems.map((c) => <li key={c.id}>{c.text}</li>)}
+              </ul>
+            </>
+          ) : null}
+          {constraintItems.length > 0 ? (
+            <>
+              <p className="print-sheet__subhead">Limits and checks ({constraintItems.length})</p>
+              <ul className="print-sheet__list">
+                {constraintItems.map((c) => <li key={c.id}>{c.text}</li>)}
               </ul>
             </>
           ) : null}
@@ -183,7 +222,7 @@ export function PrintScopeSheet({
         </section>
       ) : null}
 
-      {appliedReplies.length > 0 || movedItems.length > 0 ? (
+      {appliedReplies.length > 0 || movedItems.length > 0 || Boolean(draft.confirmedScope) ? (
         <section className="print-sheet__section">
           <h2>Scope Change Trail</h2>
           <ul className="print-sheet__list">
@@ -191,7 +230,9 @@ export function PrintScopeSheet({
               <li key={r.replyIndex}>
                 Reply {r.replyIndex}:{' '}
                 {r.summaries.length === 0
-                  ? 'checked reply with no brief value changes'
+                  ? r.analysis.scopeConfirmation
+                    ? `Client confirmed scope ${r.analysis.scopeConfirmation}`
+                    : 'checked reply with no brief value changes'
                   : r.summaries
                       .map((s) => {
                         const label = META[s.decision].title;
@@ -199,7 +240,7 @@ export function PrintScopeSheet({
                           return `${label}: Moved “${s.afterValue ?? TO_BE_CONFIRMED}” to Later (phase 2)`;
                         }
                         if (s.kind === 'removes') {
-                          return `${label}: Removed “${s.beforeValue ?? s.afterValue ?? TO_BE_CONFIRMED}”`;
+                          return `${label}: Removed “${s.afterValue ?? s.beforeValue ?? TO_BE_CONFIRMED}”`;
                         }
                         if (s.kind === 'adds') {
                           return `${label}: Added “${s.afterValue ?? TO_BE_CONFIRMED}”`;

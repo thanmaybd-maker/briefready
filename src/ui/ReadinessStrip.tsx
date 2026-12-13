@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { DISPLAY_ORDER, settledLaunchCount, type DecisionKey, type Draft, type Review } from '../engine';
+import { DISPLAY_ORDER, isSettledLaunchField, settledLaunchCount, splitLaunchField, type DecisionKey, type Draft, type Label, type Review } from '../engine';
 import { StatusIcon } from './Icons';
 
 interface ReadinessStripProps {
@@ -62,9 +62,30 @@ export function ReadinessStrip({ review, draft, reviewSeq, exportSlot, forceOpen
           {DISPLAY_ORDER.map((key) => {
             const d = byKey.get(key);
             if (!d) return null;
-            const settledInDraft = Boolean(draftByKey.get(d.key)?.value?.trim());
-            const statusText = d.label === 'confirmed' ? LABEL_TEXT.confirmed : settledInDraft ? 'Settled' : LABEL_TEXT[d.label];
-            const visualLabel = d.label === 'confirmed' ? 'confirmed' : settledInDraft ? 'confirmed' : d.label;
+            const field = draftByKey.get(d.key);
+            const split = draft && field ? splitLaunchField(draft, field, review) : null;
+            const settledInDraft = Boolean(draft && field && isSettledLaunchField(draft, field, review));
+            const aiOnlyInDraft = Boolean(split && !settledInDraft && split.assumed.length > 0);
+            const statusText = !draft
+              ? LABEL_TEXT[d.label]
+              : settledInDraft
+                ? d.label === 'confirmed' && !field?.edited && !field?.customWording
+                  ? LABEL_TEXT.confirmed
+                  : 'Settled'
+                : aiOnlyInDraft
+                  ? 'AI guess'
+                  : d.label === 'confirmed'
+                    ? 'Unclear'
+                    : LABEL_TEXT[d.label];
+            const visualLabel: Label = !draft
+              ? d.label
+              : settledInDraft
+                ? 'confirmed'
+                : aiOnlyInDraft
+                  ? 'unclear'
+                  : d.label === 'confirmed'
+                    ? 'unclear'
+                    : d.label;
             return (
               <li key={d.key} className="decision-list__item">
                 <button

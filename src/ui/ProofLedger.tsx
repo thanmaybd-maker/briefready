@@ -288,7 +288,19 @@ export function ProofLedger({
           {selectedSpans.length > 1 && onVisitSpan ? (
             <div className="proof-well__legend" role="group" aria-label="Cited quotes">
               {selectedSpans.map((span, index) => (
-                <button key={`${span.start}-${span.end}-${index}`} type="button" className="btn btn--quiet" onClick={() => onVisitSpan(span.start)}>
+                <button
+                  key={`${span.doc}-${span.start}-${span.end}-${index}`}
+                  type="button"
+                  className="btn btn--quiet"
+                  onClick={() => {
+                    if (span.doc !== activeDoc && onSelectDoc) {
+                      onSelectDoc(span.doc);
+                      window.requestAnimationFrame(() => onVisitSpan(span.start));
+                    } else {
+                      onVisitSpan(span.start);
+                    }
+                  }}
+                >
                   Quote {index + 1} of {selectedSpans.length}
                 </button>
               ))}

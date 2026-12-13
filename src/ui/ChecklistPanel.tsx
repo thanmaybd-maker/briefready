@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { projectScope, splitByScope, TO_BE_CONFIRMED, type Draft, type DraftChecklistItem, type Review, type ScopeGroup } from '../engine';
+import { openChecklistItems, projectScope, scopeOf, splitByScope, TO_BE_CONFIRMED, type Draft, type DraftChecklistItem, type Review, type ScopeGroup } from '../engine';
 import { formatConstraintWords } from '../utils/formatters';
 import { EditorStepNav } from './EditorStepNav';
 
@@ -57,14 +57,22 @@ export function ChecklistPanel({
   mobileUtilitySlot,
 }: ChecklistPanelProps) {
   const [newItemText, setNewItemText] = useState('');
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const scope = projectScope(draft, review);
   const deliverableItems = draft.checklist.filter((c) => !c.open && !GROUPED_KINDS.has(c.kind));
   const { later: laterDeliverables } = splitByScope(deliverableItems);
-  const launchDeliverables = scope.launch;
+  const editingRow = editingRowId ? draft.checklist.find((c) => c.id === editingRowId && !c.open && !c.text.trim()) : undefined;
+  const launchDeliverables =
+    editingRow && !GROUPED_KINDS.has(editingRow.kind) && scopeOf(editingRow) === 'launch' && !scope.launch.some((c) => c.id === editingRow.id)
+      ? [...scope.launch, editingRow]
+      : scope.launch;
   const responsibilityItems = draft.checklist.filter((c) => !c.open && c.kind === 'responsibility');
   const constraintItems = draft.checklist.filter((c) => !c.open && c.kind === 'constraint');
-  const exclusionItems = scope.exclusions;
-  const openItems = draft.checklist.filter((c) => c.open);
+  const exclusionItems =
+    editingRow && editingRow.kind === 'exclusion' && !scope.exclusions.some((c) => c.id === editingRow.id)
+      ? [...scope.exclusions, editingRow]
+      : scope.exclusions;
+  const openItems = openChecklistItems(draft, review);
   const reviewById = new Map((review?.checklist ?? []).map((item) => [item.id, item]));
   const findingsById = new Map((review?.findings ?? []).map((f) => [f.id, f]));
   const summary = [
@@ -169,8 +177,13 @@ export function ChecklistPanel({
             className={`field-input checklist-row__input${item.done ? ' checklist-row__input--done' : ''}`}
             aria-label={`Edit ${kindLabel}: ${item.text}`}
             value={item.text}
+            onFocus={() => setEditingRowId(item.id)}
+            onBlur={() => setEditingRowId((cur) => (cur === item.id ? null : cur))}
             onKeyDown={keepOneLine}
-            onChange={(e) => onEditChecklist(item.id, oneLine(e.target.value))}
+            onChange={(e) => {
+              setEditingRowId(item.id);
+              onEditChecklist(item.id, oneLine(e.target.value));
+            }}
           />
           {constraintNote ? <span className="checklist-row__note">{constraintNote}</span> : null}
         </div>
@@ -215,7 +228,9 @@ export function ChecklistPanel({
           <p className="section-intro">{TO_BE_CONFIRMED}: no concrete launch deliverables confirmed yet.</p>
         ) : (
           <ul className="checklist-list" aria-label="Deliverables">
-            {launchDeliverables.map((item) => renderCheckableRow(item, 'deliverable', 'later'))}
+            {launchDeliverables.map((item) =>
+              renderCheckableRow(item, 'deliverable', item.kind === 'deliverable' ? undefined : 'later'),
+            )}
           </ul>
         )}
         <form className="add-form" onSubmit={handleAddSubmit}>
@@ -272,8 +287,11 @@ export function ChecklistPanel({
                       className="field-input checklist-row__input"
                       aria-label={`Edit exclusion: ${displayExclusion}`}
                       value={displayExclusion}
+                      onFocus={() => setEditingRowId(item.id)}
+                      onBlur={() => setEditingRowId((cur) => (cur === item.id ? null : cur))}
                       onKeyDown={keepOneLine}
                       onChange={(e) => {
+                        setEditingRowId(item.id);
                         const raw = oneLine(e.target.value).replace(/^Not included:\s*/i, '');
                         onEditChecklist(item.id, raw.trim() ? `Not included: ${raw}` : '');
                       }}

@@ -23,7 +23,7 @@ interface QuestionsProps {
   onRemoveQuestion: (id: string) => void;
   onMoveQuestion: (id: string, delta: -1 | 1) => void;
   onCopyFeedback: (feedback: CopyFeedback) => void;
-  onRecordSentQuestions?: () => void;
+  onRecordSentQuestions?: (sourceDraft?: Draft) => void;
   onOpenReplyPanel?: () => void;
   onBackToBrief?: () => void;
   onNextToFindings?: () => void;
@@ -51,10 +51,11 @@ export function Questions({
   const quotesById = new Map([...review.questions, ...(review.laterQuestions ?? [])].map((q) => [q.id, q.quotes]));
 
   const handleCopyMessage = async () => {
-    const msg = questionsMessage(draft, review);
+    const sourceDraft = draft;
+    const msg = questionsMessage(sourceDraft, review);
     const res = await copyText(msg);
     if (res === 'copied') {
-      onRecordSentQuestions?.();
+      onRecordSentQuestions?.(sourceDraft);
       onCopyFeedback({ kind: 'copied', targetLabel: 'Client questions copied', manualText: '' });
     } else {
       onCopyFeedback({ kind: 'manual', targetLabel: 'Client questions', manualText: msg });
@@ -62,16 +63,26 @@ export function Questions({
   };
 
   const handleSendVia = async (channel: 'whatsapp' | 'email') => {
-    const msg = questionsMessage(draft, review);
+    const sourceDraft = draft;
+    const msg = questionsMessage(sourceDraft, review);
     const target =
       channel === 'whatsapp'
         ? buildWhatsAppUrl(msg)
         : buildEmailUrl(`Questions about ${draft.title || 'your project brief'}`, msg);
-    if (!target.truncated) openExternalHandoff(target.url);
+    let recorded = false;
+    const recordOnce = () => {
+      if (recorded) return;
+      recorded = true;
+      onRecordSentQuestions?.(sourceDraft);
+    };
+    if (!target.truncated) {
+      openExternalHandoff(target.url);
+      recordOnce();
+    }
     const res = await copyText(msg);
     const label = channel === 'whatsapp' ? 'WhatsApp' : 'Email';
     if (res === 'copied') {
-      onRecordSentQuestions?.();
+      recordOnce();
       onCopyFeedback({
         kind: 'copied',
         targetLabel: target.truncated
@@ -91,7 +102,7 @@ export function Questions({
     setNewQuestion('');
   };
 
-  const includedCount = draft.questions.filter((q) => q.included).length;
+  const includedCount = draft.questions.filter((q) => q.included && q.text.trim()).length;
   const answeredOnlyRows = hasAppliedReplies
     ? answeredQuestions.filter((q) => q.text.trim() && !draft.questions.some((dq) => dq.id === q.id))
     : [];

@@ -45,6 +45,7 @@ import {
   deleteSavedBrief,
   loadSavedBriefs,
   mergeSavedBriefs,
+  SAVED_BRIEFS_KEY,
   upsertSavedBrief,
   type SavedBriefEntry,
 } from './savedBriefs';
@@ -216,12 +217,11 @@ function BriefReadyWorkspace({
 }) {
   // Leaving a standalone link opens a blank workspace. Keep any previous draft private until resumed.
   const [resume, setResume] = useState(() => fromClient ? loadSession().data : null);
-  const [state, dispatch] = useReducer(appReducer, INITIAL_STATE, () => resume ? INITIAL_STATE : initialWorkspace());
+  const [state, dispatch] = useReducer(appReducer, INITIAL_STATE, () => (fromClient ? INITIAL_STATE : initialWorkspace()));
   const [draftRecovery, setDraftRecovery] = useState<DraftRecovery | null>(() => {
     if (resume) return null;
     if (fromClient) return loadDraftRecovery();
-    const init = initialWorkspace();
-    if (init.reviewed || init.composerText) return null;
+    if (state.reviewed || state.composerText) return null;
     return loadDraftRecovery();
   });
   const [pendingSharedText, setPendingSharedText] = useState<string | null>(null);
@@ -256,15 +256,17 @@ function BriefReadyWorkspace({
   // Local models are part of every review: they preload while typing and refine each result.
   const localAi = useLocalAi({
     projectId: state.projectId,
+    reviewSeq: state.reviewSeq,
     composerText: state.composerText,
     reviewed: state.reviewed,
     aiEnhanced: state.aiEnhanced,
     dispatch,
   });
   const readiness = useReadiness();
-  const localSettled = useLocalAiSettled(localAi, state.reviewed?.text ?? null);
+  const localSettled = useLocalAiSettled(localAi, state.reviewed?.text ?? null, `${state.projectId}:${state.reviewSeq}`);
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const savedBriefsBtnRef = useRef<HTMLButtonElement>(null);
+  const deviceCheckReturnRef = useRef<HTMLElement | null>(null);
   const prevViewRef = useRef(state.view);
   const updating = useRef(false);
   useEffect(() => {
@@ -311,8 +313,8 @@ function BriefReadyWorkspace({
   );
   const stale = isResultStale(state);
   const editsExist = useMemo(
-    () => hasManualChanges(state.draft, state.reviewed?.findingChanges ?? []),
-    [state.draft, state.reviewed],
+    () => hasManualChanges(state.draft, state.reviewed?.findingChanges ?? [], review, state.appliedReplies.length),
+    [state.draft, state.reviewed, review, state.appliedReplies.length],
   );
 
   useEffect(() => {
@@ -365,9 +367,10 @@ function BriefReadyWorkspace({
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [hasWorkToLose]);
 
+  const canPrintSheet = Boolean(!stale && review && state.draft);
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onBeforePrint = () => flushSync(() => setPrintSheetActive(!stale));
+    const onBeforePrint = () => flushSync(() => setPrintSheetActive(canPrintSheet));
     const onAfterPrint = () => setPrintSheetActive(false);
     window.addEventListener('beforeprint', onBeforePrint);
     window.addEventListener('afterprint', onAfterPrint);
@@ -375,10 +378,21 @@ function BriefReadyWorkspace({
       window.removeEventListener('beforeprint', onBeforePrint);
       window.removeEventListener('afterprint', onAfterPrint);
     };
-  }, [stale]);
+  }, [canPrintSheet]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === SAVED_BRIEFS_KEY) {
+        setSavedBriefs(loadSavedBriefs());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const handlePrintScope = () => {
-    if (stale) return;
+    if (!canPrintSheet) return;
     flushSync(() => setPrintSheetActive(true));
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       window.print();
@@ -388,7 +402,7 @@ function BriefReadyWorkspace({
   const handleSaveCurrentBrief = (): boolean => {
     const session = currentSession(state);
     if (!session || isResultStale(state)) return false;
-    const saved = upsertSavedBrief(session);
+    const saved = upsertSavedBrief(session, undefined, review ?? undefined);
     if (saved.ok) setSavedBriefs(saved.entries);
     return saved.ok;
   };
@@ -472,11 +486,11 @@ function BriefReadyWorkspace({
     [review],
   );
   const includedQuestionsCount = useMemo(
-    () => (state.draft ? state.draft.questions.filter((q) => q.included).length : 0),
+    () => (state.draft ? state.draft.questions.filter((q) => q.included && q.text.trim()).length : 0),
     [state.draft],
   );
   const nextQuestion = useMemo(
-    () => (state.draft ? state.draft.questions.find((q) => q.included) ?? null : null),
+    () => (state.draft ? state.draft.questions.find((q) => q.included && q.text.trim()) ?? null : null),
     [state.draft],
   );
   // The Brief step counts settled launch decisions; the Checklist step counts shared projection + side items.
@@ -591,7 +605,7 @@ function BriefReadyWorkspace({
       const heading = document.getElementById('ledger-heading');
       if (heading) {
         if (typeof heading.scrollIntoView === 'function') {
-          heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          heading.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'start' });
         }
         heading.focus();
       }
@@ -604,7 +618,7 @@ function BriefReadyWorkspace({
       const input = document.getElementById('client-request-input');
       if (input) {
         if (typeof input.scrollIntoView === 'function') {
-          input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          input.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'center' });
         }
         input.focus();
       }
@@ -765,7 +779,7 @@ function BriefReadyWorkspace({
   );
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${printSheetActive && canPrintSheet ? ' app-shell--printing-sheet' : ''}`}>
       <a className="skip-link" href="#main-workspace">Skip to workspace</a>
       <header className="masthead">
         <div className="container masthead__inner">
@@ -786,6 +800,7 @@ function BriefReadyWorkspace({
             <AiStatus
               readiness={readiness}
               onOpenDeviceCheck={() => {
+                deviceCheckReturnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
                 setSavedDrawerOpen(false);
                 dispatch({ type: 'OPEN_DEVICE_CHECK' });
               }}
@@ -855,7 +870,12 @@ function BriefReadyWorkspace({
         ) : null}
         {state.deviceCheckOpen ? (
           <Suspense fallback={<div className="pane-sheet" role="status">Loading device check…</div>}>
-            <DeviceCheckPanel onClose={() => dispatch({ type: 'CLOSE_DEVICE_CHECK' })} />
+            <DeviceCheckPanel
+              onClose={() => {
+                dispatch({ type: 'CLOSE_DEVICE_CHECK' });
+                window.requestAnimationFrame(() => deviceCheckReturnRef.current?.focus());
+              }}
+            />
           </Suspense>
         ) : null}
         <SavedBriefsDrawer
@@ -1042,6 +1062,7 @@ function BriefReadyWorkspace({
               draft={state.draft}
               guide={state.guide}
               reviewSeq={state.reviewSeq}
+              projectId={state.projectId}
               isStale={stale}
               finishedReview={finishedReview}
               replyChangedDecisions={state.replyChangedDecisions}
@@ -1155,8 +1176,17 @@ function BriefReadyWorkspace({
                   <p className="needs-review-box__hint">Check whether each adds a deliverable or feature.</p>
                   <ul id="needs-review-list" className="needs-review-list">
                     {(showAllReviewItems ? reviewItems : reviewItems.slice(0, 1)).map((item) => {
-                      const clarified = reviewClarifications[item.id] ?? '';
-                      const isAdded = Boolean(state.reviewChecklistIds[item.id]);
+                      const linkedId = state.reviewChecklistIds[item.id];
+                      const linkedChecklist = linkedId
+                        ? state.draft!.checklist.find((c) => c.id === linkedId)
+                        : undefined;
+                      const rawLocal = reviewClarifications[item.id] ?? '';
+                      const clarified = linkedChecklist
+                        ? linkedChecklist.text
+                        : !rawLocal.trim()
+                          ? rawLocal
+                          : '';
+                      const isAdded = Boolean(linkedChecklist);
                       const srcBtnId = `source-review-${item.id}`;
                       const quoteText = item.spans[0]?.text ?? item.value;
                       return (
@@ -1266,7 +1296,9 @@ function BriefReadyWorkspace({
                       forceOpenSeq={finishOpenSeq}
                       onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                       onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
-                      onRecordSentQuestions={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
+                      onRecordSentQuestions={(sourceDraft) =>
+                        dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId: state.projectId })
+                      }
                     />
                   )}
                   reviewDetailsSlot={(
@@ -1282,6 +1314,8 @@ function BriefReadyWorkspace({
                   onAddCustomWording={(key, text) => dispatch({ type: 'ADD_CUSTOM_WORDING', key, text })}
                   onResetField={(key) => dispatch({ type: 'RESET_FIELD', key })}
                   onMoveChecklistPhase={(id, to) => dispatch({ type: 'MOVE_CHECKLIST_PHASE', id, to })}
+                  onEditQuestionAnswer={(id, answer) => dispatch({ type: 'EDIT_QUESTION_ANSWER', id, answer })}
+                  onUndoDecision={(key, id) => dispatch({ type: 'UNDO_DECISION', key, id })}
                 />
               </div>
 
@@ -1316,7 +1350,9 @@ function BriefReadyWorkspace({
                   onRemoveQuestion={(id) => dispatch({ type: 'REMOVE_QUESTION', id })}
                   onMoveQuestion={(id, delta) => dispatch({ type: 'MOVE_QUESTION', id, delta })}
                   onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
-                  onRecordSentQuestions={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
+                  onRecordSentQuestions={(sourceDraft) =>
+                    dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId: state.projectId })
+                  }
                   onOpenReplyPanel={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
                   onBackToBrief={() => handleEditorStep('checklist')}
                   onNextToFindings={() => handleEditorStep('findings')}
@@ -1430,7 +1466,10 @@ function BriefReadyWorkspace({
               onClick={() => {
                 setSavedDrawerOpen((prev) => {
                   const next = !prev;
-                  if (next) dispatch({ type: 'CLOSE_DEVICE_CHECK' });
+                  if (next) {
+                    setSavedBriefs(loadSavedBriefs());
+                    dispatch({ type: 'CLOSE_DEVICE_CHECK' });
+                  }
                   return next;
                 });
               }}

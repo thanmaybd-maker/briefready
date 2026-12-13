@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
-import { briefPlainText, briefPrompt, NON_COMMITTING_ANSWER_RE, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, MAX_QUESTION_OPTIONS, NON_COMMITTING_ANSWER_RE, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { buildEmailUrl, buildGmailComposeUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { prefersReducedMotion } from '../utils/motion';
@@ -64,7 +64,16 @@ function useCopy() {
     target?: { url: string; truncated: boolean },
     onCopied?: () => void,
   ) => {
-    if (target && !target.truncated) openExternalHandoff(target.url);
+    let recorded = false;
+    const recordOnce = () => {
+      if (recorded) return;
+      recorded = true;
+      onCopied?.();
+    };
+    if (target && !target.truncated) {
+      openExternalHandoff(target.url);
+      recordOnce();
+    }
     setHandoffNote(!target ? '' : target.truncated
       ? 'Too long to prefill. Paste the full text into your message.'
       : 'If no draft opens, paste the text into your message.');
@@ -72,7 +81,7 @@ function useCopy() {
       if (r === 'copied') {
         setManual(null);
         setDone(key);
-        onCopied?.();
+        recordOnce();
       } else {
         setDone(null);
         setManual({ id: key, label, text });
@@ -173,7 +182,11 @@ export function ChangesPage({
   const marked = useMemo(() => {
     const spans = review.findings
       .filter((f) => !f.dismissed && f.kind !== 'missing' && (f.label === 'confirmed' || f.label === 'unclear' || f.userConfirmed))
-      .flatMap((f) => f.spans.map((sp) => ({ start: sp.start, end: sp.end, label: f.userConfirmed ? 'confirmed' : f.label })))
+      .flatMap((f) =>
+        f.spans
+          .filter((sp) => sp.doc === 'request' && sp.start >= 0 && sp.end <= review.request.length)
+          .map((sp) => ({ start: sp.start, end: sp.end, label: f.userConfirmed ? 'confirmed' : f.label })),
+      )
       .sort((a, b) => a.start - b.start);
     const parts: { text: string; label?: string }[] = [];
     let at = 0;
@@ -384,6 +397,7 @@ type CardAction = 'keep' | 'drop' | 'answer';
 export function AskPage({
   draft,
   review,
+  projectId,
   dispatch,
   answeredQuestionIds = [],
   answeredQuestions = [],
@@ -393,6 +407,7 @@ export function AskPage({
 }: {
   draft: Draft;
   review: Review;
+  projectId?: string;
   dispatch: Dispatch<AppAction>;
   answeredQuestionIds?: string[];
   answeredQuestions?: StoredAnsweredQuestion[];
@@ -422,23 +437,46 @@ export function AskPage({
     if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
   }, []);
 
-  // Keep existing deck cards synced with draft mutations (e.g. added custom reply options D/E) and
-  // append newly added custom questions from this screen.
+  const prevHasAppliedRepliesRef = useRef(hasAppliedReplies);
   useEffect(() => {
+    const hadReplies = prevHasAppliedRepliesRef.current;
+    prevHasAppliedRepliesRef.current = hasAppliedReplies;
+    if (hadReplies && !hasAppliedReplies) {
+      const remaining = openQuestions(draft);
+      setDeck(remaining);
+      setIndex(0);
+      setLog([]);
+      setAnswering(false);
+      setAnswer('');
+    }
+  }, [hasAppliedReplies, draft]);
+
+  // Keep existing deck cards synced with draft mutations (e.g. added custom reply options D/E, Preview all toggles/edits)
+  // and append newly added custom or re-included questions, without prematurely pruning the card mid-leave animation.
+  useEffect(() => {
+    if (leaving) return;
     const byId = new Map(draft.questions.map((q) => [q.id, q]));
     setDeck((prev) => {
-      const seen = new Set(prev.map((q) => q.id));
-      const updated = prev.map((q) => byId.get(q.id) ?? q);
-      const extras = draft.questions.filter((q) => q.added && q.included && q.text.trim() && !seen.has(q.id));
-      return extras.length || updated.some((q, i) => q !== prev[i]) ? [...updated, ...extras] : prev;
+      const prefix = prev.slice(0, index).map((q) => byId.get(q.id) ?? q);
+      const upcoming = prev
+        .slice(index)
+        .map((q) => byId.get(q.id))
+        .filter((q): q is DraftQuestion => Boolean(q && q.included && q.text.trim()));
+      const seen = new Set([...prefix, ...upcoming].map((q) => q.id));
+      const extras = draft.questions.filter((q) => q.included && q.text.trim() && !seen.has(q.id) && (q.added || prev.some((p) => p.id === q.id)));
+      const next = [...prefix, ...upcoming, ...extras];
+      if (next.length === prev.length && next.every((q, i) => q === prev[i])) return prev;
+      return next;
     });
-  }, [draft.questions]);
+  }, [draft.questions, index, leaving]);
 
   const rawCard = deck[index];
   const card = rawCard ? (draft.questions.find((q) => q.id === rawCard.id) ?? rawCard) : undefined;
+  const toSend = openQuestions(draft).length;
   // Readiness reflects settled decisions vs still-open client questions, never 100% while open questions remain.
   const settledNow = settledCount(draft, review);
-  const score = Math.round((settledNow / 12) * 100);
+  const rawScore = Math.round((settledNow / 12) * 100);
+  const score = toSend > 0 ? Math.min(99, rawScore) : rawScore;
   let streak = 0;
   for (let i = log.length - 1; i >= 0 && log[i]!.action !== 'drop'; i--) streak++;
 
@@ -451,7 +489,7 @@ export function AskPage({
     if (!card || leaving) return;
     const resolvedKey = card.decision ?? 'features';
     setUncertainNotice('');
-    if (action === 'drop') dispatch({ type: 'TOGGLE_QUESTION', id: card.id });
+    if (action === 'drop' && card.included) dispatch({ type: 'TOGGLE_QUESTION', id: card.id });
     if (action === 'answer') {
       const value = (text ?? answer).trim();
       if (!value) return;
@@ -498,7 +536,7 @@ export function AskPage({
 
   const handleAddCustomOption = () => {
     const text = customOption.trim();
-    if (!card || !text || leaving) return;
+    if (!card || !text || leaving || options.length >= MAX_QUESTION_OPTIONS) return;
     dispatch({ type: 'ADD_QUESTION_OPTION', id: card.id, option: text });
     setCustomOption('');
   };
@@ -541,8 +579,8 @@ export function AskPage({
   }, [answering, leaving, card, index, log, undo, act]);
 
   const options = card ? clientOptions(card, draft) : [];
+  const optionsFull = options.length >= MAX_QUESTION_OPTIONS;
   const message = clientMessage(draft, review);
-  const toSend = openQuestions(draft).length;
   const [copiedClientOnce, setCopiedClientOnce] = useState(false);
   const [clientPreviewOpen, setClientPreviewOpen] = useState(false);
   const sharePayload = useMemo(() => buildClientSharePayload(draft, review), [draft, review]);
@@ -585,7 +623,7 @@ export function AskPage({
   const handleCopyForClient = () => {
     const sourceDraft = draft;
     copy('msg', 'client message', message, undefined, () => {
-      dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft });
+      dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId });
       setCopiedClientOnce(true);
     });
   };
@@ -605,7 +643,7 @@ export function AskPage({
       message,
       target,
       () => {
-        dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft });
+        dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId });
         setCopiedClientOnce(true);
       },
     );
@@ -614,7 +652,7 @@ export function AskPage({
   const handleCopyClientLink = () => {
     const sourceDraft = draft;
     copy('link', 'client scope link', clientShareUrl, undefined, () => {
-      dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft });
+      dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId });
       setCopiedClientOnce(true);
     });
   };
@@ -635,7 +673,7 @@ export function AskPage({
       invite,
       target,
       () => {
-        dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft });
+        dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId });
         setCopiedClientOnce(true);
       },
     );
@@ -718,10 +756,12 @@ export function AskPage({
                   <button
                     type="button"
                     className="btn btn--secondary btn--small"
-                    disabled={!customOption.trim()}
+                    disabled={!customOption.trim() || optionsFull}
                     onClick={handleAddCustomOption}
                   >
-                    Add option {LETTERS[options.length] ?? String(options.length + 1)}
+                    {optionsFull
+                      ? `Max ${MAX_QUESTION_OPTIONS} options reached`
+                      : `Add option ${LETTERS[options.length] ?? String(options.length + 1)}`}
                   </button>
                   <button
                     type="button"

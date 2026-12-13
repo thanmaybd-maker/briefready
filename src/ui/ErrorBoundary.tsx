@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { copyText } from '../utils/clipboard';
-import { clearSession, loadSession } from '../utils/storage';
+import { clearDraftRecovery, clearSession, loadDraftRecovery, loadSession } from '../utils/storage';
 import { isChunkLoadError } from './chunkReload';
 
 interface ErrorBoundaryProps {
@@ -22,9 +22,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   public static getDerivedStateFromError(err: Error): Partial<ErrorBoundaryState> {
     const loaded = loadSession();
+    const recovery = loadDraftRecovery();
     return {
       errorMessage: err.message || 'An unexpected rendering error occurred.',
-      savedRequest: loaded.data?.request ?? '',
+      savedRequest: loaded.data?.request ?? recovery?.composerText ?? recovery?.session?.request ?? '',
       copiedRequest: false,
     };
   }
@@ -46,6 +47,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   private handleClearAndReload = (): void => {
     clearSession();
+    clearDraftRecovery();
     if (typeof window !== 'undefined') window.location.reload();
   };
 

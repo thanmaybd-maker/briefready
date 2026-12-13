@@ -5326,17 +5326,34 @@
   }
 }
 
+@media (max-width: 47.5rem), (pointer: coarse) {
+  .bp-row__meta .btn--link,
+  .open-item__actions .btn--link,
+  .guided__dest .btn--link,
+  .btn--small,
+  .engine-proof__summary,
+  .why-chosen__summary {
+    min-height: 44px;
+  }
+}
+
 .print-sheet {
   display: none;
 }
 
 @media print {
   .skip-link,
-  .masthead,
-  .colophon,
-  #main-workspace,
   #intro-root,
   .intro-root {
+    display: none !important;
+  }
+
+  .app-shell--printing-sheet .masthead,
+  .app-shell--printing-sheet .colophon,
+  .app-shell--printing-sheet #main-workspace,
+  body:has(.print-sheet) .masthead,
+  body:has(.print-sheet) .colophon,
+  body:has(.print-sheet) #main-workspace {
     display: none !important;
   }
 
@@ -5363,6 +5380,8 @@
     border-bottom: 2px solid var(--color-ink);
     padding-bottom: var(--space-xs);
     margin-bottom: var(--space-md);
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-sheet__kicker {
@@ -5386,14 +5405,11 @@
   }
 
   .print-sheet__grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-md);
+    display: block;
   }
 
   .print-sheet__section {
     margin-bottom: var(--space-md);
-    break-inside: avoid;
   }
 
   .print-sheet__section h2 {
@@ -5402,6 +5418,8 @@
     font-size: var(--text-md);
     border-bottom: var(--rule-hair) solid var(--color-rule);
     padding-bottom: var(--space-3xs);
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .print-sheet__dl {
@@ -5414,6 +5432,8 @@
     display: grid;
     grid-template-columns: 8rem 1fr;
     gap: var(--space-xs);
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-sheet__row dt {
@@ -5427,11 +5447,18 @@
   .print-sheet__subhead {
     margin: var(--space-xs) 0 var(--space-3xs);
     font-weight: 700;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .print-sheet__list {
     margin: 0;
     padding-left: var(--space-md);
+  }
+
+  .print-sheet__list li {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-sheet__signoff {
@@ -5440,6 +5467,8 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-lg);
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-sheet__sigline {

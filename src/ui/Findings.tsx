@@ -214,10 +214,17 @@ export function Findings({
                 {decision.title}
               </h3>
               {resolved ? (
-                <span className="status-badge status-badge--decided">
-                  <span aria-hidden="true">✓</span>
-                  <span>Decided</span>
-                </span>
+                resolved.status === 'ai' ? (
+                  <span className="status-badge status-badge--unclear">
+                    <StatusIcon label="unclear" />
+                    <span>AI assumption</span>
+                  </span>
+                ) : (
+                  <span className="status-badge status-badge--decided">
+                    <span aria-hidden="true">✓</span>
+                    <span>Decided</span>
+                  </span>
+                )
               ) : (
                 <span className={`status-badge status-badge--${decision.label}`}>
                   <StatusIcon label={decision.label} />

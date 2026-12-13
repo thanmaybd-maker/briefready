@@ -4,7 +4,6 @@ import {
   briefPrompt,
   checklistPlainText,
   fileName,
-  questionsMessage,
   reviewPackMarkdown,
   type Draft,
   type Review,
@@ -12,6 +11,7 @@ import {
 import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
 import { AiHandoffMenu } from './AiHandoffMenu';
+import { clientMessage } from './changes';
 import { ExportIconCluster, type ExportIconKind } from './ExportIcons';
 import type { CopyFeedback } from './state';
 
@@ -41,7 +41,7 @@ interface ExportBarProps {
   copyFeedback: CopyFeedback;
   onCopyFeedback: (feedback: CopyFeedback) => void;
   onDismissFeedback: () => void;
-  onRecordSentQuestions?: () => void;
+  onRecordSentQuestions?: (sourceDraft?: Draft) => void;
   mode?: 'full' | 'primary' | 'secondary' | 'feedback';
   forceOpenSeq?: number;
 }
@@ -143,8 +143,8 @@ export function ExportBar({
         disabled={isStale}
         onClick={() => {
           const sourceDraft = draft;
-          void handleCopy('questions', 'Client questions copied', questionsMessage(sourceDraft, review)).then((ok) => {
-            if (ok && !staleRef.current) onRecordSentQuestions?.();
+          void handleCopy('questions', 'Client questions copied', clientMessage(sourceDraft, review)).then((ok) => {
+            if (ok && !staleRef.current) onRecordSentQuestions?.(sourceDraft);
           });
         }}
       >

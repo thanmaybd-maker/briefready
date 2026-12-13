@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, settledLaunchCount, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, isSettledLaunchField, launchFieldValue, NON_COMMITTING_ANSWER_RE, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, settledLaunchCount, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { proposalAllowed } from '../ai/proposal-audit';
 import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
@@ -38,6 +38,7 @@ interface Props {
   draft: Draft;
   guide: GuideState | null;
   reviewSeq: number;
+  projectId?: string;
   isStale?: boolean;
   finishedReview?: boolean;
   replyChangedDecisions?: DecisionKey[];
@@ -69,16 +70,25 @@ async function cloudNow(known: boolean): Promise<boolean> {
 
 // A pending decision belongs to exactly one rendered draft. Abort on edits, skipped
 // questions and navigation, even when the underlying provider ignores cancellation.
-function useDecisionTask(review: Review, draft: Draft, reviewSeq: number, cloudAllowed: boolean, guide?: GuideState) {
+function useDecisionTask(_review: Review, draft: Draft, reviewSeq: number, cloudAllowed: boolean, guide?: GuideState) {
   const owner = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const draftSig = JSON.stringify([
+    draft.fields.map((f) => [f.key, f.value, f.edited, f.answeredInReview, f.customWording]),
+    draft.questions.map((q) => [q.id, q.included, q.text, q.decision]),
+    draft.questionAnswers ?? null,
+    draft.removedChecklist ?? null,
+  ]);
+  const guideSig = guide
+    ? JSON.stringify([guide.order, guide.index, guide.answers, guide.targets])
+    : '';
   useLayoutEffect(() => {
     setPending(null);
     return () => {
       owner.current?.abort();
       owner.current = null;
     };
-  }, [review, draft, reviewSeq, cloudAllowed, guide]);
+  }, [draftSig, reviewSeq, cloudAllowed, guideSig]);
   const run = async (id: string, work: (signal: AbortSignal) => Promise<void>) => {
     if (owner.current) return;
     const task = new AbortController();
@@ -124,8 +134,8 @@ export function clientVoice(text: string): string {
 
 
 /** Suggestions that survive the check against the client's own words, rewritten in the brief's voice. */
-function checkedSuggestions(review: Review, options: string[], decision: DecisionKey): string[] {
-  const excluded = excludedText(review);
+function checkedSuggestions(review: Review, draft: Draft, options: string[], decision: DecisionKey): string[] {
+  const excluded = excludedText(review, draft);
   return options.map((o) => fitsClient(o, review.request, excluded, decision)).filter((o): o is string => Boolean(o));
 }
 
@@ -148,9 +158,9 @@ function CopyButton({ label, text, primary, disabled, iconKind, onCopyClick }: {
         disabled={disabled}
         data-done={state === 'copied' ? 'true' : undefined}
         onClick={async () => {
-          onCopyClick?.();
           const value = text();
           const result = await copyText(value);
+          if (result === 'copied') onCopyClick?.();
           setManualText(value);
           setState(result);
         }}
@@ -185,6 +195,7 @@ export function GuidedReview(props: Props) {
       <AskPage
         draft={props.draft}
         review={props.review}
+        projectId={props.projectId}
         dispatch={props.dispatch}
         answeredQuestionIds={props.answeredQuestionIds}
         answeredQuestions={props.answeredQuestions}
@@ -214,6 +225,7 @@ function BriefPage({
   review,
   draft,
   reviewSeq,
+  projectId,
   isStale = false,
   finishedReview = false,
   replyChangedDecisions = [],
@@ -236,6 +248,7 @@ function BriefPage({
   const [additionsBusy, setAdditionsBusy] = useState(false);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<{ key: DecisionKey; text: string } | null>(null);
+  const [editingQa, setEditingQa] = useState<{ id: string; text: string } | null>(null);
   const [customDraft, setCustomDraft] = useState('');
   const { pending, run } = useDecisionTask(review, draft, reviewSeq, cloudAllowed);
   const decidingAll = pending === 'all';
@@ -273,7 +286,7 @@ function BriefPage({
     return () => controller.abort();
   }, [cloudPermitted, settled, reviewSeq]);
 
-  const excluded = useMemo(() => excludedText(review), [review]);
+  const excluded = useMemo(() => excludedText(review, draft), [review, draft]);
   const reviewChecklistById = useMemo(
     () => new Map(review.checklist.map((c) => [c.id, c] as const)),
     [review.checklist],
@@ -282,12 +295,27 @@ function BriefPage({
     () => new Map(review.findings.map((f) => [f.id, f] as const)),
     [review.findings],
   );
+  const excludedItemsNorm = useMemo(
+    () =>
+      new Set([
+        ...draft.checklist
+          .filter((c) => !c.open && c.kind === 'exclusion')
+          .map((c) => normText(c.text.replace(/^Not included:\s*/i, ''))),
+        ...(draft.fields.find((f) => f.key === 'exclusions')?.value ?? '')
+          .split(/\s*;\s*/)
+          .map((s) => normText(s.replace(/^Not included:\s*/i, '')))
+          .filter(Boolean),
+      ]),
+    [draft.checklist, draft.fields],
+  );
   const decided = useMemo(() => ORDER.map((key) => {
     const field = draft.fields.find((f) => f.key === key);
     const itemsForKey = draft.checklist.filter((c) => !c.open && KEY_OF_KIND[c.kind] === key);
     const movedToLater = itemsForKey.filter((c) => c.movedByPerson && scopeOf(c) === 'later');
-    const movedToLaunch = itemsForKey.filter((c) => c.movedByPerson && scopeOf(c) === 'launch');
-    if (!field || (!field.value?.trim() && movedToLaunch.length === 0)) return null;
+    const extraLaunch = itemsForKey.filter((c) => (c.movedByPerson || c.added) && scopeOf(c) === 'launch' && c.text.trim());
+    const rawVal = field?.value?.trim() ?? '';
+    const hasUsableVal = Boolean(rawVal) && !NON_COMMITTING_ANSWER_RE.test(rawVal);
+    if (!field || (!hasUsableVal && extraLaunch.length === 0)) return null;
 
     const movedToLaterNorms = new Set<string>();
     const movedToLaterFindingIds = new Set<string>();
@@ -300,30 +328,59 @@ function BriefPage({
         movedToLaterFindingIds.add(fid);
       }
     }
+    const removedForKey = new Set<string>();
+    for (const r of draft.removedChecklist ?? []) {
+      if (KEY_OF_KIND[r.kind] !== key) continue;
+      removedForKey.add(normText(r.text));
+      removedForKey.add(normText(r.original));
+      removedForKey.add(normText(clientVoice(r.text)));
+      removedForKey.add(normText(clientVoice(r.original)));
+    }
+    const isPhaseable = key === 'deliverable' || key === 'pages' || key === 'features' || key === 'integrations';
 
     const confirmedRows = (): Row[] => review.findings
-      .filter((f) => f.decision === key && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed) && f.kind !== 'missing')
-      .filter((f) => !movedToLaterFindingIds.has(f.id) && !movedToLaterNorms.has(normText(f.value)) && !movedToLaterNorms.has(normText(clientVoice(f.value))))
+      .filter((f) =>
+        f.decision === key &&
+        !f.dismissed &&
+        !f.supersededBy &&
+        (f.label === 'confirmed' || f.userConfirmed) &&
+        f.kind !== 'missing' &&
+        !(isPhaseable && f.relation?.phase === 'later') &&
+        !((f.abstainedCategory || f.tentativeFiling) && !f.userConfirmed),
+      )
+      .filter((f) => {
+        const n = normText(f.value);
+        const vn = normText(clientVoice(f.value));
+        if (movedToLaterFindingIds.has(f.id) || movedToLaterNorms.has(n) || movedToLaterNorms.has(vn)) return false;
+        if (removedForKey.has(n) || removedForKey.has(vn)) return false;
+        if (key !== 'exclusions' && (excludedItemsNorm.has(n) || excludedItemsNorm.has(vn))) return false;
+        return true;
+      })
       .map((f) => ({ text: clientVoice(f.value), quote: f.spans[0]?.text, findingId: f.id }));
 
-    // Peel off separate manual custom wording first so source quotes and AI picks remain distinct.
-    let baseValue = field?.value ?? '';
+    // Peel off separate manual custom wording regardless of semicolon position.
+    let baseValue = hasUsableVal ? (field.value ?? '') : '';
     let customRow: Row | null = null;
-    if (field?.customWording?.trim()) {
+    if (field.customWording?.trim()) {
       const cw = field.customWording.trim();
-      const cwSuffix = `; ${cw}`;
-      if (baseValue === cw) {
+      const cwParts = cw.split(/\s*;\s*/).map((s) => s.trim()).filter(Boolean);
+      const cwSet = new Set(cwParts.map(normText));
+      if (normText(baseValue) === normText(cw)) {
         baseValue = '';
         customRow = { text: cw, custom: true };
-      } else if (baseValue.endsWith(cwSuffix)) {
-        baseValue = baseValue.slice(0, -cwSuffix.length).trim();
-        customRow = { text: cw, custom: true };
+      } else {
+        const allParts = baseValue.split(/\s*;\s*/).map((s) => s.trim()).filter(Boolean);
+        const remainingParts = allParts.filter((p) => !cwSet.has(normText(p)));
+        if (remainingParts.length < allParts.length) {
+          baseValue = remainingParts.join('; ');
+          customRow = { text: cw, custom: true };
+        }
       }
     }
     let rows: Row[];
     if (!baseValue.trim()) {
       rows = [];
-    } else if (field?.answeredInReview) {
+    } else if (field.answeredInReview) {
       // What the client confirmed stays, with its quote; the answer follows as one row, semicolons and all.
       const answer = field.reviewAnswer ?? baseValue;
       const suffix = `; ${answer}`;
@@ -337,16 +394,23 @@ function BriefPage({
         rows = confirmedRows(); // the answer was already part of what the client said
         if (!rows.length) rows = [{ text: baseValue }];
       }
-    } else if (field?.edited && baseValue !== field.original?.trim()) {
+    } else if (field.edited && baseValue !== field.original?.trim()) {
       rows = baseValue.split(/\s*;\s*/).filter(Boolean).map((text) => ({ text }));
     } else {
       rows = confirmedRows();
       if (!rows.length) rows = [{ text: baseValue }];
     }
 
-    rows = rows.filter((r) => !movedToLaterNorms.has(normText(r.text)));
+    rows = rows.filter((r) => {
+      const t = r.text.trim();
+      if (!t || NON_COMMITTING_ANSWER_RE.test(t)) return false;
+      const n = normText(t);
+      if (movedToLaterNorms.has(n) || removedForKey.has(n)) return false;
+      if (key !== 'exclusions' && excludedItemsNorm.has(n)) return false;
+      return true;
+    });
 
-    for (const c of movedToLaunch) {
+    for (const c of extraLaunch) {
       const textNorm = normText(c.text);
       const voiceNorm = normText(clientVoice(c.text));
       const origNorm = normText(c.original);
@@ -389,7 +453,15 @@ function BriefPage({
     if (customRow) rows = [...rows, customRow];
     if (!rows.length) return null;
     return { key, field, rows };
-  }).filter((x): x is NonNullable<typeof x> => x !== null), [draft, review, reviewChecklistById, findingsById]);
+  }).filter((x): x is NonNullable<typeof x> => x !== null), [draft, review, reviewChecklistById, findingsById, excludedItemsNorm]);
+
+  const questionAnswerRows = useMemo(
+    () =>
+      Object.entries(draft.questionAnswers ?? {}).filter(
+        ([, qa]) => qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
+      ),
+    [draft.questionAnswers],
+  );
 
   const laterByKey = useMemo(() => {
     // One canonical later list (engine `laterEntries`), so this view, the Brief and every export agree.
@@ -428,13 +500,13 @@ function BriefPage({
   // a hedge, a question, background or someone else's idea is never offered as a requirement.
   // Nothing the client ruled out is offered back as something to add ("No blog" hides a found blog).
   const aiFound = review.findings.filter((f) => f.source === 'ai' && !f.dismissed && !f.userConfirmed && f.kind !== 'missing'
-    && (f.kind === 'exclusion' || f.decision === 'exclusions' || (respectsExclusions(f.value, review) && allowed({ text: f.value, decision: f.decision })))
+    && (f.kind === 'exclusion' || f.decision === 'exclusions' || (respectsExclusions(f.value, review, '', draft) && allowed({ text: f.value, decision: f.decision })))
     && !f.spans.some((sp) => covered(sp.start, sp.end))
     && (f.kind === 'conflict' || f.spans.every((sp) => aiEvidenceVerdict(review, sp.start, sp.end, f.decision) === 'ok')));
   const cloudFound = cloudPermitted && additions && additions.seq === reviewSeq
     ? additions.items.filter((a) => {
       if (hidden[a.quote] || !allowed({ text: a.item, decision: a.decision })) return false;
-      if (a.decision !== 'exclusions' && !respectsExclusions(a.item, review)) return false;
+      if (a.decision !== 'exclusions' && !respectsExclusions(a.item, review, '', draft)) return false;
       const at = review.request.indexOf(a.quote);
       return at >= 0 && !covered(at, at + a.quote.length) && quoteVerdict(review, a.quote, a.decision) === 'ok';
     })
@@ -494,15 +566,27 @@ function BriefPage({
   const localChecked = readiness?.local.state === 'done' || localAi.phase === 'done' || review.findings.some((f) => f.source === 'ai');
   const conflicts = useMemo(
     () =>
-      review.findings.filter(
-        (f) =>
-          !f.dismissed &&
-          !f.userConfirmed &&
-          !f.supersededBy &&
-          f.label === 'unclear' &&
-          (f.kind === 'tension' || f.kind === 'conflict'),
-      ),
-    [review.findings],
+      review.findings.filter((f) => {
+        if (
+          f.dismissed ||
+          f.userConfirmed ||
+          f.supersededBy ||
+          f.label !== 'unclear' ||
+          (f.kind !== 'tension' && f.kind !== 'conflict')
+        ) {
+          return false;
+        }
+        const field = draft.fields.find((x) => x.key === f.decision);
+        if (
+          field &&
+          (field.edited || field.answeredInReview || Boolean(field.customWording)) &&
+          isSettledLaunchField(draft, field, review)
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [review, draft],
   );
 
   const settledCount = settledLaunchCount(draft, review);
@@ -610,9 +694,11 @@ function BriefPage({
             <button type="button" className="btn btn--primary" onClick={() => dispatch({ type: 'OPEN_GUIDE' })}>
               Answer one by one
             </button>
-            <button type="button" className="btn btn--secondary" disabled={pending !== null} onClick={() => void decideAll()}>
-              {decidingAll ? 'Deciding…' : 'Let AI decide all'}
-            </button>
+            {decidable(open).length > 0 ? (
+              <button type="button" className="btn btn--secondary" disabled={pending !== null} onClick={() => void decideAll()}>
+                {decidingAll ? 'Deciding…' : 'Let AI decide all'}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -627,7 +713,7 @@ function BriefPage({
 
       <section className="brief-block" aria-labelledby="decided-heading">
         <h3 id="decided-heading" className="brief-block__title">What the client wants</h3>
-        {decided.length || laterOnlyKeys.length ? (
+        {decided.length || laterOnlyKeys.length || questionAnswerRows.length ? (
           <dl className="bp-list">
             {decided.map(({ key, field, rows }) => (
               <div className="bp-row" key={key}>
@@ -767,7 +853,7 @@ function BriefPage({
                           <summary className="why-chosen__summary">Why chosen</summary>
                           <p className="why-chosen__text">{explainDecisionChoice(key, field, review, excluded, localChecked)}</p>
                         </details>
-                        <button type="button" className="btn btn--link" onClick={() => { setCustomDraft(''); setEditing({ key, text: field.value ?? '' }); }}>
+                        <button type="button" className="btn btn--link" onClick={() => { setCustomDraft(''); setEditing({ key, text: launchFieldValue(draft, field, review) || '' }); }}>
                           Edit<span className="visually-hidden"> {TITLE[key]}</span>
                         </button>
                         {field.answeredInReview ? (
@@ -805,6 +891,67 @@ function BriefPage({
                       ))}
                     </ul>
                   </div>
+                </dd>
+              </div>
+            ))}
+            {questionAnswerRows.map(([qId, qa]) => (
+              <div className="bp-row" key={`qa-${qId}`}>
+                <dt className="bp-row__label">{qa.text}</dt>
+                <dd className="bp-row__body">
+                  {editingQa?.id === qId ? (
+                    <form
+                      className="bp-row__edit"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        dispatch({ type: 'EDIT_QUESTION_ANSWER', id: qId, answer: editingQa.text });
+                        setEditingQa(null);
+                      }}
+                    >
+                      <label className="visually-hidden" htmlFor={`edit-qa-${qId}`}>{qa.text}</label>
+                      <textarea
+                        id={`edit-qa-${qId}`}
+                        className="field-textarea field-textarea--compact"
+                        rows={2}
+                        value={editingQa.text}
+                        autoFocus
+                        onChange={(e) => setEditingQa({ id: qId, text: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setEditingQa(null);
+                          } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                            e.preventDefault();
+                            dispatch({ type: 'EDIT_QUESTION_ANSWER', id: qId, answer: editingQa.text });
+                            setEditingQa(null);
+                          }
+                        }}
+                      />
+                      <span className="bp-row__edit-actions">
+                        <button type="submit" className="btn btn--primary">Save</button>
+                        <button type="button" className="btn btn--quiet" onClick={() => setEditingQa(null)}>Cancel</button>
+                      </span>
+                    </form>
+                  ) : (
+                    <>
+                      <ul className="bp-row__items">
+                        <li className="bp-row__answer">
+                          <span className="bp-row__text">{qa.answer}</span>
+                          {'quote' in qa && qa.quote ? <q className="bp-row__quote">{qa.quote.text}</q> : null}
+                        </li>
+                      </ul>
+                      <span className="bp-row__meta">
+                        {qa.by === 'ai' ? <span className="brief-tag brief-tag--ai">{decidedTag(undefined)}</span> : null}
+                        {qa.by === 'client' ? <span className="brief-tag brief-tag--reply">From client reply</span> : null}
+                        {qa.by === 'person' ? <span className="brief-tag">Your answer</span> : null}
+                        <button type="button" className="btn btn--link" onClick={() => setEditingQa({ id: qId, text: qa.answer })}>
+                          Edit{' '}<span className="visually-hidden">{qa.text}</span>
+                        </button>
+                        <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'UNDO_DECISION', key: qa.key, id: qId })}>
+                          Undo{' '}<span className="visually-hidden">{qa.text}</span>
+                        </button>
+                      </span>
+                    </>
+                  )}
                 </dd>
               </div>
             ))}
@@ -900,8 +1047,9 @@ function BriefPage({
                         className="btn btn--link btn--small"
                         onClick={() => {
                           if (decided.some((d) => d.key === f.decision)) {
+                            const cf = draft.fields.find((x) => x.key === f.decision);
                             setCustomDraft('');
-                            setEditing({ key: f.decision, text: draft.fields.find((x) => x.key === f.decision)?.value ?? '' });
+                            setEditing({ key: f.decision, text: cf ? launchFieldValue(draft, cf, review) || '' : '' });
                           } else {
                             dispatch({ type: 'OPEN_EDITOR' });
                             dispatch({ type: 'JUMP_TO_DECISION', key: f.decision });
@@ -931,7 +1079,7 @@ function BriefPage({
                   <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'OPEN_GUIDE', at: q.id })}>
                     Answer<span className="visually-hidden"> {pointTitle(q)}</span>
                   </button>
-                  {isClarification(q) ? null : (
+                  {isClarification(q) || q.decision === null ? null : (
                     <button type="button" className="btn btn--link" disabled={pending !== null} onClick={() => void decideOne(q)}>
                       {pending === q.id ? 'Deciding…' : 'Let AI decide'}<span className="visually-hidden"> {pointTitle(q)}</span>
                     </button>
@@ -945,7 +1093,7 @@ function BriefPage({
               label="Copy questions for client"
               iconKind="client"
               disabled={isStale}
-              onCopyClick={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
+              onCopyClick={() => dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft: draft, projectId })}
               text={() => clientMessage(draft, review)}
             />
             <button
@@ -1069,12 +1217,13 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = f
   const home = keepHere[id] ? null : betterHomeFor(answer, asked);
   const target = home ?? asked;
   const current = cloudPermitted && cloudState.key === askKey ? cloudState.state : { status: 'off' as const };
-  const excluded = excludedText(review);
+  const excluded = excludedText(review, draft);
   const local = localSuggestions(asked, asked === 'features' ? question.text : review.request, question.text)
     .filter((s) => !isContradictingExclusion(s, excluded, asked));
-  const picks = [...new Set([...(current.status === 'ready' ? checkedSuggestions(review, current.items, asked) : []), ...local])].filter(text => allowed({ text, question: question.text, decision: asked })).slice(0, 6);
+  const picks = [...new Set([...(current.status === 'ready' ? checkedSuggestions(review, draft, current.items, asked) : []), ...local])].filter(text => allowed({ text, question: question.text, decision: asked })).slice(0, 6);
   const placeholder = PLACEHOLDER_RE.test(answer);
-  const canSave = answer.trim().length > 0 && !placeholder;
+  const nonCommitting = NON_COMMITTING_ANSWER_RE.test(answer.trim());
+  const canSave = answer.trim().length > 0 && !placeholder && !nonCommitting;
 
   const save = (by: 'person' | 'ai' = 'person') => {
     if (target !== guide.targets[id]) dispatch({ type: 'GUIDE_TARGET', id, key: target });
@@ -1101,6 +1250,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = f
         placeholder="Type your answer, or tap one below"
       />
       {placeholder ? <p className="guided__hint" role="status">Fill in the part in [brackets] first.</p> : null}
+      {nonCommitting ? <p className="guided__hint" role="status">That sounds undecided — use &ldquo;Not sure, skip for now&rdquo; to keep it open for your client.</p> : null}
 
       <div className="guided__help">
         <p className="guided__subtitle" id="picks-label">Tap one to use it</p>
@@ -1143,7 +1293,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = f
         <button type="button" className="btn btn--primary" disabled={!canSave} onClick={() => save()}>
           Save and continue
         </button>
-        {isClarification(question) ? null : (
+        {isClarification(question) || question.decision === null ? null : (
           <button
             type="button"
             className="btn btn--secondary"

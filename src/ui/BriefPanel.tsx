@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { isSettledLaunchField, laterEntries, scopeOf, settledLaunchCount, splitLaunchField, TO_BE_CONFIRMED, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review, type ScopeGroup } from '../engine';
+import { isSettledLaunchField, laterEntries, NON_COMMITTING_ANSWER_RE, scopeOf, settledLaunchCount, splitLaunchField, TO_BE_CONFIRMED, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review, type ScopeGroup } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
+import { prefersReducedMotion } from '../utils/motion';
 import type { StoredAppliedReply } from '../utils/storage';
 import { decidedTag, excludedText } from './decide';
 import { EditorStepNav } from './EditorStepNav';
@@ -28,6 +29,8 @@ interface BriefPanelProps {
   onAddCustomWording?: (key: DecisionKey, text: string) => void;
   onResetField: (key: DecisionKey) => void;
   onMoveChecklistPhase?: (id: string, to: ScopeGroup) => void;
+  onEditQuestionAnswer?: (id: string, answer: string) => void;
+  onUndoDecision?: (key: DecisionKey | null, id?: string) => void;
 }
 
 const KEY_OF_KIND: Partial<Record<ChecklistKind, DecisionKey>> = {
@@ -58,6 +61,8 @@ export function BriefPanel({
   onAddCustomWording,
   onResetField,
   onMoveChecklistPhase,
+  onEditQuestionAnswer,
+  onUndoDecision,
 }: BriefPanelProps) {
   const [expandedKeys, setExpandedKeys] = useState<Set<DecisionKey>>(() => new Set());
   const [optionsOpenKeys, setOptionsOpenKeys] = useState<Set<DecisionKey>>(() => new Set());
@@ -85,7 +90,7 @@ export function BriefPanel({
       const target = document.getElementById(`brief-${key}`);
       if (target) {
         if (typeof target.scrollIntoView === 'function') {
-          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'center' });
         }
         target.focus();
         pendingFocusKey.current = null;
@@ -113,7 +118,7 @@ export function BriefPanel({
 
   const briefByKey = new Map(review.brief.map((b) => [b.key, b]));
   const partialByKey = new Map(review.brief.map((b) => [b.key, b.partial]));
-  const excluded = excludedText(review);
+  const excluded = excludedText(review, draft);
   const findingsById = new Map(review.findings.map((f) => [f.id, f]));
   // One canonical later list (engine `laterEntries`): the review's later values, minus anything the
   // person moved back to launch, plus checklist items moved to later, each filed under its own decision.
@@ -256,7 +261,16 @@ export function BriefPanel({
         {activeFields.map((field) => {
           const isPartial = Boolean(partialByKey.get(field.key));
           const fieldSplit = splitByKey.get(field.key) ?? splitLaunchField(draft, field, review);
-          const displayValue = field.edited ? (field.value ?? '') : fieldSplit.combined;
+          const rawVal = field.value ?? '';
+          const rawParts = rawVal.split(/\s*;\s*/).map(normText).filter(Boolean);
+          const splitParts = fieldSplit.combined.split(/\s*;\s*/).map(normText).filter(Boolean);
+          const samePartSet =
+            rawParts.length === splitParts.length &&
+            rawParts.every((p, idx) => p === splitParts[idx]);
+          const displayValue =
+            field.edited && (samePartSet || NON_COMMITTING_ANSWER_RE.test(rawVal.trim()))
+              ? rawVal
+              : fieldSplit.combined;
           const isTbc = displayValue.trim() === '';
           const backingId = briefByKey.get(field.key)?.findingIds[0];
           const srcBtnId = `source-btn-${field.key}`;
@@ -398,14 +412,14 @@ export function BriefPanel({
                           key={preset}
                           type="button"
                           className="chip-btn"
-                          onClick={() => handleApplyPreset(field.key, field.value, preset)}
+                          onClick={() => handleApplyPreset(field.key, displayValue, preset)}
                         >
                           {preset}
                         </button>
                       ))}
                     </div>
                   ) : null}
-                  {onMoveChecklistPhase && launchForField(field.key).length > 0 ? (
+                  {onMoveChecklistPhase && field.key !== 'deliverable' && launchForField(field.key).length > 0 ? (
                     <div className="field-phase-moves">
                       <span className="field-phase-moves__label">Launch scope items:</span>
                       <div className="field-presets" role="group" aria-label={`Move ${field.title} items to later`}>
@@ -447,6 +461,51 @@ export function BriefPanel({
           );
         })}
       </div>
+
+      {Object.entries(draft.questionAnswers ?? {}).filter(([, qa]) => qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim())).length > 0 ? (
+        <div className="open-fields-block" aria-label="Answered custom questions">
+          <h3 className="checklist-group-title">Answered questions</h3>
+          <div className="brief-list">
+            {Object.entries(draft.questionAnswers ?? {})
+              .filter(([, qa]) => qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()))
+              .map(([qId, qa]) => (
+                <div key={qId} className="brief-field brief-field--you">
+                  <div className="brief-field__head">
+                    <div className="brief-field__name">
+                      <label htmlFor={`qa-field-${qId}`} className="brief-field__label">
+                        {qa.text}
+                      </label>
+                      <div className="brief-field__tags">
+                        {qa.by === 'ai' ? <span className="tag-inline tag-inline--ai">{decidedTag(undefined)}</span> : null}
+                        {qa.by === 'client' ? <span className="tag-inline tag-inline--reply">From client reply</span> : null}
+                        {qa.by === 'person' ? <span className="tag-inline tag-inline--edited">Your answer</span> : null}
+                      </div>
+                    </div>
+                    {onUndoDecision ? (
+                      <div className="brief-field__actions">
+                        <button
+                          type="button"
+                          className="btn btn--link btn--small"
+                          onClick={() => onUndoDecision(qa.key, qId)}
+                        >
+                          Undo{' '}<span className="visually-hidden">{qa.text}</span>
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                  <input
+                    id={`qa-field-${qId}`}
+                    type="text"
+                    className="field-input"
+                    value={qa.answer}
+                    readOnly={!onEditQuestionAnswer}
+                    onChange={(e) => onEditQuestionAnswer?.(qId, e.target.value)}
+                  />
+                </div>
+              ))}
+          </div>
+        </div>
+      ) : null}
 
       {mobileUtilitySlot}
 

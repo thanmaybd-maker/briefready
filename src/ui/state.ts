@@ -10,8 +10,10 @@ import {
   editChecklistItem,
   editField,
   editQuestion,
+  editQuestionAnswer,
   moveChecklistItem,
   moveQuestion,
+  NON_COMMITTING_ANSWER_RE,
   rebaseDraft,
   recordSentQuestions,
   removeChecklistItem,
@@ -202,7 +204,8 @@ export type AppAction =
   | { type: 'DECIDE_MANY'; items: { id: string; key: DecisionKey; answer: string; source: string }[] }
   | { type: 'ANSWER_QUESTION'; id: string; key: DecisionKey; answer: string }
   | { type: 'GO_STEP'; step: ReviewStep }
-  | { type: 'UNDO_DECISION'; key: DecisionKey; id?: string }
+  | { type: 'UNDO_DECISION'; key: DecisionKey | null; id?: string }
+  | { type: 'EDIT_QUESTION_ANSWER'; id: string; answer: string }
   | { type: 'GUIDE_ANSWER'; id: string; text: string }
   | { type: 'GUIDE_TARGET'; id: string; key: DecisionKey }
   | { type: 'GUIDE_SAVE'; id: string; by?: 'person' | 'ai'; source?: string }
@@ -461,11 +464,36 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       try {
         const { review, draft } = runFreshReview(state.composerText);
         const keepEdits = Boolean(action.keepEdits && state.draft);
+        let nextDraft = draft;
+        if (keepEdits && state.draft) {
+          const rebased = rebaseDraft(state.draft, review);
+          const remainingQuestionAnswers = rebased.questionAnswers
+            ? Object.fromEntries(
+                Object.entries(rebased.questionAnswers).filter(([, qa]) => qa.by !== 'client'),
+              )
+            : undefined;
+          const {
+            confirmedScope: _cs,
+            sentQuestionIds: _sqi,
+            sentScopeId: _ssi,
+            sentOptions: _so,
+            sentQuestions: _sq,
+            previousSends: _ps,
+            questionAnswers: _qa,
+            ...cleanRebased
+          } = rebased;
+          nextDraft = {
+            ...cleanRebased,
+            ...(remainingQuestionAnswers && Object.keys(remainingQuestionAnswers).length > 0
+              ? { questionAnswers: remainingQuestionAnswers }
+              : {}),
+          };
+        }
         return {
           ...state,
           projectId: keepEdits ? state.projectId : nextProjectId(),
           reviewed: { text: state.composerText, findingChanges: [] },
-          draft: keepEdits && state.draft ? rebaseDraft(state.draft, review) : draft,
+          draft: nextDraft,
           cloudAllowed: false,
           selectedFindingId: null,
           returnToFindingId: null,
@@ -538,7 +566,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const g = state.guide;
       if (!g || !state.draft || g.order[g.index] !== action.id) return state;
       const answer = (g.answers[action.id] ?? '').trim();
-      if (!answer) return state;
+      if (!answer || NON_COMMITTING_ANSWER_RE.test(answer)) return state;
       const key = g.targets[action.id] ?? 'features';
       const saved = updateDraft(state, (d) => saveReviewAnswer(d, key, answer, action.id, action.by ?? 'person', action.source));
       return advanceGuide(saved, { ...g, saved: { ...g.saved, [action.id]: true }, skipped: { ...g.skipped, [action.id]: false } });
@@ -578,6 +606,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'UNDO_DECISION':
       return updateDraft(state, (d) => undoDecision(d, action.key, action.id));
+
+    case 'EDIT_QUESTION_ANSWER':
+      return updateDraft(state, (d) => editQuestionAnswer(d, action.id, action.answer));
 
     case 'GUIDE_BACK': {
       const g = state.guide;
@@ -669,8 +700,18 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'CONFIRM_FINDING':
       return applyChangeAndRebase(state, { id: action.id, userConfirmed: true, dismissed: false });
 
-    case 'DISMISS_FINDING':
-      return applyChangeAndRebase(state, { id: action.id, userConfirmed: false, dismissed: true });
+    case 'DISMISS_FINDING': {
+      const next = applyChangeAndRebase(state, { id: action.id, userConfirmed: false, dismissed: true });
+      const linkedChecklistId = state.reviewChecklistIds[action.id];
+      if (!linkedChecklistId) return next;
+      const nextMap = { ...next.reviewChecklistIds };
+      delete nextMap[action.id];
+      return {
+        ...next,
+        draft: next.draft ? removeChecklistItem(next.draft, linkedChecklistId) : next.draft,
+        reviewChecklistIds: nextMap,
+      };
+    }
 
     case 'UNDO_FINDING':
       return applyChangeAndRebase(state, { id: action.id });
@@ -740,8 +781,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
-    case 'REMOVE_CHECKLIST':
-      return updateDraft(state, (d) => removeChecklistItem(d, action.id));
+    case 'REMOVE_CHECKLIST': {
+      const next = updateDraft(state, (d) => removeChecklistItem(d, action.id));
+      const linkedEntries = Object.entries(next.reviewChecklistIds);
+      if (!linkedEntries.some(([, cid]) => cid === action.id)) return next;
+      return {
+        ...next,
+        reviewChecklistIds: Object.fromEntries(linkedEntries.filter(([, cid]) => cid !== action.id)),
+      };
+    }
 
     case 'EDIT_QUESTION':
       return updateDraft(state, (d) => editQuestion(d, action.id, action.text));
@@ -815,12 +863,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
       const snapshot: ReplyUndoSnapshot = {
         conversation: cloneValue(currentConv),
-        reviewed: cloneValue({
-          text: state.reviewed.text,
-          findingChanges: state.reviewed.findingChanges,
-          replyBaseReview: state.reviewed.replyBaseReview ?? currentReview,
-          replyReview: state.reviewed.replyReview ?? currentReview,
-        }),
+        reviewed: cloneValue(state.reviewed),
         draft: cloneValue(state.draft),
         replyChangedDecisions: [...state.replyChangedDecisions],
         appliedReplies: cloneValue(state.appliedReplies),
@@ -831,6 +874,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
       if (action.analysis.scopeConfirmation && action.acceptedIds.length === 0) {
         const confirmedScope = { scopeId: action.analysis.scopeConfirmation, replyIndex: action.analysis.replyIndex };
+        const nextReplies = [
+          ...currentConv.replies,
+          { index: action.analysis.replyIndex, text: action.analysis.text },
+        ];
+        const cleanBase = applyFindingChanges({ ...currentReview, replies: nextReplies }, []);
+        const effectiveRev =
+          state.reviewed.findingChanges.length > 0
+            ? applyFindingChanges(cleanBase, state.reviewed.findingChanges)
+            : cleanBase;
         const record: StoredAppliedReply = {
           replyIndex: action.analysis.replyIndex,
           analysis: cloneValue(action.analysis),
@@ -842,10 +894,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         };
         return {
           ...state,
+          reviewed: {
+            ...state.reviewed,
+            replyBaseReview: cleanBase,
+            replyReview: effectiveRev,
+          },
           draft: { ...state.draft, confirmedScope },
           conversation: {
             ...currentConv,
-            replies: [...currentConv.replies, { index: action.analysis.replyIndex, text: action.analysis.text }],
+            replies: nextReplies,
           },
           replyPanelOpen: false,
           pendingReplyAnalysis: null,
@@ -947,13 +1004,19 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         answeredQuestions: newlyAnsweredQuestions,
       };
 
+      const cleanReplyBase = applyFindingChanges(result.review, []);
+      const effectiveReplyReview =
+        state.reviewed.findingChanges.length > 0
+          ? applyFindingChanges(cleanReplyBase, state.reviewed.findingChanges)
+          : cleanReplyBase;
+
       return {
         ...state,
         conversation: result.conversation,
         reviewed: {
           ...state.reviewed,
-          replyBaseReview: result.review,
-          replyReview: result.review,
+          replyBaseReview: cleanReplyBase,
+          replyReview: effectiveReplyReview,
         },
         draft: result.draft,
         replyPanelOpen: false,
@@ -1047,14 +1110,48 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
         if (storedApplied.length > 0) {
           for (const entry of storedApplied) {
-            const out = applyFn(conv, rev, workingDraft, entry.analysis, entry.acceptedIds, entry.choices);
+            if (entry.analysis.scopeConfirmation && entry.acceptedIds.length === 0) {
+              const nextReplies = [
+                ...conv.replies,
+                { index: entry.analysis.replyIndex, text: entry.analysis.text },
+              ];
+              conv = { ...conv, replies: nextReplies };
+              rev = applyFindingChanges(
+                { ...rev, replies: nextReplies },
+                rulesOnlyChanges,
+              );
+              continue;
+            }
+            const cleanBase = createDraft(rev);
+            const scopeRef =
+              entry.analysis.scopeId ?? entry.analysis.scopeConfirmation ?? workingDraft.sentScopeId;
+            const prevSends = [...(workingDraft.previousSends ?? [])];
+            if (workingDraft.sentScopeId && workingDraft.sentScopeId !== scopeRef) {
+              prevSends.push({
+                sentScopeId: workingDraft.sentScopeId,
+                sentQuestionIds: workingDraft.sentQuestionIds ?? [],
+                sentOptions: workingDraft.sentOptions ?? {},
+                sentQuestions: workingDraft.sentQuestions ?? [],
+              });
+            }
+            const replayDraft: Draft = {
+              ...cleanBase,
+              ...(scopeRef ? { sentScopeId: scopeRef } : {}),
+              ...(workingDraft.sentQuestionIds ? { sentQuestionIds: workingDraft.sentQuestionIds } : {}),
+              ...(workingDraft.sentOptions ? { sentOptions: workingDraft.sentOptions } : {}),
+              ...(workingDraft.sentQuestions ? { sentQuestions: workingDraft.sentQuestions } : {}),
+              ...(prevSends.length > 0 ? { previousSends: prevSends } : {}),
+            };
+            const replayAcceptedIds = entry.acceptedIds.filter((id) => {
+              const ch = entry.analysis.changes.find((c) => c.id === id);
+              return !(ch && ch.touchesEditedField && (entry.choices[id] ?? 'keep-mine') === 'keep-mine');
+            });
+            const out = applyFn(conv, rev, replayDraft, entry.analysis, replayAcceptedIds, entry.choices);
             conv = out.conversation;
             rev = out.review;
           }
-          replyBaseRev = rev;
-          if (rulesOnlyChanges.length > 0) {
-            rev = applyFindingChanges(rev, rulesOnlyChanges);
-          }
+          replyBaseRev = applyFindingChanges(rev, []);
+          rev = rulesOnlyChanges.length > 0 ? applyFindingChanges(replyBaseRev, rulesOnlyChanges) : replyBaseRev;
         } else if (action.session.conversation && action.session.conversation.replies.length > 0) {
           conv = action.session.conversation;
           replyBaseRev = { ...baseReview, replies: conv.replies };

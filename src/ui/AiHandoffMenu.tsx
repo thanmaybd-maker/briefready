@@ -23,11 +23,15 @@ export function AiHandoffMenu({
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<'prompt' | 'spec'>('prompt');
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        window.requestAnimationFrame(() => triggerRef.current?.focus());
+      }
     };
     const onPointerDown = (e: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
@@ -43,10 +47,10 @@ export function AiHandoffMenu({
   const handleLaunch = async (id: AiAssistantId, label: string) => {
     const payload =
       format === 'spec' ? buildAgentSpecMarkdown(draft, review) : briefPrompt(draft, review);
-    const copied = (await copyText(payload)) === 'copied';
-    if (!copied) onManualCopy?.(payload);
     const { url, prefilled } = buildAiAssistantUrl(id, payload);
     openExternalHandoff(url);
+    const copied = (await copyText(payload)) === 'copied';
+    if (!copied) onManualCopy?.(payload);
     const formatNote = format === 'spec' ? 'SPEC.md prompt' : 'AI prompt';
     const message = copied
       ? prefilled
@@ -60,6 +64,7 @@ export function AiHandoffMenu({
   return (
     <div ref={wrapRef} className="ai-handoff">
       <button
+        ref={triggerRef}
         type="button"
         className="btn btn--secondary btn--with-icons"
         disabled={disabled}

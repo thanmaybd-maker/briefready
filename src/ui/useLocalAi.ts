@@ -20,6 +20,8 @@ export interface LocalAiState {
   progress: number | null;
   /** The request text the local check finished for (successfully or not). Gemini waits for this. */
   settledFor: string | null;
+  /** Optional project/review-scoped settlement key to isolate identical request text across projects. */
+  settledKey?: string | null;
 }
 
 /** How long Gemini waits for the local models on a first, still-downloading visit before going ahead. */
@@ -42,16 +44,18 @@ function localAiAllowed(): boolean {
 
 interface Inputs {
   projectId?: string;
+  reviewSeq?: number;
   composerText: string;
   reviewed: ReviewedRecord | null;
   aiEnhanced: AiEnhancedRecord | null;
   dispatch: Dispatch<AppAction>;
 }
 
-export function useLocalAi({ projectId, composerText, reviewed, aiEnhanced, dispatch }: Inputs): LocalAiState {
+export function useLocalAi({ projectId, reviewSeq = 0, composerText, reviewed, aiEnhanced, dispatch }: Inputs): LocalAiState {
   const [phase, setPhase] = useState<LocalAiPhase>('idle');
   const [progress, setProgress] = useState<number | null>(null);
   const [settledFor, setSettledFor] = useState<string | null>(null);
+  const [settledKey, setSettledKey] = useState<string | null>(null);
   const clientRef = useRef<NeuralAiClient | null>(null);
   // A failed load or run is tried again after a short pause (a dropped download should not stick for the session).
   const failedAtRef = useRef(0);
@@ -109,6 +113,7 @@ export function useLocalAi({ projectId, composerText, reviewed, aiEnhanced, disp
 
   // Run on every new review. Always feed a fresh rules review (the worker's safety invariant).
   const text = reviewed?.text ?? null;
+  const currentRunKey = text !== null ? `${projectId ?? ''}:${reviewSeq}:${text}` : null;
   const alreadyFor =
     aiEnhanced && aiEnhanced.text === text && (!aiEnhanced.projectId || !projectId || aiEnhanced.projectId === projectId)
       ? text
@@ -117,21 +122,25 @@ export function useLocalAi({ projectId, composerText, reviewed, aiEnhanced, disp
     if (check.running) return;
     if (text === null) {
       setSettledFor(null);
+      setSettledKey(null);
       setPhase((p) => p === 'loading' ? p : 'idle');
       setProgress(null);
       return;
     }
     if (alreadyFor !== null) {
       setSettledFor(text);
+      setSettledKey(currentRunKey);
       return;
     }
     if (!allowed || blocked()) {
       setSettledFor(text);
+      setSettledKey(currentRunKey);
       if (allowed) setPhase('unavailable');
       return;
     }
     let current = true;
     setSettledFor(null);
+    setSettledKey(null);
     setPhase('checking');
     void ensureClient()
       .enhance(analyze(text))
@@ -151,6 +160,7 @@ export function useLocalAi({ projectId, composerText, reviewed, aiEnhanced, disp
         setPhase('done');
         setProgress(null);
         setSettledFor(text);
+        setSettledKey(currentRunKey);
       })
       .catch(() => {
         if (!current || deviceCheckState() !== check) return;
@@ -158,21 +168,27 @@ export function useLocalAi({ projectId, composerText, reviewed, aiEnhanced, disp
         setPhase('unavailable');
         setProgress(null);
         setSettledFor(text);
+        setSettledKey(currentRunKey);
       });
     return () => { current = false; };
-  }, [allowed, text, projectId, alreadyFor, check]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [allowed, text, projectId, reviewSeq, alreadyFor, check]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { phase, progress, settledFor };
+  return { phase, progress, settledFor, settledKey };
 }
 
 /** True once Gemini may refine this review: the local check finished, or it has had its fair wait. */
-export function useLocalAiSettled(state: LocalAiState, text: string | null): boolean {
+export function useLocalAiSettled(state: LocalAiState, text: string | null, runScope?: string): boolean {
+  const token = text !== null ? (runScope ? `${runScope}:${text}` : text) : null;
   const [waited, setWaited] = useState<string | null>(null);
   useEffect(() => {
     setWaited(null);
-    if (text === null) return;
-    const t = window.setTimeout(() => setWaited(text), LOCAL_AI_PATIENCE_MS);
+    if (token === null) return;
+    const t = window.setTimeout(() => setWaited(token), LOCAL_AI_PATIENCE_MS);
     return () => window.clearTimeout(t);
-  }, [text]);
-  return text !== null && (state.settledFor === text || waited === text);
+  }, [token]);
+  if (text === null || token === null) return false;
+  if (runScope && state.settledKey !== undefined) {
+    return state.settledKey === token || waited === token;
+  }
+  return state.settledFor === text || waited === token;
 }

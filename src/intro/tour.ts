@@ -1096,9 +1096,10 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
   let raf = 0;
   let lastNow = performance.now();
   let stopped = false;
+  let contextLost = false;
 
   const frame = (now: number) => {
-    if (stopped) return;
+    if (stopped || contextLost) return;
     const dt = Math.max(0, Math.min(0.05, (now - lastNow) / 1000));
     lastNow = now;
     const t = now / 1000;
@@ -1155,6 +1156,19 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   };
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+    contextLost = true;
+    cancelAnimationFrame(raf);
+  };
+  const onContextRestored = () => {
+    if (stopped) return;
+    contextLost = false;
+    lastNow = performance.now();
+    raf = requestAnimationFrame(frame);
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost, false);
+  canvas.addEventListener('webglcontextrestored', onContextRestored, false);
   raf = requestAnimationFrame(frame);
 
   return {
@@ -1215,6 +1229,8 @@ export function startTour(host: HTMLElement, opts: { reduced: boolean; mobile: b
         d();
       }
       window.removeEventListener('resize', resize);
+      canvas.removeEventListener('webglcontextlost', onContextLost, false);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored, false);
       canvas.removeEventListener('pointerdown', onLensDown);
       canvas.removeEventListener('pointermove', onLensMove);
       canvas.removeEventListener('pointerup', onLensUp);

@@ -11,6 +11,7 @@ import {
 } from '../engine';
 import type { StoredAppliedReply } from '../utils/storage';
 import { buildDocumentRuns, type DocumentSpanInput } from '../utils/ledgerRuns';
+import { prefersReducedMotion } from '../utils/motion';
 
 interface ReplyReviewProps {
   requestText: string;
@@ -205,7 +206,7 @@ export function ReplyReview({
       const targetId = doc === 'request' ? 'reply-req-active-span' : 'reply-rep-active-span';
       const el = document.getElementById(targetId);
       if (el && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'center' });
       }
     });
   };
@@ -215,7 +216,9 @@ export function ReplyReview({
     window.requestAnimationFrame(() => {
       const el = document.getElementById(`reply-change-${itemId}`);
       if (el) {
-        if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'nearest' });
+        }
         el.focus();
       }
     });
@@ -256,14 +259,22 @@ export function ReplyReview({
         {showEarlier && earlier ? (
           <ul className="reply-earlier-list">
             {earlier.summaries.length === 0 ? (
-              <li>No brief fields were changed by Reply {earlier.replyIndex}.</li>
+              <li>
+                {earlier.analysis.scopeConfirmation
+                  ? `Client confirmed scope ${earlier.analysis.scopeConfirmation}.`
+                  : `No brief fields were changed by Reply ${earlier.replyIndex}.`}
+              </li>
             ) : (
               earlier.summaries.map((s) => (
                 <li key={s.id}>
                   <strong>{META[s.decision].title}:</strong>{' '}
                   {s.kind === 'defers'
                     ? `Moved “${s.afterValue ?? TO_BE_CONFIRMED}” to Later (phase 2)`
-                    : `${s.beforeValue ?? TO_BE_CONFIRMED} → ${s.afterValue ?? TO_BE_CONFIRMED}`}
+                    : s.kind === 'removes'
+                      ? `Removed “${s.afterValue ?? s.beforeValue ?? TO_BE_CONFIRMED}”`
+                      : s.kind === 'adds'
+                        ? `Added “${s.afterValue ?? TO_BE_CONFIRMED}”`
+                        : `${s.beforeValue ?? TO_BE_CONFIRMED} → ${s.afterValue ?? TO_BE_CONFIRMED}`}
                 </li>
               ))
             )}
@@ -359,7 +370,8 @@ export function ReplyReview({
             Review changes from Reply {analysis.replyIndex}
           </h2>
           <p className="reply-review__sub">
-            {analysis.changes.length} proposed {analysis.changes.length === 1 ? 'change' : 'changes'}
+            {analysis.changes.length + customAnswers.length} proposed{' '}
+            {analysis.changes.length + customAnswers.length === 1 ? 'change' : 'changes'}
             {analysis.unmatched.length > 0 ? ` · ${analysis.unmatched.length} unmatched` : ''}. Accept what looks right; your manual edits stay safe.
           </p>
         </div>
@@ -418,7 +430,7 @@ export function ReplyReview({
           <section className="reply-review__col reply-review__col--changes" aria-labelledby="reply-changes-heading">
             <div className="reply-col__head">
               <h3 id="reply-changes-heading" className="reply-col__title">Changes</h3>
-              {selectableChanges.length >= 2 ? (
+              {selectableIds.length >= 2 ? (
                 <button
                   type="button"
                   className="btn btn--link btn--small"
@@ -468,6 +480,24 @@ export function ReplyReview({
                         onClick={() => highlightInColumn('reply', ca.id, ca.quote.start, ca.quote.end)}
                       >
                         “{ca.quote.text}” (in reply)
+                      </button>
+                    </div>
+                    <div className="reply-mobile-doc-btns">
+                      <button
+                        type="button"
+                        className="btn btn--link btn--small"
+                        onClick={() => {
+                          setActiveChangeId(ca.id);
+                          setActiveDoc({ doc: 'reply', start: ca.quote.start, end: ca.quote.end });
+                          setMobileDocView({
+                            doc: 'reply',
+                            changeId: ca.id,
+                            start: ca.quote.start,
+                            end: ca.quote.end,
+                          });
+                        }}
+                      >
+                        Show in reply
                       </button>
                     </div>
                   </li>

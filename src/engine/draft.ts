@@ -10,7 +10,7 @@ import type { ChecklistKind, ClientQuestion, DecisionKey, Draft, DraftChecklistI
 export const MAX_QUESTION_OPTIONS = 8;
 
 export const NON_COMMITTING_ANSWER_RE =
-  /^(?:not\s+sure(?:\s*,?\s*please\s+recommend)?|i\s+have\s+a\s+fixed\s+budget(?:\s+and\s+will\s+share\s+it)?|tbd|tbc|to\s+be\s+confirmed(?:\s+with\s+the\s+client)?|please\s+quote(?:\s+first)?|advice\s+needed|ask\s+the\s+client|maybe\s+later|you\s+recommend|(?:i\s+)?need\s+to\s+ask\s+my\s+partner|abhi\s+decide\s+nahin?\s+kiya|budget\s+pata\s+nahin?)\s*[.!?]?$/i;
+  /^(?:not\s+sure(?:\s+yet)?(?:\s*,?\s*please\s+recommend)?|i\s+have\s+a\s+fixed\s+budget(?:\s+and\s+will\s+share\s+it)?|tbd|tbc|to\s+be\s+confirmed(?:\s+with\s+the\s+client)?|please\s+quote(?:\s+first)?|advice\s+needed|ask\s+the\s+client|maybe\s+later|you\s+recommend|(?:i\s+)?need\s+to\s+ask\s+my\s+partner|abhi\s+decide\s+nahin?\s+kiya|budget\s+pata\s+nahin?)\s*[.!?]?$/i;
 
 const normPart = (s: string) => s.trim().toLowerCase();
 const stripExclusionPrefix = (s: string) => s.replace(/^Not included:\s*/i, '').trim();

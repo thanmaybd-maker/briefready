@@ -19,11 +19,11 @@ export function explainDecisionChoice(
   localChecked = false,
 ): string {
   const title = (META[key]?.title ?? key).toLowerCase();
-  const related = review.findings.filter((f) => f.decision === key && !f.dismissed);
+  const related = review.findings.filter((f) => f.decision === key && !f.dismissed && !f.supersededBy);
   const confirmed = related.find((f) => (f.label === 'confirmed' || f.userConfirmed) && f.kind !== 'missing' && f.spans.length > 0);
   const unclear = related.find((f) => !f.userConfirmed && f.label === 'unclear' && f.kind !== 'missing');
   const exclCount = review.findings.filter(
-    (f) => f.decision === 'exclusions' && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed),
+    (f) => f.decision === 'exclusions' && !f.dismissed && !f.supersededBy && (f.label === 'confirmed' || f.userConfirmed),
   ).length || (excludedSummary?.trim() ? excludedSummary.trim().split(/\n+/).length : 0);
   const exclNote = exclCount > 0
     ? ` Verified against ${exclCount} client-exclusion ${exclCount === 1 ? 'rule' : 'rules'} so ruled-out items stay out.`
@@ -70,9 +70,9 @@ export interface EngineStackSummary {
 
 export function summarizeEngineStack(review: Review, readiness?: Readiness): EngineStackSummary {
   const confirmedCount = review.decisions.filter((d) => d.label === 'confirmed').length;
-  const unclearCount = review.findings.filter((f) => !f.dismissed && (f.label === 'unclear' || f.kind === 'conflict')).length;
+  const unclearCount = review.findings.filter((f) => !f.dismissed && !f.supersededBy && (f.label === 'unclear' || f.kind === 'conflict')).length;
   const exclusionCount = review.findings.filter(
-    (f) => f.decision === 'exclusions' && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed),
+    (f) => f.decision === 'exclusions' && !f.dismissed && !f.supersededBy && (f.label === 'confirmed' || f.userConfirmed),
   ).length;
   const checks = readiness?.local.report?.checks ?? [];
   const localReadyCount = checks.filter((c) => c.state !== 'failed').length;
