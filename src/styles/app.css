@@ -2638,7 +2638,21 @@
 .guided__foot { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
 
 @media (max-width: 47.5rem) {
-  .brief-page { padding: var(--space-md); gap: var(--space-md); }
+  .brief-page { display: flex; flex-direction: column; padding: var(--space-md); gap: var(--space-md); }
+  .brief-page__head { display: contents; }
+  .brief-page > .stepper { order: 0; }
+  .brief-page__title-group { order: 1; padding-bottom: var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule); }
+  .brief-page > .brief-consent { order: 2; }
+  .brief-page > .editor-finish-box,
+  .brief-page > .brief-page__status,
+  .brief-page > .brief-callout { order: 3; }
+  .brief-page > .brief-block { order: 4; }
+  .brief-page__actions { order: 5; width: 100%; padding-top: var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule); }
+  .brief-page > .export-status,
+  .brief-page > .manual-copy-box { order: 6; }
+  .brief-page > .scope-history,
+  .brief-page > .engine-proof,
+  .brief-page > .brief-page__foot { order: 7; }
   .brief-page__title { font-size: var(--text-display-s); }
   .bp-row { grid-template-columns: 1fr; gap: 4px; }
   .brief-page__actions, .brief-callout__actions { width: 100%; }
@@ -2990,11 +3004,10 @@
 }
 @media (max-width: 47.5rem) {
   .step-page { padding: var(--space-md); gap: var(--space-md); }
-  .stepper__item { flex: 0 0 auto; }
-  .stepper__item.is-current { flex: 1 1 auto; }
-  .stepper__btn { padding-inline-end: var(--space-sm); font-size: var(--text-xs); }
-  /* Other steps show only their number on a phone; the label stays for screen readers. */
-  .stepper__item:not(.is-current) .stepper__label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stepper__item,
+  .stepper__item.is-current { flex: 1 1 0; min-width: 0; }
+  .stepper__btn { flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: var(--space-2xs) 4px; font-size: 0.75rem; text-align: center; min-height: 44px; }
+  .stepper__label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
   .settle-meter__row { grid-template-columns: 1fr auto; }
   .settle-meter__bar { grid-column: 1 / -1; grid-row: 2; }
   .upd-list__row { grid-template-columns: 1fr; }

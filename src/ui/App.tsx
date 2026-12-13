@@ -1025,6 +1025,7 @@ function BriefReadyWorkspace({
               draft={state.draft}
               guide={state.guide}
               reviewSeq={state.reviewSeq}
+              isStale={stale}
               finishedReview={finishedReview}
               replyChangedDecisions={state.replyChangedDecisions}
               answeredQuestionIds={state.answeredQuestionIds}
@@ -1072,7 +1073,13 @@ function BriefReadyWorkspace({
                     onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                     onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
                   />
-                  <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'SHOW_SUMMARY' })}>
+                  <button
+                    type="button"
+                    className="btn btn--quiet"
+                    disabled={stale}
+                    title={stale ? 'Select Review request before switching view' : undefined}
+                    onClick={() => dispatch({ type: 'SHOW_SUMMARY' })}
+                  >
                     Simple view
                   </button>
                 </div>

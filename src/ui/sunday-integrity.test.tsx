@@ -112,3 +112,32 @@ it('requires a message choice if unmarked numbering could refer to a different s
   fireEvent.click(btn('Check reply'));
   expect(check).toHaveBeenCalledWith('1A', { scopeId: one.draft!.sentScopeId });
 });
+it('disables Simple view and GuidedReview export actions when the request is stale', () => {
+  render(<App />);
+  fireEvent.change(screen.getByLabelText('Client request'), { target: { value: request } });
+  fireEvent.click(btn('Review request'));
+  fireEvent.click(btn('Open full editor'));
+  fireEvent.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);
+  fireEvent.change(screen.getByLabelText('Client request'), { target: { value: `${request} Updated line.` } });
+  expect((btn('Simple view') as HTMLButtonElement).disabled).toBe(true);
+  cleanup();
+
+  render(
+    <GuidedReview
+      view="review"
+      review={review}
+      draft={draft}
+      guide={null}
+      reviewSeq={1}
+      isStale
+      dispatch={vi.fn()}
+      localAi={{ phase: 'done', progress: null, settledFor: request }}
+      settled
+      onEditRequest={vi.fn()}
+    />,
+  );
+  expect((btn('Copy brief') as HTMLButtonElement).disabled).toBe(true);
+  expect((btn('Copy as AI prompt') as HTMLButtonElement).disabled).toBe(true);
+  expect((btn('Open in AI') as HTMLButtonElement).disabled).toBe(true);
+  expect((btn('Print / Save PDF') as HTMLButtonElement).disabled).toBe(true);
+});

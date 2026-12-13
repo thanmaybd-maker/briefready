@@ -4,6 +4,11 @@ Times are IST, taken from the commit history. Round 2 was submitted as `d8330d8`
 
 ## Inside the Round 3 window (from 11 Dec 23:59)
 
+### 13 Dec
+
+- 00:37 to 02:19, Antigravity & Codex: B18 brutal critic hardening for Client Scope Link, Device Check, conflict editing, and Print Scope Sheet (`ebf342c`); WhatsApp `#client=` LZ77 `v2` compression & `KF-11`/`KF-36`/`KF-57` engine fixes (`d165fe3`); auto-retry countdown, chunk reload recovery, Gmail/Email zero-domain handoff without Discord, Step 2 scope reminder (`0abc3eb`); B20 live two-tab reply and preload reliability fixes (`f0707b2`).
+- 03:30 to 05:10, Antigravity (Waves 1–3 & Sunday baseline): money negation/currency identity (`"Not $4,500, it's $3,600"` -> `$3,600`), contradictory reply detection, AI grounding safety (`bbd3f86`); shared Launch/Later scope calculations, separated AI assumptions in Print Scope Sheet, per-brief cloud consent, tab-scoped draft recovery, `projectId` backup identity, 0-question scope confirmation, outgoing question preview, custom-question persistence (`6fb743b`); Cloudflare Worker pre-body rate limit and streaming UTF-8 byte cap (`f77dca5`); upgraded WhatsApp opening example covering Launch + Later + Exclusions + Conflict, readable mobile step labels, review-first mobile order, stale `Simple view` / export guards, `docs/REQUIREMENT_MATRIX.md`, reconciled docs, and synced `finals` to `main`.
+
 ### 12 Dec
 
 Claude's commits are on branch `finals-engine`; Antigravity's (author "Thanmay BD") are on `finals-ui`. Both branches merge into `finals` at each merge point (Sat 10:00, Sun 14:00, Mon 12:00).

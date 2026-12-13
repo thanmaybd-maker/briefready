@@ -18,12 +18,13 @@ Tests: `src/engine/__tests__/labelled.test.ts`, `gate2.test.ts`, `engine5-patter
 
 ## 2. Your brief: the guided three steps
 
-- **Your brief** opens on Brief, then **What changed**, then **Client questions**, with one highlighted way forward at each step.
-- Open points can be answered by hand, or with **Let AI decide**. Every AI answer is labelled (for example "Chosen by Gemini, check it"), explains **Why chosen**, and can be undone.
+- **Your brief** opens on Brief, then **What changed**, then **Client questions**, with one highlighted way forward at each step; on phones all three step labels stay visible and review content appears above export controls **(R3)**.
+- A per-brief **Allow cloud AI checks for this brief** toggle controls optional cloud checks; local rules and on-device models start immediately while synthetic readiness checks run independently **(R3)**.
+- Open points can be answered by hand (including independent answers on custom questions), or with **Let AI decide**. Every AI answer is labelled (for example "Chosen by Gemini, check it"), explains **Why chosen**, and can be undone.
 - Anything the review spotted outside the 12 decisions is listed under **Also spotted**.
-- Brief readiness shows how many of the 12 decisions are settled.
+- Brief readiness separates the 12 scoping decisions from the 7-question message limit so progress never hits 100% while client questions remain open.
 
-Tests: `src/ui/brief-page.test.tsx`, `guide.test.ts`, `guide-flow.test.ts`, `decide.test.ts`, `decide-local-honest.test.ts`, `whyChosen.test.tsx`, `open-points.test.ts`, `useReadiness.test.ts`; e2e `guided-review.spec.ts`, `review-flow.spec.ts`, `readiness.spec.ts`.
+Tests: `src/ui/brief-page.test.tsx`, `src/ui/sunday-integrity.test.tsx`, `src/ui/outgoing-review.test.tsx`, `guide.test.ts`, `guide-flow.test.ts`, `decide.test.ts`, `decide-local-honest.test.ts`, `whyChosen.test.tsx`, `open-points.test.ts`, `useReadiness.test.ts`; e2e `guided-review.spec.ts`, `review-flow.spec.ts`, `readiness.spec.ts`, `sunday-baseline.spec.ts`.
 
 ## 3. Trace every line to the client's words
 
@@ -44,11 +45,11 @@ Tests: `src/ui/custom-wording-and-editor.test.tsx`, `checklist-one-line.test.tsx
 ## 5. Ask the client
 
 - Up to seven client questions, ranked by priority, each citing the client's own wording.
-- A message ready for WhatsApp, email or Discord: numbered questions with lettered quick replies that fit each question, so the client can answer "1A, 2C" **(R3: replies matched to the question's form)**.
-- Send the questions straight to WhatsApp or email **(R3)**.
-- The message records exactly what was sent, so a later reply is read against the questions and options the client saw **(R3)**.
+- A message ready for WhatsApp, Gmail or email: numbered questions with lettered quick replies that fit each question, preselected for open items with a live outgoing preview so the client can answer "1A, 2C" **(R3: replies matched to the question's form)**.
+- Send the questions straight to WhatsApp, Gmail or email, or share a compressed **Client Scope Link** (`#client=`) that opens a zero-login client view even from WhatsApp **(R3)**.
+- The message records a versioned sent snapshot (`sentScopeId` and prior sends), asks which message was answered when an unmarked `1A` could match multiple sends, and supports 0-question Launch vs Phase 2 scope confirmation without inventing features **(R3)**.
 
-Tests: `src/ui/changes.test.ts`, `src/engine/__tests__/reply-letters.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `reply-letters.spec.ts`, `forged-workflows.spec.ts`, `send-a11y.spec.ts`.
+Tests: `src/ui/changes.test.ts`, `src/ui/client-roundtrip.test.tsx`, `src/ui/final-critic-hardening.test.tsx`, `src/engine/__tests__/reply-letters.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `reply-letters.spec.ts`, `forged-workflows.spec.ts`, `client-link.spec.ts`, `send-a11y.spec.ts`.
 
 ## 6. Merge the client's reply (Improvement 1, R3)
 
@@ -88,7 +89,7 @@ Tests: `src/engine/__tests__/dependencies.test.ts`, `r3-l7-patterns.test.ts`, `a
 ## 9. Device check (Improvement 3, R3)
 
 - From AI status, **Run device check** measures this device with a fixed workload: model download size, cold and warm load, request times, memory and an output hash (the same hash as a laptop means the same answers).
-- A Round 2 or Round 3 settings profile, Start cold (clears the model cache), a Wi-Fi notice before the 120–250 MB download, live progress and Cancel.
+- A Round 2 or Round 3 settings profile, Start cold (clears the model cache), a Wi-Fi notice before the 115.8 MB (compact) or 241.1 MB (warm) download, live progress, Download JSON and Cancel.
 - The result names the exact build it ran on (`briefready-production@<commit>`), the threads the models used and whether the page was cross-origin isolated, and copies as JSON or a short summary. Round 2 settings run on one thread, as the Round 2 site had to.
 - `scripts/phone-ram.ps1` reads Chrome's memory on an Android phone over USB.
 
@@ -113,13 +114,14 @@ Tests: `src/engine/__tests__/export-phase.test.ts`, `src/ui/forged-workflows.tes
 
 ## 12. Holds up without you
 
-- The session survives a reload; a damaged saved session is ignored safely.
-- Scope history of what changed and why **(R3)**; if something fails, the error screen keeps the request so it can be copied **(R3)**.
-- Share text into the app from a phone (PWA share target) **(R3)**.
-- Empty input, whitespace, emoji only, HTML or script text, right-to-left text, a reply before a request, an empty reply, double clicks, Undo twice, reload mid-merge, offline, a failed model download and a busy cloud all end in a clear state.
-- Keyboard-only use, visible focus, 44 px touch targets, 320 px reflow, reduced motion, and 0 axe violations on the screens tested.
+- The session survives a reload; tab-only draft recovery offers explicit Resume / Discard without exposing previous client text on opening, and stale edits pause every export, print, share and Simple view transition until re-reviewed **(R3)**.
+- Saved briefs drawer preserves distinct projects even with identical input via `projectId` and exports/restores JSON backups cleanly **(R3)**; WhatsApp `.txt` chat exports import via picker or drag-and-drop **(R3)**.
+- Scope history of what changed and why **(R3)**; if something fails or a chunk reloads, the error boundary preserves saved drafts so they can be copied **(R3)**.
+- Share text into the app from a phone (PWA share target) even when another draft is active **(R3)**.
+- Empty input, whitespace, emoji only, HTML or script text, right-to-left text, storage denial, aborted WASM/ONNX downloads, stale delayed cloud responses, a reply before a request, an empty reply, double clicks, Undo twice, reload mid-merge, offline, a failed model download and a busy cloud all end in a clear state.
+- Keyboard-only use, visible focus, 44 px touch targets, 320–1440 px reflow, reduced motion, and 0 axe violations on the screens tested.
 
-Tests: `src/ui/state.test.ts`, `src/utils/utils.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `hostile.spec.ts`, `workflow.spec.ts`, `forged-workflows.spec.ts`, `layout.spec.ts`, `send-a11y.spec.ts`, `motion.spec.ts`.
+Tests: `src/ui/state.test.ts`, `src/ui/saved-briefs.test.tsx`, `src/ui/sunday-integrity.test.tsx`, `src/utils/utils.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `hostile.spec.ts`, `sunday-baseline.spec.ts`, `workflow.spec.ts`, `forged-workflows.spec.ts`, `saved-briefs.spec.ts`, `composer-upload.spec.ts`, `layout.spec.ts`, `send-a11y.spec.ts`, `motion.spec.ts`.
 
 ## 13. Opening and tour
 

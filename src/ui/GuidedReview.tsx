@@ -38,6 +38,7 @@ interface Props {
   draft: Draft;
   guide: GuideState | null;
   reviewSeq: number;
+  isStale?: boolean;
   finishedReview?: boolean;
   replyChangedDecisions?: DecisionKey[];
   answeredQuestionIds?: string[];
@@ -129,7 +130,7 @@ function checkedSuggestions(review: Review, options: string[], decision: Decisio
 }
 
 
-function CopyButton({ label, text, primary, iconKind, onCopyClick }: { label: string; text: () => string; primary?: boolean; iconKind?: ExportIconKind; onCopyClick?: () => void }) {
+function CopyButton({ label, text, primary, disabled, iconKind, onCopyClick }: { label: string; text: () => string; primary?: boolean; disabled?: boolean; iconKind?: ExportIconKind; onCopyClick?: () => void }) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const [manualText, setManualText] = useState('');
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -144,6 +145,7 @@ function CopyButton({ label, text, primary, iconKind, onCopyClick }: { label: st
       <button
         type="button"
         className={`btn ${primary ? 'btn--primary' : 'btn--secondary'}${iconKind ? ' btn--with-icons' : ''}`}
+        disabled={disabled}
         data-done={state === 'copied' ? 'true' : undefined}
         onClick={async () => {
           onCopyClick?.();
@@ -212,6 +214,7 @@ function BriefPage({
   review,
   draft,
   reviewSeq,
+  isStale = false,
   finishedReview = false,
   replyChangedDecisions = [],
   appliedReplies = [],
@@ -502,19 +505,20 @@ function BriefPage({
     <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
       <Stepper current="review" dispatch={dispatch} />
       <header className="brief-page__head">
-        <div>
+        <div className="brief-page__title-group">
           <h2 id="guided-heading" ref={headingRef} tabIndex={-1} className="brief-page__title">Your brief</h2>
           <p className="brief-page__sub">
             {decided.length} decided · {stillOpenCount ? `${stillOpenCount} still open` : 'nothing left open'}
           </p>
         </div>
         <div className="brief-page__actions">
-          <CopyButton primary label="Copy brief" iconKind="brief" text={() => briefPlainText(draft, review)} />
-          <CopyButton label="Copy as AI prompt" iconKind="prompt" text={() => briefPrompt(draft, review)} />
-          <AiHandoffMenu draft={draft} review={review} onStatus={setHandoffStatus} onManualCopy={setHandoffManual} />
+          <CopyButton primary label="Copy brief" iconKind="brief" disabled={isStale} text={() => briefPlainText(draft, review)} />
+          <CopyButton label="Copy as AI prompt" iconKind="prompt" disabled={isStale} text={() => briefPrompt(draft, review)} />
+          <AiHandoffMenu draft={draft} review={review} disabled={isStale} onStatus={setHandoffStatus} onManualCopy={setHandoffManual} />
           <button
             type="button"
             className="btn btn--secondary"
+            disabled={isStale}
             onClick={() => {
               if (onPrintScope) onPrintScope();
               else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
@@ -931,6 +935,7 @@ function BriefPage({
             <CopyButton
               label="Copy questions for client"
               iconKind="client"
+              disabled={isStale}
               onCopyClick={() => dispatch({ type: 'RECORD_SENT_QUESTIONS' })}
               text={() => clientMessage(draft, review)}
             />

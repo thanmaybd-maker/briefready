@@ -18,11 +18,11 @@ export const SAMPLES: Sample[] = [
     id: 'chat',
     label: 'Messy chat',
     text: [
-      'Priya: hi! we run a small bakery in Mysuru and want a website',
-      'Priya: probably 4-5 pages, maybe a blog later',
-      'Rahul: we need online ordering with payments but no login, customers hate creating accounts',
-      'Priya: I will send the logo and some photos. something clean and modern pls',
-      'Rahul: budget around ₹25,000. need it ASAP for the Christmas rush',
+      'Priya: hi! we run a bakery in Mysuru and want a website',
+      'Priya: 4-5 pages, maybe a blog later; add loyalty points in phase 2',
+      'Rahul: add online ordering with Google Maps embed, but no third-party scripts and no login',
+      'Priya: I will send the logo and photos',
+      'Rahul: budget is ₹25,000, launch before Diwali',
     ].join('\n'),
   },
   {

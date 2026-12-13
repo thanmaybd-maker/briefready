@@ -2,8 +2,8 @@
 
 At Round 2 we named three improvements. This page quotes each promise as written, says what was built, shows where to see it in the live app, and gives the measured result. Numbers come from the files linked next to them. Where a part is not finished, the page says so.
 
-Live app (Round 3 build): https://briefready-finals.pages.dev/
-Source: https://github.com/thanmaybd-maker/briefready (branch `finals`)
+Live app (Round 3 build): https://briefready-finals.pages.dev/ (and synced to `main` at https://thanmaybd-maker.github.io/briefready/)
+Source: https://github.com/thanmaybd-maker/briefready (branches `finals` and `main`)
 
 ## See all three in two minutes
 

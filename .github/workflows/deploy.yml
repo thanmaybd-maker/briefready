@@ -32,6 +32,8 @@ jobs:
       - name: Static safety check
         run: npm run check:static
       - name: Run unit and component tests
+        env:
+          BRIEFREADY_SKIP_REAL_MODELS: "1"
         run: npm test
       - name: Build static bundle
         env:

@@ -4,8 +4,8 @@
 
 Freelancers lose time and money when a client's chat or email is read loosely: a "maybe" becomes a promise, a "no blog" gets built anyway, two launch dates go unnoticed. BriefReady reads the message the way a careful project lead would. Every **Confirmed** item in the brief quotes the client's own words, character for character, and everything else is marked **Unclear** or **Missing** with the question to ask next. When the client replies, BriefReady merges the reply into the brief, again with a quote for every change.
 
-- **Round 3 build (branch `finals`):** https://briefready-finals.pages.dev/
-- **Round 2 release (branch `main`):** https://thanmaybd-maker.github.io/briefready/
+- **Round 3 build (branch `finals`, cross-origin isolated):** https://briefready-finals.pages.dev/
+- **GitHub Pages release (branch `main`, synced to Round 3):** https://thanmaybd-maker.github.io/briefready/
 - **Source:** https://github.com/thanmaybd-maker/briefready
 
 No sign-up and no API key. The rules and the on-device models run in your browser.
@@ -29,7 +29,7 @@ You need Git and Node.js 22 or newer (npm comes with it). No accounts, keys or `
 ```bash
 git clone https://github.com/thanmaybd-maker/briefready.git
 cd briefready
-git checkout finals          # the Round 3 build; main is the Round 2 release
+git checkout finals          # or main (both point to the verified Round 3 build)
 npm ci                       # installs the exact locked dependencies
 npm run dev                  # open the address Vite prints, usually http://localhost:5173
 ```
@@ -43,16 +43,16 @@ npm run test:e2e             # builds, serves on http://localhost:4173, runs des
 npm run preview              # serve the production build at http://localhost:4173
 ```
 
-Six unit tests run the real ONNX models. The first run downloads about 240 MB from Hugging Face into `node_modules/@huggingface/transformers/.cache`; without access to huggingface.co those six are skipped and the rest still run. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose.
+Six unit tests run the real ONNX models. The first run downloads about 241 MB from Hugging Face into `node_modules/@huggingface/transformers/.cache`; without access to huggingface.co those six are skipped and the rest still run. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose.
 
-Checked from a fresh clone on Linux (Node 22, npm 10) and Windows (Node 24, npm 11). Results are in [docs/TESTING.md](docs/TESTING.md).
+Checked on Linux (Node 22, npm 10) and Windows (Node 24, npm 11). Results are in [docs/TESTING.md](docs/TESTING.md) and [docs/REQUIREMENT_MATRIX.md](docs/REQUIREMENT_MATRIX.md).
 
 ## What you can do with it
 
 - **Review a request:** one click maps a chat, email or thread onto 12 scoping decisions (deliverable, pages, features, integrations, content, assets, platform, hosting, deadline, budget, acceptance, exclusions), each **Confirmed**, **Unclear** or **Missing**.
 - **See the proof:** every Confirmed or Unclear line quotes the client at checked character offsets; click it to highlight the words in the request.
 - **Settle what is open:** answer the questions yourself, or use **Let AI decide**; every AI answer is labelled, explained (**Why chosen**) and undoable.
-- **Ask the client:** up to seven ranked questions, ready for WhatsApp, email or Discord, with replies that fit each question.
+- **Ask the client:** up to seven ranked questions, ready for WhatsApp, Gmail or email, with lettered quick replies that fit each question and a shareable Client Scope Link.
 - **Merge the client's reply (Round 3):** answers, additions, removals, moves to later and corrections, each quoting the reply, shown beside the request and the reply; nothing applies until you tick it, and your own edits are kept.
 - **Launch scope and later phases (Round 3):** later items ("phase 2", "after launch", "if budget allows") are kept out of the launch checklist and every export.
 - **On-device AI (Round 3):** implied conflicts (a member dashboard with "no login") are flagged with both quotes; the models run on up to four threads on the Round 3 site; a Device check measures them on your own phone or laptop.
@@ -86,9 +86,9 @@ What is not met yet is listed on that page, as measured.
 
 ## Tests
 
-- `npm run verify`: 0 type errors; static check over 93 source files, 0 violations; 73 test files with 1,239 tests passed (without access to huggingface.co the 6 real-model tests are skipped); production build.
-- `npm run test:e2e`: 161 passed, 9 skipped, 0 failed across desktop (1440x900) and mobile (375x812). The 9 skips are desktop-only tests that set their own window sizes.
-- Blind sets sealed before any Round 3 change, random-merge fuzzing (40,000 merges, 0 faults), large-paste timing and the axe accessibility scan: [docs/TESTING.md](docs/TESTING.md).
+- `npm run verify`: 0 type errors; static check over 104 source files, 0 violations; 4 preview-build release tests passed; 121 Vitest test files with 1,986 tests passed (without access to huggingface.co or with `BRIEFREADY_SKIP_REAL_MODELS=1` the 6 real-model tests are skipped); production build.
+- `npm run test:e2e`: 196 passed, 14 skipped, 0 failed across desktop (1440x900) and mobile (375x812). The 14 skips are desktop-only responsive tests that set their own window sizes (including 320px, 390px, 768px and 1352px).
+- Blind sets sealed before any Round 3 change, random-merge fuzzing (`node gates/finals/fuzz-merge.mjs`: 10,000 merges per seed, 0 faults), large-paste timing and the axe accessibility scan: [docs/TESTING.md](docs/TESTING.md).
 
 ## Known limitations
 
@@ -99,7 +99,7 @@ What is not met yet is listed on that page, as measured.
 - **Size:** one pass reviews up to 50,000 characters; longer pastes ask to trim or to review the first 50,000.
 - **Reply merge:** on the sealed reply set, 5 of 13 expected answers were missed or filed under the wrong decision on the first run. Nothing applies without a click, and Unclear changes start unticked.
 - **Launch vs later:** on the sealed request set, 20 of 49 launch requirements were missed and 13 of 31 later items were not listed under Later on the first run.
-- **On-device AI:** the first visit downloads 116–241 MB (then cached). On clean requests it raises as many checks to dismiss as Round 2, or one more. Physical-phone Device check results are pending in [docs/PHONE_RESULTS.md](docs/PHONE_RESULTS.md).
+- **On-device AI:** the first visit downloads 115.8 MB on the compact profile or 241.1 MB on the warm profile (then cached). On clean requests it raises as many checks to dismiss as Round 2, or one more. Physical-phone Device check results are pending in [docs/PHONE_RESULTS.md](docs/PHONE_RESULTS.md).
 - **Cloud AI** needs a configured gateway and quota, and its suggestions can be wrong, which is why none is saved or confirmed without a person choosing it.
 
 All open faults: [gates/finals/KNOWN_FAULTS.md](gates/finals/KNOWN_FAULTS.md).
@@ -110,7 +110,7 @@ All open faults: [gates/finals/KNOWN_FAULTS.md](gates/finals/KNOWN_FAULTS.md).
 - [Architecture and implementation](docs/ARCHITECTURE.md)
 - [Testing: suites, counts, blind sets, how to re-run](docs/TESTING.md)
 - [The three Round 3 improvements, as measured](docs/ROUND3_IMPROVEMENTS.md)
-- [Phone results](docs/PHONE_RESULTS.md) · [User testing](docs/USER_TESTING.md) · [Known faults](gates/finals/KNOWN_FAULTS.md)
+- [Phone results](docs/PHONE_RESULTS.md) · [User testing](docs/USER_TESTING.md) · [Requirement matrix](docs/REQUIREMENT_MATRIX.md) · [Known faults](gates/finals/KNOWN_FAULTS.md)
 - [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Development disclosure](DISCLOSURE.md) · [Design system](docs/DESIGN_SYSTEM.md)
 
 ## Optional: the cloud AI gateway

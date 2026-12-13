@@ -18,25 +18,26 @@ Checked from a fresh clone of commit `0025756` on 12 Dec:
 
 | Machine | Node, npm | `npm ci` | `npm run verify` |
 |---|---|---|---|
-| Linux, cloud (no access to huggingface.co) | 22.23.5, 10.9.9 | 154 packages, 7 s | static check 91 files, 0 violations; 1,219 passed, 6 skipped; build; 94 s in all |
-| Windows laptop (model cache copied from another checkout to save the 237 MB download) | 24.20.0, 11.19.0 | 12 s | static check 91 files, 0 violations; 1,225 passed; build; 37 s in all |
+| Linux, cloud (no access to huggingface.co) | 22.23.5, 10.9.9 | 154 packages, 7 s | (historical check of `0025756`) 91 files, 0 violations; 1,219 passed, 6 skipped; build; 94 s in all |
+| Windows laptop (cached ONNX models locally) | 24.20.0, 11.19.0 | 12 s | `npm run verify`: 104 static files, 0 violations; 4/4 preview tests; 121 Vitest files / 1,986 tests passed; clean build |
 
 npm 11 warns that the postinstall script of `protobufjs` was not run; every check above passes without it. On Windows, the very first `npm run verify` after `npm ci` with an empty model cache once failed with `EPERM` while two test files downloaded the same model (KF-15); running it again passed.
 
-Node 22 or newer. Six unit tests run the real ONNX models; the first run downloads about 240 MB from Hugging Face into `node_modules/@huggingface/transformers/.cache`. With no access to huggingface.co they are skipped (the summary shows them as skipped) and everything else still runs. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose.
+Node 22 or newer. Six unit tests run the real ONNX models; the first run downloads about 241.1 MB (warm profile) or 115.8 MB (compact profile) from Hugging Face into `node_modules/@huggingface/transformers/.cache`. With no access to huggingface.co they are skipped (the summary shows them as skipped) and everything else still runs. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose (as GitHub Actions CI does before deploying `main`).
 
 ## Test layers
 
 | Layer | Command | Result on the final build |
 |---|---|---|
 | Type check (app and build config) | `npm run typecheck` | 0 errors |
-| Static safety check (CSP, no network calls from the engine, no stateful `/g` regex `.test()`, and more) | `npm run check:static` | 93 source files, 0 violations |
-| Unit, engine, AI and UI tests (Vitest) | `npm test` | 73 files, 1,239 tests passed (without access to huggingface.co, the 6 real-model tests are skipped) |
-| Browser tests (Playwright, desktop and mobile, served cross-origin isolated) | `npm run test:e2e` | 161 passed, 9 skipped, 0 failed |
+| Static safety check (CSP, no network calls from the engine, no stateful `/g` regex `.test()`, and more) | `npm run check:static` | 104 source files, 0 violations |
+| Release bundle & Worker check | `npm run verify` | 4/4 `scripts/preview-build.test.mjs` passed |
+| Unit, engine, AI and UI tests (Vitest) | `npm test` | 121 files, 1,986 tests passed (without access to huggingface.co, the 6 real-model tests are skipped) |
+| Browser tests (Playwright, desktop and mobile, served cross-origin isolated) | `npm run test:e2e` | 196 passed, 14 skipped, 0 failed |
 | Production build | `npm run build` | builds; CSP written into the page |
-| Docs check (every path, test and script the docs name exists) | `npm run check:docs` | 13 docs, 0 missing references |
+| Docs check (every path, test and script the docs name exists) | `npm run check:docs` | `docs/REQUIREMENT_MATRIX.md` + 13 docs, 0 missing references |
 
-The 9 skipped browser tests run only in the desktop project, because each sets its own window sizes, phone sizes included; the mobile project skips them. The browser tests run with the cloud gateway switched off (`BRIEFREADY_DISABLE_CLOUD=1`); on a machine without access to Hugging Face the on-device models fail to download, so the same run also proves the journeys complete with the AI off.
+The 14 skipped browser tests run only in the desktop project, because each sets its own window sizes, phone sizes included (`layout.spec.ts`, `sunday-baseline.spec.ts`, `judge-path.spec.ts`, `workflow.spec.ts`); the mobile project skips them. The browser tests run with the cloud gateway switched off (`BRIEFREADY_DISABLE_CLOUD=1`); on a machine without access to Hugging Face the on-device models fail to download, so the same run also proves the journeys complete with the AI off.
 
 ## Main journeys covered end to end
 
@@ -51,7 +52,7 @@ The 9 skipped browser tests run only in the desktop project, because each sets i
 | Device check: notice, settings, start, cancel, copy JSON and summary | `device-check.spec.ts` |
 | AI handoff, SPEC.md, WhatsApp and email links, print sheet, history, share target | `forged-workflows.spec.ts` |
 | Opening, tour and motion, with reduced-motion fallback | `opening.spec.ts`, `intro.spec.ts`, `motion.spec.ts` |
-| Layout at 320 px, 375 px and 1440 px, 44 px targets | `layout.spec.ts`, `hostile.spec.ts` |
+| Layout at 320 px, 375 px, 390 px, 768 px, 1024 px and 1440 px, 44 px targets, storage denial, aborted WASM/ONNX, stale cloud guard | `layout.spec.ts`, `hostile.spec.ts`, `sunday-baseline.spec.ts` |
 | Production CSP: the default page sends nothing anywhere | `smoke.spec.ts` |
 
 ## Bad input and repeated actions
@@ -80,7 +81,7 @@ Three fresh labelled sets were written and sealed in git (commit `e09c8b0`, 10 D
 | L (30 requests) | Launch vs later: unsupported launch confirmations, missed launch items, later items listed | `node gates/finals/score-phase.mjs <set>` |
 | A (20 requests) | Implied conflicts, false alarms, AI noise on clean requests, routing | `node gates/finals/score-ai.mjs <set> --ai` |
 
-All results with Round 2 alongside are in `docs/ROUND3_IMPROVEMENTS.md`, `gates/finals/R_RESULTS.md`, `gates/finals/A2_RESULTS.md`, `gates/finals/GEMINI_RESULTS.md` and `gates/finals/BASELINE.md`. Re-run every development check at once with `node gates/finals/check-all.mjs` (add `--ai` for the model runs, `--verify` for the full verify).
+All results with Round 2 alongside are in `docs/ROUND3_IMPROVEMENTS.md`, `docs/REQUIREMENT_MATRIX.md`, `gates/finals/R_RESULTS.md`, `gates/finals/A2_RESULTS.md`, `gates/finals/GEMINI_RESULTS.md` and `gates/finals/BASELINE.md`. Re-run every development check at once with `node gates/finals/check-all.mjs` (add `--ai` for the model runs, `--verify` for the full verify).
 
 ## Not covered yet
 
