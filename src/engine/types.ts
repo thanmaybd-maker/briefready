@@ -272,6 +272,8 @@ export interface DraftField {
   answeredQuestionId?: string;
   /** The guided-review answer on its own; value also keeps the facts the rules had confirmed. */
   reviewAnswer?: string;
+  /** The person's earlier answer when a separate AI addition is layered over it. */
+  manualAnswer?: string;
   /** Separate manual custom wording added by the person, distinct from source quotes and AI picks. */
   customWording?: string;
 }
@@ -303,6 +305,8 @@ export interface DraftQuestion {
   added: boolean;
   /** Custom reply choices added manually on Step 3 Client questions (option D, E, ...). */
   customOptions?: string[];
+  /** Reopen only the question that a Later-to-Launch move hid. */
+  hiddenByPromotion?: boolean;
 }
 
 export interface SentSnapshot {
@@ -314,7 +318,10 @@ export interface SentSnapshot {
 
 export interface Draft {
   /** Independent answers for custom questions without a decision field. */
-  questionAnswers?: Record<string, { text: string; answer: string; key: DecisionKey; by: 'person' | 'ai' }>;
+  questionAnswers?: Record<string,
+    | { text: string; answer: string; key: DecisionKey; by: 'person' | 'ai' }
+    | { text: string; answer: string; key: null; by: 'client'; quote: SourceSpan; scopeId?: string }
+  >;
   /** Prior distinct message layouts. Old drafts have only the active sent snapshot. */
   previousSends?: SentSnapshot[];
   title: string;
@@ -330,6 +337,8 @@ export interface Draft {
   sentQuestionIds?: string[];
   /** Scope reference for the last question snapshot, including its order and lettered choices. */
   sentScopeId?: string;
+  /** Most recent zero-question scope confirmation accepted from a client reply. */
+  confirmedScope?: { scopeId: string; replyIndex: number };
   /** Wording at the last message and the client answers actually applied to it. Optional for older drafts. */
   sentQuestions?: { id: string; text: string; answered: boolean }[];
   /**
@@ -407,6 +416,10 @@ export interface ReplyChange {
 
 /** The engine's reading of one reply before anything is applied. */
 export interface ReplyAnalysis {
+  /** The sent layout selected by marker or by the freelancer. */
+  scopeId?: string;
+  /** Custom answers never create findings in an unrelated core decision. */
+  customAnswers?: { id: string; questionId: string; text: string; answer: string; quote: SourceSpan }[];
   /** A client acknowledged this exact scope without asking for a scope change. */
   scopeConfirmation?: string;
   /** The index this reply will get when applied (1 for the first reply). */

@@ -1,14 +1,12 @@
 import {
-  laterEntries,
-  META,
   NON_COMMITTING_ANSWER_RE,
+  projectScope,
   scopeOf,
-  SIDE_KINDS,
-  splitLaunchField,
   TO_BE_CONFIRMED,
   type DecisionKey,
   type Draft,
   type Review,
+  META,
 } from '../engine';
 import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
 import { computeScopeId } from './clientLink';
@@ -26,8 +24,9 @@ export function PrintScopeSheet({
   appliedReplies,
   answeredQuestions = [],
 }: PrintScopeSheetProps) {
-  const splits = draft.fields.map((f) => ({ field: f, ...splitLaunchField(draft, f, review) }));
-  const confirmedFields = splits.filter((s) => s.confirmed.length > 0);
+  const scope = projectScope(draft, review);
+  const splits = scope.fields;
+  const confirmedFields = splits.filter((s) => s.settled);
   const assumedFields = splits.filter((s) => s.assumed.length > 0);
   const extraPersonal = Object.entries(draft.questionAnswers ?? {}).filter(
     ([, qa]) => qa.by !== 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
@@ -35,16 +34,16 @@ export function PrintScopeSheet({
   const extraAi = Object.entries(draft.questionAnswers ?? {}).filter(
     ([, qa]) => qa.by === 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
   );
-  const later = laterEntries(draft, review);
+  const later = scope.later;
   const laterByKey = new Map<DecisionKey, string[]>();
   for (const entry of later) {
     const existing = laterByKey.get(entry.key) ?? [];
     existing.push(entry.value);
     laterByKey.set(entry.key, existing);
   }
-  const openFields = splits.filter((s) => s.confirmed.length === 0).map((s) => s.field);
-  const launchItems = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && scopeOf(c) === 'launch' && c.text.trim());
-  const excludedItems = draft.checklist.filter((c) => c.kind === 'exclusion' && c.text.trim());
+  const openFields = splits.filter((s) => !s.settled).map((s) => s.field);
+  const launchItems = scope.launch;
+  const excludedItems = scope.exclusions;
   const movedItems = draft.checklist.filter((c) => c.movedByPerson && !c.open && c.kind !== 'exclusion');
   const openQuestions = draft.questions.filter((q) => q.included && q.text.trim());
   const scopeId = computeScopeId(draft, review);

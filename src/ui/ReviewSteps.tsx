@@ -57,7 +57,13 @@ function useCopy() {
     manualRef.current.focus();
     manualRef.current.select();
   }, [manual]);
-  const copy = (key: string, label: string, text: string, target?: { url: string; truncated: boolean }) => {
+  const copy = (
+    key: string,
+    label: string,
+    text: string,
+    target?: { url: string; truncated: boolean },
+    onCopied?: () => void,
+  ) => {
     if (target && !target.truncated) openExternalHandoff(target.url);
     setHandoffNote(!target ? '' : target.truncated
       ? 'Too long to prefill. Paste the full text into your message.'
@@ -66,6 +72,7 @@ function useCopy() {
       if (r === 'copied') {
         setManual(null);
         setDone(key);
+        onCopied?.();
       } else {
         setDone(null);
         setManual({ id: key, label, text });
@@ -431,8 +438,7 @@ export function AskPage({
   const card = rawCard ? (draft.questions.find((q) => q.id === rawCard.id) ?? rawCard) : undefined;
   // Readiness reflects settled decisions vs still-open client questions, never 100% while open questions remain.
   const settledNow = settledCount(draft, review);
-  const remainingOpen = openQuestions(draft).length;
-  const score = remainingOpen === 0 ? 100 : Math.min(99, Math.round((settledNow / 12) * 100));
+  const score = Math.round((settledNow / 12) * 100);
   let streak = 0;
   for (let i = log.length - 1; i >= 0 && log[i]!.action !== 'drop'; i--) streak++;
 
@@ -576,14 +582,15 @@ export function AskPage({
   }, [hasAppliedReplies, answeredQuestions, answeredQuestionIds, draft.questions, draft.sentQuestionIds]);
 
   const handleCopyForClient = () => {
-    dispatch({ type: 'RECORD_SENT_QUESTIONS' });
-    setCopiedClientOnce(true);
-    copy('msg', 'client message', message);
+    const sourceDraft = draft;
+    copy('msg', 'client message', message, undefined, () => {
+      dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft });
+      setCopiedClientOnce(true);
+    });
   };
 
   const handleSendVia = (channel: 'whatsapp' | 'gmail' | 'email') => {
-    dispatch({ type: 'RECORD_SENT_QUESTIONS' });
-    setCopiedClientOnce(true);
+    const sourceDraft = draft;
     const subject = `Questions about ${draft.title || 'your project brief'}`;
     const target =
       channel === 'whatsapp'
@@ -596,18 +603,23 @@ export function AskPage({
       channel === 'whatsapp' ? 'WhatsApp client message' : channel === 'gmail' ? 'Gmail client message' : 'Email client message',
       message,
       target,
+      () => {
+        dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft });
+        setCopiedClientOnce(true);
+      },
     );
   };
 
   const handleCopyClientLink = () => {
-    dispatch({ type: 'RECORD_SENT_QUESTIONS' });
-    setCopiedClientOnce(true);
-    copy('link', 'client scope link', clientShareUrl);
+    const sourceDraft = draft;
+    copy('link', 'client scope link', clientShareUrl, undefined, () => {
+      dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft });
+      setCopiedClientOnce(true);
+    });
   };
 
   const handleShareLinkVia = (channel: 'whatsapp' | 'gmail' | 'email') => {
-    dispatch({ type: 'RECORD_SENT_QUESTIONS' });
-    setCopiedClientOnce(true);
+    const sourceDraft = draft;
     const invite = buildClientWhatsAppShareText(clientShareUrl, sharePayload);
     const subject = `Scope check: ${sharePayload.title} (${sharePayload.scopeId})`;
     const target =
@@ -621,6 +633,10 @@ export function AskPage({
       channel === 'whatsapp' ? 'WhatsApp client link invite' : channel === 'gmail' ? 'Gmail client link invite' : 'Email client link invite',
       invite,
       target,
+      () => {
+        dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft });
+        setCopiedClientOnce(true);
+      },
     );
   };
 
@@ -855,7 +871,28 @@ export function AskPage({
         </div>
         {!card ? (
           <>
-            {hasAppliedReplies && toSend === 0 ? (
+            {draft.confirmedScope ? (
+              draft.confirmedScope.scopeId === sharePayload.scopeId ? (
+                <div className="ask-complete-banner" role="status">
+                  <div className="ask-complete-banner__body">
+                    <strong>Client confirmed scope {draft.confirmedScope.scopeId} (Reply {draft.confirmedScope.replyIndex})</strong>
+                    <p className="ask-complete-banner__sub">
+                      The client acknowledged this exact scope snapshot.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="ask-complete-banner" role="status">
+                  <div className="ask-complete-banner__body">
+                    <strong>Scope updated since {draft.confirmedScope.scopeId} — awaiting confirmation</strong>
+                    <p className="ask-complete-banner__sub">
+                      You changed scope after Reply {draft.confirmedScope.replyIndex}. Share link {sharePayload.scopeId} below for updated confirmation.
+                    </p>
+                  </div>
+                </div>
+              )
+            ) : null}
+            {hasAppliedReplies && sentStatusRows.length > 0 && sentStatusRows.every((q) => q.answered) && toSend === 0 ? (
               <div className="ask-complete-banner" role="status">
                 <div className="ask-complete-banner__body">
                   <strong>All client questions answered &amp; reviewed ({sharePayload.scopeId})</strong>

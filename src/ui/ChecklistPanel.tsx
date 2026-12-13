@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { splitByScope, TO_BE_CONFIRMED, type Draft, type DraftChecklistItem, type Review, type ScopeGroup } from '../engine';
+import { projectScope, splitByScope, TO_BE_CONFIRMED, type Draft, type DraftChecklistItem, type Review, type ScopeGroup } from '../engine';
 import { formatConstraintWords } from '../utils/formatters';
 import { EditorStepNav } from './EditorStepNav';
 
@@ -57,11 +57,13 @@ export function ChecklistPanel({
   mobileUtilitySlot,
 }: ChecklistPanelProps) {
   const [newItemText, setNewItemText] = useState('');
+  const scope = projectScope(draft, review);
   const deliverableItems = draft.checklist.filter((c) => !c.open && !GROUPED_KINDS.has(c.kind));
-  const { launch: launchDeliverables, later: laterDeliverables } = splitByScope(deliverableItems);
+  const { later: laterDeliverables } = splitByScope(deliverableItems);
+  const launchDeliverables = scope.launch;
   const responsibilityItems = draft.checklist.filter((c) => !c.open && c.kind === 'responsibility');
   const constraintItems = draft.checklist.filter((c) => !c.open && c.kind === 'constraint');
-  const exclusionItems = draft.checklist.filter((c) => c.kind === 'exclusion');
+  const exclusionItems = scope.exclusions;
   const openItems = draft.checklist.filter((c) => c.open);
   const reviewById = new Map((review?.checklist ?? []).map((item) => [item.id, item]));
   const findingsById = new Map((review?.findings ?? []).map((f) => [f.id, f]));

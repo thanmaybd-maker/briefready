@@ -95,9 +95,11 @@ it('an empty question snapshot still persists, shows a receipt and is undoable',
   fireEvent.click(btn('Record confirmation'));
   expect(onApply).toHaveBeenCalledWith([], {});
   const result = appReducer(sent, { type: 'APPLY_REPLY', analysis, acceptedIds: [] });
-  expect(result.draft).toEqual(sent.draft);
+  expect(result.draft).toEqual({ ...sent.draft!, confirmedScope: { scopeId: code, replyIndex: 1 } });
   expect(result.appliedReplies[0]?.analysis.scopeConfirmation).toBe(code);
-  expect(appReducer(result, { type: 'UNDO_REPLY' }).appliedReplies).toHaveLength(0);
+  const undone = appReducer(result, { type: 'UNDO_REPLY' });
+  expect(undone.appliedReplies).toHaveLength(0);
+  expect(undone.draft).toEqual(sent.draft);
 });
 it('requires a message choice if unmarked numbering could refer to a different send', () => {
   const one = appReducer(reviewed, { type: 'RECORD_SENT_QUESTIONS' });

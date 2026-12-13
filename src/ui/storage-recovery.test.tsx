@@ -52,7 +52,7 @@ it('restores current editor changes once after a chunk failure and resets on ord
   expect(reloadOnceForChunkError(vi.fn())).toBe(true);
   cleanup();
   render(<StrictMode><App /></StrictMode>);
-  expect(screen.queryByDisplayValue('Bakery store with a custom booking flow')).toBeTruthy();
+  expect(screen.getByLabelText('Deliverable')).toHaveProperty('value', 'Bakery store with a custom booking flow');
   cleanup();
   render(<App />);
   expect(screen.getByLabelText('Client request')).toHaveProperty('value', '');

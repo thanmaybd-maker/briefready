@@ -4,15 +4,16 @@
  * shows up at once in the updated request, the updated findings, the client questions and every copy.
  */
 import { contradictsExclusion } from './guide';
+import { buildSentSnapshot } from '../engine/draft';
 import {
   DECISIONS,
   DISPLAY_ORDER,
-  launchFieldValue,
+  isSettledLaunchField,
   laterEntries,
   NON_COMMITTING_ANSWER_RE,
   presetReplies,
-  recordSentQuestions,
   settledLaunchCount,
+  splitLaunchField,
   type DecisionKey,
   type Draft,
   type DraftField,
@@ -58,16 +59,20 @@ export function decisionChanges(draft: Draft, review: Review): DecisionChange[] 
       : label === 'unclear'
         ? { label, text: unclearQuote ? `“${unclearQuote}” is unclear` : 'Unclear' }
         : { label, text: 'Not mentioned' };
-    const lv = field ? launchFieldValue(draft, field, review) : '';
+    const split = field ? splitLaunchField(draft, field, review) : { confirmed: '', assumed: '', combined: '' };
+    const settled = field ? isSettledLaunchField(draft, field, review) : false;
     const isNonCommitting = NON_COMMITTING_ANSWER_RE.test((field?.value ?? '').trim());
-    const s = !field || isNonCommitting || (!field.decidedByAi && !lv.trim())
+    const hasAssumedOnly = Boolean(field?.decidedByAi && split.assumed && !settled);
+    const s = !field || isNonCommitting || (!settled && !hasAssumedOnly)
       ? { status: 'open' as const, by: 'Still open' }
-      : settledBy(field);
+      : settled && !(field.value?.trim())
+        ? { status: 'you' as const, by: 'Moved to launch' }
+        : settledBy(field);
     const text = !field || isNonCommitting
       ? ''
-      : field.decidedByAi && !lv
-        ? (field.reviewAnswer ?? '')
-        : lv;
+      : hasAssumedOnly
+        ? split.assumed
+        : split.combined;
     return { key, title: TITLE[key] ?? key, before, now: { ...s, text: text.trim() || 'To be confirmed with the client' } };
   });
 }
@@ -134,8 +139,11 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
  * replies, so a busy client can answer "1A, 2C" in seconds.
  */
 export function clientMessage(draft: Draft, review?: Review): string {
-  const qs = openQuestions(draft);
-  const assumed = draft.fields.filter((f) => f.decidedByAi && f.value?.trim());
+  const snapshot = buildSentSnapshot(draft, q => clientOptions(q, draft));
+  const qs = snapshot.sentQuestions;
+  const assumed = draft.fields
+    .map((f) => ({ f, text: splitLaunchField(draft, f, review).assumed }))
+    .filter((entry) => entry.text.length > 0);
   const assumedQs = Object.values(draft.questionAnswers ?? {}).filter(
     (qa) => qa.by === 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
   );
@@ -145,7 +153,10 @@ export function clientMessage(draft: Draft, review?: Review): string {
     ? `Planned for a later phase (not in the launch): ${later.map((e) => clean(e.value)).join('; ')}. Tell me if any of these must be in the launch.`
     : '';
   if (!qs.length && !assumed.length && !assumedQs.length) {
-    return `Thanks for the details. I have everything I need to prepare a quote.\n${laterLine ? `\n${laterLine}\n` : ''}`;
+    const note = settledCount(draft, review) === 12
+      ? 'I have everything I need to prepare a quote.'
+      : 'Please check the scope and let me know if anything needs changing.';
+    return `Thanks for the details. ${note}\n${laterLine ? `\n${laterLine}\n` : ''}\n[Scope ${snapshot.sentScopeId}]\n`;
   }
   const lines = qs.length
     ? [
@@ -159,14 +170,13 @@ export function clientMessage(draft: Draft, review?: Review): string {
     ];
   qs.forEach((q, i) => {
     lines.push(`${i + 1}. ${clean(q.text)}`);
-    clientOptions(q, draft).forEach((o, j) => lines.push(`   ${LETTERS[j] ?? String(j + 1)}) ${o}`));
+    snapshot.sentOptions[q.id]!.forEach((o, j) => lines.push(`   ${LETTERS[j] ?? String(j + 1)}) ${o}`));
     lines.push('');
   });
   if (assumed.length || assumedQs.length) {
     lines.push('I have assumed the following. Tell me if any of it is wrong:');
-    for (const f of assumed) {
-      const text = clean(f.reviewAnswer ?? f.value!);
-      lines.push(`- ${f.title}: ${text}`);
+    for (const { f, text } of assumed) {
+      lines.push(`- ${f.title}: ${clean(text)}`);
     }
     for (const qa of assumedQs) {
       lines.push(`- ${clean(qa.text)}: ${clean(qa.answer)}`);
@@ -176,10 +186,7 @@ export function clientMessage(draft: Draft, review?: Review): string {
   if (laterLine) {
     lines.push(laterLine, '');
   }
-  const scopeId = draft.sentScopeId ?? (qs.length ? recordSentQuestions(draft, (q) => clientOptions(q, draft)).sentScopeId : undefined);
-  if (scopeId) {
-    lines.push(`[Scope ${scopeId}]`, '');
-  }
+  lines.push(`[Scope ${snapshot.sentScopeId}]`, '');
   lines.push('Thanks!');
   return lines.join('\n') + '\n';
 }

@@ -1,7 +1,7 @@
 import { analyze } from '../engine/analyze';
 import { createDraft } from '../engine/draft';
 import { ITEM_PATTERNS } from '../engine/lexicon';
-import { laterEntries } from '../engine/phase';
+import { projectScope } from '../engine/phase';
 import type { Draft, Review } from '../engine/types';
 import { localClient } from './localClient';
 import { validProposalScores, type ProposalPair } from './types';
@@ -22,16 +22,20 @@ function scopeLimits(request: string, context?: ProposalContext): Limit[] {
   const draft = current?.draft ?? createDraft(review);
   const limits = new Map<string, Limit>();
   const add = (value: string, later: boolean) => {
-    const subject = clean(value).replace(/^(?:no|without|exclude|not included)\s+/i, '');
+    const subject = clean(value).replace(/^(?:no|without|exclude|not included:?)\s+/i, '');
     if (subject && !limits.has(subject.toLowerCase())) limits.set(subject.toLowerCase(), { subject, later });
   };
-  for (const f of review.findings) {
-    if (f.decision !== 'exclusions' || f.dismissed || f.supersededBy || f.kind === 'missing') continue;
-    if (f.label === 'confirmed' || f.userConfirmed) add(f.relation?.subject || f.value, false);
+  if (current?.draft) {
+    const scope = projectScope(draft, review);
+    for (const c of scope.exclusions) add(c.text, false);
+    for (const item of scope.later) add(item.value, true);
+  } else {
+    for (const f of review.findings) {
+      if (f.decision !== 'exclusions' || f.dismissed || f.supersededBy || f.kind === 'missing') continue;
+      if (f.label === 'confirmed' || f.userConfirmed) add(f.relation?.subject || f.value, false);
+    }
+    for (const item of projectScope(draft, review).later) add(item.value, true);
   }
-  const manual = draft.fields.find(f => f.key === 'exclusions' && f.edited && !f.decidedByAi);
-  for (const value of manual?.value?.split(/[;\n,]/) ?? []) add(value, false);
-  for (const item of laterEntries(draft, review)) add(item.value, true);
   return [...limits.values()];
 }
 

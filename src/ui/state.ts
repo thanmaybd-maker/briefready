@@ -829,6 +829,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
 
       if (action.analysis.scopeConfirmation && action.acceptedIds.length === 0) {
+        const confirmedScope = { scopeId: action.analysis.scopeConfirmation, replyIndex: action.analysis.replyIndex };
         const record: StoredAppliedReply = {
           replyIndex: action.analysis.replyIndex,
           analysis: cloneValue(action.analysis),
@@ -840,6 +841,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         };
         return {
           ...state,
+          draft: { ...state.draft, confirmedScope },
           conversation: {
             ...currentConv,
             replies: [...currentConv.replies, { index: action.analysis.replyIndex, text: action.analysis.text }],
@@ -875,14 +877,16 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         if (c.touchesEditedField && (choices[c.id] ?? 'keep-mine') === 'keep-mine') return false;
         return true;
       });
+      const acceptedCustomAnswers = (action.analysis.customAnswers ?? []).filter((ca) => acceptedSet.has(ca.id));
       const newlyChangedDecisions = appliedChanges.map((c) => c.decision);
       const nextChangedDecisions = [...new Set([...state.replyChangedDecisions, ...newlyChangedDecisions])];
-      const explicitAnsweredIds = new Set(
-        appliedChanges
+      const explicitAnsweredIds = new Set([
+        ...appliedChanges
           .filter((c) => c.kind !== 'unclear')
           .map((c) => c.answersQuestionId)
           .filter((id): id is string => Boolean(id)),
-      );
+        ...acceptedCustomAnswers.map((ca) => ca.questionId),
+      ]);
       const resolvedDecisions = new Set(
         appliedChanges
           .filter((c) => c.kind !== 'unclear' && c.kind !== 'restates' && c.kind !== 'defers')

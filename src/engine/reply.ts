@@ -547,9 +547,10 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   }
 
   // Dates
-  const date = findDates(s, ctx.now)[0];
+  const dates = findDates(s, ctx.now);
+  const date = dates.find(hit => !isRejectedScalar(s, hit.start));
+  if (dates.length && !date) return [];
   if (date) {
-    if (isRejectedScalar(s, date.start)) return [];
     if (isHandoffClause(s) || (HANDOVER_RE.test(s) && !STRICT_LAUNCH_RE.test(s)) || /\b(?:photos?|images?|logos?|copy|content|text|footage|videos?)\b/i.test(s) && !LAUNCH_WORDS_RE.test(s)) {
       const photo = /\b(?:photos?|images?|pics?|pictures?|shots?|logos?|footage|videos?|brand|banners?)\b/i;
       const sent = sentenceRanges(ctx.text, line.bodyStart, line.end).find((x) => fr.start >= x.start && fr.start < x.end);
@@ -1053,9 +1054,6 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   const replyIndex = conv.replies.length + 1;
   const doc = replyDocId(replyIndex);
   const now = opts.now ?? new Date();
-  const snap = snapshotOf(draft, opts.scopeId);
-  const scopeDraft: Draft = { ...draft, ...snap };
-  const qs = sentQuestions(draft, opts.scopeId);
   // Letter picks ("1A, 2C") are read against the options the message showed. A line that opens with a pick and goes
   // on in the client's own words ("3A 45k") is also read as "3. 45k"; the pick counts only when those words do not
   // answer the question themselves. Without picks, `reading` is the reply itself and nothing below changes.
@@ -1065,6 +1063,26 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   // Generated client replies carry a reference to the exact numbering and options last shared.
   // Blank only the metadata, preserving original reply text and all quote offsets.
   let scopeMismatch = false;
+  const validScopeIds = new Set(
+    [draft.sentScopeId, ...(draft.previousSends ?? []).map((s) => s.sentScopeId)].filter((id): id is string => Boolean(id)),
+  );
+  const seenScopeIds: string[] = [];
+  let reading = emailBlanked.replace(/^[ \t]*\[Scope (#[0-9a-f]{4})\][ \t]*$/gim, (line, idRaw: string) => {
+    seenScopeIds.push(idRaw.toUpperCase());
+    return ' '.repeat(line.length);
+  });
+  if (/^[ \t]*\[Scope\s+#[^\]]+\][ \t]*$/im.test(reading)) scopeMismatch = true;
+  const uniqueMarkers = [...new Set(seenScopeIds)];
+  if (uniqueMarkers.length > 1) scopeMismatch = true;
+  const requestedScopeId = opts.scopeId?.toUpperCase() ?? uniqueMarkers[0];
+  if (opts.scopeId && uniqueMarkers.length === 1 && uniqueMarkers[0] !== opts.scopeId.toUpperCase()) scopeMismatch = true;
+  if (requestedScopeId && !validScopeIds.has(requestedScopeId)) scopeMismatch = true;
+  const snap = snapshotOf(draft, requestedScopeId);
+  if (seenScopeIds.length >= 1 && (snap.sentScopeId !== seenScopeIds[0] || !snap.sentOptions || !snap.sentQuestionIds)) {
+    scopeMismatch = true;
+  }
+  const scopeDraft: Draft = { ...draft, ...snap };
+  const qs = sentQuestions(draft, requestedScopeId);
   const legacyMatch = /^\s*Scope\s+(#[0-9a-f]{4})\s+confirmed:\s*Launch vs Phase 2 looks good\.?\s*$/i.exec(emailBlanked);
   if (legacyMatch) {
     const id = legacyMatch[1]!.toUpperCase();
@@ -1075,16 +1093,8 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         stillOpenQuestionIds: qs.filter(q => q.open).map(q => q.id),
       };
     }
-    return { scopeConfirmation: id, replyIndex, text: replyText, changes: [], unmatched: [], stillOpenQuestionIds: [] };
+    return { scopeConfirmation: id, scopeId: id, replyIndex, text: replyText, changes: [], unmatched: [], stillOpenQuestionIds: [] };
   }
-  const seenScopeIds: string[] = [];
-  let reading = emailBlanked.replace(/^[ \t]*\[Scope (#[0-9a-f]{4})\][ \t]*$/gim, (line, idRaw: string) => {
-    const id = idRaw.toUpperCase();
-    seenScopeIds.push(id);
-    if (id !== snap.sentScopeId || !snap.sentOptions || !snap.sentQuestionIds || (opts.scopeId && id !== opts.scopeId.toUpperCase())) scopeMismatch = true;
-    return ' '.repeat(line.length);
-  });
-  if (seenScopeIds.length > 1 && new Set(seenScopeIds).size > 1) scopeMismatch = true;
   if (scopeMismatch) {
     return {
       replyIndex, text: replyText, changes: [], scopeMismatch,
@@ -1093,7 +1103,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
     };
   }
   if (seenScopeIds.length >= 1 && /^\s*Scope confirmed\.?\s*$/i.test(reading) && (snap.sentQuestionIds?.length ?? 0) === 0 && sentQuestionRows(scopeDraft).length === 0) {
-    return { scopeConfirmation: seenScopeIds[0]!, replyIndex, text: replyText, changes: [], unmatched: [], stillOpenQuestionIds: [] };
+    return { scopeConfirmation: seenScopeIds[0]!, scopeId: seenScopeIds[0]!, replyIndex, text: replyText, changes: [], unmatched: [], stillOpenQuestionIds: [] };
   }
   const sentOptions = optionsForReply(scopeDraft, review);
   const inOrder = sentOptions ? lettersInOrder(reading, qs, sentOptions) : null;
@@ -1111,6 +1121,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   }
   const ctx: Ctx = { text: reading, now, qs, review };
   const changes: ReplyChange[] = [];
+  const customAnswers: NonNullable<ReplyAnalysis['customAnswers']> = [];
   const unmatched: SourceSpan[] = [];
   const usedIds = new Set<string>();
   const pickFrags = new Set<Fragment>();
@@ -1125,6 +1136,19 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
     const addPick = (p: Pick, first: boolean) => {
       const frag: Fragment = { start: p.start, end: p.end, text: replyText.slice(p.start, p.end) };
       pickFrags.add(frag);
+      if (p.q.decision === null && p.q.text.trim()) {
+        let caId = `${doc}:custom:${p.q.id}:${p.start}-${p.end}`;
+        for (let n = 2; usedIds.has(caId); n++) caId = `${doc}:custom:${p.q.id}:${p.start}-${p.end}#${n}`;
+        usedIds.add(caId);
+        customAnswers.push({
+          id: caId,
+          questionId: p.q.id,
+          text: p.q.text,
+          answer: p.option,
+          quote: spanOf(doc, replyText, frag),
+        });
+        return;
+      }
       const cands = pickCands(p, ctx);
       if (first) {
         fragInfo.unshift({ frag, cands });
@@ -1374,9 +1398,20 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       }
     }
   }
-  const answered = new Set(changes.filter((c) => c.kind !== 'unclear' && c.answersQuestionId).map((c) => c.answersQuestionId!));
+  const answered = new Set([
+    ...changes.filter((c) => c.kind !== 'unclear' && c.answersQuestionId).map((c) => c.answersQuestionId!),
+    ...customAnswers.map((ca) => ca.questionId),
+  ]);
   const stillOpenQuestionIds = qs.filter((q) => q.open && !answered.has(q.id)).map((q) => q.id);
-  return { replyIndex, text: replyText, changes, unmatched, stillOpenQuestionIds };
+  return {
+    ...(snap.sentScopeId ? { scopeId: snap.sentScopeId } : {}),
+    ...(customAnswers.length ? { customAnswers } : {}),
+    replyIndex,
+    text: replyText,
+    changes,
+    unmatched,
+    stillOpenQuestionIds,
+  };
 }
 
 /** The relation a change's finding carries, derived from the change alone so a saved merge replays identically. */
@@ -1414,12 +1449,22 @@ export function applyReply(
   if (analysis.scopeConfirmation && draft.sentScopeId !== analysis.scopeConfirmation) return { conversation: conv, review, draft };
   const markerIds = [...analysis.text.matchAll(/^[ \t]*\[Scope (#[0-9a-f]{4})\][ \t]*$/gim)].map((m) => m[1]!.toUpperCase());
   if (markerIds.some((id) => !validScopeIds.has(id))) return { conversation: conv, review, draft };
+  if (analysis.scopeId && !validScopeIds.has(analysis.scopeId)) return { conversation: conv, review, draft };
   const doc = replyDocId(analysis.replyIndex);
   const reply: ReplyDoc = { index: analysis.replyIndex, text: analysis.text };
   const conversation: Conversation = { ...conv, replies: [...conv.replies, reply] };
   const wanted = new Set(accepted);
-  const taken = analysis.changes.filter((c) => wanted.has(c.id) && c.quotes.length > 0
-    && c.quotes.every((q) => q.doc === doc && analysis.text.slice(q.start, q.end) === q.text));
+  const taken = analysis.changes.filter((c) => {
+    if (!wanted.has(c.id) || c.quotes.length === 0) return false;
+    if (!c.quotes.every((q) => q.doc === doc && analysis.text.slice(q.start, q.end) === q.text)) return false;
+    const old = draft.fields.find((x) => x.key === c.decision);
+    const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi));
+    if (touched && (choices[c.id] ?? 'keep-mine') === 'keep-mine') return false;
+    return true;
+  });
+  const takenCustom = (analysis.customAnswers ?? []).filter(
+    (ca) => wanted.has(ca.id) && ca.quote.doc === doc && analysis.text.slice(ca.quote.start, ca.quote.end) === ca.quote.text,
+  );
 
   const created: Finding[] = [];
   const supersede = new Map<string, string>();
@@ -1452,7 +1497,10 @@ export function applyReply(
     return out;
   });
   // Questions the reply answered leave the message; a person-written one is switched off, not deleted.
-  const answeredIds = new Set(applied.filter((a) => a.change.kind !== 'unclear' && a.change.answersQuestionId).map((a) => a.change.answersQuestionId!));
+  const answeredIds = new Set([
+    ...applied.filter((a) => a.change.kind !== 'unclear' && a.change.answersQuestionId).map((a) => a.change.answersQuestionId!),
+    ...takenCustom.map((ca) => ca.questionId),
+  ]);
   const questions = next.questions.map((q) => (answeredIds.has(q.id) && q.added ? { ...q, included: false } : q));
   // Only a grounded, accepted reply can close a sent question: one that answers it by number, or one that settles its
   // decision so the question leaves the message ("We need it live by 20 January."), the same rule as the on-screen
@@ -1468,6 +1516,31 @@ export function applyReply(
     return Boolean(q && q.included && q.decision !== null && settled.has(q.decision) && !stillAsked.has(id));
   };
   const sentQuestions = next.sentQuestions?.map(q => closes(q.id) ? { ...q, answered: true } : q);
-  next = { ...next, fields, questions, sentQuestions };
+  let nextQuestionAnswers = next.questionAnswers ? { ...next.questionAnswers } : undefined;
+  if (takenCustom.length) {
+    nextQuestionAnswers = nextQuestionAnswers ?? {};
+    const scopeRef = analysis.scopeId ?? markerIds[0] ?? draft.sentScopeId;
+    for (const ca of takenCustom) {
+      nextQuestionAnswers[ca.questionId] = {
+        text: ca.text,
+        answer: ca.answer,
+        key: null,
+        by: 'client',
+        quote: ca.quote,
+        ...(scopeRef ? { scopeId: scopeRef } : {}),
+      };
+    }
+  }
+  const confirmedScope = analysis.scopeConfirmation
+    ? { scopeId: analysis.scopeConfirmation, replyIndex: analysis.replyIndex }
+    : next.confirmedScope;
+  next = {
+    ...next,
+    fields,
+    questions,
+    sentQuestions,
+    ...(nextQuestionAnswers ? { questionAnswers: nextQuestionAnswers } : {}),
+    ...(confirmedScope ? { confirmedScope } : {}),
+  };
   return { conversation, review: merged, draft: next };
 }

@@ -1,3 +1,4 @@
+import { settledLaunchCount } from '../engine';
 import { isValidStoredSession, type StoredSession } from '../utils/storage';
 
 export const SAVED_BRIEFS_KEY = 'briefready.saved.v1';
@@ -64,9 +65,7 @@ function entryIdentity(session: StoredSession): string {
 }
 
 function deriveEntryFromSession(session: StoredSession): SavedBriefEntry {
-  const confirmedCount = session.draft.fields.filter(
-    (f) => f.value !== null && f.value.trim() !== '',
-  ).length;
+  const confirmedCount = settledLaunchCount(session.draft);
   const openCount = session.draft.questions.filter((q) => q.included && q.text.trim() !== '').length;
   const replyCount = session.appliedReplies?.length ?? 0;
   const title = session.draft.title?.trim() || 'Project brief';

@@ -85,10 +85,21 @@ describe('what an AI chose stays visibly an AI choice', () => {
     expect(msg).toContain('Launch within three weeks of design approval.');
     expect(msg).not.toContain('I have everything I need');
   });
-  it('with nothing open and nothing assumed the message says so', () => {
+  it('with nothing open and nothing assumed does not falsely claim everything is settled unless all 12 launch decisions are filled', () => {
     const d = createDraft(review);
     const closed = { ...d, questions: d.questions.map((q) => ({ ...q, included: false })) };
-    expect(questionsMessage(closed)).toContain('I have everything I need');
+    expect(questionsMessage(closed)).toContain('Please check the scope below and let me know if anything needs changing.');
+    expect(questionsMessage(closed)).not.toContain('I have everything I need');
+    const allSettled = {
+      ...closed,
+      fields: closed.fields.map((f) => ({
+        ...f,
+        value: f.value?.trim() ? f.value : `Settled ${f.title}`,
+        answeredInReview: true,
+        decidedByAi: false,
+      })),
+    };
+    expect(questionsMessage(allSettled)).toContain('I have everything I need');
   });
 });
 

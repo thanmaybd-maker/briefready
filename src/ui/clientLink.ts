@@ -1,15 +1,13 @@
 import {
-  laterEntries,
   META,
-  recordSentQuestions,
-  scopeOf,
-  SIDE_KINDS,
+  projectScope,
   type DecisionKey,
   type Draft,
   type Review,
 } from '../engine';
 import type { StoredAppliedReply } from '../utils/storage';
-import { clientOptions, openQuestions } from './changes';
+import { clientOptions } from './changes';
+import { buildSentSnapshot } from '../engine/draft';
 
 export const CLIENT_HASH_PREFIX = '#client=';
 const MAX_HASH_CHARS = 8_000;
@@ -43,32 +41,29 @@ function cleanLine(text: string): string {
 
 /** Use the same ordered choices and scope snapshot as the saved sent message. */
 export function computeScopeId(draft: Draft, _review: Review): string {
-  return recordSentQuestions(draft, q => clientOptions(q, draft)).sentScopeId!;
+  return buildSentSnapshot(draft, q => clientOptions(q, draft)).sentScopeId;
 }
 
 /** Builds a compact, PII-minimal client confirmation snapshot strictly from confirmed draft + open questions. */
 export function buildClientSharePayload(draft: Draft, review: Review): ClientSharePayload {
-  // An empty launch list is meaningful. Falling back to all brief fields can reintroduce
-  // deferred work and disclose unrelated internal notes or pricing.
-  const launch = draft.checklist
-    .filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && scopeOf(c) === 'launch' && c.text.trim())
-    .map((c) => cleanLine(c.text));
-  const later = laterEntries(draft, review)
-    .map((l) => cleanLine(l.value));
-  const excluded = draft.checklist
-    .filter((c) => c.kind === 'exclusion' && c.text.trim())
-    .map((c) => cleanLine(c.text.replace(/^Not included:\s*/i, '')));
+  // Use the single shared scope projection so Launch, Later, Exclusions and Questions match across every surface.
+  const scope = projectScope(draft, review);
+  const launch = scope.launch.map((c) => cleanLine(c.text));
+  const later = scope.later.map((l) => cleanLine(l.value));
+  const excluded = scope.exclusions.map((c) => cleanLine(c.text.replace(/^Not included:\s*/i, '')));
 
-  const questions: ClientShareQuestion[] = openQuestions(draft).map((q) => ({
+  const snapshot = buildSentSnapshot(draft, q => clientOptions(q, draft));
+  const byId = new Map(draft.questions.map(q => [q.id, q]));
+  const questions: ClientShareQuestion[] = snapshot.sentQuestions.map(q => ({
     id: q.id,
-    decision: q.decision,
+    decision: byId.get(q.id)?.decision ?? null,
     text: cleanLine(q.text),
-    options: clientOptions(q, draft),
+    options: snapshot.sentOptions[q.id]!,
   }));
 
   return {
     v: 1,
-    scopeId: computeScopeId(draft, review),
+    scopeId: snapshot.sentScopeId,
     title: cleanLine(draft.title || 'Project brief'),
     launch,
     later,
@@ -384,14 +379,11 @@ export function buildScopePushbackMessage(
   scopeId: string,
   appliedReplies: StoredAppliedReply[] = [],
 ): string {
-  const launch = draft.checklist
-    .filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && scopeOf(c) === 'launch' && c.text.trim())
-    .map((c) => cleanLine(c.text));
-  const later = laterEntries(draft, review).map((l) => cleanLine(l.value));
-  const excluded = draft.checklist
-    .filter((c) => c.kind === 'exclusion' && c.text.trim())
-    .map((c) => cleanLine(c.text.replace(/^Not included:\s*/i, '')));
-  const budgetField = draft.fields.find((f) => f.key === 'budget')?.value?.trim();
+  const scope = projectScope(draft, review);
+  const launch = scope.launch.map((c) => cleanLine(c.text));
+  const later = scope.later.map((l) => cleanLine(l.value));
+  const excluded = scope.exclusions.map((c) => cleanLine(c.text.replace(/^Not included:\s*/i, '')));
+  const budgetField = scope.fields.find((f) => f.field.key === 'budget')?.confirmed.trim();
   const replyNote =
     appliedReplies.length > 0 ? ` and ${appliedReplies.length} merged ${appliedReplies.length === 1 ? 'reply' : 'replies'}` : '';
 

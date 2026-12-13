@@ -51,10 +51,10 @@ export function Questions({
   const quotesById = new Map([...review.questions, ...(review.laterQuestions ?? [])].map((q) => [q.id, q.quotes]));
 
   const handleCopyMessage = async () => {
-    onRecordSentQuestions?.();
     const msg = questionsMessage(draft, review);
     const res = await copyText(msg);
     if (res === 'copied') {
+      onRecordSentQuestions?.();
       onCopyFeedback({ kind: 'copied', targetLabel: 'Client questions copied', manualText: '' });
     } else {
       onCopyFeedback({ kind: 'manual', targetLabel: 'Client questions', manualText: msg });
@@ -62,7 +62,6 @@ export function Questions({
   };
 
   const handleSendVia = async (channel: 'whatsapp' | 'email') => {
-    onRecordSentQuestions?.();
     const msg = questionsMessage(draft, review);
     const target =
       channel === 'whatsapp'
@@ -72,6 +71,7 @@ export function Questions({
     const res = await copyText(msg);
     const label = channel === 'whatsapp' ? 'WhatsApp' : 'Email';
     if (res === 'copied') {
+      onRecordSentQuestions?.();
       onCopyFeedback({
         kind: 'copied',
         targetLabel: target.truncated

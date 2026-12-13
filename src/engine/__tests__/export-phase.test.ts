@@ -130,12 +130,25 @@ describe('with later entries', () => {
     expect(m.indexOf('Planned for a later phase')).toBeLessThan(m.indexOf('Thanks!'));
   });
 
-  it('questionsMessage adds the later line even when nothing else is asked', () => {
+  it('questionsMessage adds the later line even when nothing else is asked, without claiming quote readiness when open decisions remain', () => {
     const r2 = run('Need a website. A blog in phase 2.');
     const d2 = { ...createDraft(r2), questions: [], fields: createDraft(r2).fields.map((f) => ({ ...f, decidedByAi: false })) };
     const m = questionsMessage(d2, r2);
-    expect(m).toContain('I have everything I need to prepare a quote.');
+    expect(m).toContain('Please check the scope below and let me know if anything needs changing.');
+    expect(m).not.toContain('I have everything I need to prepare a quote.');
     expect(m).toMatch(/Planned for a later phase \(not in the launch\): .*blog/i);
+
+    const allSettled = {
+      ...d2,
+      fields: d2.fields.map((f) => ({
+        ...f,
+        value: f.value?.trim() ? f.value : `Settled ${f.title}`,
+        answeredInReview: true,
+        decidedByAi: false,
+      })),
+    };
+    expect(questionsMessage(allSettled, r2)).toContain('I have everything I need to prepare a quote.');
+    expect(questionsMessage(allSettled, r2)).toMatch(/Planned for a later phase \(not in the launch\): .*blog/i);
   });
 
   it('reviewPackMarkdown labels later findings in the evidence table', () => {

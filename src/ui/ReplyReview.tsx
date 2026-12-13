@@ -71,9 +71,11 @@ export function ReplyReview({
   onApply,
   onCancel,
 }: ReplyReviewProps) {
-  const [accepted, setAccepted] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(analysis.changes.map((c) => [c.id, c.defaultAccept])),
-  );
+  const customAnswers = analysis.customAnswers ?? [];
+  const [accepted, setAccepted] = useState<Record<string, boolean>>(() => ({
+    ...Object.fromEntries(analysis.changes.map((c) => [c.id, c.defaultAccept])),
+    ...Object.fromEntries(customAnswers.map((ca) => [ca.id, true])),
+  }));
   const [choices, setChoices] = useState<Record<string, EditChoice>>(() =>
     Object.fromEntries(
       analysis.changes.filter((c) => c.touchesEditedField).map((c) => [c.id, 'keep-mine' as EditChoice]),
@@ -93,13 +95,16 @@ export function ReplyReview({
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    setAccepted(Object.fromEntries(analysis.changes.map((c) => [c.id, c.defaultAccept])));
+    setAccepted({
+      ...Object.fromEntries(analysis.changes.map((c) => [c.id, c.defaultAccept])),
+      ...Object.fromEntries(customAnswers.map((ca) => [ca.id, true])),
+    });
     setChoices(
       Object.fromEntries(
         analysis.changes.filter((c) => c.touchesEditedField).map((c) => [c.id, 'keep-mine' as EditChoice]),
       ),
     );
-    setActiveChangeId(analysis.changes[0]?.id ?? null);
+    setActiveChangeId(analysis.changes[0]?.id ?? customAnswers[0]?.id ?? null);
     setActiveDoc(null);
     setMobileDocView(null);
     setApplying(false);
@@ -163,6 +168,15 @@ export function ReplyReview({
         });
       }
     }
+    for (const ca of customAnswers) {
+      out.push({
+        itemId: ca.id,
+        start: ca.quote.start,
+        end: ca.quote.end,
+        label: 'confirmed',
+        title: ca.text,
+      });
+    }
     analysis.unmatched.forEach((u, i) => {
       out.push({
         itemId: `unmatched-${i}`,
@@ -173,7 +187,7 @@ export function ReplyReview({
       });
     });
     return out;
-  }, [analysis.changes, analysis.unmatched]);
+  }, [analysis.changes, analysis.unmatched, customAnswers]);
 
   const requestRuns = useMemo(
     () => buildDocumentRuns(requestText, requestSpanInputs),
@@ -274,17 +288,16 @@ export function ReplyReview({
   }
 
   const selectableChanges = analysis.changes.filter((c) => c.kind !== 'restates');
-  const acceptedIds = selectableChanges
-    .filter((c) => accepted[c.id])
-    .map((c) => c.id);
+  const selectableIds = [...selectableChanges.map((c) => c.id), ...customAnswers.map((ca) => ca.id)];
+  const acceptedIds = selectableIds.filter((id) => accepted[id]);
   const allSelectableChecked =
-    selectableChanges.length >= 2 && acceptedIds.length === selectableChanges.length;
+    selectableIds.length >= 2 && acceptedIds.length === selectableIds.length;
 
   const handleToggleAll = () => {
     const nextVal = !allSelectableChecked;
     setAccepted((prev) => {
       const next = { ...prev };
-      for (const c of selectableChanges) next[c.id] = nextVal;
+      for (const id of selectableIds) next[id] = nextVal;
       return next;
     });
   };
@@ -424,12 +437,50 @@ export function ReplyReview({
                 </button>
               ) : null}
             </div>
-            {analysis.changes.length === 0 ? (
+            {analysis.changes.length === 0 && customAnswers.length === 0 ? (
               <p className="reply-empty-note">
                 No automatic decision updates matched this reply. Review any unmatched client lines below.
               </p>
             ) : (
               <ul className="reply-change-list">
+                {customAnswers.map((ca) => (
+                  <li
+                    key={ca.id}
+                    id={`reply-change-${ca.id}`}
+                    tabIndex={-1}
+                    className={`reply-change-card reply-change-card--answers${activeChangeId === ca.id ? ' reply-change-card--selected' : ''}`}
+                  >
+                    <div className="reply-change-card__top">
+                      <label className="reply-change-card__toggle">
+                        <input
+                          id={`accept-change-${ca.id}`}
+                          type="checkbox"
+                          className="checklist-row__check"
+                          checked={Boolean(accepted[ca.id])}
+                          onChange={(e) =>
+                            setAccepted((prev) => ({ ...prev, [ca.id]: e.target.checked }))
+                          }
+                        />
+                        <strong>{ca.text}</strong>
+                      </label>
+                      <span className="reply-kind-chip reply-kind-chip--answers">Question answer</span>
+                    </div>
+                    <div className="reply-change-diff">
+                      <span className="reply-change-diff__after">
+                        <span className="reply-change-diff__label">Answer:</span> {ca.answer}
+                      </span>
+                    </div>
+                    <div className="reply-change-quotes">
+                      <button
+                        type="button"
+                        className="quote-pill-btn"
+                        onClick={() => highlightInColumn('reply', ca.id, ca.quote.start, ca.quote.end)}
+                      >
+                        “{ca.quote.text}” (in reply)
+                      </button>
+                    </div>
+                  </li>
+                ))}
                 {analysis.changes.map((c) => {
                   const isRestates = c.kind === 'restates';
                   const isChecked = !isRestates && Boolean(accepted[c.id]);
@@ -623,7 +674,7 @@ export function ReplyReview({
       )}
 
       <footer className="reply-review__foot">
-        {analysis.scopeConfirmation && analysis.changes.length === 0 ? (
+        {analysis.scopeConfirmation && analysis.changes.length === 0 && customAnswers.length === 0 ? (
           <button
             type="button"
             className="btn btn--primary"

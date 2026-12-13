@@ -126,7 +126,7 @@ describe('audit cloud answers against the current brief', () => {
   });
 
   it.each([0, 5])('checks a paraphrase at position %s across multiple bounded batches', async position => {
-    const extra = editField(draft, 'exclusions', 'SMS; custom calendars; maps');
+    const extra = editField(draft, 'exclusions', 'Blog; User login and accounts; SMS; custom calendars; maps');
     const spy = vi.spyOn(localClient(), 'verifyProposals').mockImplementation(async pairs =>
       pairs.map(p => p.premise.includes('Loyalty points') && p.hypothesis.includes('reward credits') ? conflict : neutral));
     const questions = Array.from({ length: 6 }, (_, i) => ({ id: String(i), question: 'Include what?', decision: 'features' }));

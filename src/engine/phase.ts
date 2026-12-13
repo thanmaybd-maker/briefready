@@ -6,7 +6,7 @@
  * reader of the review and the draft consistent.
  */
 import { NON_COMMITTING_ANSWER_RE } from './draft';
-import type { ChecklistKind, DecisionKey, Draft, DraftField, Review, ScopeGroup } from './types';
+import type { ChecklistKind, DecisionKey, Draft, DraftChecklistItem, DraftField, Review, ScopeGroup } from './types';
 
 /** Checklist item kinds that render in their own sections (never mixed into Launch deliverables). */
 export const SIDE_KINDS = new Set<ChecklistKind>(['exclusion', 'responsibility', 'constraint']);
@@ -79,12 +79,9 @@ export function laterEntries(draft: Draft, review?: Review): LaterEntry[] {
   return out;
 }
 
-const KEY_FROM_CHECKLIST: Partial<Record<ChecklistKind, DecisionKey>> = {
-  deliverable: 'deliverable',
-  page: 'pages',
-  feature: 'features',
-  integration: 'integrations',
-};
+const exclusionText = (s: string) => s.replace(/^Not included:\s*/i, '').trim();
+const partsOf = (s?: string | null) => (s ?? '').split(/;\s*/).map(p => p.trim()).filter(Boolean);
+const keyFor = (kind: ChecklistKind) => kind === 'exclusion' ? 'exclusions' : KEY_OF_KIND[kind];
 
 /**
  * Single shared Launch-scope value for a DraftField across Brief, Exports, SPEC.md, Print, and What Changed.
@@ -96,25 +93,27 @@ const KEY_FROM_CHECKLIST: Partial<Record<ChecklistKind, DecisionKey>> = {
 export function launchFieldValue(draft: Draft, field: DraftField, _review?: Review): string {
   const raw = field.value?.trim() ?? '';
   if (NON_COMMITTING_ANSWER_RE.test(raw)) return '';
-  if (!KEY_FROM_CHECKLIST[field.key as ChecklistKind] && !Object.values(KEY_FROM_CHECKLIST).includes(field.key)) {
+  if (field.key !== 'exclusions' && !Object.values(KEY_OF_KIND).includes(field.key)) {
     return raw;
   }
-  const ofKey = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && KEY_FROM_CHECKLIST[c.kind] === field.key);
+  const ofKey = draft.checklist.filter((c) => !c.open && keyFor(c.kind) === field.key);
+  const boundary = field.key !== 'exclusions' && draft.fields.find(f => f.key === 'exclusions');
+  const excluded = new Set(boundary ? partsOf(splitLaunchField(draft, boundary).confirmed).map(norm) : []);
   const movedLaterSet = new Set<string>();
   const editedMap = new Map<string, string>();
   const promoted: string[] = [];
   for (const c of ofKey) {
-    const t = c.text.trim();
-    const o = c.original.trim();
+    const t = exclusionText(c.text);
+    const o = exclusionText(c.original);
     if (scopeOf(c) === 'later') {
       if (t) movedLaterSet.add(norm(t));
       if (o) movedLaterSet.add(norm(o));
     } else {
-      if (c.edited && o && t && norm(o) !== norm(t)) editedMap.set(norm(o), t);
+      if (c.edited && o && norm(o) !== norm(t)) editedMap.set(norm(o), t);
       if (c.movedByPerson && t) promoted.push(t);
     }
   }
-  const parts = raw ? raw.split(/;\s*/).map((p) => p.trim()).filter(Boolean) : [];
+  const parts = partsOf(raw);
   const kept: string[] = [];
   const seen = new Set<string>();
   for (const part of parts) {
@@ -122,13 +121,13 @@ export function launchFieldValue(draft: Draft, field: DraftField, _review?: Revi
     if (movedLaterSet.has(pNorm)) continue;
     const mapped = editedMap.get(pNorm) ?? part;
     const mNorm = norm(mapped);
-    if (seen.has(mNorm)) continue;
+    if (!mNorm || excluded.has(mNorm) || seen.has(mNorm)) continue;
     seen.add(mNorm);
     kept.push(mapped);
   }
   for (const p of promoted) {
     const pNorm = norm(p);
-    if (movedLaterSet.has(pNorm) || seen.has(pNorm)) continue;
+    if (movedLaterSet.has(pNorm) || excluded.has(pNorm) || seen.has(pNorm)) continue;
     seen.add(pNorm);
     kept.push(p);
   }
@@ -144,7 +143,7 @@ export function splitLaunchField(
   const combined = launchFieldValue(draft, field, review);
   if (!combined) return { confirmed: '', assumed: '', combined: '' };
   if (!field.decidedByAi) return { confirmed: combined, assumed: '', combined };
-  const aiPartsRaw = (field.reviewAnswer ?? '').split(/;\s*/).map((p) => p.trim()).filter(Boolean);
+  const aiPartsRaw = partsOf(field.reviewAnswer);
   if (aiPartsRaw.length === 0) return { confirmed: '', assumed: combined, combined };
   const aiSet = new Set(aiPartsRaw.map(norm));
   const confirmedParts: string[] = [];
@@ -168,7 +167,10 @@ export function isSettledLaunchField(draft: Draft, field: DraftField, review?: R
   if (confirmed.length === 0) return false;
   if (review && !field.edited && !field.answeredInReview && !field.customWording) {
     const decision = review.decisions.find((d) => d.key === field.key);
-    if (decision && decision.label !== 'confirmed') return false;
+    if (decision && decision.label !== 'confirmed') {
+      return draft.checklist.some(c => c.movedByPerson && keyFor(c.kind) === field.key && scopeOf(c) === 'launch'
+        && partsOf(confirmed).some(value => norm(value) === norm(c.text)));
+    }
   }
   return true;
 }
@@ -176,4 +178,55 @@ export function isSettledLaunchField(draft: Draft, field: DraftField, review?: R
 /** Count of settled Launch decisions (0..12) shared identically across screens and exports. */
 export function settledLaunchCount(draft: Draft, review?: Review): number {
   return draft.fields.filter((f) => isSettledLaunchField(draft, f, review)).length;
+}
+
+/** Project only shareable scope. Keep the raw evidence, edits, progress and Later rows on the draft.
+ * Never copy the whole brief into a link: private budget, dates and notes are not deliverables. */
+export function projectScope(draft: Draft, review?: Review) {
+  const fields = draft.fields.map(field => ({
+    field, ...splitLaunchField(draft, field, review), settled: isSettledLaunchField(draft, field, review),
+  }));
+  const settledDecisions = fields.filter(f => f.settled).map(f => f.field.key);
+  const openDecisions = fields.filter(f => !f.settled).map(f => f.field.key);
+  const exclusions = new Set(partsOf(fields.find(f => f.field.key === 'exclusions')?.confirmed).map(norm));
+  const launch: DraftChecklistItem[] = [];
+  const excluded: DraftChecklistItem[] = [];
+  const projected = new Map<DecisionKey, DraftChecklistItem[]>();
+  for (const { field, confirmed } of fields) {
+    if (!field.edited && !field.answeredInReview && !field.customWording) continue;
+    const kind = field.key === 'exclusions' ? 'exclusion'
+      : (Object.keys(KEY_OF_KIND) as ChecklistKind[]).find(k => KEY_OF_KIND[k] === field.key);
+    if (!kind) continue;
+    const rows = draft.checklist.filter(c => !c.open && !c.added && c.kind === kind && scopeOf(c) === 'launch');
+    const values = partsOf(confirmed).filter(value => kind !== 'exclusion' || !/^nothing(?: is)? (?:ruled out|excluded)\b/i.test(value));
+    projected.set(field.key, values.map((value, i) => {
+      const row = rows.find(c => norm(exclusionText(c.text)) === norm(value));
+      if (row) return row;
+      // Only persisted when the person interacts with this checklist row.
+      const text = kind === 'exclusion' ? 'Not included: ' + value : value;
+      return { id: 'field-' + field.key + '-' + i, kind, text, original: text, open: false, done: false, edited: false, added: false };
+    }));
+  }
+  const append = (c: DraftChecklistItem) => {
+    if (!c.text.trim()) return;
+    if (c.kind === 'exclusion') {
+      if (exclusionText(c.text)) excluded.push(c);
+    } else if (!SIDE_KINDS.has(c.kind) && !exclusions.has(norm(c.text))) launch.push(c);
+  };
+  const flush = (key: DecisionKey) => {
+    projected.get(key)?.forEach(append);
+    projected.set(key, []);
+  };
+  for (const c of draft.checklist) {
+    if (c.open || scopeOf(c) === 'later' || c.added) continue;
+    const key = keyFor(c.kind);
+    if (key && projected.has(key)) flush(key);
+    else append(c);
+  }
+  for (const key of projected.keys()) flush(key);
+  draft.checklist.filter(c => c.added && !c.open && scopeOf(c) === 'launch').forEach(append);
+  return {
+    launch, exclusions: excluded, fields, later: laterEntries(draft, review), openDecisions, settledDecisions,
+    assumptions: fields.filter(f => f.assumed), readiness: Math.round(settledDecisions.length / 12 * 100),
+  };
 }

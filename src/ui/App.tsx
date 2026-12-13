@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { sampleReply, SAMPLES, recordSentQuestions, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
+import { projectScope, sampleReply, SAMPLES, settledLaunchCount, recordSentQuestions, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
 import {
@@ -472,15 +472,19 @@ function BriefReadyWorkspace({
     () => (state.draft ? state.draft.questions.find((q) => q.included) ?? null : null),
     [state.draft],
   );
-  // The Brief step counts decisions with a value in the brief; the Checklist step counts what can be ticked.
+  // The Brief step counts settled launch decisions; the Checklist step counts shared projection + side items.
   const settledDecisionsCount = useMemo(
-    () => (state.draft ? state.draft.fields.filter((f) => f.value !== null && f.value.trim() !== '').length : 0),
-    [state.draft],
+    () => (state.draft ? settledLaunchCount(state.draft, review ?? undefined) : 0),
+    [state.draft, review],
   );
-  const checklistCount = useMemo(
-    () => (state.draft ? state.draft.checklist.filter((c) => !c.open).length : 0),
-    [state.draft],
-  );
+  const checklistCount = useMemo(() => {
+    if (!state.draft) return 0;
+    const scope = projectScope(state.draft, review ?? undefined);
+    const laterAndSides = state.draft.checklist.filter(
+      (c) => !c.open && c.kind !== 'exclusion' && (c.phase === 'later' || c.kind === 'responsibility' || c.kind === 'constraint'),
+    ).length;
+    return scope.launch.length + scope.exclusions.length + laterAndSides;
+  }, [state.draft, review]);
   const reviewItems = useMemo(
     () => (review ? review.findings.filter((f) => f.kind === 'review' && !f.dismissed && !f.userConfirmed) : []),
     [review],

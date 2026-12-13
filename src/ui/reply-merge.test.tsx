@@ -4,6 +4,7 @@ import { cleanup, render, screen, within, fireEvent } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { analyze, analyzeReply, createDraft, recordSentQuestions, type ReplyAnalysis, type Review } from '../engine';
 import { MOCK_REPLY, MOCK_REQUEST, mockReplyScenario } from '../engine/__fixtures__/reply-mock';
+import * as clipboard from '../utils/clipboard';
 import { App } from './App';
 import { ProofLedger } from './ProofLedger';
 import { ReplyPanel } from './ReplyPanel';
@@ -22,6 +23,7 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     delete window.__briefReadyReplyEngine;
   });
 
@@ -260,6 +262,7 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
         };
       },
     };
+    vi.spyOn(clipboard, 'copyText').mockResolvedValue('copied');
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
       configurable: true,
@@ -277,7 +280,7 @@ describe('Improvement 1 — Client reply merge UI & reducer', () => {
     }
 
     await user.click(screen.getByRole('button', { name: 'Copy message for the client' }));
-    expect(screen.getByText('Client replied? Paste it here')).toBeTruthy();
+    expect(await screen.findByText('Client replied? Paste it here')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Paste client reply' }));
 
     // Empty check reply button starts disabled

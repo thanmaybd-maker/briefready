@@ -87,15 +87,17 @@ export function ExportBar({
     }
   }, [copyFeedback.kind, copyFeedback.manualText]);
 
-  const handleCopy = async (key: ExportKey, label: string, text: string) => {
+  const handleCopy = async (key: ExportKey, label: string, text: string): Promise<boolean> => {
     const res = await copyText(text);
-    if (staleRef.current) return;
+    if (staleRef.current) return false;
     if (res === 'copied') {
       setFlash((prev) => ({ key, seq: (prev?.seq ?? 0) + 1 }));
       onCopyFeedback({ kind: 'copied', targetLabel: label, manualText: '' });
+      return true;
     } else {
       setFlash(null);
       onCopyFeedback({ kind: 'manual', targetLabel: label, manualText: text });
+      return false;
     }
   };
 
@@ -140,8 +142,10 @@ export function ExportBar({
         className="btn btn--quiet btn--with-icons"
         disabled={isStale}
         onClick={() => {
-          onRecordSentQuestions?.();
-          handleCopy('questions', 'Client questions copied', questionsMessage(draft, review));
+          const sourceDraft = draft;
+          void handleCopy('questions', 'Client questions copied', questionsMessage(sourceDraft, review)).then((ok) => {
+            if (ok && !staleRef.current) onRecordSentQuestions?.();
+          });
         }}
       >
         <SwapLabel idle="Copy questions" done="✓ Copied" active={flashKey === 'questions'} iconKind="client" />

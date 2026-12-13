@@ -4,10 +4,11 @@
  */
 import { MAX_QUESTIONS } from './build';
 import { presetReplies } from './options';
+import { launchFieldValue, projectScope, scopeOf } from './phase';
 import type { ClientQuestion, Draft, DraftChecklistItem, DraftField, DraftQuestion, Review, ScopeGroup } from './types';
 
 export const NON_COMMITTING_ANSWER_RE =
-  /^(?:not\s+sure(?:\s*,?\s*please\s+recommend)?|i\s+have\s+a\s+fixed\s+budget(?:\s+and\s+will\s+share\s+it)?|tbd|tbc|to\s+be\s+confirmed(?:\s+with\s+the\s+client)?|please\s+quote(?:\s+first)?|advice\s+needed|ask\s+the\s+client)\s*[.!]?$/i;
+  /^(?:not\s+sure(?:\s*,?\s*please\s+recommend)?|i\s+have\s+a\s+fixed\s+budget(?:\s+and\s+will\s+share\s+it)?|tbd|tbc|to\s+be\s+confirmed(?:\s+with\s+the\s+client)?|please\s+quote(?:\s+first)?|advice\s+needed|ask\s+the\s+client|maybe\s+later|you\s+recommend|(?:i\s+)?need\s+to\s+ask\s+my\s+partner|abhi\s+decide\s+nahin?\s+kiya|budget\s+pata\s+nahin?)\s*[.!?]?$/i;
 
 const toDraftQuestion = (q: ClientQuestion): DraftQuestion => ({
   id: q.id, decision: q.decision, tier: q.tier, text: q.text, original: q.text, included: true, edited: false, added: false,
@@ -40,7 +41,7 @@ export function topUpQuestions(d: Draft): Draft {
     if (included() >= MAX_QUESTIONS) break;
     if (questions.some((q) => q.id === r.id)) continue;
     const field = d.fields.find((f) => f.key === r.decision);
-    if (field?.value?.trim()) continue;
+    if (field && launchFieldValue(d, field)) continue;
     if (questions.some((q) => q.included && q.decision === r.decision)) continue;
     questions.push(r);
   }
@@ -54,21 +55,31 @@ export function topUpQuestions(d: Draft): Draft {
 export function editField(d: Draft, key: DraftField['key'], value: string): Draft {
   const before = d.fields.find((f) => f.key === key);
   const v = value.trim() ? value : null;
-  const wasEmpty = !before?.value?.trim();
-  const settleOpen = Boolean(before && before.original === null && wasEmpty && v !== null);
-  const reopen = !v && before?.answeredInReview ? before.answeredQuestionId : undefined;
-  const reopenManual = Boolean(!v && !reopen && before && before.original === null && !wasEmpty);
+  const wasEmpty = !before?.value?.trim() || NON_COMMITTING_ANSWER_RE.test(before.value.trim());
+  const open = !v || NON_COMMITTING_ANSWER_RE.test(v.trim());
+  const settleOpen = Boolean(before && before.original === null && wasEmpty && !open);
+  const reopen = open && before?.answeredInReview ? before.answeredQuestionId : undefined;
+  const reopenManual = Boolean(open && !reopen && before && before.original === null && !wasEmpty);
   const updated: Draft = {
     ...d,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const next: DraftField = { ...f, value: v, edited: v !== f.original };
       if (f.answeredInReview && v !== f.value) {
-        delete next.answeredInReview;
-        delete next.decidedByAi;
-        delete next.decidedBy;
-        delete next.answeredQuestionId;
-        delete next.reviewAnswer;
+        // Editing one part is not consent to the AI assumptions still present in another part.
+        const parts = v?.split(/;\s*/).map(p => p.trim()).filter(Boolean) ?? [];
+        const assumed = f.decidedByAi ? f.reviewAnswer?.split(/;\s*/).filter(p => parts.includes(p)) : undefined;
+        if (assumed?.length) {
+          next.reviewAnswer = assumed.join('; ');
+          next.manualAnswer = parts.filter(p => !assumed.includes(p) && !f.original?.split(/;\s*/).includes(p)).join('; ') || undefined;
+        } else {
+          delete next.answeredInReview;
+          delete next.decidedByAi;
+          delete next.decidedBy;
+          delete next.answeredQuestionId;
+          delete next.reviewAnswer;
+          delete next.manualAnswer;
+        }
       }
       if (f.customWording && (!v || !v.toLowerCase().includes(f.customWording.toLowerCase()))) {
         delete next.customWording;
@@ -100,7 +111,8 @@ export function resetField(d: Draft, key: DraftField['key']): Draft {
   const reopenManual = Boolean(!reopenQid && before && before.original === null && before.value?.trim());
   return {
     ...d,
-    fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, customWording: undefined } : f)),
+    fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, manualAnswer: undefined, customWording: undefined } : f)),
+    checklist: d.checklist.filter(c => !c.id.startsWith('field-' + key + '-')),
     ...(reopenQid
       ? { questions: d.questions.map((q) => (q.id === reopenQid ? { ...q, included: true } : q)) }
       : reopenManual
@@ -174,7 +186,9 @@ export function addCloudItem(d: Draft, key: DraftField['key'], item: string, sou
       // Already there, in the client's words or an earlier answer: nothing to add, and no AI tag on them.
       if (base && base.toLowerCase().includes(v.toLowerCase())) return f;
       const value = !base ? v : `${base}; ${v}`;
-      const prevAnswer = f.answeredInReview && f.reviewAnswer?.trim() ? f.reviewAnswer.trim() : '';
+      const prevAnswer = f.decidedByAi ? f.reviewAnswer?.trim() : '';
+      const manualAnswer = f.decidedByAi ? f.manualAnswer
+        : f.reviewAnswer ?? (f.edited && !f.customWording ? base : undefined);
       const reviewAnswer = !prevAnswer
         ? v
         : prevAnswer.toLowerCase().includes(v.toLowerCase())
@@ -187,6 +201,7 @@ export function addCloudItem(d: Draft, key: DraftField['key'], item: string, sou
         answeredInReview: true,
         decidedByAi: true,
         decidedBy: tag,
+        ...(manualAnswer ? { manualAnswer } : {}),
         reviewAnswer,
       };
     }),
@@ -235,16 +250,35 @@ export function undoDecision(d: Draft, key: DraftField['key'], questionId?: stri
   }
   const field = d.fields.find((f) => f.key === key);
   const qid = field?.answeredQuestionId;
+  if (field?.decidedByAi && (field.manualAnswer || field.customWording)) {
+    const ai = new Set(field.reviewAnswer?.split(/;\s*/));
+    const value = field.value?.split(/;\s*/).filter(p => !ai.has(p)).join('; ') || null;
+    return {
+      ...d,
+      fields: d.fields.map(f => f.key !== key ? f : {
+        ...f, value, edited: value !== f.original, decidedByAi: false, decidedBy: undefined,
+        answeredInReview: Boolean(f.manualAnswer && qid), reviewAnswer: qid ? f.manualAnswer : undefined, manualAnswer: undefined,
+      }),
+    };
+  }
   const reset = resetField(d, key);
   return qid ? { ...reset, questions: reset.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : reset;
 }
 
+// A row created by a manual field edit has no source quote. Give it durable progress and phase only on interaction.
+function checklistWithRow(d: Draft, id: string): DraftChecklistItem[] {
+  if (!id.startsWith('field-') || d.checklist.some(c => c.id === id)) return d.checklist;
+  const scope = projectScope(d);
+  const row = [...scope.launch, ...scope.exclusions].find(c => c.id === id);
+  return row ? [...d.checklist, row] : d.checklist;
+}
+
 export function editChecklistItem(d: Draft, id: string, text: string): Draft {
-  return { ...d, checklist: d.checklist.map((c) => (c.id === id ? { ...c, text, edited: c.added ? false : text !== c.original } : c)) };
+  return { ...d, checklist: checklistWithRow(d, id).map((c) => (c.id === id ? { ...c, text, edited: c.added ? false : text !== c.original } : c)) };
 }
 
 export function toggleChecklistItem(d: Draft, id: string): Draft {
-  return { ...d, checklist: d.checklist.map((c) => (c.id === id ? { ...c, done: !c.done } : c)) };
+  return { ...d, checklist: checklistWithRow(d, id).map((c) => (c.id === id ? { ...c, done: !c.done } : c)) };
 }
 
 let added = 0;
@@ -264,6 +298,21 @@ export function addChecklistItem(d: Draft, text: string): Draft {
 }
 
 export function removeChecklistItem(d: Draft, id: string): Draft {
+  const m = /^field-([a-z]+)-(\d+)$/.exec(id);
+  if (m && !d.checklist.some((c) => c.id === id)) {
+    const scope = projectScope(d);
+    const target = [...scope.launch, ...scope.exclusions].find((c) => c.id === id);
+    const key = m[1] as DraftField['key'];
+    const field = d.fields.find((f) => f.key === key);
+    if (target && field?.value) {
+      const targetNorm = target.text.replace(/^Not included:\s*/i, '').trim().toLowerCase();
+      const kept = field.value
+        .split(/;\s*/)
+        .map((p) => p.trim())
+        .filter((p) => p && p.toLowerCase() !== targetNorm);
+      return editField(d, key, kept.join('; '));
+    }
+  }
   return { ...d, checklist: d.checklist.filter((c) => c.id !== id) };
 }
 
@@ -338,7 +387,7 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     const flags = old.answeredInReview || old.decidedByAi
       ? { answeredInReview: Boolean(old.answeredInReview), decidedByAi: old.decidedByAi ?? false, ...(old.decidedBy ? { decidedBy: old.decidedBy } : {}), answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
       : {};
-    return { ...f, value: old.value, edited: old.value !== f.original, ...flags, ...(old.customWording ? { customWording: old.customWording } : {}) };
+    return { ...f, value: old.value, edited: old.value !== f.original, ...flags, ...(old.manualAnswer ? { manualAnswer: old.manualAnswer } : {}), ...(old.customWording ? { customWording: old.customWording } : {}) };
   });
   // Ids carry character offsets, so after the request is edited a different item can reuse an id.
   // An edit follows the engine wording it was made on: same id and same original text, or, failing
@@ -353,7 +402,7 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     const moved = old.movedByPerson ? { phase: old.phase ?? 'launch', movedByPerson: true } : {};
     return { ...c, done: old.done, text: old.edited ? old.text : c.text, edited: old.edited && old.text !== c.original, ...moved };
   });
-  for (const old of prev.checklist) if (old.added) checklist.push(old);
+  for (const old of prev.checklist) if (old.added || old.id.startsWith('field-')) checklist.push(old);
   const nextIds = new Set(next.questions.map((q) => q.id));
   const kept: DraftQuestion[] = [];
   for (const old of prev.questions) {
@@ -361,7 +410,7 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     // A point moved up from the reserve keeps its place while the engine still has it waiting.
     const fresh = next.questions.find((q) => q.id === old.id) ?? next.reserve?.find((q) => q.id === old.id);
     if (!fresh) continue; // the decision is now settled, so its question goes
-    kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original, ...(old.customOptions?.length ? { customOptions: old.customOptions } : {}) });
+    kept.push({ ...fresh, included: old.included, text: old.edited ? old.text : fresh.text, edited: old.edited && old.text !== fresh.original, ...(old.customOptions?.length ? { customOptions: old.customOptions } : {}), ...(old.hiddenByPromotion ? { hiddenByPromotion: true } : {}) });
   }
   for (const q of next.questions) if (!prev.questions.some((o) => o.id === q.id) && nextIds.has(q.id)) kept.push(q);
   // The message survives a recheck even when a resolved question leaves the active list.
@@ -375,7 +424,8 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
       }
     : {};
   const questionAnswers = prev.questionAnswers && Object.keys(prev.questionAnswers).length ? { questionAnswers: prev.questionAnswers } : {};
-  return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent, ...questionAnswers });
+  const confirmedScope = prev.confirmedScope ? { confirmedScope: prev.confirmedScope } : {};
+  return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent, ...questionAnswers, ...confirmedScope });
 }
 
 /** Short version reference shared by the link and its saved answer key. Exclude local progress ticks. */
@@ -401,7 +451,7 @@ function scopeReference(d: Draft, sent: DraftQuestion[], options: Record<string,
  * reply ("2. 40k") can be matched to the question it answers. Call it whenever the message is copied.
  * Keeps prior distinct sends in `previousSends` so unmarked replies across versions stay disambiguable.
  */
-export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => string[]): Draft {
+export function buildSentSnapshot(d: Draft, optionsOf?: (q: DraftQuestion) => string[]): import('./types').SentSnapshot {
   const sent = d.questions.filter((q) => q.included && q.text.trim());
   const ids = sent.map((q) => q.id);
   const sentOptions: Record<string, string[]> = {};
@@ -411,7 +461,15 @@ export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => 
   }
   const sentQuestions = sent.map(({ id, text }) => ({ id, text, answered: false }));
   const nextScopeId = scopeReference(d, sent, sentOptions);
-  let previousSends = d.previousSends ? [...d.previousSends] : [];
+  return { sentQuestionIds: ids, sentScopeId: nextScopeId, sentOptions, sentQuestions };
+}
+
+/** A copy can resolve after an edit. Remember the captured layout without undoing newer draft work. */
+export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => string[], source: Draft = d): Draft {
+  const snapshot = buildSentSnapshot(source, optionsOf);
+  const nextScopeId = snapshot.sentScopeId;
+  if (d.sentScopeId === nextScopeId && d.sentQuestions && d.sentOptions) return d;
+  let previousSends = (d.previousSends ?? []).filter(s => s.sentScopeId !== nextScopeId);
   if (d.sentScopeId && d.sentScopeId !== nextScopeId && d.sentQuestionIds && d.sentOptions) {
     const prevRows = sentQuestionRows(d);
     if (!previousSends.some((p) => p.sentScopeId === d.sentScopeId)) {
@@ -423,19 +481,33 @@ export function recordSentQuestions(d: Draft, optionsOf?: (q: DraftQuestion) => 
   }
   return {
     ...d,
-    sentQuestionIds: ids,
-    sentScopeId: nextScopeId,
-    sentOptions,
-    sentQuestions,
-    ...(previousSends.length ? { previousSends } : {}),
+    ...snapshot,
+    ...(previousSends.length ? { previousSends } : { previousSends: undefined }),
   };
 }
 
 /** Round 3: moves a checklist item between the launch scope and Later (phase 2). Re-checks keep the move. */
 export function moveChecklistItem(d: Draft, id: string, to: ScopeGroup): Draft {
-  if (!d.checklist.some((c) => c.id === id)) return d;
-  return {
+  const checklist = checklistWithRow(d, id);
+  const item = checklist.find(c => c.id === id);
+  if (!item || scopeOf(item) === to) return d;
+  const next: Draft = {
     ...d,
-    checklist: d.checklist.map((c) => (c.id === id ? { ...c, phase: to, movedByPerson: true } : c)),
+    checklist: checklist.map((c) => (c.id === id ? { ...c, phase: to, movedByPerson: true } : c)),
+  };
+  // A promoted item can answer a missing field. Do not silence a conflict or an authored question.
+  const key = item.kind === 'page' ? 'pages' : item.kind === 'feature' ? 'features'
+    : item.kind === 'integration' ? 'integrations' : item.kind === 'deliverable' ? 'deliverable' : undefined;
+  const field = next.fields.find(f => f.key === key);
+  if (!field || field.value || !item.text.trim()) return next;
+  const hasLaunch = Boolean(launchFieldValue(next, field));
+  return {
+    ...next,
+    questions: next.questions.map(q => {
+      if (q.id !== 'q-' + key || q.edited || q.added) return q;
+      if (hasLaunch && q.included) return { ...q, included: false, hiddenByPromotion: true };
+      if (!hasLaunch && q.hiddenByPromotion) return { ...q, included: true, hiddenByPromotion: false };
+      return q;
+    }),
   };
 }

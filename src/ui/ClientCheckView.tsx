@@ -201,7 +201,7 @@ function ClientCheckForm({
         </ol>
       ) : (
         <div className="client-check__zero">
-          <p className="client-check__empty">All client questions are already answered.</p>
+          <p className="client-check__empty">No questions were included with this scope.</p>
           <button
             type="button"
             className={`client-check__opt${scopeConfirmed ? ' is-selected' : ''}`}

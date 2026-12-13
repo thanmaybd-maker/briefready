@@ -40,7 +40,16 @@ export function ReplyPanel({ draft, conversation = null, exampleReply = null, on
     ...(draft?.previousSends ?? []).map((p) => ({ sentScopeId: p.sentScopeId, count: p.sentQuestions.length })),
   ].filter((item, idx, arr) => arr.findIndex((x) => x.sentScopeId === item.sentScopeId) === idx);
   const hasExplicitScope = /\[Scope\s+#[0-9A-F]{4}\]/i.test(trimmed);
-  const hasUnmarkedNumbering = /(?:^|\s)\d+\s*[A-H]\b|^\s*\d+[.):]\s/im.test(trimmed);
+  const hasStandaloneLetters = trimmed.length > 0 && (() => {
+    const stripped = trimmed
+      .replace(/\b(?:and|then|also|ok(?:ay)?|sure|yes|thanks?|thank\s+you|thx|ty|regards|cheers|done|here|you|go|answers?|options?|picks?|choices?|my|are|is|for|the|questions?|pls|please|hi|hello|hey|sir|madam|bhaiya|ji)\b/gi, ' ')
+      .replace(/[\s,;/&|.!?:()[\]\-–—+*]/g, ' ');
+    const tokens = stripped.trim().split(/\s+/).filter(Boolean);
+    return tokens.length >= 2 && tokens.every((t) => /^[A-H]$/i.test(t));
+  })();
+  const hasUnmarkedNumbering =
+    /(?:^|\s)(?:(?:q(?:uestion)?|no\.?|#)\s*)?\d+\s*[-–—.:)]?\s*[A-H]\b|^\s*(?:(?:q(?:uestion)?|no\.?|#)\s*)?\d+\s*[.):]/im.test(trimmed) ||
+    hasStandaloneLetters;
   const isDuplicateReply = Boolean(conversation?.replies.some((r) => sameReplyText(r.text, trimmed)));
   const needsScopeChoice = Boolean(
     !isDuplicateReply &&

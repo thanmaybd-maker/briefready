@@ -1,11 +1,7 @@
 import { escapeMd, exportQuestions } from '../engine/export';
 import {
-  laterEntries,
   NON_COMMITTING_ANSWER_RE,
-  scopeOf,
-  settledLaunchCount,
-  SIDE_KINDS,
-  splitLaunchField,
+  projectScope,
   TO_BE_CONFIRMED,
   type DecisionKey,
   type Draft,
@@ -32,14 +28,15 @@ function safeFence(text: string): string {
  */
 export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   const lines: string[] = [];
-  const confirmedCount = settledLaunchCount(draft, review);
+  const scope = projectScope(draft, review);
+  const confirmedCount = scope.settledDecisions.length;
   lines.push(`# SPEC — ${cleanMd(draft.title || 'Project brief')}`);
   lines.push(
     `> Prepared with BriefReady · ${confirmedCount} of 12 scoping decisions confirmed · Build only Confirmed Launch scope and ask before assuming any "To be confirmed" item.`,
   );
   lines.push('');
 
-  const later = laterEntries(draft, review);
+  const later = scope.later;
   const laterByKey = new Map<DecisionKey, string[]>();
   for (const entry of later) {
     const existing = laterByKey.get(entry.key) ?? [];
@@ -47,8 +44,8 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
     laterByKey.set(entry.key, existing);
   }
 
-  const splits = draft.fields.map((f) => ({ field: f, ...splitLaunchField(draft, f, review) }));
-  const confirmedFields = splits.filter((s) => s.confirmed.length > 0);
+  const splits = scope.fields;
+  const confirmedFields = splits.filter((s) => s.settled);
   const assumedFields = splits.filter((s) => s.assumed.length > 0);
   const extraPersonal = Object.values(draft.questionAnswers ?? {}).filter(
     (qa) => qa.by !== 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
@@ -87,8 +84,8 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
     lines.push('');
   }
 
-  const launchItems = draft.checklist.filter((c) => !c.open && !SIDE_KINDS.has(c.kind) && scopeOf(c) === 'launch' && c.text.trim());
-  const excludedItems = draft.checklist.filter((c) => c.kind === 'exclusion' && c.text.trim());
+  const launchItems = scope.launch;
+  const excludedItems = scope.exclusions;
 
   lines.push('## Launch Deliverables Checklist');
   if (launchItems.length === 0) {
@@ -118,7 +115,7 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   }
   lines.push('');
 
-  const openFields = splits.filter((s) => s.confirmed.length === 0).map((s) => s.field);
+  const openFields = splits.filter((s) => !s.settled).map((s) => s.field);
   lines.push('## Still Open (Ask Before Implementing)');
   if (openFields.length === 0) {
     lines.push('- All 12 scoping fields have an answer.');
@@ -130,7 +127,7 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   if (sent.length) lines.push('', '## Last Client Questions', '', ...sent);
   lines.push('');
   lines.push('## Original Client Request (Reference Only)');
-  lines.push(safeFence(review.request.replace(/[<>]/g, (c) => `\\${c}`)));
+  lines.push(safeFence(review.request.replace(/\r\n?/g, '\n').replace(/[<>]/g, (c) => `\\${c}`)));
 
   return `${lines.join('\n').trim()}\n`;
 }

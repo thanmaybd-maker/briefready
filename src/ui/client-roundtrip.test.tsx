@@ -40,7 +40,7 @@ describe('Client answer round trip', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('uses the saved question order after reload, and blocks an old answer once a revised version goes out', () => {
+  it('uses the saved question order after reload, routes known earlier versions by Scope ID, and blocks unknown Scope IDs', () => {
     const received = decodeClientShareHash(encodeClientShareHash(payload))!;
     const reply = buildClientReplyText(received, { [first.id]: first.options[0]! });
     const edited: Draft = JSON.parse(JSON.stringify(moveQuestion(draft, first.id, 1)));
@@ -48,14 +48,21 @@ describe('Client answer round trip', () => {
     expect(correct.changes[0]?.answersQuestionId).toBe(first.id);
     expect(correct.unmatched).toEqual([]);
     const current = sent(edited);
-    const stale = analyzeReply(conversation, review, current, reply);
-    expect(stale.changes).toEqual([]);
-    expect(stale.scopeMismatch).toBe(true);
-    expect(stale.text).toBe(reply);
-    expect(applyReply(conversation, review, current, stale, []).draft).toBe(current);
+    const knownEarlier = analyzeReply(conversation, review, current, reply);
+    expect(knownEarlier.scopeMismatch).toBeFalsy();
+    expect(knownEarlier.changes[0]?.answersQuestionId).toBe(first.id);
+
+    const unknownReply = reply.replace(payload.scopeId, '#EEEE');
+    const unknown = analyzeReply(conversation, review, current, unknownReply);
+    expect(unknown.changes).toEqual([]);
+    expect(unknown.scopeMismatch).toBe(true);
+    expect(unknown.text).toBe(unknownReply);
+    expect(applyReply(conversation, review, current, unknown, []).draft).toBe(current);
     expect(analyzeReply(conversation, review, current, '1A').changes[0]?.answersQuestionId)
       .toBe(current.sentQuestionIds![0]);
-    render(<ReplyReview analysis={stale} requestText={request} draft={current} appliedReplies={[]}
+    expect(analyzeReply(conversation, review, current, '1A', { scopeId: payload.scopeId }).changes[0]?.answersQuestionId)
+      .toBe(first.id);
+    render(<ReplyReview analysis={unknown} requestText={request} draft={current} appliedReplies={[]}
       onApply={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.getByRole('alert').textContent).toMatch(/scope/i);
   });

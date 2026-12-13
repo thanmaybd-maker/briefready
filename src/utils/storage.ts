@@ -180,6 +180,12 @@ function isValidDraft(val: unknown): val is Draft {
     ))) &&
     (val.sentOptions === undefined || (isSafeRecord(val.sentOptions) && Object.values(val.sentOptions).every(isStringArray))) &&
     (val.previousSends === undefined || (Array.isArray(val.previousSends) && val.previousSends.every(isValidSentSnapshot))) &&
+    (val.confirmedScope === undefined ||
+      (isRecord(val.confirmedScope) &&
+        typeof val.confirmedScope.scopeId === 'string' &&
+        /^#[0-9A-F]{4}$/.test(val.confirmedScope.scopeId) &&
+        typeof val.confirmedScope.replyIndex === 'number' &&
+        Number.isFinite(val.confirmedScope.replyIndex))) &&
     (val.questionAnswers === undefined ||
       (isSafeRecord(val.questionAnswers) &&
         Object.values(val.questionAnswers).every(
@@ -187,8 +193,14 @@ function isValidDraft(val: unknown): val is Draft {
             isRecord(qa) &&
             typeof qa.text === 'string' &&
             typeof qa.answer === 'string' &&
-            isDecisionKey(qa.key) &&
-            (qa.by === 'person' || qa.by === 'ai'),
+            ((qa.key === null &&
+              qa.by === 'client' &&
+              isRecord(qa.quote) &&
+              typeof qa.quote.start === 'number' &&
+              typeof qa.quote.end === 'number' &&
+              typeof qa.quote.text === 'string' &&
+              (qa.scopeId === undefined || (typeof qa.scopeId === 'string' && /^#[0-9A-F]{4}$/.test(qa.scopeId)))) ||
+              (isDecisionKey(qa.key) && (qa.by === 'person' || qa.by === 'ai'))),
         )))
   );
 }

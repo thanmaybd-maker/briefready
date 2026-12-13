@@ -242,11 +242,14 @@ describe('edited fields', () => {
   it('marks a change on an edited field as touching it', () => {
     expect(edited().change.touchesEditedField).toBe(true);
   });
-  it('keeps the person\'s wording by default (keep-mine)', () => {
+  it('keeps the person\'s wording by default (keep-mine) without replacing review findings', () => {
     const e = edited();
     const out = applyReply(e.conv, e.review, e.draft, e.a, [e.change.id]);
-    expect(out.draft.fields.find((f) => f.key === 'budget')!.value).toBe('MY OWN WORDING 123');
-    expect(label(out.review, 'budget')).toBe('confirmed');
+    const f = out.draft.fields.find((x) => x.key === 'budget')!;
+    expect(f.value).toBe('MY OWN WORDING 123');
+    expect(f.edited).toBe(true);
+    expect(out.conversation.replies).toHaveLength(1);
+    expect(out.review.findings).toEqual(e.review.findings);
   });
   it('takes the client\'s value on use-client and clears the edited flag', () => {
     const e = edited();

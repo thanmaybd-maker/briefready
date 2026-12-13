@@ -54,7 +54,7 @@ describe('AskPage brief readiness (B1)', () => {
     expect(Number(match![1])).toBeLessThan(100);
   });
 
-  it('shows 100% brief readiness only when zero open questions remain', () => {
+  it('drops excluded questions without inflating brief readiness to 100%, and reaches 100% only when all 12 launch decisions are settled', () => {
     const review = analyze(BAKERY_REQUEST);
     const draft = createDraft(review);
     const allExcluded = {
@@ -62,11 +62,26 @@ describe('AskPage brief readiness (B1)', () => {
       questions: draft.questions.map((q) => ({ ...q, included: false })),
     };
 
-    render(<AskPage draft={allExcluded} review={review} dispatch={vi.fn()} />);
+    const { rerender } = render(<AskPage draft={allExcluded} review={review} dispatch={vi.fn()} />);
 
     expect(screen.getByRole('heading', { name: 'Ready to send' })).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'Brief readiness 100 percent' })).toBeTruthy();
+    const ring = screen.getByRole('img', { name: /Brief readiness \d+ percent/i });
+    const match = /Brief readiness (\d+) percent/i.exec(ring.getAttribute('aria-label') ?? '');
+    expect(match).toBeTruthy();
+    expect(Number(match![1])).toBeLessThan(100);
     expect(screen.queryByRole('button', { name: /Review \d+ remaining questions?/i })).toBeNull();
+
+    const allSettled = {
+      ...allExcluded,
+      fields: allExcluded.fields.map((f) => ({
+        ...f,
+        value: f.value?.trim() ? f.value : `Settled ${f.title}`,
+        answeredInReview: true,
+        decidedByAi: false,
+      })),
+    };
+    rerender(<AskPage draft={allSettled} review={review} dispatch={vi.fn()} />);
+    expect(screen.getByRole('img', { name: 'Brief readiness 100 percent' })).toBeTruthy();
   });
 
   it('offers a button back to remaining question cards after a reply merge when open questions remain (B2)', async () => {
