@@ -133,7 +133,6 @@ export interface AppState {
   answeredQuestions: StoredAnsweredQuestion[];
   deviceCheckOpen: boolean;
   cloudAllowed: boolean;
-  cloudPref?: boolean;
 }
 
 export type AppAction =
@@ -169,7 +168,7 @@ export type AppAction =
   | { type: 'ADD_QUESTION_OPTION'; id: string; option: string }
   | { type: 'REMOVE_QUESTION'; id: string }
   | { type: 'MOVE_QUESTION'; id: string; delta: -1 | 1 }
-  | { type: 'RECORD_SENT_QUESTIONS' }
+  | { type: 'RECORD_SENT_QUESTIONS'; sourceDraft?: Draft; projectId?: string }
   | { type: 'OPEN_REPLY_PANEL' }
   | { type: 'CLOSE_REPLY_PANEL' }
   | { type: 'SET_REPLY_ANALYSIS'; analysis: ReplyAnalysis | null }
@@ -361,8 +360,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'SET_CLOUD_CONSENT':
       return {
         ...state,
-        cloudAllowed: action.enabled,
-        cloudPref: action.enabled,
+        cloudAllowed: Boolean(state.reviewed) && !isResultStale(state) && action.enabled,
       };
 
     case 'SET_COMPOSER':
@@ -370,6 +368,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         composerText: action.text,
         cloudAllowed: false,
+        copyFeedback: IDLE_COPY,
+        ...(state.reviewed && action.text !== state.reviewed.text ? {
+          view: 'editor' as const, guide: null, replyPanelOpen: false, pendingReplyAnalysis: null,
+        } : {}),
         blankError: action.text.trim() ? null : state.blankError,
         tooLongError: action.text.length <= MAX_REQUEST_CHARS ? null : state.tooLongError,
         confirmingClear: false,
@@ -403,7 +405,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           composerText: action.text,
           reviewed: { text: action.text, findingChanges: [] },
           draft,
-          cloudAllowed: state.cloudPref ?? true,
+          cloudAllowed: false,
           selectedFindingId: null,
           returnToFindingId: null,
           blankError: null,
@@ -463,7 +465,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           projectId: keepEdits ? state.projectId : nextProjectId(),
           reviewed: { text: state.composerText, findingChanges: [] },
           draft: keepEdits && state.draft ? rebaseDraft(state.draft, review) : draft,
-          cloudAllowed: state.cloudPref ?? true,
+          cloudAllowed: false,
           selectedFindingId: null,
           returnToFindingId: null,
           blankError: null,
@@ -590,6 +592,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         const { draft } = runFreshReview(sliced);
         return {
           ...state,
+          projectId: nextProjectId(),
+          cloudAllowed: false,
           composerText: sliced,
           reviewed: { text: sliced, findingChanges: [] },
           draft,
@@ -764,7 +768,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       if (isResultStale(state)) return state;
       const d = state.draft;
       // The exact lettered replies the message showed, so "1A, 2C" is read against what the client saw.
-      return d ? { ...state, draft: recordSentQuestions(d, (q) => clientOptions(q, d)) } : state;
+      if (!d || (action.projectId !== undefined && action.projectId !== state.projectId)) return state;
+      const source = action.sourceDraft ?? d;
+      return { ...state, draft: recordSentQuestions(d, (q) => clientOptions(q, source), source) };
     }
 
     case 'OPEN_REPLY_PANEL': {

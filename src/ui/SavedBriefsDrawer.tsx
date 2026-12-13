@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { parseBackupJson, serializeBackup, type SavedBriefEntry } from './savedBriefs';
-
-const MAX_BACKUP_BYTES = 2_000_000;
+import { MAX_BACKUP_BYTES, MAX_SAVED_BRIEFS, parseBackupJson, serializeBackup, utf8ByteLength, type SavedBriefEntry } from './savedBriefs';
 
 async function readFileAsText(file: File): Promise<string> {
   if (typeof file.text === 'function') return file.text();
@@ -20,7 +18,7 @@ interface SavedBriefsDrawerProps {
   onSaveCurrent: () => boolean | void;
   onLoadEntry: (entry: SavedBriefEntry) => void;
   onDeleteEntry: (id: string) => boolean | void;
-  onImportEntries: (entries: SavedBriefEntry[]) => boolean | { ok: boolean; addedCount?: number; updatedCount?: number } | void;
+  onImportEntries: (entries: SavedBriefEntry[]) => boolean | { ok: boolean; addedCount?: number; updatedCount?: number; skippedCount?: number } | void;
   onClose: () => void;
 }
 
@@ -106,6 +104,11 @@ export function SavedBriefsDrawer({
   const handleExport = () => {
     setErrorMessage(null);
     const content = serializeBackup(entries);
+    if (utf8ByteLength(content) > MAX_BACKUP_BYTES) {
+      setStatusMessage(null);
+      setErrorMessage('Backup exceeds the 16 MB export limit.');
+      return;
+    }
     if (downloadBackupJson('briefready-saved-briefs.json', content)) {
       setStatusMessage(`Exported ${entries.length} brief${entries.length === 1 ? '' : 's'} as JSON.`);
     } else {
@@ -121,7 +124,7 @@ export function SavedBriefsDrawer({
     setStatusMessage(null);
     setErrorMessage(null);
     if (file.size > MAX_BACKUP_BYTES) {
-      setErrorMessage('Backup file is larger than 2 MB.');
+      setErrorMessage('Backup file is larger than 16 MB.');
       return;
     }
     let raw: string;
@@ -144,12 +147,27 @@ export function SavedBriefsDrawer({
       setErrorMessage('Could not import the backup. Browser storage may be full or blocked.');
       return;
     }
-    const count = typeof importedResult === 'object' && importedResult?.addedCount !== undefined
-      ? importedResult.addedCount + (importedResult.updatedCount ?? 0)
+    const added = typeof importedResult === 'object' && importedResult?.addedCount !== undefined
+      ? importedResult.addedCount
       : result.entries.length;
-    setStatusMessage(count === 0
-      ? 'No new or newer briefs were added.'
-      : `Imported ${count} brief${count === 1 ? '' : 's'}.`);
+    const updated = typeof importedResult === 'object' && importedResult?.updatedCount !== undefined
+      ? importedResult.updatedCount
+      : 0;
+    const skipped = (typeof importedResult === 'object' && importedResult?.skippedCount !== undefined
+      ? importedResult.skippedCount
+      : 0);
+    const invalid = result.invalidCount;
+    const applied = added + updated;
+    const notes: string[] = [];
+    if (skipped > 0) notes.push(`${skipped} skipped`);
+    if (invalid > 0) notes.push(`${invalid} invalid ignored`);
+    if (entries.length + added > MAX_SAVED_BRIEFS) {
+      notes.push(`capped at ${MAX_SAVED_BRIEFS} most recent`);
+    }
+    const suffix = notes.length > 0 ? ` (${notes.join(', ')})` : '';
+    setStatusMessage(applied === 0
+      ? `No new or newer briefs were added${suffix}.`
+      : `Imported ${applied} brief${applied === 1 ? '' : 's'}${suffix}.`);
   };
 
   return (

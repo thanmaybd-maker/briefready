@@ -142,8 +142,10 @@ test.describe('Sunday Audit Baseline — Responsive FTUX, Resilience & Keyboard 
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
     const consentCheckbox = page.getByLabel('Allow cloud AI checks for this brief');
-    await expect(consentCheckbox).toBeChecked();
-    await page.waitForTimeout(50);
+    await expect(consentCheckbox).not.toBeChecked();
+    expect(postCount).toBe(0);
+    await consentCheckbox.check();
+    await expect.poll(() => postCount).toBe(1);
 
     // Switch request before the first delayed cloud response resolves.
     await page.getByRole('button', { name: 'Edit request', exact: true }).click();
@@ -152,10 +154,11 @@ test.describe('Sunday Audit Baseline — Responsive FTUX, Resilience & Keyboard 
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
     // Verify per-brief consent toggle can also be disabled and stale response never appears.
-    await consentCheckbox.uncheck();
+    // A new client starts private, even after opting in on the previous brief.
     await expect(consentCheckbox).not.toBeChecked();
     releaseFirst();
-    await page.waitForTimeout(150);
+    await expect(page.getByText(/physiotherapy clinic/i).first()).toBeVisible();
+    expect(postCount).toBe(1);
     await expect(page.locator('.brief-page')).not.toContainText('Stale Bakery Gallery Item');
   });
 

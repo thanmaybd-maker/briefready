@@ -70,7 +70,7 @@ describe('"Let AI decide" with Gemini on', () => {
     const draft = createDraft(review);
     const q = draft.questions.find((x) => x.decision === 'budget')!;
     const dispatch = vi.fn();
-    render(<GuidedReview view="review" review={review} draft={draft} guide={null} reviewSeq={1} dispatch={dispatch} localAi={DONE} settled onEditRequest={() => undefined} />);
+    render(<GuidedReview cloudAllowed view="review" review={review} draft={draft} guide={null} reviewSeq={1} dispatch={dispatch} localAi={DONE} settled onEditRequest={() => undefined} />);
     await new Promise((r) => setTimeout(r, 0)); // cloudAvailable resolves
     const item = screen.getByText(q.text).closest('li')!;
     await userEvent.click(within(item).getByRole('button', { name: /Let AI decide/ }));
@@ -95,6 +95,7 @@ describe('cloud Add provenance', () => {
       const review = deriveReview(state.reviewed, state.aiEnhanced)!;
       return (
         <GuidedReview
+          cloudAllowed
           view="review"
           review={review}
           draft={state.draft!}

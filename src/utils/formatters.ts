@@ -96,8 +96,9 @@ export function hasManualChanges(
   if (findingChanges.length > 0) return true;
   if (!draft) return false;
   return (
-    draft.fields.some((f) => f.edited) ||
-    draft.checklist.some((c) => c.edited || c.added || c.done) ||
+    draft.fields.some((f) => f.edited || f.answeredInReview || f.customWording) ||
+    Object.keys(draft.questionAnswers ?? {}).length > 0 ||
+    draft.checklist.some((c) => c.edited || c.added || c.done || c.movedByPerson) ||
     draft.questions.some((q) => q.edited || q.added || !q.included)
   );
 }

@@ -182,7 +182,10 @@ function initialWorkspace(): AppState {
   const { data, recoveryText } = loaded;
   const restore = data && (recoveryText !== undefined || shouldPersistSession(data.conversation, data.draft));
   const state = restore ? appReducer(INITIAL_STATE, { type: 'RESTORE_SESSION', session: data }) : INITIAL_STATE;
-  return { ...state, composerText: recoveryText ?? state.composerText, storageOk: loaded.ok };
+  const restored = recoveryText !== undefined && recoveryText !== state.composerText
+    ? appReducer(state, { type: 'SET_COMPOSER', text: recoveryText })
+    : state;
+  return { ...restored, storageOk: loaded.ok };
 }
 
 function currentSession(state: AppState): StoredSession | null {
@@ -311,23 +314,24 @@ function BriefReadyWorkspace({
     if (resume) setResume(null);
     if (draftRecovery) setDraftRecovery(null);
     const session = currentSession(state);
+    // Write the replacement first. A quota error must leave the last good copy intact.
+    let ok: boolean;
     if (session && shouldPersistSession(state.conversation, state.draft)) {
-      clearDraftRecovery();
-      const ok = saveSession(session);
-      if (ok !== state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok });
-      return;
-    }
-    const ok = clearSession();
-    if (state.composerText.trim().length > 0 || (session && editsExist)) {
-      saveDraftRecovery({
-        ...(state.composerText ? { composerText: state.composerText } : {}),
+      const saved = stale ? saveChunkRecovery(state.composerText, session) : saveSession(session);
+      ok = saved && clearDraftRecovery();
+    } else if (state.composerText.trim() || (session && (stale || editsExist))) {
+      ok = saveDraftRecovery({
+        composerText: state.composerText,
         ...(session ? { session } : {}),
-      });
+      }) && clearSession();
+    } else {
+      ok = clearDraftRecovery() && clearSession();
     }
     if (ok !== state.storageOk) dispatch({ type: 'SET_STORAGE_OK', ok });
   }, [
     draftRecovery,
     editsExist,
+    stale,
     resume,
     state.activeLedgerDoc,
     state.appliedReplies,
@@ -356,7 +360,7 @@ function BriefReadyWorkspace({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onBeforePrint = () => flushSync(() => setPrintSheetActive(true));
+    const onBeforePrint = () => flushSync(() => setPrintSheetActive(!stale));
     const onAfterPrint = () => setPrintSheetActive(false);
     window.addEventListener('beforeprint', onBeforePrint);
     window.addEventListener('afterprint', onAfterPrint);
@@ -364,9 +368,10 @@ function BriefReadyWorkspace({
       window.removeEventListener('beforeprint', onBeforePrint);
       window.removeEventListener('afterprint', onAfterPrint);
     };
-  }, []);
+  }, [stale]);
 
   const handlePrintScope = () => {
+    if (stale) return;
     flushSync(() => setPrintSheetActive(true));
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       window.print();
@@ -937,7 +942,8 @@ function BriefReadyWorkspace({
                         setDraftRecovery(null);
                         if (saved.session) {
                           dispatch({ type: 'RESTORE_SESSION', session: saved.session });
-                        } else if (saved.composerText) {
+                        }
+                        if (saved.composerText !== undefined && saved.composerText !== saved.session?.request) {
                           dispatch({ type: 'SET_COMPOSER', text: saved.composerText });
                         }
                       }}
@@ -948,8 +954,8 @@ function BriefReadyWorkspace({
                       type="button"
                       className="btn btn--quiet"
                       onClick={() => {
-                        setDraftRecovery(null);
-                        clearDraftRecovery();
+                        if (clearDraftRecovery()) setDraftRecovery(null);
+                        else dispatch({ type: 'SET_STORAGE_OK', ok: false });
                       }}
                     >
                       Discard draft
@@ -1392,7 +1398,7 @@ function BriefReadyWorkspace({
         )}
       </main>
 
-      {printSheetActive && review && state.draft ? (
+      {printSheetActive && !stale && review && state.draft ? (
         <PrintScopeSheet
           draft={state.draft}
           review={review}

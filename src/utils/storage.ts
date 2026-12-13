@@ -112,7 +112,7 @@ function isValidDraftField(val: unknown): boolean {
     (val.value === null || typeof val.value === 'string') &&
     (val.original === null || typeof val.original === 'string') &&
     typeof val.edited === 'boolean' &&
-    ['reviewAnswer', 'customWording', 'answeredQuestionId', 'decidedBy'].every(
+    ['reviewAnswer', 'manualAnswer', 'customWording', 'answeredQuestionId', 'decidedBy'].every(
       (key) => val[key] === undefined || typeof val[key] === 'string',
     )
   );
@@ -413,7 +413,7 @@ export function loadDraftRecovery(storage?: Storage): DraftRecovery | null {
         : undefined;
     const session = isValidStoredSession(parsed.session) ? parsed.session : undefined;
     if (!composerText && !session) return null;
-    return { ...(composerText ? { composerText } : {}), ...(session ? { session } : {}) };
+    return { ...(composerText !== undefined ? { composerText } : {}), ...(session ? { session } : {}) };
   } catch {
     return null;
   }

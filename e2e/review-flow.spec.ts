@@ -136,6 +136,7 @@ test('a click on "Let AI decide all" before the AI check finishes waits for it i
   await page.goto('/');
   await page.getByLabel('Client request').fill(requestText);
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  await page.getByLabel('Allow cloud AI checks for this brief').check();
   await page.getByRole('button', { name: 'Let AI decide all', exact: true }).click();
   await expect(page.locator('.open-item')).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: /decided by Gemini\./ })).toBeVisible();

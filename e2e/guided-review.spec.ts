@@ -123,6 +123,7 @@ test('refinement runs on its own: verified extras and suggested answers appear, 
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Client request' }).fill(requestText);
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  await page.getByLabel('Allow cloud AI checks for this brief').check();
 
   await expect(page.getByRole('heading', { name: 'Also spotted', exact: true })).toBeVisible();
   await expect(page.locator('.spotted__text', { hasText: 'Browsable print archive' })).toBeVisible();

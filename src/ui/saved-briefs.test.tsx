@@ -182,4 +182,83 @@ describe('Optional B13 — SavedBriefsDrawer component', () => {
     await user.upload(fileInput, validFile);
     expect(onImportEntries).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects oversized exports before download, reports invalid/skipped entries, and keeps storage intact on quota failure', async () => {
+    const user = userEvent.setup();
+    const { mergeSavedBriefs, MAX_BACKUP_BYTES } = await import('./savedBriefs');
+    const oversizedReq = 'Build a site. ' + 'अ'.repeat(6_000_000);
+    const bigEntry: SavedBriefEntry = {
+      id: 'sb-big',
+      title: 'Oversized Project',
+      savedAt: '2026-12-12T02:00:00.000Z',
+      confirmedCount: 1,
+      openCount: 0,
+      replyCount: 0,
+      session: {
+        v: 1,
+        request: oversizedReq,
+        draft: createDraft(analyze('Build a site.')),
+        findingChanges: [],
+        savedAt: '2026-12-12T02:00:00.000Z',
+      },
+    };
+    const createObjUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
+    render(
+      <SavedBriefsDrawer
+        open
+        entries={[bigEntry]}
+        canSaveCurrent={false}
+        onSaveCurrent={vi.fn()}
+        onLoadEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Export backup (.json)' }));
+    expect(createObjUrl).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    createObjUrl.mockRestore();
+
+    const okEntry: SavedBriefEntry = {
+      id: 'sb-ok',
+      title: 'OK Project',
+      savedAt: '2026-12-12T02:00:00.000Z',
+      confirmedCount: 1,
+      openCount: 1,
+      replyCount: 0,
+      session: makeSession('Build a clinic site.'),
+    };
+    const mixedParsed = parseBackupJson(JSON.stringify({
+      format: 'briefready-backup',
+      version: 1,
+      exportedAt: '2026-12-12T02:00:00.000Z',
+      entries: [okEntry, { invalid: true }],
+    }));
+    expect(mixedParsed.ok).toBe(true);
+    if (mixedParsed.ok) {
+      expect(mixedParsed.invalidCount).toBe(1);
+    }
+
+    const baseStore = makeMemoryStorage();
+    upsertSavedBrief(okEntry.session, baseStore);
+    const quotaStore: Storage = {
+      get length() { return baseStore.length; },
+      clear: () => baseStore.clear(),
+      getItem: (k) => baseStore.getItem(k),
+      key: (i) => baseStore.key(i),
+      removeItem: (k) => baseStore.removeItem(k),
+      setItem: () => { throw new DOMException('QuotaExceededError', 'QuotaExceededError'); },
+    };
+    const secondEntry: SavedBriefEntry = {
+      ...okEntry,
+      id: 'sb-second',
+      title: 'Second Project',
+      session: makeSession('Second site.'),
+    };
+    const res = mergeSavedBriefs([secondEntry], quotaStore);
+    expect(res.ok).toBe(false);
+    expect(loadSavedBriefs(baseStore)).toHaveLength(1);
+    expect(MAX_BACKUP_BYTES).toBe(16 * 1024 * 1024);
+  });
 });

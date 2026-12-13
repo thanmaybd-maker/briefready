@@ -2,6 +2,11 @@ import { isValidStoredSession, type StoredSession } from '../utils/storage';
 
 export const SAVED_BRIEFS_KEY = 'briefready.saved.v1';
 export const MAX_SAVED_BRIEFS = 12;
+export const MAX_BACKUP_BYTES = 16 * 1024 * 1024;
+
+export function utf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
 
 export interface SavedBriefEntry {
   id: string;
@@ -134,23 +139,29 @@ export function upsertSavedBrief(
 export function mergeSavedBriefs(
   imported: SavedBriefEntry[],
   storage: Storage | undefined = getDefaultLocalStorage(),
-): { entries: SavedBriefEntry[]; addedCount: number; updatedCount: number; ok: boolean } {
+): { entries: SavedBriefEntry[]; addedCount: number; updatedCount: number; skippedCount: number; ok: boolean } {
   const existing = readSavedBriefs(storage);
-  const failed = { entries: existing ?? [], addedCount: 0, updatedCount: 0, ok: false };
+  const failed = { entries: existing ?? [], addedCount: 0, updatedCount: 0, skippedCount: 0, ok: false };
   if (!existing) return failed;
   const previous = new Map(existing.map((entry) => [entryIdentity(entry.session), entry]));
   const byIdentity = new Map(previous);
+  let validImported = 0;
+  let staleSkipped = 0;
   for (const item of imported) {
     if (!isValidSavedEntry(item)) continue;
+    validImported++;
     const identity = entryIdentity(item.session);
     const local = byIdentity.get(identity);
     if (!local || Date.parse(item.savedAt) > Date.parse(local.savedAt)) {
       byIdentity.set(identity, item);
+    } else {
+      staleSkipped++;
     }
   }
-  const merged = Array.from(byIdentity.values())
-    .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))
-    .slice(0, MAX_SAVED_BRIEFS);
+  const mergedAll = Array.from(byIdentity.values())
+    .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
+  const evictedCount = Math.max(0, mergedAll.length - MAX_SAVED_BRIEFS);
+  const merged = mergedAll.slice(0, MAX_SAVED_BRIEFS);
   if (!persistSavedBriefs(merged, storage)) return failed;
   let addedCount = 0;
   let updatedCount = 0;
@@ -159,7 +170,8 @@ export function mergeSavedBriefs(
     if (!old) addedCount++;
     else if (entry !== old) updatedCount++;
   }
-  return { entries: merged, addedCount, updatedCount, ok: true };
+  const skippedCount = Math.max(0, validImported - staleSkipped - addedCount - updatedCount) + staleSkipped + evictedCount;
+  return { entries: merged, addedCount, updatedCount, skippedCount, ok: true };
 }
 
 export function deleteSavedBrief(
@@ -179,12 +191,15 @@ export function serializeBackup(entries: SavedBriefEntry[]): string {
     exportedAt: new Date().toISOString(),
     entries,
   };
-  return JSON.stringify(envelope, null, 2);
+  return JSON.stringify(envelope);
 }
 
 export function parseBackupJson(
   raw: string,
-): { ok: true; entries: SavedBriefEntry[] } | { ok: false; error: string } {
+): { ok: true; entries: SavedBriefEntry[]; invalidCount: number } | { ok: false; error: string } {
+  if (utf8ByteLength(raw) > MAX_BACKUP_BYTES) {
+    return { ok: false, error: 'Backup file exceeds the 16 MB limit.' };
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -200,15 +215,15 @@ export function parseBackupJson(
     if (valid.length === 0) {
       return { ok: false, error: 'No valid saved briefs found in that backup file.' };
     }
-    return { ok: true, entries: valid };
+    return { ok: true, entries: valid, invalidCount: parsed.entries.length - valid.length };
   }
 
   if (isValidSavedEntry(parsed)) {
-    return { ok: true, entries: [parsed] };
+    return { ok: true, entries: [parsed], invalidCount: 0 };
   }
 
   if (isValidStoredSession(parsed)) {
-    return { ok: true, entries: [deriveEntryFromSession(parsed)] };
+    return { ok: true, entries: [deriveEntryFromSession(parsed)], invalidCount: 0 };
   }
 
   return { ok: false, error: 'That file is not a valid BriefReady backup.' };

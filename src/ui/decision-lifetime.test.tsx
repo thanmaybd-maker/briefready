@@ -25,7 +25,7 @@ function setup() {
     finish = () => resolve({ answers: [{ id: q.id, answer: 'Use a simple layout.' }], provider: 'Gemini' });
   });
   batch.mockReturnValue(result);
-  const props = { review, draft, dispatch, guide: null, reviewSeq: 1, localAi: { phase: 'done' as const, progress: null, settledFor: null }, settled: true, onEditRequest: vi.fn() };
+  const props = { cloudAllowed: true, review, draft, dispatch, guide: null, reviewSeq: 1, localAi: { phase: 'done' as const, progress: null, settledFor: null }, settled: true, onEditRequest: vi.fn() };
   return { props, q, finish: () => act(async () => { finish(); await result; }) };
 }
 
@@ -52,6 +52,17 @@ describe('AI decisions belong to the question and draft that requested them', ()
     await finish();
     expect(props.dispatch).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Let AI decide' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('discards pending cloud decisions when permission is withdrawn', async () => {
+    const { props, finish } = setup();
+    const page = render(<GuidedReview {...props} view="review" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Let AI decide all' }));
+    await vi.waitFor(() => expect(batch).toHaveBeenCalled());
+    page.rerender(<GuidedReview {...props} cloudAllowed={false} view="review" />);
+    await finish();
+    expect(batch.mock.calls[0]![1].aborted).toBe(true);
+    expect(props.dispatch).not.toHaveBeenCalled();
   });
 
   it('returns no answers or rule fallback after cancellation', async () => {

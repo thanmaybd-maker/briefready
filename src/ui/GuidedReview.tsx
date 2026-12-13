@@ -69,7 +69,7 @@ async function cloudNow(known: boolean): Promise<boolean> {
 
 // A pending decision belongs to exactly one rendered draft. Abort on edits, skipped
 // questions and navigation, even when the underlying provider ignores cancellation.
-function useDecisionTask(review: Review, draft: Draft, reviewSeq: number, guide?: GuideState) {
+function useDecisionTask(review: Review, draft: Draft, reviewSeq: number, cloudAllowed: boolean, guide?: GuideState) {
   const owner = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   useLayoutEffect(() => {
@@ -78,7 +78,7 @@ function useDecisionTask(review: Review, draft: Draft, reviewSeq: number, guide?
       owner.current?.abort();
       owner.current = null;
     };
-  }, [review, draft, reviewSeq, guide]);
+  }, [review, draft, reviewSeq, cloudAllowed, guide]);
   const run = async (id: string, work: (signal: AbortSignal) => Promise<void>) => {
     if (owner.current) return;
     const task = new AbortController();
@@ -224,7 +224,7 @@ function BriefPage({
   localAi,
   readiness,
   settled,
-  cloudAllowed = true,
+  cloudAllowed = false,
   onSetCloudConsent,
   onEditRequest,
 }: Props) {
@@ -237,7 +237,7 @@ function BriefPage({
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<{ key: DecisionKey; text: string } | null>(null);
   const [customDraft, setCustomDraft] = useState('');
-  const { pending, run } = useDecisionTask(review, draft, reviewSeq);
+  const { pending, run } = useDecisionTask(review, draft, reviewSeq, cloudAllowed);
   const decidingAll = pending === 'all';
   const allowed = useMemo(() => proposalAllowed(review, draft), [review, draft]);
   const [stage, setStage] = useState<DecideStage | null>(null);
@@ -255,7 +255,11 @@ function BriefPage({
   const reviewRef = useRef(review);
   reviewRef.current = review;
   useEffect(() => {
-    if (!cloudPermitted || !settled) { setAdditionsBusy(false); return; }
+    if (!cloudPermitted || !settled) {
+      setAdditionsBusy(false);
+      setAdditions(null);
+      return;
+    }
     const r = reviewRef.current;
     const controller = new AbortController();
     const found = r.findings.filter((f) => !f.dismissed && f.kind !== 'missing').map((f) => `${f.decision}: ${f.value}`).join('\n').slice(0, 4_000);
@@ -427,7 +431,7 @@ function BriefPage({
     && (f.kind === 'exclusion' || f.decision === 'exclusions' || (respectsExclusions(f.value, review) && allowed({ text: f.value, decision: f.decision })))
     && !f.spans.some((sp) => covered(sp.start, sp.end))
     && (f.kind === 'conflict' || f.spans.every((sp) => aiEvidenceVerdict(review, sp.start, sp.end, f.decision) === 'ok')));
-  const cloudFound = additions && additions.seq === reviewSeq
+  const cloudFound = cloudPermitted && additions && additions.seq === reviewSeq
     ? additions.items.filter((a) => {
       if (hidden[a.quote] || !allowed({ text: a.item, decision: a.decision })) return false;
       if (a.decision !== 'exclusions' && !respectsExclusions(a.item, review)) return false;
@@ -439,6 +443,7 @@ function BriefPage({
 
   const decideOne = (q: DraftQuestion) => run(q.id, async (signal) => {
     const useCloud = cloudAllowed ? await cloudNow(cloud) : false;
+    if (signal.aborted) return;
     const [item] = await decideOpenPoints(review, [q], { cloud: useCloud, draft, signal });
     if (item && !signal.aborted) {
       dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
@@ -459,6 +464,7 @@ function BriefPage({
       const tried = new Set<string>();
       let sim = draft;
       const useCloud = cloudAllowed ? await cloudNow(cloud) : false;
+      if (signal.aborted) return;
       for (let round = 0; round < 3; round++) {
         const next = decidable(sim.questions).filter((q) => !tried.has(q.id));
         if (!next.length) break;
@@ -533,11 +539,13 @@ function BriefPage({
           <label className="check-target-inline">
             <input
               type="checkbox"
+              aria-describedby="brief-cloud-details"
               checked={cloudAllowed}
               onChange={(e) => onSetCloudConsent(e.target.checked)}
             />
             <span>Allow cloud AI checks for this brief</span>
           </label>
+          <small id="brief-cloud-details">Shares the request, relevant brief details and questions with AI providers. Leave off to work on this device.</small>
         </div>
       ) : null}
       {handoffStatus ? <p className="export-status" role="status">{handoffStatus}</p> : null}
@@ -1012,7 +1020,7 @@ type CloudState =
   | { status: 'ready'; items: string[] }
   | { status: 'error' };
 
-function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = true }: Props & { guide: GuideState }) {
+function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = false }: Props & { guide: GuideState }) {
   const id = guide.order[guide.index]!;
   const question = draft.questions.find((q) => q.id === id);
   const answer = guide.answers[id] ?? '';
@@ -1023,7 +1031,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = t
   const [cloudState, setCloudState] = useState<{ key: string; state: CloudState }>({ key: '', state: { status: 'off' } });
   const [keepHere, setKeepHere] = useState<Record<string, boolean>>({});
   const [showSection, setShowSection] = useState(false);
-  const { pending, run } = useDecisionTask(review, draft, reviewSeq, guide);
+  const { pending, run } = useDecisionTask(review, draft, reviewSeq, cloudAllowed, guide);
   const deciding = pending === id;
   const allowed = useMemo(() => proposalAllowed(review, draft), [review, draft]);
   const askKey = JSON.stringify([reviewSeq, id, asked, question?.text]);
@@ -1037,7 +1045,10 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = t
   // Suggestions arrive on their own for every question. A reply that belongs to an earlier question or
   // review is dropped, so it can never appear under the wrong question.
   useEffect(() => {
-    if (!cloudPermitted || !question) return;
+    if (!cloudPermitted || !question) {
+      setCloudState({ key: '', state: { status: 'off' } });
+      return;
+    }
     const controller = new AbortController();
     const key = askKey;
     setCloudState({ key, state: { status: 'loading' } });
@@ -1056,7 +1067,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = t
   // An animation answer typed under Visual assets is saved where it belongs, with a visible note.
   const home = keepHere[id] ? null : betterHomeFor(answer, asked);
   const target = home ?? asked;
-  const current = cloudState.key === askKey ? cloudState.state : { status: 'off' as const };
+  const current = cloudPermitted && cloudState.key === askKey ? cloudState.state : { status: 'off' as const };
   const excluded = excludedText(review);
   const local = localSuggestions(asked, asked === 'features' ? question.text : review.request, question.text)
     .filter((s) => !isContradictingExclusion(s, excluded, asked));
@@ -1138,6 +1149,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = t
             disabled={deciding}
             onClick={() => void run(id, async (signal) => {
               const useCloud = cloudAllowed ? await cloudNow(cloud) : false;
+              if (signal.aborted) return;
               const [pick] = await decideOpenPoints(review, [{ ...question, decision: asked }], { cloud: useCloud, draft, signal });
               if (!pick || signal.aborted) return;
               dispatch({ type: 'GUIDE_ANSWER', id, text: pick.answer });
