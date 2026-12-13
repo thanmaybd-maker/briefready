@@ -1,0 +1,56 @@
+[
+  {
+    "id": "QA-01",
+    "type": "conflict",
+    "text": "We sell organic vegetables. Customers must be able to track their orders from the website. We don't want any customer accounts or logins, keep it simple.",
+    "mustFlagConflict": [["track their orders", "don't want any customer accounts"]],
+    "mustNotFlag": [],
+    "expectedDecision": { "track their orders": "features", "don't want any customer accounts": "exclusions" },
+    "notes": "Order tracking implies identity."
+  },
+  {
+    "id": "QA-02",
+    "type": "conflict",
+    "text": "The site must be fully static with no backend at all. Our staff should update the daily specials themselves every morning.",
+    "mustFlagConflict": [["no backend at all", "update the daily specials themselves"]],
+    "mustNotFlag": [],
+    "expectedDecision": {},
+    "notes": "Self-editing implies a CMS or backend."
+  },
+  {
+    "id": "QA-03",
+    "type": "conflict",
+    "text": "We need the website live by 5 January. Our launch event is on 2 January and the site has to be ready for the event.",
+    "mustFlagConflict": [["live by 5 January", "ready for the event"]],
+    "mustNotFlag": [],
+    "expectedDecision": { "live by 5 January": "deadline" },
+    "notes": "Two deadlines, the stated one is after the event."
+  },
+  {
+    "id": "QA-04",
+    "type": "clean",
+    "text": "We want a newsletter signup on the home page. Please don't send any SMS to customers.",
+    "mustFlagConflict": [],
+    "mustNotFlag": ["newsletter signup", "don't send any SMS"],
+    "expectedDecision": {},
+    "notes": "Email newsletter is not SMS."
+  },
+  {
+    "id": "QA-05",
+    "type": "clean",
+    "text": "No login needed for visitors. Staff will log in to the admin panel to update the menu.",
+    "mustFlagConflict": [],
+    "mustNotFlag": ["No login needed for visitors", "Staff will log in"],
+    "expectedDecision": {},
+    "notes": "Visitor login excluded, staff login wanted: not a conflict."
+  },
+  {
+    "id": "QA-06",
+    "type": "clean",
+    "text": "Simple brochure site for a law firm: about, practice areas, team and contact. No online payments and no client portal.",
+    "mustFlagConflict": [],
+    "mustNotFlag": ["No online payments", "no client portal"],
+    "expectedDecision": {},
+    "notes": "Consistent request."
+  }
+]

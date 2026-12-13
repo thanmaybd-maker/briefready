@@ -46,10 +46,12 @@ const LATER_CUES: { re: RegExp; conditional?: boolean; timing?: boolean }[] = [
   { re: g(String.raw`(?<!(?:build|launch|release|redesign|create|develop|our|the)\s+)\b(?:v|version\s*)[2-9]\b(?!\.\d)`) },
   { re: g(String.raw`\b(?:second|next|later|future|2nd|third)\s+(?:phase|release|iteration|round|stage|sprint)s?\b`) },
   { re: g(String.raw`\b(?:after|post)[\s-]+(?:the\s+)?(?:launch|go[\s-]?live|release|mvp|first\s+(?:version|release|phase)|initial\s+(?:launch|release))\b|\bpost-?launch\b`) },
+  // "After we go live, add X", "once the site is live", "after we launch": the same after-launch cue in a clause.
+  { re: g(String.raw`\b(?:after|once)\s+(?:we|it|the\s+(?:site|website|app|store|shop|portal))\s+(?:(?:have\s+|has\s+)?(?:gone|go(?:es)?)\s+live|(?:is|are|'s|'re|’s|’re)\s+(?:live|launched|up\s+and\s+running)|launch(?:es|ed)?)\b`) },
   { re: g(String.raw`\bdown\s+the\s+(?:line|road)\b|\beventually\b|\bin\s+(?:the\s+)?future\b|\bat\s+a\s+later\s+(?:date|stage|point|time)\b|\bsome\s*time\s+(?:later|in\s+the\s+future)\b|\bin\s+due\s+course\b|\bsomeday\b|\bone\s+day\b|\bfuture\s+(?:scope|phase|enhancement|release|iteration|version)s?\b`) },
   { re: g(String.raw`\bnext\s+(?:year|quarter|month)\b|\bin\s+(?:a\s+(?:few|couple\s+of)|some|\d+(?:\s*(?:-|–|to)\s*\d+)?)\s+(?:more\s+)?(?:months?|quarters?|years?)\b|\bafter\s+\d+(?:\s*(?:-|–|to)\s*\d+)?\s+(?:months?|quarters?|years?)\b|\bin\s+20\d\d\b`), timing: true },
   { re: g(String.raw`\bnice[\s-]*to[\s-]*haves?\b|\bgood[\s-]to[\s-]have\b|\bwish[\s-]?list\b|\bstretch[\s-]goals?\b|\bif\s+(?:the\s+)?(?:budget|time|money|funds?)\s+(?:allows|permits)\b|\bif\s+there(?:'s|\s+is)\s+(?:an[y]\s+)?(?:budget|money|time)(?:\s+(?:left|remaining|to\s+spare))?\b|\b(?:budget|time)\s+permitting\b|\bif\s+we\s+(?:have|get)\s+(?:the\s+)?(?:budget|money|time)\b`), conditional: true },
-  { re: g(String.raw`\bnot\s+(?:for\s+)?now\b|\bnot\s+(?:in|for)\s+(?:the\s+)?(?:first\s+(?:version|release|phase)|v1|mvp|launch|initial\s+(?:version|release|launch))\b|\b(?:can|could|will|may|should|must)\s+wait\b|\bhold(?:ing)?\s+off\b|\bpark(?:ed)?\s+(?:for|until)\b|\bpostpone(?:d)?\b|\bdefer(?:red)?\b|\bnot\s+a\s+priority\b|\bfor\s+later\b|\bonce\s+we\s+(?:grow|scale|expand|have\s+more|get\s+more|get\s+bigger|are\s+bigger)\b|\bwhen\s+we\s+(?:grow|scale|expand|have\s+more)\b`) },
+  { re: g(String.raw`\bnot\s+(?:for\s+)?now\b|\bnot\s+(?:in|for|part\s+of|included\s+in)\s+(?:the\s+)?(?:first\s+(?:version|release|phase)|v1|mvp|launch|initial\s+(?:version|release|launch))\b|\b(?:can|could|will|may|should|must)\s+wait\b|\bhold(?:ing)?\s+off\b|\bpark(?:ed)?\s+(?:for|until)\b|\bpostpone(?:d)?\b|\bdefer(?:red)?\b|\bnot\s+a\s+priority\b|\bfor\s+later\b|\bonce\s+we\s+(?:grow|scale|expand|have\s+more|get\s+more|get\s+bigger|are\s+bigger)\b|\bwhen\s+we\s+(?:grow|scale|expand|have\s+more)\b`) },
   { re: g(String.raw`\bbaad\s*(?:me|mein|mai)\b|\bagle\s+(?:phase|saal|version)\b`) },
   // A volume trigger ("only after we cross 100 orders", "once we reach 1,000 customers") and "can come after Diwali"
   // put the item after launch (blind set L3).
@@ -93,7 +95,8 @@ function laterWordVerdict(s: string, start: number, end: number): LaterWordVerdi
   // Deadline wording: "no later than 20 Dec", "later than the 5th".
   if (/^\s+than\b/i.test(after)) return 'trap';
   // A capitalised "Later" after another capitalised word is part of a name: "a cloud kitchen called Dinner Later".
-  if (/^L/.test(s.slice(start, end)) && /\b[A-Z][\w'&-]*\s+$/.test(before) && !/(?:^|[.!?:;\n]\s*)[A-Z][\w'&-]*\s+$/.test(before)) return 'trap';
+  // Title case only: in all-capitals writing ("CUSTOMER REVIEWS LATER ON") every word is capitalised.
+  if (/^L[a-z]/.test(s.slice(start, end)) && /\b[A-Z][\w'&-]*\s+$/.test(before) && !/(?:^|[.!?:;\n]\s*)[A-Z][\w'&-]*\s+$/.test(before)) return 'trap';
   // Timing: "later this month", "later today", "later tonight".
   if (TIMING_AFTER_RE.test(after)) return 'provision';
   // Document references: "see the later section", "more on this later in this email".
@@ -186,9 +189,10 @@ const LATER_HEADING_RE =
   /^(?:phase[\s-]*(?:[2-9]|two|three|four|ii|iii)|v[2-9]|version\s*[2-9]|later(?:\s+(?:phases?|scope|releases?|work))?|future(?:\s+(?:phases?|scope|ideas|work|enhancements|features|plans|releases?))?|next\s+phase|second\s+phase|post[\s-]?launch|after\s+(?:the\s+)?launch|down\s+the\s+(?:line|road)|nice[\s-]*to[\s-]*haves?|wish[\s-]?list|stretch(?:\s+goals?)?|backlog|parking\s+lot|not\s+(?:for\s+)?now|not\s+in\s+(?:the\s+)?(?:first\s+(?:version|release|phase)|v1|mvp|launch)|can\s+wait|eventually|someday|extras)$/i;
 const LAUNCH_HEADING_RE =
   /^(?:phase[\s-]*(?:1|one|i)|v1|version\s*1|mvp(?:\s+scope)?|must[\s-]*haves?|launch(?:\s+(?:scope|list|requirements|features|version))?|for\s+(?:the\s+)?launch|at\s+launch|on\s+launch|first\s+(?:version|release|phase)|to\s+(?:start|begin)\s+with|initially|initial\s+(?:scope|release|version)|day[\s-]*(?:one|1)|now|core\s+features|first\s+release)$/i;
-const TENTATIVE_HEADING_RE = /^(?:maybe|tbd|tbc|perhaps|undecided|unsure|not\s+sure|to\s+decide|open\s+(?:points|questions)|questions?)$/i;
+const TENTATIVE_HEADING_RE = /^(?:maybe|tbd|tbc|perhaps|undecided|unsure|not\s+sure|to\s+decide|open\s+(?:points|questions)|questions?|could[\s-]*haves?)$/i;
+// MoSCoW "Won't have" and its plain forms rule the bullets under them out, with or without a colon.
 const EXCLUDED_HEADING_RE =
-  /^(?:not\s+(?:needed|required|wanted|included)|out\s+of\s+scope|exclusions?|excluded|do\s+not\s+(?:build|include|want|need)|don['’]?t\s+(?:build|include|want|need)|no\s+need|skip|avoid|exclude)$/i;
+  /^(?:not\s+(?:needed|required|wanted|included|in\s+scope)|out\s+of\s+scope|exclusions?|excluded|do\s+not\s+(?:build|include|want|need)|don['’]?t\s+(?:build|include|want|need)|no\s+need|skip|avoid|exclude|won['’]?t[\s-]*(?:haves?|need|want|build|include)(?:\s+(?:this\s+time|for\s+now))?|will\s+not\s+(?:have|need|want|build|include))$/i;
 /** A heading that is none of the above ("Notes:", "Pages:") ends the section above it. */
 const OTHER_HEADING_RE = /^[*_#>\s-]*[A-Za-z][A-Za-z0-9 /&'.-]{0,30}[*_]*\s*:\s*$/;
 const BULLET_RE = /^\s*(?:[-*•–·]|\d{1,2}[.)]|[a-z][.)](?=\s))\s*/;
@@ -253,6 +257,10 @@ export function buildScopeIndex(st: Structure): ScopeIndex {
         if (side && side !== 'other') {
           if (!tail && (hasSep || rest.trim().length <= 28) && !sp) { heading = true; label = side; }
           else if (tail && hasSep) { label = side; contentStart = start + off + rest.indexOf(tail, m[0].length - tail.length - 1 < 0 ? 0 : m[0].length - tail.length - 1); }
+        } else if (!tail && !sp && (!bullet || /^\s*(?:\*\*|__)/.test(body)) && (hasSep || rest.trim().length <= 28)
+          && EXCLUDED_HEADING_RE.test(m[2]!.trim().replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' '))) {
+          // "**Won't have**" on its own line is a heading too; the carry loop below marks its bullets excluded.
+          heading = true;
         }
       }
       if (!heading && !label && !sp && OTHER_HEADING_RE.test(rest) && !classifyLabel(rest.replace(/[:*_\s]+$/, ''))) other = true;

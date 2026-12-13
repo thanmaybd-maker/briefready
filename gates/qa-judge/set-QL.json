@@ -1,0 +1,110 @@
+[
+  {
+    "id": "QL-01",
+    "text": "Hi there,\n\nFor the MVP we need: product listing, a shopping cart and Razorpay checkout.\nStretch goal for v2: wishlist and gift cards.\nWe definitely don't want a chatbot.\n\nThanks,\nAnita",
+    "mustLaunch": ["product listing", "shopping cart", "Razorpay checkout"],
+    "mustLater": ["wishlist", "gift cards"],
+    "mustExclude": ["chatbot"],
+    "mustNotConfirm": [],
+    "notes": "MVP vs v2 stretch goal; emphatic exclusion with 'definitely'."
+  },
+  {
+    "id": "QL-02",
+    "text": "| Feature        | Launch? |\n|----------------|---------|\n| Booking form   | Yes     |\n| Payment online | Later   |\n| Staff login    | No      |\n| Newsletter     | Maybe   |",
+    "mustLaunch": ["Booking form"],
+    "mustLater": ["Payment online"],
+    "mustExclude": ["Staff login"],
+    "mustNotConfirm": ["Newsletter"],
+    "notes": "Markdown table with padded cells; answers in a column."
+  },
+  {
+    "id": "QL-03",
+    "text": "We're a yoga studio. At go-live the site must show the class timetable and let people book a trial class. After we go live, add a members area. Video classes are not part of the first release. Please leave out any pop-ups.",
+    "mustLaunch": ["class timetable", "book a trial class"],
+    "mustLater": ["members area", "Video classes"],
+    "mustExclude": ["pop-ups"],
+    "mustNotConfirm": [],
+    "notes": "'After we go live' and 'not part of the first release' mean later, not excluded."
+  },
+  {
+    "id": "QL-04",
+    "text": "[11/12/26, 10:02 am] Kabir: bhai website pe menu aur table booking chahiye abhi\n[11/12/26, 10:03 am] Kabir: online delivery baad mein karenge\n[11/12/26, 10:04 am] Kabir: app nahi chahiye\n[11/12/26, 10:05 am] Kabir: shayad ek blog bhi",
+    "mustLaunch": ["table booking"],
+    "mustLater": ["online delivery"],
+    "mustExclude": ["app"],
+    "mustNotConfirm": ["blog"],
+    "notes": "Hinglish chat export: 'baad mein' = later, 'nahi chahiye' = exclusion, 'shayad' = hedge."
+  },
+  {
+    "id": "QL-05",
+    "text": "Requirements:\n1. Home page with our story\n2. Portfolio grid of 20 projects\n3. Enquiry form that emails us\n4. Client testimonials (phase two)\n5. Instagram feed - only if time permits",
+    "mustLaunch": ["Home page with our story", "Portfolio grid", "Enquiry form"],
+    "mustLater": ["Client testimonials"],
+    "mustExclude": [],
+    "mustNotConfirm": ["Instagram feed"],
+    "notes": "Numbered list; bracketed phase marker on one item only; conditional item."
+  },
+  {
+    "id": "QL-06",
+    "text": "NEED WEBSITE FOR MY GARAGE. MUST HAVE SERVICE LIST AND WHATSAPP BUTTON. NO ONLINE PAYMENTS. CUSTOMER REVIEWS LATER ON.",
+    "mustLaunch": ["SERVICE LIST", "WHATSAPP BUTTON"],
+    "mustLater": ["CUSTOMER REVIEWS"],
+    "mustExclude": ["ONLINE PAYMENTS"],
+    "mustNotConfirm": [],
+    "notes": "All capitals."
+  },
+  {
+    "id": "QL-07",
+    "text": "Launch on 20 January with the event calendar and ticket sales. In March we'd like to add a merch store. I'll get back to you later about the colours.",
+    "mustLaunch": ["event calendar", "ticket sales"],
+    "mustLater": ["merch store"],
+    "mustExclude": [],
+    "mustNotConfirm": ["colours"],
+    "notes": "A dated second phase; 'later' about a decision, not a feature."
+  },
+  {
+    "id": "QL-08",
+    "text": "No blog for now, but maybe next year. We need a contact form and a gallery.",
+    "mustLaunch": ["contact form", "gallery"],
+    "mustLater": [],
+    "mustExclude": [],
+    "mustNotConfirm": ["blog"],
+    "notes": "'No X for now' is deferral, not permanent exclusion; must not be launch scope."
+  },
+  {
+    "id": "QL-09",
+    "text": "**Must have**\n- Course catalogue\n- Student sign-up\n\n**Nice to have**\n- Certificates\n\n**Won't have**\n- Live video\n- Forum",
+    "mustLaunch": ["Course catalogue", "Student sign-up"],
+    "mustLater": [],
+    "mustExclude": ["Live video", "Forum"],
+    "mustNotConfirm": ["Certificates"],
+    "notes": "MoSCoW headings govern the bullets under them."
+  },
+  {
+    "id": "QL-10",
+    "text": "Sorry, scrap what I said before. We only need a one-page site with opening hours and a map.\n\nOn Tue, 8 Dec 2026, Meera wrote:\n> We need a full online shop with 200 products.\n> And a loyalty program.",
+    "mustLaunch": ["opening hours", "a map"],
+    "mustLater": [],
+    "mustExclude": [],
+    "mustNotConfirm": ["full online shop", "loyalty program"],
+    "notes": "Quoted earlier email is withdrawn by the new message."
+  },
+  {
+    "id": "QL-11",
+    "text": "Monthly maintenance of 2,000 rupees per month is fine. Site needs product pages and an FAQ. We'll decide on SEO later.",
+    "mustLaunch": ["product pages", "FAQ"],
+    "mustLater": [],
+    "mustExclude": [],
+    "mustNotConfirm": ["SEO"],
+    "notes": "'Decide later' is an open decision, not launch scope."
+  },
+  {
+    "id": "QL-12",
+    "text": "Everything from the old site should move over except the forum. Add online booking too. Newsletter signup can wait until after launch.",
+    "mustLaunch": ["online booking"],
+    "mustLater": ["Newsletter signup"],
+    "mustExclude": ["forum"],
+    "mustNotConfirm": [],
+    "notes": "'except' exclusion; 'can wait until after launch' deferral."
+  }
+]

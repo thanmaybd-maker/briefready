@@ -103,13 +103,54 @@ export function formLabelRange(text: string, row: Range): Range {
  * as two clauses, and keep every original UTF-16 evidence offset.
  */
 export function foldFormSeparators(text: string): string {
-  return text.replace(/(?:[–—]|(?<=[ \t])-)(?=([^;\n.!?–—]{1,64})(?:[;\n.!?]|$))/g,
+  const dashed = text.replace(/(?:[–—]|(?<=[ \t])-)(?=([^;\n.!?–—]{1,64})(?:[;\n.!?]|$))/g,
     (dash, tail: string) => {
       const answer = tail.replace(/[*_]/g, '').trim();
       // Phase markers need the original clause boundary to route the preceding item.
       if (/^(?:phase|later|yes|required|needed)/i.test(answer)) return dash;
       return LABEL_ANSWER_RE.test(answer) ? ':' : dash;
     });
+  return foldTableAnswers(dashed);
+}
+
+const TABLE_ROW_RE = /^([ \t]*)\|(.*)\|([ \t]*)$/;
+
+/**
+ * Read a markdown table row ("| Staff login | No |") like the form line "Staff login: No".
+ * Only rows whose answer cell is a refusal or a doubt change; phase and yes cells keep their pipes,
+ * which already route the item. Same length, one character per pipe, so every evidence offset holds.
+ */
+export function foldTableAnswers(text: string): string {
+  if (!text.includes('|')) return text;
+  let changed = false;
+  const lines = text.split('\n').map((line) => {
+    const body = line.endsWith('\r') ? line.slice(0, -1) : line;
+    const m = TABLE_ROW_RE.exec(body);
+    if (!m) return line;
+    const inner = m[2]!;
+    const cells = inner.split('|');
+    if (cells.length < 2) return line;
+    let answerAt = -1;
+    for (let i = 1; i < cells.length; i++) {
+      const answer = cells[i]!.replace(/[*_]/g, '').trim();
+      if (!answer) continue;
+      if (/^(?:phase|later|yes|required|needed)/i.test(answer) || !LABEL_ANSWER_RE.test(answer)) break;
+      answerAt = i;
+      break;
+    }
+    if (answerAt < 0 || !cells[0]!.trim()) return line;
+    // " Staff login    : No      ." — the leading pipe becomes a space, the pipe before the answer a colon,
+    // every later pipe a stop.
+    let out = `${m[1]} `;
+    cells.forEach((cell, i) => {
+      if (i > 0) out += i === answerAt ? ':' : (i < answerAt ? ',' : '.');
+      out += cell;
+    });
+    out += `.${m[3]}`;
+    changed = true;
+    return out + (line.endsWith('\r') ? '\r' : '');
+  });
+  return changed ? lines.join('\n') : text;
 }
 
 const SPEAKER_RE =

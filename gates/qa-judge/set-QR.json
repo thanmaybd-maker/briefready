@@ -1,0 +1,74 @@
+[
+  {
+    "id": "QR-01",
+    "request": "We are a dental clinic in Mysore and need a website with appointment booking and a page for each treatment. We want it soon.",
+    "questions": ["What is your budget?", "When do you need the site live?", "Do you already have hosting?"],
+    "reply": "Budget: 1.2 lakh max.\nDeadline - not sure yet, will confirm next week.\nHosting: we already have GoDaddy.",
+    "expectedResolved": { "budget": "1.2 lakh", "hosting": "GoDaddy" },
+    "expectedStillOpen": ["deadline"],
+    "mustNotConfirmFromReply": ["not sure yet"],
+    "expectedNew": [],
+    "expectedLater": [],
+    "notes": "Labelled answer lines; one answer is explicitly undecided."
+  },
+  {
+    "id": "QR-02",
+    "request": "Need a shop for handmade candles. Launch by 1 March. Customers should pay online.",
+    "questions": ["Can we move the launch to 15 March?", "Which payment gateway do you prefer?"],
+    "reply": "15 March works for us. Razorpay please.",
+    "expectedResolved": { "deadline": "15 March", "integrations": "Razorpay" },
+    "expectedStillOpen": [],
+    "mustNotConfirmFromReply": [],
+    "expectedNew": [],
+    "expectedLater": [],
+    "notes": "Reply moves the request's deadline."
+  },
+  {
+    "id": "QR-03",
+    "request": "Restaurant site with menu, table booking and online payments.",
+    "questions": ["Do you need online payments at launch?"],
+    "reply": "Payments can come in phase 2, for launch just show the menu and booking.",
+    "expectedResolved": {},
+    "expectedStillOpen": [],
+    "mustNotConfirmFromReply": [],
+    "expectedNew": [],
+    "expectedLater": ["Payments can come in phase 2"],
+    "notes": "Reply defers a requested feature."
+  },
+  {
+    "id": "QR-04",
+    "request": "Portfolio site for an architect. Not sure about the platform.",
+    "questions": ["Which platform would you like: WordPress or Webflow?"],
+    "reply": "Yes, go with WordPress.\n\nOn Mon, 7 Dec 2026, Dev wrote:\n> Which platform would you like: WordPress or Webflow?",
+    "expectedResolved": { "platform": "WordPress" },
+    "expectedStillOpen": [],
+    "mustNotConfirmFromReply": ["Webflow"],
+    "expectedNew": [],
+    "expectedLater": [],
+    "notes": "Quoted question below the answer must not count as an answer."
+  },
+  {
+    "id": "QR-05",
+    "request": "Online store for spices. We have not decided the platform.",
+    "questions": ["Which platform should we build on?"],
+    "reply": "Maybe Shopify, let me check with my partner first.",
+    "expectedResolved": {},
+    "expectedStillOpen": ["platform"],
+    "mustNotConfirmFromReply": ["Maybe Shopify"],
+    "expectedNew": [],
+    "expectedLater": [],
+    "notes": "Hedged answer must stay open."
+  },
+  {
+    "id": "QR-06",
+    "request": "Gym website with class timetable and trainer profiles.",
+    "questions": ["Do members need to log in?"],
+    "reply": "No logins. Also please add a BMI calculator.",
+    "expectedResolved": { "exclusions": "No logins" },
+    "expectedStillOpen": [],
+    "mustNotConfirmFromReply": [],
+    "expectedNew": ["BMI calculator"],
+    "expectedLater": [],
+    "notes": "Exclusion answer plus a new scope item."
+  }
+]

@@ -4,7 +4,7 @@
  */
 import { buildReview } from './build';
 import { extract, renumber } from './extract';
-import { blankChatNotices } from './chat-notices';
+import { blankChatNotices, blankQuotedEmail } from './chat-notices';
 import { foldFormSeparators, foldPaste, unwrapForReading } from './segment';
 import type { Finding, Review } from './types';
 
@@ -32,8 +32,39 @@ export function analyze(request: string, options: AnalyzeOptions = {}): Review {
       f.value = f.value.replace(/[\r\n\u00A0\u200B\uFEFF]+/g, ' ').replace(/ {2,}/g, ' ').trim();
     }
   }
+  // A table cell ("| Payment online | Later |") keeps its words, not the pipes around them.
+  for (const f of result.findings) {
+    if (f.value.includes('|')) f.value = f.value.replace(/^[\s|]+|[\s|]+$/g, '').replace(/\s*\|\s*/g, ' ') || f.value;
+  }
   const { findings, speakers, clauses, clauseContexts } = result;
-  return buildReview(text, renumber(dropNestedExclusions(findings)), speakers, clauses, clauseContexts);
+  return buildReview(text, renumber(dropNestedExclusions(holdQuotedHistory(text, findings))), speakers, clauses, clauseContexts);
+}
+
+/**
+ * A request can carry an earlier email under "On ... wrote:" or ">" lines ("Sorry, scrap what I said before").
+ * When the client also wrote something new, what only the quoted history says is not confirmed by this
+ * message: it stays visible, quoted and open, so the freelancer checks it still applies.
+ */
+function holdQuotedHistory(text: string, findings: Finding[]): Finding[] {
+  const blanked = blankQuotedEmail(text);
+  if (blanked === text || !blanked.trim()) return findings;
+  const inHistory = (start: number, end: number) => {
+    let seen = false;
+    for (let i = start; i < end; i++) {
+      if (/\s/.test(text[i]!)) continue;
+      if (blanked[i] === text[i]) return false;
+      seen = true;
+    }
+    return seen;
+  };
+  for (const f of findings) {
+    if (f.label !== 'confirmed' || f.kind === 'missing' || !f.spans.length) continue;
+    if (!f.spans.every((s) => s.doc === 'request' && inHistory(s.start, s.end))) continue;
+    f.label = 'unclear';
+    f.reason = 'Only the quoted earlier email says this. Check it still applies.';
+    if (f.relation) f.relation = { ...f.relation, ambiguous: true };
+  }
+  return findings;
 }
 
 /**
