@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 describe('Phase 8B — Hostile UI state, scope parity, and client-link P1/P2 gates', () => {
-  it('B-P1-1: BriefPanel follows projectScope/settledLaunchCount on Move to launch, Move to later, TBD, and AI picks', () => {
+  it('B-P1-1: BriefPanel matches the settled tab count after Move to launch', () => {
     const req1 = 'I need a bakery website. No login. Add a blog in phase 2.';
     render(<App />);
     fireEvent.change(screen.getByLabelText('Client request'), { target: { value: req1 } });
@@ -54,11 +54,9 @@ describe('Phase 8B — Hostile UI state, scope parity, and client-link P1/P2 gat
     expect(screen.getByRole('tab', { name: /Brief, 3 of 12 settled/i })).toBeTruthy();
     const briefSection = document.getElementById('brief-section')!;
     expect(briefSection.querySelector('.step-head__meta')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('3 of 12 settled');
+  });
 
-    // Moving the only launch feature to Later removes it from the active launch textarea and drops settled count.
-    cleanup();
-    window.sessionStorage.clear();
-    clearDraftRecovery();
+  it('B-P1-1: Move to later clears the last launch feature and reduces the settled count', () => {
     const req2 = 'Build a bakery website with a contact form. No login.';
     render(<App />);
     fireEvent.change(screen.getByLabelText('Client request'), { target: { value: req2 } });
@@ -69,8 +67,9 @@ describe('Phase 8B — Hostile UI state, scope parity, and client-link P1/P2 gat
     fireEvent.click(screen.getByRole('button', { name: /Move to later · "Contact form"/i }));
     expect(screen.getByLabelText('Core features')).toHaveProperty('value', '');
     expect(document.getElementById('brief-section')?.querySelector('.step-head__meta')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('2 of 12 settled');
+  });
 
-    // Non-committing "TBD" and AI-only assumptions must not count as settled in BriefPanel.
+  it('B-P1-1: BriefPanel keeps TBD and AI-only assumptions out of the settled count', () => {
     const r3 = analyze('Build a bakery website.');
     const d3 = createDraft(r3);
     d3.fields = d3.fields.map((f) =>
@@ -80,7 +79,6 @@ describe('Phase 8B — Hostile UI state, scope parity, and client-link P1/P2 gat
           ? { ...f, value: 'Within 2 weeks', decidedByAi: true, decidedBy: 'Gemini', reviewAnswer: 'Within 2 weeks' }
           : f,
     );
-    cleanup();
     render(
       <BriefPanel
         draft={d3}

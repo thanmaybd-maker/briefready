@@ -86,7 +86,7 @@ What is not met yet is listed on that page, as measured.
 
 ## Tests
 
-- `npm run verify`: 0 type errors; static check over 104 source files, 0 violations; 4 preview-build release tests passed; 137 Vitest test files with 2,134 tests passed (with cached or reachable Hugging Face weights; without access or with `BRIEFREADY_SKIP_REAL_MODELS=1` the real-model tests are skipped); production build.
+- `npm run verify`: 0 type errors; static check over 104 source files, 0 violations; 4 preview-build release tests passed; 137 Vitest test files with 2,136 tests passed (with cached or reachable Hugging Face weights; without access or with `BRIEFREADY_SKIP_REAL_MODELS=1` the real-model tests are skipped); production build.
 - `npm run test:e2e`: 225 passed, 31 skipped, 0 failed across desktop (1440x900) and mobile (375x812) (plus repeatability check: `e2e/intro.spec.ts` `Esc skips` x25 -> 50 passed). The 31 skips are viewport-specific desktop/mobile tests that run on their matching project or explicit viewport matrix.
 - Blind sets sealed before any Round 3 change, random-merge fuzzing (`node gates/finals/fuzz-merge.mjs`: 10,000 merges per seed, 0 faults), large-paste timing and the axe accessibility scan: [docs/TESTING.md](docs/TESTING.md).
 
