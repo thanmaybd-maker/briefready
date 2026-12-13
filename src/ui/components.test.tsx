@@ -233,7 +233,8 @@ describe('App integration', () => {
     expect(screen.getByRole('alert').textContent).toContain('Paste a client request');
 
     const composer = screen.getByLabelText('Client request') as HTMLTextAreaElement;
-    await user.type(composer, 'Hello, hope you are doing well today.');
+    await user.click(composer);
+    await user.paste('Hello, hope you are doing well today.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     await openEditor(user);
     expect(screen.getByText(/did not recognise project details/i)).toBeTruthy();
@@ -246,14 +247,14 @@ describe('App integration', () => {
     // Open Request editor to enter next request (Verify exclusion rows have Excluded marker and zero checkboxes)
     await user.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);
     await user.clear(screen.getByLabelText('Client request'));
-    await user.type(screen.getByLabelText('Client request'), 'Build a website. No online payments.');
+    await user.paste('Build a website. No online payments.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     await openEditor(user);
     expect(document.querySelectorAll('#checklist-section input[type="checkbox"]').length).toBe(1);
 
     await user.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);
     await user.clear(screen.getByLabelText('Client request'));
-    await user.type(screen.getByLabelText('Client request'), 'Build a website. Maybe add a blog later.');
+    await user.paste('Build a website. Maybe add a blog later.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     await openEditor(user);
     expect(document.getElementById('review-details')?.textContent).toMatch(/1\s+of 12 decisions settled/i);
@@ -347,7 +348,8 @@ describe('App integration', () => {
     render(<App />);
 
     const composer = screen.getByLabelText('Client request');
-    await user.type(composer, 'Build a website. Our usual handover process must be followed.');
+    await user.click(composer);
+    await user.paste('Build a website. Our usual handover process must be followed.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     await openEditor(user);
 
@@ -387,7 +389,8 @@ describe('App integration', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.type(screen.getByLabelText('Client request'), 'Build a website. Pocket limit is forty grand.');
+    await user.click(screen.getByLabelText('Client request'));
+    await user.paste('Build a website. Pocket limit is forty grand.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     await openEditor(user);
     await user.click(screen.getByRole('tab', { name: /Findings/i }));
@@ -429,7 +432,8 @@ describe('App integration', () => {
     const filmReq = 'Deliver a 75-second film with captions in 1080p. The existing website is for reference only.';
     render(<App />);
 
-    await user.type(screen.getByLabelText('Client request'), filmReq);
+    await user.click(screen.getByLabelText('Client request'));
+    await user.paste(filmReq);
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     await openEditor(user);
 
@@ -463,10 +467,8 @@ describe('App integration', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.type(
-      screen.getByLabelText('Client request'),
-      'Build a website with a contact form and a blog. Budget is ₹30,000.',
-    );
+    await user.click(screen.getByLabelText('Client request'));
+    await user.paste('Build a website with a contact form and a blog. Budget is ₹30,000.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     await openEditor(user);
     await user.click(screen.getByRole('tab', { name: /Findings/i }));
@@ -487,7 +489,7 @@ describe('App integration', () => {
     // Interactive transition: Confirm an unclear single-finding group and Undo it; single-card badge stays suppressed when header and card statuses match
     await user.click(screen.getAllByRole('button', { name: 'Edit request' })[0]!);
     await user.clear(screen.getByLabelText('Client request'));
-    await user.type(screen.getByLabelText('Client request'), 'Build a website. Maybe add a blog later.');
+    await user.paste('Build a website. Maybe add a blog later.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     await openEditor(user);
     await user.click(screen.getByRole('tab', { name: /Findings/i }));

@@ -6,6 +6,8 @@ Times are IST, taken from the commit history. Round 2 was submitted as `d8330d8`
 
 ### 13 Dec
 
+- 22:00 IST · Antigravity · Final polish pass closing `KF-60` and all remaining engineering items from [QA_JUDGE.md](gates/qa-judge/QA_JUDGE.md): unpunctuated Hinglish chat line boundaries (`src/engine/segment.ts`), bare `v2:` / `Stretch goal for v2:` / `wishlist` scope classification (`src/engine/scope.ts`, raising `set-QL` `laterFound` to `10` of `10`), bounded quantifiers on all 10 remaining `src/engine/` lookbehinds (`src/engine/extract.ts`, `src/engine/lexicon.ts`, `src/engine/scope.ts`), and replacing slow request `user.type` loops in `src/ui/components.test.tsx` with `user.paste`, guarded by `src/engine/__tests__/final-polish-patterns.test.ts`. Re-verified with Node 24 (`140` Vitest files / `2,183` passed), Node 22 CI (`139` passed / `1` skipped, `2,176` passed / `7` skipped), `check-all.mjs`, `check:docs`, and Playwright (`225` passed, `31` skipped).
+
 - 20:00 to 22:00 IST · Claude (`2dd298c`, `f34afca`, `fd0db40`, `67c442d`, `306a188`) · QA judge pass on synthetic briefs, replies and conflicts ([QA_JUDGE.md](gates/qa-judge/QA_JUDGE.md)). It fixed 14 defects, each with a test that failed first:
   - table "No" cells;
   - MoSCoW headings without a colon;

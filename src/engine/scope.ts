@@ -43,7 +43,7 @@ const g = (src: string) => new RegExp(src, 'gi');
 
 const LATER_CUES: { re: RegExp; conditional?: boolean; timing?: boolean }[] = [
   { re: g(String.raw`\bphase[\s-]*(?:[2-9]|two|three|four|ii|iii|iv)\b`) },
-  { re: g(String.raw`(?<!(?:build|launch|release|redesign|create|develop|our|the)\s+)\b(?:v|version\s*)[2-9]\b(?!\.\d)`) },
+  { re: g(String.raw`(?<!(?:build|launch|release|redesign|create|develop|our|the)\s{1,4})\b(?:v|version\s*)[2-9]\b(?!\.\d)`) },
   { re: g(String.raw`\b(?:second|next|later|future|2nd|third)\s+(?:phase|release|iteration|round|stage|sprint)s?\b`) },
   { re: g(String.raw`\b(?:after|post)[\s-]+(?:the\s+)?(?:launch|go[\s-]?live|release|mvp|first\s+(?:version|release|phase)|initial\s+(?:launch|release))\b|\bpost-?launch\b`) },
   // "After we go live, add X", "once the site is live", "after we launch": the same after-launch cue in a clause.
@@ -52,7 +52,7 @@ const LATER_CUES: { re: RegExp; conditional?: boolean; timing?: boolean }[] = [
   // "In March we'd like to add a merch store": a dated addition after the first release.
   { re: g(String.raw`\b(?:in|from|by|after|around)\s+(?:early\s+|mid[\s-]|late\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b(?:\s+20\d\d)?\s*,?\s*(?:we|i)\s*(?:'d|’d|\s+would|'ll|’ll|\s+will|\s+want\s+to|\s+plan\s+to|\s+hope\s+to|\s+can)\s+(?:like\s+to\s+|love\s+to\s+)?(?:also\s+)?(?:add|introduce|start\s+selling|bring\s+in)\b`), timing: true },
   { re: g(String.raw`\bnext\s+(?:year|quarter|month)\b|\bin\s+(?:a\s+(?:few|couple\s+of)|some|\d+(?:\s*(?:-|–|to)\s*\d+)?)\s+(?:more\s+)?(?:months?|quarters?|years?)\b|\bafter\s+\d+(?:\s*(?:-|–|to)\s*\d+)?\s+(?:months?|quarters?|years?)\b|\bin\s+20\d\d\b`), timing: true },
-  { re: g(String.raw`\bnice[\s-]*to[\s-]*haves?\b|\bgood[\s-]to[\s-]have\b|\bwish[\s-]?list\b|\bstretch[\s-]goals?\b|\bif\s+(?:the\s+)?(?:budget|time|money|funds?)\s+(?:allows|permits)\b|\bif\s+there(?:'s|\s+is)\s+(?:an[y]\s+)?(?:budget|money|time)(?:\s+(?:left|remaining|to\s+spare))?\b|\b(?:budget|time)\s+permitting\b|\bif\s+we\s+(?:have|get)\s+(?:the\s+)?(?:budget|money|time)\b`), conditional: true },
+  { re: g(String.raw`\bnice[\s-]*to[\s-]*haves?\b|\bgood[\s-]to[\s-]have\b|\b(?:on\s+(?:our|the|my)\s+wish[\s-]?list|wish[\s-]?list\s*(?:items?|features?|ideas?|:))|\bstretch[\s-]goals?\b|\bif\s+(?:the\s+)?(?:budget|time|money|funds?)\s+(?:allows|permits)\b|\bif\s+there(?:'s|\s+is)\s+(?:an[y]\s+)?(?:budget|money|time)(?:\s+(?:left|remaining|to\s+spare))?\b|\b(?:budget|time)\s+permitting\b|\bif\s+we\s+(?:have|get)\s+(?:the\s+)?(?:budget|money|time)\b`), conditional: true },
   { re: g(String.raw`\bnot\s+(?:for\s+)?now\b|\bnot\s+(?:in|for|part\s+of|included\s+in)\s+(?:the\s+)?(?:first\s+(?:version|release|phase)|v1|mvp|launch|initial\s+(?:version|release|launch))\b|\b(?:can|could|will|may|should|must)\s+wait\b|\bhold(?:ing)?\s+off\b|\bpark(?:ed)?\s+(?:for|until)\b|\bpostpone(?:d)?\b|\bdefer(?:red)?\b|\bnot\s+a\s+priority\b|\bfor\s+later\b|\bonce\s+we\s+(?:grow|scale|expand|have\s+more|get\s+more|get\s+bigger|are\s+bigger)\b|\bwhen\s+we\s+(?:grow|scale|expand|have\s+more)\b`) },
   { re: g(String.raw`\bbaad\s*(?:me|mein|mai)\b|\bagle\s+(?:phase|saal|version)\b`) },
   // A volume trigger ("only after we cross 100 orders", "once we reach 1,000 customers") and "can come after Diwali"
@@ -259,7 +259,7 @@ export function buildScopeIndex(st: Structure): ScopeIndex {
         const tail = (m[6] ?? '').trim();
         const hasSep = Boolean(m[4] || m[5]);
         if (side && side !== 'other') {
-          if (!tail && (hasSep || rest.trim().length <= 28) && !sp) { heading = true; label = side; }
+          if (!tail && (hasSep || ((!bullet || /^\s*(?:\*\*|__)/.test(body)) && rest.trim().length <= 28)) && !sp) { heading = true; label = side; }
           else if (tail && hasSep) { label = side; contentStart = start + off + rest.indexOf(tail, m[0].length - tail.length - 1 < 0 ? 0 : m[0].length - tail.length - 1); }
         } else if (!tail && !sp && (!bullet || /^\s*(?:\*\*|__)/.test(body)) && (hasSep || rest.trim().length <= 28)
           && EXCLUDED_HEADING_RE.test(m[2]!.trim().replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' '))) {
@@ -549,7 +549,9 @@ function inlineVerdict(info: SentenceInfo, text: string, start: number, end: num
   }
 
   // 2. A sentence that opens with a cue ("Phase 2: A, B", "Later we will add A and B", "In phase 2, ...").
-  const lead = cues.find((c) => c.start >= first.start && c.end <= first.end && c.start - first.start <= 22 && usable(c));
+  const leadCues = cues.filter((c) => c.start >= first.start && c.end <= first.end && c.start - first.start <= 22 && usable(c));
+  // A firm phase label in the same lead ("Stretch goal for v2:") takes priority over a conditional wish-word.
+  const lead = leadCues.find((c) => !c.conditional) ?? leadCues[0];
   if (lead && k > 0) {
     let blocked = false;
     for (let j = 1; j <= k; j++) {

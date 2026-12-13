@@ -94,11 +94,21 @@ Each fix has at least one test that failed on the code before it. The tests are 
 ## Still open, ranked by impact
 
 1. **Physical phone runs (KF-01).** Only Thanmay can do these.
-2. **Hinglish chat pasted without timestamps.** The soft-wrap reader can join two chat lines, and then "booking" goes to Later with the line after it. With timestamps, the lines stay apart.
-3. **set-QL: 2 of 10 later items, QL-01.** Items under "v2:" show as Unclear questions, not under Later. This is the same rule as KF-46: doubt about an item makes it a question.
+2. **Hinglish chat pasted without timestamps.** *Closed in the final polish pass below.*
+3. **set-QL: 2 of 10 later items, QL-01.** *Closed in the final polish pass below (`laterFound` 10 of 10).*
 4. **A conflict that needs date arithmetic or dependencies (KF-52).** These are still caught only in the shapes the rules name.
-5. **Ten older lookbehinds with an unbounded `\s+`.** They are listed by `coordination/lookbehinds.mjs`; that folder is git-ignored, so the script exists only on Thanmay's PC. None was slow in the Node 22 measurements, but each could be bounded the way D14 was.
-6. **A flaky 5 s timeout in `components.test.tsx`.** It was seen once in Astra's Node 22 log when the machine was under load; it did not recur in the runs above.
+5. **Ten older lookbehinds with an unbounded `\s+`.** *Closed in the final polish pass below (0 unbounded lookbehinds in `src/engine`).*
+6. **A flaky 5 s timeout in `components.test.tsx`.** *Closed in the final polish pass below.*
+
+## Final polish pass (13 Dec)
+
+Closed all four remaining engineering items (#2, #3, #5, #6 above; `KF-60` marked fixed in `gates/finals/KNOWN_FAULTS.md`), guarded by `src/engine/__tests__/final-polish-patterns.test.ts` (7 of 8 failed before the fixes, 8 of 8 pass after):
+
+- **Unpunctuated Hinglish chat lines (`src/engine/segment.ts`):** Added `HINGLISH_SENTENCE_END_RE` in `isSoftBreak` so lines ending in Hindi/Hinglish verbs stay separate lines without timestamps.
+- **`v2:` / `Stretch goal for v2:` / `wishlist` (`src/engine/scope.ts`):** Narrowed conditional `wish-list` matching so product feature `wishlist` is not treated as a hedge, prevented bulleted `- wishlist` from acting as a heading, and prioritised non-conditional phase leads (`v2`) over conditional words (`Stretch goal`). `set-QL.json` now scores `10` of `10` `laterFound` (`0` missedLaunch, `0` laterInLaunch, `0` wronglyConfirmed, `0` groundingFailures).
+- **Zero unbounded lookbehinds (`src/engine/extract.ts`, `src/engine/lexicon.ts`, `src/engine/scope.ts`):** Bounded all 10 remaining lookbehinds with finite quantifiers (`\s{1,4}`, `[ \t]{0,16}`, `[ \t]{0,4}`); enforced by test across `src/engine/*.ts`.
+- **`src/ui/components.test.tsx` timeout flake:** Replaced slow character-by-character `user.type` on long request strings with `user.paste`.
+- **Verified totals after final edits:** Node 24 `npm run verify` (`140` Vitest files / `2,183` tests passed, `0` failed; `tsc`; `check:static` `104` files / `0` violations; `4` preview-build contract tests; `vite build`), Node 22 CI (`v22.24.0`, `139` Vitest files passed / `1` skipped, `2,176` passed / `7` skipped; large-paste `form padding 48KB` `38ms`), `node gates/finals/check-all.mjs` (all floors passing), `npm run check:docs` (`14` docs, `551` references, `0` missing), and Playwright E2E (`225` passed, `31` skipped).
 
 ## Changed files
 
@@ -112,5 +122,7 @@ Each fix has at least one test that failed on the code before it. The tests are 
 - `src/engine/lexicon.ts`
 - `src/engine/__tests__/qa-judge-patterns.test.ts`
 - `src/engine/__tests__/qa-judge-replies.test.ts`
+- `src/engine/__tests__/final-polish-patterns.test.ts`
+- `src/ui/components.test.tsx`
 - `gates/qa-judge/set-QL.json`, `set-QR.json`, `set-QA.json`
 - this report

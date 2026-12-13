@@ -295,6 +295,9 @@ const WRAP_TAIL_WORDS = new Set([
 ]);
 const BULLET_LEAD_RE = /^\s*(?:[-*•–·]|\d{1,2}[.)]|[a-z][.)](?=\s))\s*/;
 const LABEL_LEAD_RE = /^[\p{L}][\p{L}\p{N} /'&-]{0,28}:(?:\s|$)/u;
+/** Hindi/Hinglish sentence-final verbs and endings (SOV): an unpunctuated chat line ending on one is complete, not soft-wrapped. */
+const HINGLISH_SENTENCE_END_RE =
+  /\b(?:(?:chahiye|chahie|chaiye)(?:\s+(?:abhi|bas|sirf|hi|bhi))?|karenge|karunga|karungi|karna|karo|kar\s+do|kar\s+dena|hoga|hogi|honge|hai|hain|lenge|lunga|lungi|denge|dunga|dungi|dekhenge|sochenge|batayenge|bataunga|rakhna|lagana|banwana|daalna|dalna|nahi|nahin|nhi)(?:\s+(?:bhai|yaar|bro|pls|please|ji))?$/i;
 /** A wrapped line is long enough to be prose; short unpunctuated lines are list items ("contact form", "blog"). */
 const PROSE_LINE_CHARS = 40;
 
@@ -451,6 +454,7 @@ function isSoftBreak(text: string, prevLine: string, nextStart: number, speakerS
   // "Login: No" is already a complete answer and must not negate its neighbour.
   if (/^(?:please\s+)?(?:no|without|(?:do not|don't) (?:include|add|want))$/i.test(content.trim())) return true;
   if (!/\p{Ll}/u.test(first)) return false;
+  if (HINGLISH_SENTENCE_END_RE.test(content)) return false;
   if (content.length >= PROSE_LINE_CHARS) return true;
   // One or two words on a line is a list item ("About", "home page"), whatever the word.
   const words = content.trim().split(/\s+/);
