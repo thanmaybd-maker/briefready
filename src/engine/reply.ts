@@ -17,7 +17,7 @@ import { rebaseDraft, sentQuestionRows } from './draft';
 import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
 import {
   type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
-  inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, isSpeedRequirement, itemAroundCue, lastCorrectedMoney,
+  inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, isSpeedRequirement, itemAroundCue, lastCorrectedDate, lastCorrectedMoney,
   PENDING_RE, CONSIDER_LATER_RE, HANDOVER_RE, STRICT_LAUNCH_RE,
   leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
   CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE,
@@ -426,7 +426,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     const one = isItemQuestion(bound.text) ? itemAnswer(bound, isBareNo(s), range, ctx) : answerToQuestion(bound, isBareNo(s), range, ctx);
     return one ? [one] : [];
   }
-  if (delegating && !/\d/.test(s)) return [];
+  if (delegating && !findDates(s, ctx.now).length && !findMoney(s).length) return [];
   // "2. Sab theek hai, go ahead": it agrees but does not say what, so nothing is applied and the question stays open.
   if (bound && isVagueAgreement(s)) {
     if (!qDecision || qDecision === 'deadline' || qDecision === 'budget') return [];
@@ -548,8 +548,9 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
 
   // Dates
   const dates = findDates(s, ctx.now);
-  const date = dates.find(hit => !isRejectedScalar(s, hit.start));
-  if (dates.length && !date) return [];
+  const dateHits = dates.filter(hit => !isRejectedScalar(s, hit.start));
+  if (dates.length && !dateHits.length) return [];
+  const date = lastCorrectedDate(s, dateHits) ?? dateHits[0];
   if (date) {
     if (isHandoffClause(s) || (HANDOVER_RE.test(s) && !STRICT_LAUNCH_RE.test(s)) || /\b(?:photos?|images?|logos?|copy|content|text|footage|videos?)\b/i.test(s) && !LAUNCH_WORDS_RE.test(s)) {
       const photo = /\b(?:photos?|images?|pics?|pictures?|shots?|logos?|footage|videos?|brand|banners?)\b/i;
@@ -1490,7 +1491,8 @@ export function applyReply(
       const old = draft.fields.find((x) => x.key === f.key);
       const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi));
       if (touched && (choices[change.id] ?? 'keep-mine') === 'use-client') {
-        const brief = merged.brief.find((b) => b.key === f.key)?.value ?? change.after.value;
+        const briefEntry = merged.brief.find((b) => b.key === f.key);
+        const brief = briefEntry ? briefEntry.value : (change.kind === 'defers' ? null : change.after.value);
         out = { key: f.key, title: f.title, value: brief, original: f.original, edited: false };
       }
     }

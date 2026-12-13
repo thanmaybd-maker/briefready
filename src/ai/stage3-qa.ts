@@ -616,7 +616,7 @@ function overlapsExistingOtherFinding(span: SourceSpan, targetDecision: Decision
       f.kind !== 'missing' &&
       !f.dismissed &&
       (f.decision !== targetDecision || f.facet === 'responsibility') &&
-      f.spans.some((s) => s.start < span.end && span.start < s.end),
+      f.spans.some((s) => s.doc === 'request' && s.start < span.end && span.start < s.end),
   );
 }
 

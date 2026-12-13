@@ -497,7 +497,7 @@ function coveredCharFraction(span: SourceSpan, findings: Finding[], filterFn?: (
 }
 
 function clauseForFinding(f: Finding, clauses: ClauseReading[]): { clause: ClauseReading; index: number } | null {
-  const s = f.spans[0];
+  const s = f.spans.find((sp) => sp.doc === 'request');
   if (!s) return null;
   for (let i = 0; i < clauses.length; i++) {
     const c = clauses[i]!;
@@ -681,7 +681,14 @@ export class Stage2Nli {
     }
 
     const confirmedFindings = review.findings.filter(
-      (f) => f.label === 'confirmed' && f.kind !== 'missing' && f.kind !== 'exclusion' && !f.dismissed && !f.userConfirmed,
+      (f) =>
+        f.label === 'confirmed' &&
+        f.kind !== 'missing' &&
+        f.kind !== 'exclusion' &&
+        !f.dismissed &&
+        !f.userConfirmed &&
+        f.spans.some((s) => s.doc === 'request') &&
+        f.spans.every((s) => s.doc === 'request'),
     );
 
     const targetClauseSet = new Set<number>();
@@ -768,7 +775,7 @@ export class Stage2Nli {
           f.kind === 'exclusion' &&
           f.label === 'confirmed' &&
           !f.dismissed &&
-          f.spans.some((s) => overlaps(s.start, s.end, span.start, span.end)),
+          f.spans.some((s) => s.doc === 'request' && overlaps(s.start, s.end, span.start, span.end)),
       );
       const exclCov = coveredCharFraction(span, review.findings, (f) => f.kind === 'exclusion');
       const exclMarginNeeded = sc.exclusion >= 0.92 ? 0.03 : 0.10;
@@ -812,7 +819,7 @@ export class Stage2Nli {
           f.label === 'confirmed' &&
           f.kind !== 'missing' &&
           !f.dismissed &&
-          f.spans.some((s) => overlaps(s.start, s.end, span.start, span.end)),
+          f.spans.some((s) => s.doc === 'request' && overlaps(s.start, s.end, span.start, span.end)),
       ).length;
       if (confirmedCountInClause >= 2 && !qualifier) continue;
 

@@ -4,7 +4,8 @@
  * on localhost through `npm run dev` / `npm run preview`. With neither, cloud help is simply unavailable and
  * the rules review keeps working.
  */
-import type { DecisionKey } from '../engine';
+import { analyze, type DecisionKey } from '../engine';
+import { quoteVerdict } from '../engine/policy';
 import { auditCloud, type ProposalContext } from './proposal-audit';
 
 export interface CloudAddition {
@@ -180,7 +181,10 @@ export async function fetchAdditions(request: string, context: string, signal: A
   const data = await post<{ additions?: unknown; provider?: unknown }>(endpoint, { mode: 'review', request, context }, signal);
   if (!Array.isArray(data.additions)) throw new Error('Gemini did not return review items.');
   const provider = typeof data.provider === 'string' ? PROVIDER_NAMES[data.provider] ?? 'AI' : 'Gemini';
-  const items = verifiedAdditions(data.additions, request).map((a) => ({ ...a, provider }));
+  const review = scope?.review.request === request ? scope.review : analyze(request);
+  const items = verifiedAdditions(data.additions, request)
+    .filter((a) => quoteVerdict(review, a.quote, a.decision) === 'ok')
+    .map((a) => ({ ...a, provider }));
   return auditCloud(items, a => ({ text: a.item, decision: a.decision }), request, signal, scope);
 }
 

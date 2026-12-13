@@ -368,7 +368,15 @@ function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): Clien
   }
 
   candidates.sort((a, b) => a.band - b.band || a.severity - b.severity || a.order - b.order);
-  return candidates.map((c) => c.q);
+  const seenTexts = new Set<string>();
+  const uniqueQuestions: ClientQuestion[] = [];
+  for (const { q } of candidates) {
+    const key = q.text.trim().toLowerCase();
+    if (seenTexts.has(key)) continue;
+    seenTexts.add(key);
+    uniqueQuestions.push(q);
+  }
+  return uniqueQuestions;
 }
 
 /**

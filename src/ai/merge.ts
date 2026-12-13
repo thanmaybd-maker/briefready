@@ -105,7 +105,7 @@ function hasFindingCoveringSpan(findings: Finding[], decision: DecisionKey, span
       f.kind !== 'missing' &&
       !f.dismissed &&
       f.decision === decision &&
-      f.spans.some((s) => spansOverlap(s, span)),
+      f.spans.some((s) => s.doc === span.doc && spansOverlap(s, span)),
   );
 }
 
@@ -117,6 +117,7 @@ function coveredFraction(span: SourceSpan, findings: Finding[], filterFn?: (f: F
     if (f.kind === 'missing' || f.dismissed) continue;
     if (filterFn && !filterFn(f)) continue;
     for (const s of f.spans) {
+      if (s.doc !== span.doc) continue;
       const lo = Math.max(span.start, s.start);
       const hi = Math.min(span.end, s.end);
       if (lo < hi) intervals.push([lo, hi]);
@@ -338,7 +339,14 @@ export function mergeNeuralIntoReviewWithTrace(
     const f = live[i]!;
     const demotion = demotionById.get(f.id);
     if (!demotion) continue;
-    if (f.label !== 'confirmed' || f.userConfirmed || f.dismissed || f.kind === 'exclusion') {
+    if (
+      f.label !== 'confirmed' ||
+      f.userConfirmed ||
+      f.dismissed ||
+      f.kind === 'exclusion' ||
+      !f.spans.some((s) => s.doc === 'request') ||
+      !f.spans.every((s) => s.doc === 'request')
+    ) {
       trace.push({ stage: 'demotion', findingId: f.id, accepted: false, reason: 'target_not_demotable' });
       continue;
     }

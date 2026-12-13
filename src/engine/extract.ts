@@ -18,7 +18,21 @@ import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, typ
 import { buildClauseContexts, finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
 import { dependencyTensions } from './dependencies';
 import { listItemCandidates } from './list-items';
-import { isRejectedScalar } from './scalar';
+import { currencyOf, isRejectedScalar, REJECT_VALUE_RE } from './scalar';
+
+function subClauseAt(text: string, clause: Range, start: number, end: number): string {
+  const seg = text.slice(clause.start, clause.end);
+  const relStart = start - clause.start;
+  const relEnd = end - clause.start;
+  let lo = 0;
+  let hi = seg.length;
+  for (const m of seg.matchAll(/[,.;!\n](?=\s|$)|\b(?:but|however)\b/gi)) {
+    const cut = m.index + m[0].length;
+    if (cut <= relStart) lo = cut;
+    else if (m.index >= relEnd && m.index < hi) { hi = m.index; break; }
+  }
+  return seg.slice(lo, hi);
+}
 
 const ACCEPTANCE_RE = new RegExp(STATEMENT_PATTERNS.find((p) => p.decision === 'acceptance')!.re.source, 'i');
 const HEDGE_ONE = new RegExp(HEDGE_RE.source, 'i');
@@ -136,9 +150,9 @@ const TURNOVER_ROLE_RE =
 const INSTALLMENT_ROLE_RE =
   /\b(?:upfront|in advance|on handover|on delivery|on completion|on sign-?off|on signing|upon (?:delivery|completion|handover|signing)|half on signing|installments?|instalments?|deposit|milestone|retainer|payment terms)\b/i;
 const OPERATING_COST_ROLE_RE =
-  /\b(?:each|apiece|a piece|per (?:ticket|item|unit|person|head|night|plate|kg|piece|class|session|seat|guest|day|week|month|year|user|hour|hr)|tickets?|admission|entry fee|entrance|priced at|prices? (?:is|are|at|of|from|start)|sells? (?:for|at)|selling|mrp|menu|products? (?:cost|at|from|range)|costs? (?=₹|rs|inr|\$|€|£)|rent|lease|salar(?:y|ies)|wages?|emi|loan|electricity|payroll|expenses?|inventory|retail[- ]value|stock\s+value|asset\s+value|insurance|permits?|damage\s+protection|protection\s+(?:plan|add-?on)|add-?on|retainer|ad spend|advertising|marketing spend|monthly spend|annual spend|operating costs?|overhead|(?:a|per) (?:day|week|month|year)|daily|weekly|monthly|yearly|annually|free (?:shipping|delivery)|minimum order|min\.? order|orders? (?:over|above|under|below)|discount|coupon|voucher|cashback|(?:hosting|server|domain|ssl|maintenance|plugin|subscription|plan|tool|licen[cs]e)s?\s+(?:costs?|is|are|fees?|charges?|at|starts?)|\/(?:day|week|wk|month|mo|year|yr|hour|hr))\b/i;
+  /\b(?:each|apiece|a piece|per (?:ticket|item|unit|person|head|night|plate|kg|piece|class|session|seat|guest|booking|order|consultation|delivery|registration|appointment|lead|patient|student|transaction|day|week|month|year|user|hour|hr)|tickets?|admission|entry fee|entrance|priced at|prices? (?:is|are|at|of|from|start)|sells? (?:for|at)|selling|mrp|menu|products? (?:cost|at|from|range)|costs? (?=₹|rs|inr|\$|€|£)|rent|lease|salar(?:y|ies)|wages?|emi|loan|electricity|payroll|expenses?|inventory|retail[- ]value|stock\s+value|asset\s+value|insurance|permits?|damage\s+protection|protection\s+(?:plan|add-?on)|add-?on|retainer|ad spend|advertising|marketing spend|monthly spend|annual spend|operating costs?|overhead|(?:a|per) (?:day|week|month|year)|daily|weekly|monthly|yearly|annually|free (?:shipping|delivery)|minimum order|min\.? order|orders? (?:over|above|under|below)|discount|coupon|voucher|cashback|(?:hosting|server|domain|ssl|maintenance|plugin|subscription|plan|tool|licen[cs]e)s?\s+(?:costs?|is|are|fees?|charges?|at|starts?)|\/\s*(?:day|week|wk|month|mo|year|yr|hour|hr|user|seat|booking|order|transaction))\b/i;
 const RATE_AFTER_MONEY_RE =
-  /^\s*(?:\/|per\s+|an?\s+)(?:day|week|wk|month|mo|year|yr|hour|hr|night|user|seat|person|guest|unit|item|ticket|sku|copy|copies|print|piece|head|plate|class|session|visit|page|tile|slide|post|poster|image|illustration|photo|video|clip|design|reel|word|minute|(?:printed\s+)?card|episodes?|eps?|lessons?|chapters?|modules?|songs?|tracks?|articles?|blogs?|newsletters?|issues?|products?(?:\s+pages?)?|listings?|banners?|flyers?|thumbnails?|stor(?:y|ies)|carousels?|pops?)\b|^\s*(?:hourly|daily|weekly|monthly|yearly|annually|nightly)\b/i;
+  /^\s*(?:\/\s*|per\s+|an?\s+)(?:day|week|wk|month|mo|year|yr|hour|hr|night|user|seat|person|guest|booking|order|consultation|delivery|registration|appointment|lead|patient|student|transaction|unit|item|ticket|sku|copy|copies|print|piece|head|plate|class|session|visit|page|tile|slide|post|poster|image|illustration|photo|video|clip|design|reel|word|minute|(?:printed\s+)?card|episodes?|eps?|lessons?|chapters?|modules?|songs?|tracks?|articles?|blogs?|newsletters?|issues?|products?(?:\s+pages?)?|listings?|banners?|flyers?|thumbnails?|stor(?:y|ies)|carousels?|pops?)\b|^\s*(?:hourly|daily|weekly|monthly|yearly|annually|nightly)\b/i;
 /**
  * A cap on one cost line of the work, not on the whole project ("Printing is capped at ₹10,000",
  * "Our printing budget is capped at $400"). The first word names the line; a bare budget, total,
@@ -421,7 +435,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     // not the launch platform; the later piece keeps the whole item (spent Gemini set g2-L).
     if (c.kind === 'item' && c.decision === 'platform') {
       const v = scopeFor(scopeIdx, st, c.start, c.end, {});
-      if (v && v.side === 'later' && !v.hedged && !v.past && (v.via === 'inline' || v.via === 'lead')) continue;
+      if (v && v.side === 'later' && !v.hedged && !v.past) continue;
     }
 
     // Round 3: the client's own scope words. A firm "phase 2" / "after launch" / heading makes a confirmed item
@@ -945,6 +959,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       : (subject?.group === 'launch' || correctsLaunchDate || launchTiedToEvent || Boolean(pronounLaunchSubject) || LAUNCH_MILESTONE_RE.test(clauseText))
         ? 'launch'
         : 'unknown';
+    if (REJECT_VALUE_RE.test(subClauseAt(text, clause, start, end))) continue;
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const unclearDate = isPastDate || !certainDay || milestoneRole !== 'launch';
     out.push({
@@ -1061,14 +1076,14 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
   const moneyRanges: Range[] = [];
   for (const m of text.matchAll(MONEY_RE)) {
     const raw = m[0].trim();
-    if (isRejectedScalar(text, m.index)) {
-      moneyRanges.push({ start: m.index, end: m.index + raw.length });
-      continue;
-    }
+    const end = m.index + raw.length;
     const clauseIdx = st.clauses.findIndex((cl) => m.index >= cl.start && m.index < cl.end);
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
+    if (isRejectedScalar(text, m.index) || REJECT_VALUE_RE.test(subClauseAt(text, clause, m.index, end))) {
+      moneyRanges.push({ start: m.index, end });
+      continue;
+    }
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
-    const end = m.index + raw.length;
     const afterMoney = text.slice(end, end + 28);
     const monetaryRole = roleAt(text, clause, m.index, raw, afterMoney, clauseCtx?.fieldLabel);
     if (monetaryRole === 'turnover' || monetaryRole === 'operating_cost' || monetaryRole === 'installment' || monetaryRole === 'other_price') continue;
@@ -1107,6 +1122,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     if (/^\s*(?:pages?|screens?|products?|items?|users?|members?|days?|weeks?|months?|years?|rounds?|revisions?|hours?|%|px|mb|gb|words?|characters?|chars?|slides?|posts?|videos?|photos?|images?|e-?mails?|sequences?|copies|views?|followers?|downloads?|visitors?|students?|people|participants?|attendees?|guests?|seats?|tickets?|orders?|leads?|units?|skus?|minutes?|mins?|seconds?|kg|km)\b/i.test(after)) continue;
     const clauseIdx = st.clauses.findIndex((cl) => start >= cl.start && start < cl.end);
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
+    if (REJECT_VALUE_RE.test(subClauseAt(text, clause, start, end))) continue;
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
     const monetaryRole = roleAt(text, clause, start, raw, after, clauseCtx?.fieldLabel);
     if (monetaryRole !== 'project_price') continue;
@@ -1138,6 +1154,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     if (overlapsAny(moneyRanges, start, end)) continue;
     const clauseIdx = st.clauses.findIndex((cl) => start >= cl.start && start < cl.end);
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
+    if (REJECT_VALUE_RE.test(subClauseAt(text, clause, start, end))) continue;
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
     const sentence = rangeAt(st.sentences, start) ?? clause;
     const after = text.slice(end, end + 28);
@@ -1519,8 +1536,15 @@ function hedgeFor(st: Structure, clause: Range, phrase: Range, c: Candidate, hed
       continue;
     }
     if (lead || h.end > c.start || h.start - clause.start > 80) continue;
-    const before = text.slice(clause.start, h.start).trim();
-    if (before.split(/\s+/).filter(Boolean).length <= 2 && !/[,]/.test(before)) lead = h;
+    const between = text.slice(h.end, c.start);
+    const afterComma = between.includes(',') ? between.slice(between.lastIndexOf(',') + 1) : '';
+    if (
+      !/[;]|,\s*(?:but|however|though|yet)\b/i.test(between) &&
+      (!afterComma || !NEW_POSITIVE_CLAUSE_RE.test(afterComma)) &&
+      !/,\s*(?:we|i|they)\s+(?:definitely|must|certainly|for\s+sure)\b/i.test(between)
+    ) {
+      lead = h;
+    }
   }
   return best ?? lead ?? conditionLead(st, clause, hedges);
 }
@@ -1656,6 +1680,8 @@ function isNegated(
           // starts a positive clause, and the negation does not reach into it.
           const lastComma = between.lastIndexOf(',');
           if (NEW_POSITIVE_CLAUSE_RE.test(between.slice(lastComma + 1))) continue;
+          // "with a blog, no payments, and a contact form": a positive item introduced after ", and" exits the exclusion.
+          if (/^(?:no|not|never)\b/i.test(negWord) && /,\s*and\s+/i.test(between) && !/\b(?:no|not|never|nor|without)\b/i.test(between.slice(lastComma + 1))) continue;
         }
       }
       return true;
@@ -2103,10 +2129,11 @@ function compareKey(f: Finding): string {
   if (f.decision === 'deadline') return /\((\d{4}-\d{2}(?:-\d{2})?)\)$/.exec(f.value)?.[1] ?? f.value;
   if (f.decision === 'budget') {
     const clean = f.value.toLowerCase().replace(/,/g, '').trim();
-    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn)?$/.exec(clean);
+    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(clean);
     if (m) {
       const mult = !m[3] ? 1 : m[3] === 'k' || m[3] === 'thousand' ? 1_000 : /^l/.test(m[3]) ? 100_000 : /^c/.test(m[3]) ? 10_000_000 : 1_000_000;
-      const cur = (m[1] ?? '').replace(/^rs\.?$|^inr$/, '₹').replace(/^usd$/, '$').replace(/^eur$/, '€').replace(/^gbp$/, '£');
+      const rawCur = m[1] || m[4] || currencyOf(f.value);
+      const cur = rawCur.toLowerCase().replace(/^(?:rs\.?|inr|rupees?)$/, '₹').replace(/^(?:usd|dollars?)$/, '$').replace(/^(?:eur|euros?)$/, '€').replace(/^(?:gbp|pounds?)$/, '£');
       return `${cur}${Math.round(Number(m[2]) * mult)}`;
     }
   }
