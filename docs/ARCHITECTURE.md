@@ -69,4 +69,4 @@ flowchart LR
 
 ## Performance
 
-The rules engine reads a normalized copy and maps quotes back to the original text. The [large-paste tests](TESTING.md#bad-input-and-repeated-actions) include form fields separated by thousands of spaces. Rules analysis works without a download. The browser caches model files after the first download. Earlier measurements recorded 115.8 MB for the compact profile and 241.1 MB for the warm profile by observed content length (archived in [FINISHED_WORK.md](../FINISHED_WORK.md)).
+The rules engine reads a normalized copy and maps quotes back to the original text. The [large-paste tests](../FINISHED_WORK.md) include form fields separated by thousands of spaces. Rules analysis works without a download. The browser caches model files after the first download. Earlier measurements recorded 115.8 MB for the compact profile and 241.1 MB for the warm profile by observed content length (archived in [FINISHED_WORK.md](../FINISHED_WORK.md)).

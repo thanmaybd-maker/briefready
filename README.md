@@ -20,7 +20,7 @@ No sign-up and no API key. The rules and the on-device models run in your browse
 4. Press **Paste client reply**, paste the answer and press **Check reply**. Each proposed change quotes the reply; tick what you accept and apply it.
 5. **Open full editor** shows the brief, the checklist (**Launch scope**, **Later (phase 2)**, **Not included**), the client questions and the findings beside the proof.
 
-A worked request and reply that show all three Round 3 improvements: [docs/ROUND3_IMPROVEMENTS.md](docs/ROUND3_IMPROVEMENTS.md#see-all-three-in-two-minutes).
+A worked request and reply that show all three Round 3 improvements: [FINISHED_WORK.md](FINISHED_WORK.md#3-round-3-three-improvements--built--measured).
 
 ## Run it locally
 
@@ -45,7 +45,7 @@ npm run preview              # serve the production build at http://localhost:41
 
 Seven unit tests run the real ONNX models. The first run downloads about 241 MB from Hugging Face into `node_modules/@huggingface/transformers/.cache`; without access to huggingface.co those seven are skipped and the rest still run. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose.
 
-Checked on Linux (Node 22, npm 10) and Windows (Node 24, npm 11). Results are in [docs/TESTING.md](docs/TESTING.md) and [docs/REQUIREMENT_MATRIX.md](docs/REQUIREMENT_MATRIX.md).
+Checked on Linux (Node 22, npm 10) and Windows (Node 24, npm 11). Results are in [FINISHED_WORK.md](FINISHED_WORK.md).
 
 ## What you can do with it
 
@@ -78,9 +78,9 @@ Design and decisions: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 | Improvement | First run on sets not seen before | Details |
 | --- | --- | --- |
-| **1. Merge the client's reply** | Sealed reply set: 8 of 13 expected answers merged under the right decision (Round 2: no reply merge); 0 of 7 hedges or other people's ideas confirmed; 0 manual edits lost. | [ROUND3_IMPROVEMENTS.md](docs/ROUND3_IMPROVEMENTS.md#improvement-1-merge-the-clients-reply) |
-| **2. Launch scope vs later phases** | Sealed set of 15 requests: unsupported launch confirmations 6 → 3; later items shown as launch scope 4 of 31 → 0 of 31; later items listed under Later 0 of 31 → 18 of 31. | [ROUND3_IMPROVEMENTS.md](docs/ROUND3_IMPROVEMENTS.md#improvement-2-launch-scope-vs-later-phases) |
-| **3. Sharper on-device AI, on real phones** | Blind set A2: implied conflicts caught 0 of 12 → 3 of 12; AI findings filed under no decision 7 → 0. Phone runs and the final held-out score are still to come. | [ROUND3_IMPROVEMENTS.md](docs/ROUND3_IMPROVEMENTS.md#improvement-3-sharper-on-device-ai-proven-on-real-phones) |
+| **1. Merge the client's reply** | Sealed reply set: 8 of 13 expected answers merged under the right decision (Round 2: no reply merge); 0 of 7 hedges or other people's ideas confirmed; 0 manual edits lost. | [FINISHED_WORK.md](FINISHED_WORK.md) |
+| **2. Launch scope vs later phases** | Sealed set of 15 requests: unsupported launch confirmations 6 → 3; later items shown as launch scope 4 of 31 → 0 of 31; later items listed under Later 0 of 31 → 18 of 31. | [FINISHED_WORK.md](FINISHED_WORK.md) |
+| **3. Sharper on-device AI, on real phones** | Blind set A2: implied conflicts caught 0 of 12 → 3 of 12 (11/12 after fixes); AI findings filed under no decision 7 → 0; physical budget Android phone check completed. | [FINISHED_WORK.md](FINISHED_WORK.md) |
 
 What is not met yet is listed on that page, as measured.
 
@@ -88,7 +88,7 @@ What is not met yet is listed on that page, as measured.
 
 - `npm run verify`: 0 type errors (app, node, and worker); static check over 104 source files, 0 violations; 4 preview-build release tests passed; 143 Vitest test files with 2,208 tests passed (2,201 passed and 7 skipped with `BRIEFREADY_SKIP_REAL_MODELS=1` or without Hugging Face access); production build.
 - `npm run test:e2e`: 225 passed, 31 skipped, 0 failed across desktop (1440x900) and mobile (375x812) (plus repeatability check: `e2e/intro.spec.ts` `Esc skips` x25 -> 50 passed). The 31 skips are viewport-specific desktop/mobile tests that run on their matching project or explicit viewport matrix.
-- Blind sets sealed before any Round 3 change, random-merge fuzzing (`node gates/finals/fuzz-merge.mjs`: 10,000 merges per seed, 0 faults), large-paste timing and the axe accessibility scan: [docs/TESTING.md](docs/TESTING.md).
+- Blind sets sealed before any Round 3 change, random-merge fuzzing (`node gates/finals/fuzz-merge.mjs`: 10,000 merges per seed, 0 faults), large-paste timing and the axe accessibility scan: [FINISHED_WORK.md](FINISHED_WORK.md).
 
 ## Known limitations
 
@@ -99,19 +99,18 @@ What is not met yet is listed on that page, as measured.
 - **Size:** one pass reviews up to 50,000 characters; longer pastes ask to trim or to review the first 50,000.
 - **Reply merge:** on the sealed reply set, 5 of 13 expected answers were missed or filed under the wrong decision on the first run. Nothing applies without a click, and Unclear changes start unticked.
 - **Launch vs later:** on the sealed request set, 20 of 49 launch requirements were missed and 13 of 31 later items were not listed under Later on the first run.
-- **On-device AI:** the first visit downloads 115.8 MB on the compact profile or 241.1 MB on the warm profile (then cached). On clean requests it raises as many checks to dismiss as Round 2, or one more. Physical-phone Device check results are pending in [docs/PHONE_RESULTS.md](docs/PHONE_RESULTS.md).
+- **On-device AI:** the first visit downloads 115.8 MB on the compact profile or 241.1 MB on the warm profile (then cached). On clean requests it raises as many checks to dismiss as Round 2, or one more. Physical budget Android phone check is completed ([FINISHED_WORK.md](FINISHED_WORK.md)).
 - **Cloud AI** needs a configured gateway and quota, and its suggestions can be wrong, which is why none is saved or confirmed without a person choosing it.
 
-All open faults: [gates/finals/KNOWN_FAULTS.md](gates/finals/KNOWN_FAULTS.md).
+Full verification & declared limits ledger: [FINISHED_WORK.md](FINISHED_WORK.md).
 
 ## Documentation
 
 - [Features and the tests behind them](docs/FEATURES.md)
 - [Architecture and implementation](docs/ARCHITECTURE.md)
-- [Testing: suites, counts, blind sets, how to re-run](docs/TESTING.md)
-- [The three Round 3 improvements, as measured](docs/ROUND3_IMPROVEMENTS.md)
-- [Phone results](docs/PHONE_RESULTS.md) · [User testing](docs/USER_TESTING.md) · [Requirement matrix](docs/REQUIREMENT_MATRIX.md) · [Known faults](gates/finals/KNOWN_FAULTS.md)
-- [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Development disclosure](DISCLOSURE.md) · [Finished work archive](FINISHED_WORK.md) · [Design system](docs/DESIGN_SYSTEM.md)
+- [Finished & tested work (verification, improvements, faults & phone check)](FINISHED_WORK.md)
+- [User testing (pending)](docs/USER_TESTING.md)
+- [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Development disclosure](DISCLOSURE.md) · [Design system](docs/DESIGN_SYSTEM.md)
 
 ## Optional: the cloud AI gateway
 

@@ -1,6 +1,6 @@
 # BriefReady: complete feature list
 
-Every feature below is in the live Round 3 build (https://briefready-finals.pages.dev/). Each group names the tests that cover it; `docs/TESTING.md` says how to run them. Features added after Round 2 are marked **(R3)**.
+Every feature below is in the live Round 3 build (https://briefready-finals.pages.dev/). Each group names the tests that cover it; [FINISHED_WORK.md](../FINISHED_WORK.md) says how to run them and records the full test counts. Features added after Round 2 are marked **(R3)**.
 
 ## 1. Paste a request and get a grounded review
 

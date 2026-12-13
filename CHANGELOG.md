@@ -4,6 +4,10 @@ Times are IST, taken from the commit history. Round 2 was submitted as `d8330d8`
 
 ## Inside the Round 3 window (from 11 Dec 23:59)
 
+### 14 Dec
+
+- 01:30 IST · Antigravity · Consolidated all completed/tested markdown reports (testing matrix, requirement matrix, Round 3 improvement measurements, physical budget Android phone check marked done by Thanmay closing `KF-01`, and known-faults inventory) into [FINISHED_WORK.md](FINISHED_WORK.md) and removed those redundant tested `.md` files, leaving only the three unchecked human/Monday items open.
+
 ### 13 Dec
 
 - 23:30 IST · Antigravity · Final zero-defect closure pass and doc consolidation ([FINISHED_WORK.md](FINISHED_WORK.md)):

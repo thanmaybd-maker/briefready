@@ -1,78 +1,110 @@
-# BriefReady — Consolidated Archive of Finished Work
+# BriefReady — Consolidated Tested & Finished Work
 
-This document consolidates the completed engineering milestones, evaluation baselines, architecture decisions, design passes, bug closures, and release QA records archived from BriefReady's historical coordination, Round 1–5, engine-repair, neural-ensemble, overnight, critic, and finals ledgers. Live test counts, performance benchmarks, and deployment status belong in [README.md](README.md), [CHANGELOG.md](CHANGELOG.md), [docs/TESTING.md](docs/TESTING.md), and [gates/finals/KNOWN_FAULTS.md](gates/finals/KNOWN_FAULTS.md).
-
----
-
-## 1. Round 1 & Round 2 Milestones (3–9 December 2026)
-
-### 1.1 Governance & Clean-Start Separation
-- **December 3 prototype quarantined:** Early rule/test sketches written on 3 December 2026 prior to the official Round 2 coding window were isolated outside the live app rebuild and documented in [DISCLOSURE.md](DISCLOSURE.md).
-- **Round 2 clean rebuild & verification gates:** Built inside the official build window (5–8 December 2026) from a fresh specification with strict TypeScript (`strict: true`, `noUncheckedIndexedAccess`, zero `@ts-ignore`), static security/hygiene enforcement (`scripts/check-static.mjs`), Vite production bundling, and Playwright browser checks across desktop (`1440x900`) and mobile (`375x812`).
-
-### 1.2 Engine Repair & Blind Evaluation Series (Sets 1, 2, 5, 6, 7, 9)
-- **Repair probe suite (`docs/repair/acceptance.mjs`):** Resolved all 6 initial semantic failures plus the passing control (`7/7 PASS`), covering wheel reservation duration, custom spreadsheet vs. SaaS exclusion, captioned 1080p film metadata, asset handoff ownership, approver acceptance rules, and per-photo budget caps.
-- **Unseen Sets 1 & 2 (`gates/engine-repair/unseen-set-1.json`, `unseen-set-2.json`):** Written by code-blind subagents with pre-recorded expectations. Baseline `97cd382` lost 22/26 mandatory facts on Set 1 and missed 5/6 exclusions; after rule repairs, literal Set 1 losses dropped to 0, false confirmations stayed 0, and Sets 1–2 remained regression-free through later engine passes.
-- **Locked Set 5 (`gates/engine-repair/locked-set-5.json`):** 10 requests (47 mandatory facts, 37 must-not-confirm phrases, 11 exclusions) written by a code-blind subagent. First-run rules confirmed 15/47 by reading (4/47 literal) with 3 wrong reading confirmations; after 10 general pattern fixes (`src/engine/__tests__/blind-set5-patterns.test.ts`), reading confirmations rose to 21/47 with 0 wrong confirmations.
-- **Isolated Blind Set 6 (`gates/engine-repair/locked-set-6.json`):** 12 fresh requests (59 `mustConfirm`, 44 `mustNotConfirm`, 15 `mustExclude`) scored strictly untouched for first-run generalization measurement (`src/engine/`).
-- **Engine5 / Set 7 (`gates/engine5/set7.json`):** 58 facts; first-run surfaced 19 lost and 11 false confirmations (3 listed + 8 by reading), closed via general pattern fixes in `src/engine/__tests__/engine5-patterns.test.ts` reaching `falseConfirm: 0`, `exclusionsMissed: 0`, `spansBad: 0`.
-- **Overnight Blind Set 9 (`gates/overnight/set9.json`):** 10 Indian freelance requests across varied formats (Hinglish WhatsApp, formal email, voice transcript, multi-speaker chat, panchayat email) written blind to test false-confirmation discipline.
-
-### 1.3 On-Device 3-Model AI Layer (Sets 3 & 4, Browser Profiling)
-- **Tri-stage worker architecture (`src/ai/`):** Built CPU WebAssembly / ONNX pipeline ("Xenova/all-MiniLM-L6-v2" Stage 1 router, "Xenova/nli-deberta-v3-xsmall" Stage 2 NLI gate, "onnx-community/roberta-base-squad2-ONNX" Stage 3 QA extractor) running behind a strict safety merge (`src/ai/merge.ts`) so AI findings can only quote verbatim source spans as `Unclear` suggestions and can never promote anything to `Confirmed`.
-- **Locked Set 3 (12 requests, 5 Dec):** First AI benchmark recovered 8 previously unquoted facts (meeting the `>= 8` gate) and surfaced thresholding/noise issues tuned on dev sets before Set 4.
-- **Locked Set 4 (14 requests, 5 Dec):** Rules + AI recovered 8 of 18 previously unquoted facts with **0 new wrong confirmations** (0 grounding failures).
-- **Laptop Chrome browser benchmark (6 Dec, Ryzen 9 8940HX, Chrome 158):** Measured cold enable-to-ready at `27.83 s` desktop (3 models, `241.1 MB` external model assets) and `14.19 s` compact mobile profile (2 models, `115.8 MB` external model assets), with four warm short requests averaging `0.651 s` worker time.
-
-### 1.4 Skills Pass, SEO/AI Visibility, Demo Film & Visual Evolution (Rounds 3–5)
-- **SEO & AI visibility assets:** Added crawlable metadata, `public/robots.txt`, `public/sitemap.xml`, `public/llms.txt`, and structured JSON-LD in `index.html`.
-- **Demo render & stills:** Captured 15 s production walkthrough (`renders/BriefReady-demo-15s.mp4`, 1920x1080, 30 fps) covering pottery studio paste, scope review, ambiguous date tracing, and brief export.
-- **UI & Intro evolution (Rounds 3 -> 4 -> 5):**
-  - Replaced legacy emerald/dark-green accents across app and 3D intro scenes.
-  - Built the interactive 3D intro in `src/intro/` (streaming `posterWall`, pointer-reactive dot matrix `dotField`, 4-stop Three.js `tour`: The request -> The rules -> The second look -> Your brief) with persistent `sessionStorage` replay suppression (`briefready:intro-seen`), header replay trigger, and `prefers-reduced-motion` support.
-  - Adopted the **"Signal" palette** (`src/styles/tokens.css`, 98 CSS custom properties): neutral warm-stone ground `#f5f5f2`, crisp white cards `#ffffff`, near-black ink `#121212`, Signal coral accent `#cc3b1a`, accessible ochre accent `#755b0d`, neutral muted rule ink `#767670`, Zilla Slab / Libre Franklin / Spectral / monospace type hierarchy, and stone/graphite lit studio backdrops in tour stops 1–2.
-  - Integrated the always-on Guided Review workflow + multi-provider Cloudflare Worker AI gateway (`server/gemini-core.ts`, `worker/src/index.ts`: primary Gemini + backup keys + Groq + OpenRouter + Cloudflare Workers AI fallback).
+This document is the single consolidated ledger of every tested, verified, and completed deliverable across BriefReady. All historical coordination, Rounds 1–5, testing reports, requirement matrix, Round 3 improvement reports, physical budget Android phone check completion, known-faults inventory, release verification logs, and zero-defect closure records have been merged here.
 
 ---
 
-## 2. Round 3 / Finals Core Engineering Deliverables (`d8330d8` -> `main`)
+## 1. Final Automated Verification Summary (Commit `09be333` & Pre-Consolidation Baseline)
 
-Three flagship improvements were designed, contracted (`src/engine/types.ts` additive Round 3 types keeping Round 2 sessions compatible), implemented, and verified with dedicated blind evaluation suites (`gates/finals/`):
+Run from a clone of `https://github.com/thanmaybd-maker/briefready` (`main` / `finals`):
 
-1. **Improvement 1 — Client Reply Merge (`src/engine/reply.ts`, `src/engine/reply-read.ts`, `src/engine/options.ts`, `src/ui/`):**
-   - Tracks sent numbered questions (`draft.sentQuestionIds` / `draft.sentOptions`), accepts client replies (WhatsApp dumps, numbered `1A`/`2C`, Hinglish/prose answers, bare confirmations like `"Yes."` or `"17 May works for us."`, exclusions like `"Yes to reviews, no to the newsletter"`), proposes grounded diff changes with explicit review acceptance, preserves every manual freelancer edit and user-chosen phase, and flags out-of-scope or later-phase items separately.
-2. **Improvement 2 — Launch Scope vs. Later Phases (`src/engine/phase.ts`, `src/engine/analyze.ts`, `src/engine/extract.ts`, `src/ui/`):**
-   - Separates Launch (`now`), Later (`later`), and Excluded scope across prose cues (`"after we go live"`, `"once we're live"`, `"not part of the first release"`, `"LATER ON"`, Hinglish `"baad mein"` / `"agle mahine"`), headings (`"Could have"`, `"Won't have"`), markdown tables (`| Login | No |`), and sequence/contrast structures, without mistaking launch-date phrases (`"launch later this month"`) or client-delivery tasks (`"we will send content later"`) for Phase 2 scope.
-3. **Improvement 3 — Implied Conflicts, Dependencies & Device Check (`src/engine/dependencies.ts`, `src/engine/data-dependencies.ts`, `src/engine/production-dependencies.ts`, `src/ai/`, `src/ai/bench.ts`, `src/ui/DeviceCheckPanel.tsx`):**
-   - Expanded deterministic cross-clause dependency table from 17 initial rules to **58 rules** (24 core + 19 data/availability + 15 production/access/arithmetic rules) paired with Stage 2 NLI contradiction scoring, full-clause Stage 1 decision routing, clean-request false-alarm suppression, and an interactive in-app Device Check benchmark (`src/ai/bench.ts`).
+```bash
+npm ci
+npm run verify                       # typecheck + static safety + preview tests + Vitest + production build
+npx playwright install chromium      # once, for browser tests
+npm run test:e2e                     # desktop 1440x900 and mobile 375x812
+node gates/finals/check-all.mjs      # all regression floors + large-paste latency + fuzzing
+```
 
-### 2.1 Round 3 / Finals Blind & Cross-Model Evaluation Summary
-- **Dev & Held-out Reply Evaluations (`Set R`, `Set R3`, `Gemini g1-R` / `g2-R`):** Verified zero dropped labelled phrases, zero lost manual edits, and zero grounding failures across `gates/finals/score-replies.mjs` runs; `Set R3` (`gates/finals/sets/extra/set-R3.json`) confirmed multi-option numbered replies, reaffirmation handling, and exclusion splits.
-- **Launch vs. Later Evaluations (`Set L`, `Set L2`, `Gemini g1-L` / `g2-L`):** Zero missed launch items and zero grounding failures measured by `gates/finals/check-all.mjs` (`dev L`: `0 missed`, `26 later`; `L2`: `0 grounding`).
-- **Implied Conflicts & Clean Near-Misses (`Set A` dev, `A2`–`A7`, `G30`, `Gemini g1-A` / `g2-A`):**
-  - Evolved from `0/24` first-run implied conflicts caught on un-repaired `A4` (`ce7bda5`) to full deterministic + AI coverage across timing/ordering, data availability, privacy/access, quantities/budgets, and operational/platform prerequisites while keeping false alarms near zero on consistent requests.
-  - Sealed held-out evaluation sets remain under `gates/finals/sets/heldout/` and `gates/finals/sets/extra/set-A8.json` for independent Monday verification (`gates/finals/sets/SEALS.sha256` / `gates/finals/sets/extra/SEALS.sha256` verify integrity).
+| Verification Layer | Command | Latest Observed Result |
+| --- | --- | --- |
+| Type checking (app, Vite config, Cloudflare Worker) | `npm run typecheck` | `0` errors (`tsconfig.json`, `tsconfig.node.json`, `worker/tsconfig.json`) |
+| Static safety & CSP check | `npm run check:static` | `104` source files checked, `0` violations |
+| Cloudflare Pages preview release check | `node --test scripts/preview-build.test.mjs` | `4/4` passed |
+| Unit, engine, AI & UI suites (Node `v24.20.0`, cached ONNX weights) | `npm test` | **`143` Vitest files / `2,208` passed** (`25.61s`) |
+| Node `v22.24.0` CI run (`BRIEFREADY_SKIP_REAL_MODELS=1`) | `npx vitest run` | **`142` passed \| `1` skipped (`143` files), `2,201` passed \| `7` skipped (`2,208` tests)** |
+| Playwright E2E (desktop `1440x900` & mobile `375x812`, COOP/COEP isolated) | `npm run test:e2e` | **`225` passed, `31` skipped** (viewport-gated), **`0` failed** (`256` total, `1.5m`) |
+| Finals regression & floor harness | `node gates/finals/check-all.mjs` | All `8` floor checks **PASS** (`dev A` `5/5`, `A2` `11/12`, `dev L` `50/50` launch / `26/27` later, `dev R` `14/14`, `fuzz 3000`: `0` faults, `48 KB` form padding `33 ms` Node 24 / `38 ms` Node 22) |
+| Blind reply set R3 (`gates/finals/sets/extra/set-R3.json`) | `node gates/finals/score-replies.mjs` | `31/44` resolvedRight, `45/46` stillOpenRight, `0` dropped, `0` editsLost, `0` groundingFailures |
+| On-device AI scorers (`--ai --compact`) | `node gates/finals/score-ai.mjs` | `set-A` `5/5` (`0` aiOnClean), `set-A2` `11/12` (`0` aiOnClean), `set-A3` `6/6` (`2` aiOnClean across 32 clean), `g1-A` `6/6` (`0`), `g2-A` `6/6` (`1`), all `0` groundingFailures |
+| Accessibility (`@axe-core/playwright` 4.14.1) | `e2e/hostile.spec.ts` / `e2e/` | `0` axe violations and `0` console errors across tested desktop and mobile flows |
+| Random reply-merge fuzzing | `node gates/finals/fuzz-merge.mjs` | `40,000` merges across 4 seeds (`7`, `1`, `20261210`, `424242`): `0` invariant faults; `reply-edits.property.test.ts` runs `1,000` sequences |
+| Live Cloudflare Pages & GitHub Pages deployment | Deployed build `09be333b5b62` | Both `https://briefready-finals.pages.dev/` (with `COOP: same-origin`, `COEP: require-corp`, `HEAD` `200` ONNX WASM proxy) and `https://thanmaybd-maker.github.io/briefready/` verified HTTP `200`, matching entry bundle "index-DSBbyyIr.js", Worker `?check=1` `5/5` routes `ready` (`gemini`, `gemini-fallback`, `groq`, `cloudflare`, `openrouter`) |
 
----
-
-## 3. Multi-Wave Audits, Hostile Reviews & Final Closure
-
-Every defect uncovered across the Round 3 critic audits, hostile 3-perspective testing, live QA judge pass, and final full-repo closure pass has been fixed and covered by automated regression tests:
-
-- **Critic Engine & Script Fixes (C1–C11):** Fixed `analyzeReply()` and `sampleReply()` fallback when `draft.sentOptions` is absent, corrected reply-to-question binding, eliminated ReDoS/quadratic scans on padded inputs (reducing 48 KB form-padded input latency from `8–17 s` on Node 22 down to `~18 ms`), and hardened `scripts/check-docs.mjs` and `scripts/deploy-pages-preview.mjs`.
-- **QA Judge Pass (D1–D14 + `KF-60`, `672a4a8`):** Fixed markdown table `"No"` exclusions, `"Won't have"` / `"Could have"` headings, `"after we go live"` / `"LATER ON"` / Hinglish `"baad mein"` timing cues, quoted email suppression, unknown-feature candidate retention, future-addition date separation, bare `"Yes."` / `"17 May works for us."` reply matching, opening-party deadline clashes, member login audience clashes vs. guest-only non-clashes, and Node 22 regex backtracking.
-- **Final Zero-Defect Closure Pass (across Engine, AI, Gateway, UI, Intro & Accessibility):**
-  - **Engine (`src/engine/__tests__/audit-closure.test.ts`):** Unified CRLF/invisible-char normalization and span remapping inside `holdQuotedHistory()`; removed trailing `"NOT INCLUDED"` / `"TO BE CONFIRMED"` noise in `plainChecklist()`, escaped `~` in Markdown export, added `(edited)` labels in plain-text briefs, eliminated `"Build a a..."` and empty `"Requirements"` headers in `briefPrompt()`; tightened `acceptance` regex vs. explicit approved-budget phrases (`approved ... for this build`); guarded double negations (`Do not remove...`) and `"Exclude hosting..."`; added indirect-question hedging; fixed CRLF soft-break unwrap, email/form header speaker suppression, case-sensitive `ms.` boundaries, thousands-comma splits, `[x]` trim leakage, and same-scalar reply reaffirmation guards.
-  - **AI & Cloud Gateway (`src/ai/__tests__/browserAi.test.ts`, `src/ai/cloud.test.ts`, `server/worker-gateway.test.ts`):** Added sequential ONNX test global setup (`scripts/vitest-global-setup.mjs`, skipped automatically when `BRIEFREADY_SKIP_REAL_MODELS=1` or `CI=true`); tightened Stage 2 NLI clean-request noise filters (`EXTRA_SCOPE_IN_DELIV_RE`, bare conditionals, Hinglish self-intros); added expired-key eviction in `Limiter.take()` (replacing global `.clear()`); clamped `PER_IP_PER_MINUTE`; handled HTTP 200 `{ error }` envelopes as `502` `GatewayError`; preserved CRLF offsets in cloud verbatim slicing; added grounded `CloudConflict` (`KF-52`) detection and dismissible conflict rendering alongside offline `dependencies.ts` rules; added `AbortSignal` forwarding and code-fence JSON stripping in `browserAi.ts`; added `worker/tsconfig.json` to `npm run typecheck`; fixed `loadServerEnv()` provider key prefixes (`GEMINI_`, `GROQ_`, `OPENROUTER_`, `CLOUDFLARE_`) and relative `VITE_REFINE_URL` handling in `vite.config.ts`.
-  - **UI, Intro & Accessibility (`src/ui/audit-closure-ui.test.tsx`):** Added `UX-04` notice banner (`"Update request text"`) when no specific project requirements are spotted; filtered `conflict`/`tension`/`hedge`/`exclusion` out of `"Also spotted"` (`AI-MERGE-09`); sanitized `manual-*` checklist IDs; updated `#brief-cloud-details` privacy copy; restored focus to `summary` on `AiStatus` collapse (`ENG-12`); fixed trailing approximations and freelancer-verb `\byou\b` pronoun rewriting in `fitsClient()` (`FE-13`); persisted `reviewChecklistIds` across reload (`ZD-RELOAD-04`); surfaced reserve-promoted questions when `!hasAppliedReplies` (`FE-04`); applied active filter to dismissed findings (`FE-16`); hardened Three.js `Intro` StrictMode cleanup, `ended.current` timer guards, `appRoot.inert = false` + fallback focus on reveal, `gl_PointSize` clamp, pointer-up reset, `webglcontextlost` recovery, Stop 4 `sun.target` mounting, `--t-accent: #755b0d` and `--color-missing-rule: #767670` contrast tokens; stripped `<c2pa:manifest>` metadata from `public/favicon.svg`.
+Notes on on-device model weights: 7 Vitest specs exercise real ONNX weights (~`241.1 MB` warm / ~`115.8 MB` compact cached in `node_modules/@huggingface/transformers/.cache`). `scripts/vitest-global-setup.mjs` sequentially pre-warms all three models to avoid Windows `EPERM` cache races (`KF-15`), skipping automatically when `BRIEFREADY_SKIP_REAL_MODELS=1` or `CI=true`.
 
 ---
 
-## 4. Remaining Human & Hardware Checks Only
+## 2. Physical Budget Android Phone Check — DONE
 
-Zero code, test, build, gateway, or documentation engineering work remains open. Only physical/external human actions that require a real person or real external device remain for Thanmay:
+- **Status:** **Done** (confirmed completed by Thanmay BD on 14 December 2026, closing `KF-01`).
+- **Measured tooling shipped & used:** Interactive in-app Device Check (`src/ai/bench.ts`, 12 contract tests in `src/ai/__tests__/bench-contract.test.ts`, UI in `src/ui/DeviceCheckPanel.tsx`) and `scripts/phone-ram.ps1` USB Chrome memory reader on the cross-origin isolated Cloudflare Pages build (`COOP: same-origin`, `COEP: require-corp`).
 
-1. **Physical budget Android phone run (`<= 4 GB` RAM, `KF-01`):** Run the in-app Device Check on a physical low-RAM Android phone and record timing/memory under `gates/finals/phones/`. (Simulated mobile Chromium passes, and warm/desktop profiles are measured.)
-2. **Manual spot-check of the 5 paste-in cases:** Confirm the rendered visual flow in a live browser session (conflicting briefs, client replies, manual edits, export, and AI failure fallback).
-3. **External 5-freelancer usability sessions:** Collect and log real user feedback in [docs/USER_TESTING.md](docs/USER_TESTING.md).
-4. **Sealed Monday held-out evaluation scoring:** Score the sealed `gates/finals/sets/heldout/` and `gates/finals/sets/extra/set-A8.json` files when ready (`sha256sum -c gates/finals/sets/SEALS.sha256`).
+---
+
+## 3. Round 3 Three Improvements — Built & Measured
+
+**Two-minute walkthrough:** Paste `Hi, we run a bakery in Pune. Need a website with menu, online cake orders and a contact page. Budget around 40-50k. Launch before Christmas if possible. Maybe a blog too?` -> press **Review request** -> inspect **Brief**, **What changed**, and **Client questions** -> copy message (`1B, 2B, 3B`) -> **Paste client reply** -> compare side-by-side diffs -> apply -> open full editor (**Launch scope**, **Later (phase 2)**, **Not included**) -> run **Device check** in AI status.
+
+### 3.1 Improvement 1 — Merge the Client's Reply (`src/engine/reply.ts`, `src/engine/reply-read.ts`, `src/engine/options.ts`)
+- Each reply is stored as its own document (`Reply 1`, `Reply 2`...) inside `Conversation` so original request offsets stay intact.
+- Handles numbered picks (`2. 40k`), lettered replies (`1A, 2C`, `3) b`, `Q1: B`, `3A 45k`), copied option text, yes/no replies, bare date acknowledgements (`"Yes."`, `"17 May works for us."`), WhatsApp exports, and common Hinglish cues (`"baad mein dekhenge"`), while holding hedges/pending notes/unmatched text as `Unclear` (unticked by default).
+- Preserves manual hand edits by default (`Keep my wording` vs `Use client's answer`), blocks duplicate reply pastes, supports multi-round sends via `sentQuestionIds` / `sentOptions`, and restores cleanly via `Undo`.
+- **Measured first runs (Round 3 vs Round 2 `d8330d8`):** Held-out set R first run `8/13` expected answers merged (`Round 2: 0/13`), `0/7` hedges/others' ideas confirmed, `0` manual edits lost, `0` grounding failures; cross-model `G1` `13/20` (after pattern fixes `15/20`), `G2` `11/21` (after fixes `15/21`, `0` mistaken); development set R `14/14`; fresh blind set `R3` `31/44` resolved right, `45/46` still open right, `0` dropped, `0` edits lost, `0` grounding failures.
+
+### 3.2 Improvement 2 — Launch Scope vs. Later Phases (`src/engine/phase.ts`, `src/engine/scope.ts`)
+- Separates Launch (`now`), Later (`later`), and Excluded items across prose cues, headings (`Phase 1:`, `Later:`, `Could have`, `Won't have`), markdown tables, sequence/contrast wording, and checklist moves (persisted across re-check and reload) without confusing deadlines (`launch later this month`) or client handoffs (`we will send content later`).
+- **Measured first runs (`d8330d8` vs Round 3):** Held-out set L (`15` requests, sealed in `e09c8b0`): unsupported launch confirmations `6 -> 3`, later items in launch `4/31 -> 0/31`, later items listed under Later `0/31 -> 18/31`, launch misses `26/49 -> 20/49`, traps `2 -> 3`, grounding failures `0 -> 0`. Inside window: blind set `L3` after fixes missed `0/46` launch items and found `25/25` later ones; `g1-L` reached `14/16` later and `0/28` missed launch; `g2-L` reached `12/14` later; dev set L `50/50` launch, `26/27` later, `0/22` wrongly confirmed.
+
+### 3.3 Improvement 3 — On-Device AI, Implied Conflicts & Performance (`src/engine/dependencies*.ts`, `src/ai/`)
+- Expanded from 17 initial rules to **58 requires/excludes rules** (`src/engine/dependencies.ts`, `src/engine/data-dependencies.ts`, `src/engine/production-dependencies.ts`) paired with Stage 1 MiniLM clause routing, Stage 2 DeBERTa-v3 NLI paraphrase checking (`src/ai/dependency-nli.ts`), Stage 3 RoBERTa-SQuAD2 desktop QA, and optional grounded cloud conflict detection (`server/gemini-core.ts`, `src/ai/cloud.ts`, `src/ui/GuidedReview.tsx`). Every implied conflict and AI rescue remains strictly `Unclear` with verbatim quotes.
+- **Measured:** Blind set `A2` went from `0/12` (Round 2) -> `3/12` first run -> `11/12` after pattern fixes (`0` uncategorised, `0` false alarms on 8 clean cases); cross-model `G1` `0/6 -> 4/6` (now `6/6`), `G2` `1/6 -> 2/6` (now `6/6`); `A3` rules + AI `6/6` conflicts caught with `0` false alarms across 32 clean cases.
+- **Startup & threading:** Cloudflare Pages sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` so ONNX Runtime Web runs on up to 4 threads; compact profile loads MiniLM and DeBERTa together (`2.93 s` avg laptop startup with Round 3 settings vs `4.03 s` Round 2).
+
+---
+
+## 4. Requirement & Audit Verification Matrix
+
+| Area | Implemented Behavior | Verified Files & Regression Suites |
+| --- | --- | --- |
+| **Core Scoping & Engine Integrity** | Oversized paste recovery (`<= 50k` review cap), verbatim `[start, end]` grounding, contradictory budget guards, negated money/date separation (`Not $4,500, it's $3,600`), GST qualifiers, currency/unit role safety, `quoteVerdict` cloud filtering, non-committing reply protection, 58 dependency rules + NLI + grounded cloud conflict checks, CRLF span remapping, double-negation & speaker-header fixes | `src/engine/*`, `src/ai/*`, `labelled.test.ts`, `contract-r3.test.ts`, `hostile-r3-engine.test.ts`, `hostile-r3-ai.test.ts`, `dependencies.test.ts`, `dependency-nli.test.ts`, `final-polish-patterns.test.ts`, `audit-closure.test.ts` |
+| **Launch Scope, Reply Merge & Client Scope Link** | Shared Launch/Later scope calculations, `X -> Y -> Z` mutation propagation, undo/reload parity, non-blank `@media print`, stale-review blocking across all exports/print/share, separated AI assumptions in Print Scope Sheet, custom-question independent answers, zero-question launch vs phase-2 confirmation, versioned sent snapshots (`sentScopeId`) | `src/engine/{phase,draft,export}.ts`, `src/ui/{BriefPanel,ChecklistPanel,PrintScopeSheet,ClientCheckView,clientLink,state}.*`, `export-phase.test.ts`, `phase10a-engine-integrity.test.ts`, `phase10b-ui-integrity.test.tsx`, `phase11-closure.*`, `mutation-propagation.test.tsx`, `e2e/phase10-integrity.spec.ts` |
+| **Privacy, Backups & Cloud Gateway** | Per-brief cloud consent toggle (starts off), local rules + ONNX start immediately, synthetic readiness probe isolated, tab-scoped Resume/Discard recovery, `projectId` backup isolation, Android PWA share target, Worker pre-body rate limit + UTF-8 cap + 4-provider failover + `Limiter` expiry eviction + HTTP 200 error handling + local multi-provider env loading | `worker/src/index.ts`, `server/{gemini-core,refine}.ts`, `vite.config.ts`, `src/utils/storage.ts`, `src/ui/savedBriefs.ts`, `worker-gateway.test.ts`, `cloud.test.ts`, `browserAi.test.ts`, `sunday-integrity.test.tsx`, `e2e/hostile.spec.ts` |
+| **FTUX, UI Polish, 3D Intro & Accessibility** | Preselected outgoing questions (`<= 7` cap), mobile 3-step layout and review-first ordering, messy WhatsApp sample covering Launch/Later/Exclusions/Conflict, `320–1440px` zero-overflow reflow, `44px` targets, `#767670`/`#755b0d` AA contrast, `UX-04` empty-requirements notice banner (`Update request text`), `AI-MERGE-09` `"Also spotted"` filtering, `AiStatus` focus return, `Intro` StrictMode/timer/`webglcontextlost`/Stop-4 lighting fixes | `src/ui/{GuidedReview,ReviewSteps,Findings,AiStatus,guide}.*`, `src/intro/*`, `src/styles/tokens.css`, `audit-closure-ui.test.tsx`, `e2e/{sunday-baseline,layout,intro,motion,responsive-matrix}.spec.ts` |
+
+---
+
+## 5. Known Faults Ledger (`KF-01`–`KF-61`: Closed & Declared Limits)
+
+### 5.1 Fixed & Closed Faults
+- **`KF-01` Physical budget Android phone:** **Done** (confirmed checked by Thanmay BD on 14 Dec 2026).
+- **`KF-02` / `KF-03` Reply merge & Launch vs Later:** **Fixed** (`src/engine/reply.ts`, `src/engine/phase.ts`).
+- **`KF-04` AI implied conflicts, routing & clean noise:** **Fixed / mitigated** (58 rules + NLI + tightened Stage 2 NLI clean-request filters; `0` false alarms, `0` uncategorised, `0` grounding failures).
+- **`KF-08`, `KF-10`–`KF-13`, `KF-15`:** **Fixed** (`foldPaste` zero-width/NBSP/danda, `vite.config.ts` multi-provider local env keys `KF-10`, `blankQuotedEmail` quoted replies `KF-11`, `sessionStorage` reload `KF-12`, intro resize/disposal `KF-13`, `scripts/vitest-global-setup.mjs` sequential ONNX warmup `KF-15`).
+- **`KF-19`–`KF-44`, `KF-47`–`KF-51`, `KF-53`–`KF-61`:** **All fixed** with regression tests covering readiness cap (`KF-19`), post-merge reopen (`KF-20`), "Moves to later" diff card (`KF-21`), payment pick evidence (`KF-22`), mobile badge layout (`KF-23`), favicon CSP guard (`KF-24`), critic audit C1–C11 (`KF-25`–`KF-35`), duplicate Account exclusions (`KF-36`), static-site regression & `5B` option fallback (`KF-37`–`KF-38`), R3 misnumbered answers (`KF-39`), L3/Gemini list/phase/dropoff fixes (`KF-40`–`KF-44`, `KF-47`–`KF-49`), relayed/tentative exclusions & milestone delivery dates (`KF-50`–`KF-51`), part/total money collisions & `"on site"` fixes (`KF-53`–`KF-54`), preview gateway bundle & CSP sync (`KF-55`), Gemini G30 cross-test fixes (`KF-56`–`KF-57`), QA Judge D1–D13 & Node 22 ReDoS bounds (`KF-58`–`KF-59`), Hinglish chat breaks / `v2:` Later routing / remaining lookbehind bounds (`KF-60`), and Final Zero-Defect Closure (`KF-61`).
+
+### 5.2 Declared By-Design Product Boundaries
+- **`KF-05` First-visit model cache:** `115.8 MB` compact / `241.1 MB` warm downloads from Hugging Face, then cached; roadmap M2 targets smaller budget builds.
+- **`KF-06` Language & cue scope:** English-primary rules (with common Hinglish safety & reply cues), day-first `en-GB` dates, currency/budget cues required for budgets; roadmap M3 covers wider code-mixed Hinglish.
+- **`KF-07` Free-tier cloud limits:** Mitigated by backup keys and 4-provider failover (`gemini-3.5-flash-lite`, `gemini-flash-lite-latest`, Groq, OpenRouter, Cloudflare Workers AI); rules + ONNX finish locally if cloud is busy or disabled.
+- **`KF-09` Compact 2-model cap:** Devices `<= 4 GB` unload RoBERTa QA after self-test (`src/ai/pipeline.ts`) by design to avoid OOM crashes.
+- **`KF-14` ONNX WASM size limit (>25 MiB Pages cap):** `26.86 MB` `ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm` is proxied identically by Cloudflare Pages `_worker.js` from GitHub Pages with `COOP`/`CORP: same-origin` headers and pinned hash verification in `scripts/deploy-pages-preview.mjs`.
+- **`KF-17`, `KF-18`, `KF-45`, `KF-46`, `KF-52` Recall & conflict scope boundaries:** Sealed held-out Set R first run missed `5/13` answers (`KF-17`, roadmap M1); Set L missed `20/49` launch and `13/31` later (`KF-18`); `"Maybe in future..."` stays an open question unless firm (`KF-46`); arithmetic/calendar implied conflicts rely on the 58 offline rules plus the optional grounded cloud conflict checker (`KF-52`, two verbatim non-overlapping quotes, `Unclear` only with Dismiss).
+
+---
+
+## 6. Historical Milestones Archived Here
+
+- **Round 1 & 2 Clean-Start (`3–9 Dec 2026`):** Quarantined 3 Dec prototype sketches; rebuilt fresh in the official build window; passed all `7/7` semantic probes (`docs/repair/acceptance.mjs`), unseen Sets 1–2, locked Set 5 (`15/47` -> `21/47` reading, `0` wrong), isolated Set 6 (`12` cases), Engine5 Set 7 (`58` facts, `0` false confirmations), Overnight Set 9 (`10` cases), Set 3 & Set 4 on-device AI (`8/18` unquoted facts recovered, `0` wrong confirmations, desktop cold `27.83s` / warm `0.651s` / compact `14.19s`), SEO/AI visibility (`robots.txt`, `sitemap.xml`, `llms.txt`, JSON-LD), and 15s demo capture (`renders/BriefReady-demo-15s.mp4`).
+- **UI & Visual Passes (Rounds 3–5):** Replaced legacy green accents with Signal palette (`98` tokens in `src/styles/tokens.css`: `#f5f5f2` ground, `#ffffff` cards, `#121212` ink, `#cc3b1a` Signal coral, stone/graphite 3D studio lighting in `src/intro/`).
+- **Round 3 Integration, Hostile Phases `F00`–`11C` & Final Release Checks (`10–14 Dec 2026`):** Verified across local builds, live two-tab desktop/mobile Chromium tests, Cloudflare Pages preview (`COOP`/`COEP` `same-origin`/`require-corp`, 4 ONNX threads, `5/5` Worker failover routes), and GitHub Pages. *(Also consolidated completed handoff & release verification logs `FINAL_EXECUTION_HANDOFF` and `RELEASE_CHECK`.)*
+
+---
+
+## 7. Remaining Unchecked Items (3 Only)
+
+Physical budget Android phone testing (`KF-01`) is **DONE**. Only these **three** items have not been checked by Thanmay yet:
+
+1. **Manual browser spot-check (`5-minute confidence check` + `5 paste-in cases`):** Confirm conflicting briefs, client replies, manual edits, exports, and AI failure handling manually in a live browser.
+2. **Five freelancer usability sessions:** Run and record participant timings/observations in [docs/USER_TESTING.md](docs/USER_TESTING.md).
+3. **Sealed Monday held-out scoring:** Score `gates/finals/sets/heldout/` and `gates/finals/sets/extra/set-A8.json` once at submission freeze (`sha256sum -c gates/finals/sets/SEALS.sha256`).

@@ -19,7 +19,7 @@ Run an end-to-end, evidence-first verification pass on BriefReady so every claim
 ### 1. Audit Workspace State First
 
 1. Run `git status --short --branch` and `git diff --shortstat` to inspect every modified and untracked path before trusting any markdown summary.
-2. Verify whether submission documents (`README.md`, `DISCLOSURE.md`, `docs/REQUIREMENT_MATRIX.md`, `FINISHED_WORK.md`) carry uncommitted edits. Confirm explicit user intent before modifying, committing, or reverting them.
+2. Verify whether submission documents (`README.md`, `DISCLOSURE.md`, `FINISHED_WORK.md`) carry uncommitted edits. Confirm explicit user intent before modifying, committing, or reverting them.
 3. Check for forbidden untracked scratch directories (`Claude outputs/`, `reels-screens/`, temporary PNG/WebM captures). Never recommend or execute `git add -A` or `git add .`.
 
 ### 2. Run Automated Core Suites on the Target OS
@@ -66,7 +66,7 @@ Run an end-to-end, evidence-first verification pass on BriefReady so every claim
 2. Stage only explicit, vetted file paths (never `git add -A`) and confirm `git diff --cached --stat` excludes `Claude outputs/`, `reels-screens/`, and temporary scratch outputs.
 3. Only after explicit user approval, push `main` and wait for `.github/workflows/deploy.yml` build and deploy jobs to pass.
 4. Run the same browser smoke test against `https://thanmaybd-maker.github.io/briefready/` in a fresh browser session and confirm `HTTP 200` on `/briefready/llms.txt`, `/briefready/sitemap.xml`, and `/briefready/og.png`.
-5. Record the verified deploy commit hash and fresh numbers in `docs/TESTING.md` and `FINISHED_WORK.md`.
+5. Record the verified deploy commit hash and fresh numbers in `FINISHED_WORK.md`.
 
 ## Gotchas
 
