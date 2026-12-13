@@ -143,6 +143,12 @@ export function BriefPanel({
   const launchForField = (key: DecisionKey) =>
     launchChecklist.filter((c) => KEY_OF_KIND[c.kind] === key);
 
+  const hasRemovedForField = (key: DecisionKey) =>
+    Boolean(
+      draft.removedChecklist?.some((r) =>
+        r.kind === 'exclusion' ? key === 'exclusions' : KEY_OF_KIND[r.kind] === key,
+      ),
+    );
   const splitByKey = new Map(draft.fields.map((f) => [f.key, splitLaunchField(draft, f, review)]));
   const activeFields = draft.fields.filter((f) => {
     const sp = splitByKey.get(f.key)!;
@@ -152,7 +158,8 @@ export function BriefPanel({
       f.edited ||
       expandedKeys.has(f.key) ||
       laterForField(f.key).length > 0 ||
-      launchForField(f.key).length > 0
+      launchForField(f.key).length > 0 ||
+      hasRemovedForField(f.key)
     );
   });
   const openFields = draft.fields.filter((f) => !activeFields.includes(f));
@@ -280,7 +287,7 @@ export function BriefPanel({
             field.key === 'deadline' && displayValue && !field.edited
               ? splitInferredDate(displayValue)
               : null;
-          const changed = field.edited || field.decidedByAi || Boolean(field.customWording);
+          const changed = field.edited || field.decidedByAi || Boolean(field.customWording) || hasRemovedForField(field.key);
 
           return (
             <div

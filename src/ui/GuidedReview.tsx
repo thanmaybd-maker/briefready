@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, isSettledLaunchField, launchFieldValue, NON_COMMITTING_ANSWER_RE, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, settledLaunchCount, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, isSettledLaunchField, launchFieldValue, NON_COMMITTING_ANSWER_RE, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, settledLaunchCount, splitLaunchField, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { proposalAllowed } from '../ai/proposal-audit';
 import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
@@ -295,19 +295,19 @@ function BriefPage({
     () => new Map(review.findings.map((f) => [f.id, f] as const)),
     [review.findings],
   );
-  const excludedItemsNorm = useMemo(
-    () =>
-      new Set([
-        ...draft.checklist
-          .filter((c) => !c.open && c.kind === 'exclusion')
-          .map((c) => normText(c.text.replace(/^Not included:\s*/i, ''))),
-        ...(draft.fields.find((f) => f.key === 'exclusions')?.value ?? '')
-          .split(/\s*;\s*/)
-          .map((s) => normText(s.replace(/^Not included:\s*/i, '')))
-          .filter(Boolean),
-      ]),
-    [draft.checklist, draft.fields],
-  );
+  const excludedItemsNorm = useMemo(() => {
+    const exField = draft.fields.find((f) => f.key === 'exclusions');
+    const activeExcl = exField ? splitLaunchField(draft, exField, review).confirmed : '';
+    return new Set([
+      ...draft.checklist
+        .filter((c) => !c.open && c.kind === 'exclusion')
+        .map((c) => normText(c.text.replace(/^Not included:\s*/i, ''))),
+      ...activeExcl
+        .split(/\s*;\s*/)
+        .map((s) => normText(s.replace(/^Not included:\s*/i, '')))
+        .filter(Boolean),
+    ]);
+  }, [draft, review]);
   const decided = useMemo(() => ORDER.map((key) => {
     const field = draft.fields.find((f) => f.key === key);
     const itemsForKey = draft.checklist.filter((c) => !c.open && KEY_OF_KIND[c.kind] === key);
@@ -337,6 +337,16 @@ function BriefPage({
       removedForKey.add(normText(clientVoice(r.original)));
     }
     const isPhaseable = key === 'deliverable' || key === 'pages' || key === 'features' || key === 'integrations';
+    const editedMap = new Map<string, string>();
+    for (const c of itemsForKey) {
+      if (scopeOf(c) !== 'launch' || !c.edited) continue;
+      const origClean = c.original.replace(/^Not included:\s*/i, '').trim();
+      const textClean = c.text.replace(/^Not included:\s*/i, '').trim();
+      if (normText(origClean) !== normText(textClean)) {
+        editedMap.set(normText(origClean), textClean);
+        editedMap.set(normText(clientVoice(origClean)), clientVoice(textClean));
+      }
+    }
 
     const confirmedRows = (): Row[] => review.findings
       .filter((f) =>
@@ -381,7 +391,7 @@ function BriefPage({
     if (!baseValue.trim()) {
       rows = [];
     } else if (field.answeredInReview) {
-      // What the client confirmed stays, with its quote; the answer follows as one row, semicolons and all.
+      // What the client confirmed stays, with its quote; layered AI picks, manual edits, and answers each stay visible.
       const answer = field.reviewAnswer ?? baseValue;
       const suffix = `; ${answer}`;
       if (baseValue === answer) {
@@ -391,7 +401,14 @@ function BriefPage({
         const confirmed = before === field.original?.trim() ? confirmedRows() : [];
         rows = [...(confirmed.length ? confirmed : before.split(/\s*;\s*/).filter(Boolean).map((text) => ({ text }))), { text: answer, answer: true }];
       } else {
-        rows = confirmedRows(); // the answer was already part of what the client said
+        const baseParts = baseValue.split(/\s*;\s*/).map((s) => s.trim()).filter(Boolean);
+        const basePartNorms = new Set(baseParts.map(normText));
+        const confirmed = confirmedRows().filter((r) => basePartNorms.has(normText(r.text)));
+        const coveredNorms = new Set(confirmed.map((r) => normText(r.text)));
+        const layered = baseParts
+          .filter((p) => !coveredNorms.has(normText(p)))
+          .map((text) => ({ text, answer: true }));
+        rows = [...confirmed, ...layered];
         if (!rows.length) rows = [{ text: baseValue }];
       }
     } else if (field.edited && baseValue !== field.original?.trim()) {
@@ -399,6 +416,13 @@ function BriefPage({
     } else {
       rows = confirmedRows();
       if (!rows.length) rows = [{ text: baseValue }];
+    }
+
+    if (editedMap.size > 0) {
+      rows = rows.map((r) => {
+        const repl = editedMap.get(normText(r.text));
+        return repl ? { ...r, text: repl } : r;
+      });
     }
 
     rows = rows.filter((r) => {
@@ -699,6 +723,17 @@ function BriefPage({
                 {decidingAll ? 'Deciding…' : 'Let AI decide all'}
               </button>
             ) : null}
+          </div>
+        </div>
+      ) : open.length > 0 ? (
+        <div className="brief-callout">
+          <p className="brief-callout__text">
+            <strong>{open.length} follow-up {open.length === 1 ? 'question is' : 'questions are'} waiting.</strong> Answer them now or send them to your client.
+          </p>
+          <div className="brief-callout__actions">
+            <button type="button" className="btn btn--primary" onClick={() => dispatch({ type: 'OPEN_GUIDE' })}>
+              Answer one by one
+            </button>
           </div>
         </div>
       ) : null}

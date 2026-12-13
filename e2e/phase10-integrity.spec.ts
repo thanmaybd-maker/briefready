@@ -143,4 +143,68 @@ test.describe('Phase 10C — Browser End-to-End Causality, Undo, Reload & Print 
     await sameInput.fill('Birthday cake configurator');
     await expect(sameInput).toHaveValue('Birthday cake configurator');
   });
+
+  test('Dense multi-page PDF print exports cleanly with zero overflow clipping, and intro handles webglcontextlost gracefully', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Desktop PDF & WebGL checks');
+    const denseReq = [
+      'Deliverable: Full custom bakery ecommerce storefront with admin dashboard and rider app.',
+      'Pages: Home, Menu, Shop, Product detail, Cake configurator, Subscriptions, About, Testimonials, Blog, FAQ, Careers, Contact.',
+      'Features: Online ordering, UPI checkout, WhatsApp status alerts, live order tracking, GST invoicing, coupon codes, gift cards.',
+      'Integrations: Razorpay, Shiprocket, Zoho Books, Google Analytics.',
+      'Phase 2 later: native iOS app and loyalty wallet.',
+      'Exclusions: No user login; no forums.',
+      'Content: Client writes copy in English and Hindi.',
+      'Assets: Photos and logo supplied on Google Drive.',
+      'Hosting: Client owns Cloudflare domain.',
+      'Deadline: Launch 28 Feb 2027.',
+      'Budget: ₹85,000 + 18% GST.',
+      'Acceptance: Fast mobile load under 2 seconds.',
+    ].join('\n');
+
+    await page.goto('/');
+    await page.getByLabel('Client request').fill(denseReq);
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    await page.emulateMedia({ media: 'print' });
+    const printMetrics = await page.evaluate(() => {
+      const sheet = document.querySelector('.print-sheet') as HTMLElement | null;
+      const grid = document.querySelector('.print-sheet__grid') as HTMLElement | null;
+      return {
+        sheetVisible: Boolean(sheet && getComputedStyle(sheet).display !== 'none'),
+        gridOverflow: grid ? getComputedStyle(grid).overflow : '',
+        scrollHeight: sheet ? sheet.scrollHeight : 0,
+      };
+    });
+    expect(printMetrics.sheetVisible).toBe(true);
+    expect(printMetrics.gridOverflow).not.toBe('hidden');
+    expect(printMetrics.scrollHeight).toBeGreaterThan(200);
+    const pdf = await page.pdf({ format: 'A4', printBackground: true });
+    expect(pdf.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+    expect(pdf.byteLength).toBeGreaterThan(5000);
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+
+    // Synthetic webglcontextlost + webglcontextrestored on the 3D tour canvas
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/?intro=1');
+    const canvas = page.locator('canvas').first();
+    await expect(canvas).toBeVisible({ timeout: 20_000 });
+    const prevented = await page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      if (!c) return false;
+      const lost = new Event('webglcontextlost', { cancelable: true });
+      c.dispatchEvent(lost);
+      c.dispatchEvent(new Event('webglcontextrestored'));
+      return lost.defaultPrevented;
+    });
+    expect(prevented).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: /Turn a client request into a brief/i })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
 });

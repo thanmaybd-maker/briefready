@@ -6,6 +6,7 @@ import {
   addQuestionOption,
   analyze,
   applyFindingChanges,
+  buildReview,
   createDraft,
   editChecklistItem,
   editField,
@@ -1123,12 +1124,26 @@ export function appReducer(state: AppState, action: AppAction): AppState {
               continue;
             }
             const cleanBase = createDraft(rev);
+            const workingExcl = workingDraft.fields.find((f) => f.key === 'exclusions');
+            const cleanFields =
+              workingExcl && (workingExcl.edited || workingExcl.customWording)
+                ? cleanBase.fields.map((f) => (f.key === 'exclusions' ? { ...f, value: workingExcl.value, edited: true, ...(workingExcl.customWording ? { customWording: workingExcl.customWording } : {}) } : f))
+                : cleanBase.fields;
+            const textMarkers = [...entry.analysis.text.matchAll(/^[ \t]*\[Scope (#[0-9a-f]{4})\][ \t]*$/gim)].map((m) =>
+              m[1]!.toUpperCase(),
+            );
             const scopeRef =
-              entry.analysis.scopeId ?? entry.analysis.scopeConfirmation ?? workingDraft.sentScopeId;
+              entry.analysis.scopeId ?? entry.analysis.scopeConfirmation ?? textMarkers[0] ?? workingDraft.sentScopeId;
             const prevSends = [...(workingDraft.previousSends ?? [])];
-            if (workingDraft.sentScopeId && workingDraft.sentScopeId !== scopeRef) {
+            const knownScopeIds = new Set<string>([
+              ...(scopeRef ? [scopeRef] : []),
+              ...prevSends.map((s) => s.sentScopeId),
+            ]);
+            for (const candId of [workingDraft.sentScopeId, ...textMarkers]) {
+              if (!candId || knownScopeIds.has(candId)) continue;
+              knownScopeIds.add(candId);
               prevSends.push({
-                sentScopeId: workingDraft.sentScopeId,
+                sentScopeId: candId,
                 sentQuestionIds: workingDraft.sentQuestionIds ?? [],
                 sentOptions: workingDraft.sentOptions ?? {},
                 sentQuestions: workingDraft.sentQuestions ?? [],
@@ -1136,6 +1151,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             }
             const replayDraft: Draft = {
               ...cleanBase,
+              fields: cleanFields,
               ...(scopeRef ? { sentScopeId: scopeRef } : {}),
               ...(workingDraft.sentQuestionIds ? { sentQuestionIds: workingDraft.sentQuestionIds } : {}),
               ...(workingDraft.sentOptions ? { sentOptions: workingDraft.sentOptions } : {}),
@@ -1249,11 +1265,45 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case 'CLEAR_AI_REVIEW': {
-      if (!state.aiEnhanced) return state;
-      if (!state.reviewed || !state.draft || state.reviewed.replyReview || state.appliedReplies.length > 0) {
+      if (!state.aiEnhanced && !(state.reviewed?.replyBaseReview?.findings.some((f) => f.source === 'ai'))) {
+        return state;
+      }
+      if (!state.reviewed || !state.draft) {
         return { ...state, aiEnhanced: null };
       }
       const rulesOnlyChanges = state.reviewed.findingChanges.filter((c) => !c.id.startsWith('ai-'));
+      if (state.reviewed.replyReview || state.appliedReplies.length > 0) {
+        const baseReply = state.reviewed.replyBaseReview;
+        if (!baseReply) {
+          return {
+            ...state,
+            aiEnhanced: null,
+            reviewed: { ...state.reviewed, findingChanges: rulesOnlyChanges },
+          };
+        }
+        const strippedFindings = baseReply.findings.filter((f) => f.kind !== 'missing' && f.source !== 'ai');
+        const rebuiltBase = buildReview(
+          baseReply.request,
+          strippedFindings,
+          baseReply.speakers,
+          baseReply.clauses,
+          baseReply.clauseContexts,
+          baseReply.replies,
+        );
+        const cleanReplyBase = applyFindingChanges(rebuiltBase, []);
+        const nextReplyReview =
+          rulesOnlyChanges.length > 0 ? applyFindingChanges(cleanReplyBase, rulesOnlyChanges) : cleanReplyBase;
+        return {
+          ...state,
+          aiEnhanced: null,
+          reviewed: {
+            ...state.reviewed,
+            findingChanges: rulesOnlyChanges,
+            replyBaseReview: cleanReplyBase,
+            replyReview: nextReplyReview,
+          },
+        };
+      }
       const baseReview = analyze(state.reviewed.text);
       const nextReview =
         rulesOnlyChanges.length > 0 ? applyFindingChanges(baseReview, rulesOnlyChanges) : baseReview;
