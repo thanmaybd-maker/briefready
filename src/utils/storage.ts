@@ -104,6 +104,29 @@ function isStringArray(val: unknown): val is string[] {
   return Array.isArray(val) && val.every((s) => typeof s === 'string');
 }
 
+const VALID_CHECKLIST_KINDS = new Set([
+  'deliverable', 'page', 'feature', 'integration', 'responsibility', 'constraint', 'exclusion', 'open',
+]);
+const VALID_CHANGE_KINDS = new Set([
+  'answers', 'resolves', 'adds', 'removes', 'changes', 'defers', 'unclear', 'restates',
+]);
+const VALID_EDIT_CHOICES = new Set(['keep-mine', 'use-client']);
+
+function isValidSpan(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.doc === 'string' &&
+    /^(request|reply-\d+)$/.test(val.doc) &&
+    typeof val.start === 'number' &&
+    Number.isInteger(val.start) &&
+    val.start >= 0 &&
+    typeof val.end === 'number' &&
+    Number.isInteger(val.end) &&
+    val.end >= val.start &&
+    typeof val.text === 'string'
+  );
+}
+
 function isValidDraftField(val: unknown): boolean {
   if (!isRecord(val)) return false;
   return (
@@ -112,6 +135,8 @@ function isValidDraftField(val: unknown): boolean {
     (val.value === null || typeof val.value === 'string') &&
     (val.original === null || typeof val.original === 'string') &&
     typeof val.edited === 'boolean' &&
+    (val.answeredInReview === undefined || typeof val.answeredInReview === 'boolean') &&
+    (val.decidedByAi === undefined || typeof val.decidedByAi === 'boolean') &&
     ['reviewAnswer', 'manualAnswer', 'customWording', 'answeredQuestionId', 'decidedBy'].every(
       (key) => val[key] === undefined || typeof val[key] === 'string',
     )
@@ -123,12 +148,27 @@ function isValidChecklistItem(val: unknown): boolean {
   return (
     typeof val.id === 'string' &&
     typeof val.kind === 'string' &&
+    VALID_CHECKLIST_KINDS.has(val.kind) &&
     typeof val.text === 'string' &&
     typeof val.original === 'string' &&
     typeof val.open === 'boolean' &&
     typeof val.done === 'boolean' &&
     typeof val.edited === 'boolean' &&
-    typeof val.added === 'boolean'
+    typeof val.added === 'boolean' &&
+    (val.phase === undefined || val.phase === 'launch' || val.phase === 'later') &&
+    (val.movedByPerson === undefined || typeof val.movedByPerson === 'boolean')
+  );
+}
+
+function isValidRemovedChecklistEntry(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  return (
+    typeof val.id === 'string' &&
+    typeof val.kind === 'string' &&
+    VALID_CHECKLIST_KINDS.has(val.kind) &&
+    typeof val.original === 'string' &&
+    typeof val.text === 'string' &&
+    (val.phase === undefined || val.phase === 'launch' || val.phase === 'later')
   );
 }
 
@@ -142,6 +182,7 @@ function isValidQuestion(val: unknown): boolean {
     typeof val.original === 'string' &&
     typeof val.included === 'boolean' &&
     (val.customOptions === undefined || isStringArray(val.customOptions)) &&
+    (val.hiddenByPromotion === undefined || typeof val.hiddenByPromotion === 'boolean') &&
     typeof val.edited === 'boolean' &&
     typeof val.added === 'boolean'
   );
@@ -170,6 +211,8 @@ function isValidDraft(val: unknown): val is Draft {
     val.fields.every(isValidDraftField) &&
     Array.isArray(val.checklist) &&
     val.checklist.every(isValidChecklistItem) &&
+    (val.removedChecklist === undefined ||
+      (Array.isArray(val.removedChecklist) && val.removedChecklist.every(isValidRemovedChecklistEntry))) &&
     Array.isArray(val.questions) &&
     val.questions.every(isValidQuestion) &&
     (val.reserve === undefined || (Array.isArray(val.reserve) && val.reserve.every(isValidQuestion))) &&
@@ -195,10 +238,7 @@ function isValidDraft(val: unknown): val is Draft {
             typeof qa.answer === 'string' &&
             ((qa.key === null &&
               qa.by === 'client' &&
-              isRecord(qa.quote) &&
-              typeof qa.quote.start === 'number' &&
-              typeof qa.quote.end === 'number' &&
-              typeof qa.quote.text === 'string' &&
+              isValidSpan(qa.quote) &&
               (qa.scopeId === undefined || (typeof qa.scopeId === 'string' && /^#[0-9A-F]{4}$/.test(qa.scopeId)))) ||
               (isDecisionKey(qa.key) && (qa.by === 'person' || qa.by === 'ai'))),
         )))
@@ -214,13 +254,18 @@ function isValidFindingChange(val: unknown): val is FindingChange {
 }
 
 function isValidConversation(val: unknown): val is Conversation {
-  if (!isRecord(val) || typeof val.request !== 'string' || !Array.isArray(val.replies)) return false;
+  if (!isRecord(val) || typeof val.request !== 'string' || val.request.length > MAX_REQUEST_CHARS || !Array.isArray(val.replies)) {
+    return false;
+  }
   return val.replies.every(
     (r) =>
       isRecord(r) &&
       typeof r.index === 'number' &&
-      Number.isFinite(r.index) &&
-      typeof r.text === 'string',
+      Number.isInteger(r.index) &&
+      r.index >= 1 &&
+      typeof r.text === 'string' &&
+      r.text.length <= MAX_REQUEST_CHARS &&
+      (r.label === undefined || typeof r.label === 'string'),
   );
 }
 
@@ -237,17 +282,58 @@ function isValidAppliedReply(val: unknown): val is StoredAppliedReply {
   if (!isRecord(val)) return false;
   return (
     typeof val.replyIndex === 'number' &&
+    Number.isInteger(val.replyIndex) &&
+    val.replyIndex >= 1 &&
     isRecord(val.analysis) &&
     typeof val.analysis.text === 'string' &&
+    val.analysis.text.length <= MAX_REQUEST_CHARS &&
+    (val.analysis.replyIndex === undefined || (typeof val.analysis.replyIndex === 'number' && Number.isInteger(val.analysis.replyIndex))) &&
+    (val.analysis.stillOpenQuestionIds === undefined || isStringArray(val.analysis.stillOpenQuestionIds)) &&
+    (val.analysis.scopeId === undefined || (typeof val.analysis.scopeId === 'string' && /^#[0-9A-F]{4}$/.test(val.analysis.scopeId))) &&
+    (val.analysis.scopeConfirmation === undefined || (typeof val.analysis.scopeConfirmation === 'string' && /^#[0-9A-F]{4}$/.test(val.analysis.scopeConfirmation))) &&
     Array.isArray(val.analysis.changes) &&
     Array.isArray(val.analysis.unmatched) &&
-    val.analysis.changes.every((c) => isRecord(c) && typeof c.id === 'string' && isRecord(c.before) && isRecord(c.after) && Array.isArray(c.quotes)) &&
+    val.analysis.unmatched.every(isValidSpan) &&
+    (val.analysis.customAnswers === undefined ||
+      (Array.isArray(val.analysis.customAnswers) &&
+        val.analysis.customAnswers.every(
+          (ca) =>
+            isRecord(ca) &&
+            typeof ca.id === 'string' &&
+            typeof ca.questionId === 'string' &&
+            typeof ca.text === 'string' &&
+            typeof ca.answer === 'string' &&
+            isValidSpan(ca.quote),
+        ))) &&
+    val.analysis.changes.every(
+      (c) =>
+        isRecord(c) &&
+        typeof c.id === 'string' &&
+        isDecisionKey(c.decision) &&
+        typeof c.kind === 'string' &&
+        VALID_CHANGE_KINDS.has(c.kind) &&
+        isRecord(c.before) &&
+        (c.before.value === null || typeof c.before.value === 'string') &&
+        isRecord(c.after) &&
+        (c.after.value === null || typeof c.after.value === 'string') &&
+        Array.isArray(c.quotes) &&
+        c.quotes.every(isValidSpan),
+    ) &&
     isStringArray(val.acceptedIds) &&
     isSafeRecord(val.choices) &&
+    Object.values(val.choices).every((ch) => typeof ch === 'string' && VALID_EDIT_CHOICES.has(ch)) &&
     isStringArray(val.changedDecisions) &&
     val.changedDecisions.every(isDecisionKey) &&
     Array.isArray(val.summaries) &&
-    val.summaries.every((s) => isRecord(s) && typeof s.id === 'string' && isDecisionKey(s.decision)) &&
+    val.summaries.every(
+      (s) =>
+        isRecord(s) &&
+        typeof s.id === 'string' &&
+        isDecisionKey(s.decision) &&
+        typeof s.kind === 'string' &&
+        (s.beforeValue === null || typeof s.beforeValue === 'string') &&
+        (s.afterValue === null || typeof s.afterValue === 'string'),
+    ) &&
     (val.answeredQuestions === undefined ||
       (Array.isArray(val.answeredQuestions) && val.answeredQuestions.every(isValidAnsweredQuestion)))
   );

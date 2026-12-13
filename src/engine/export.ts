@@ -6,7 +6,7 @@
 import type { Draft, DraftField, Review } from './types';
 import { TO_BE_CONFIRMED } from './types';
 import { NON_COMMITTING_ANSWER_RE, sentQuestionRows } from './draft';
-import { laterEntries, launchFieldValue, projectScope, settledLaunchCount, splitLaunchField, type LaterEntry } from './phase';
+import { isSettledLaunchField, laterEntries, launchFieldValue, openChecklistItems, projectScope, settledLaunchCount, splitLaunchField, type LaterEntry } from './phase';
 
 const LABEL: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclear', missing: 'Missing' };
 
@@ -41,7 +41,7 @@ function taggedValue(draft: Draft, f: DraftField, wrap: (s: string) => string, c
   const lv = launchFieldValue(draft, f, review);
   if (!lv) return clean(TO_BE_CONFIRMED);
   const text = val(lv);
-  const partsOf = (s: string | undefined) => new Set((s ?? '').split(/;\s+/).map((p) => p.trim().toLowerCase()).filter(Boolean));
+  const partsOf = (s: string | undefined) => new Set((s ?? '').split(/;\s*/).map((p) => p.trim().toLowerCase()).filter(Boolean));
   const custom = partsOf(f.customWording);
   const manualAns = f.decidedByAi ? partsOf(f.manualAnswer) : new Set<string>();
   const answered = f.answeredInReview || f.decidedByAi ? partsOf(f.reviewAnswer) : new Set<string>();
@@ -56,7 +56,7 @@ function taggedValue(draft: Draft, f: DraftField, wrap: (s: string) => string, c
     return 'from the client';
   };
   const groups: { tag: string; parts: string[] }[] = [];
-  for (const part of text.split(/;\s+/)) {
+  for (const part of text.split(/;\s*/).map((p) => p.trim()).filter(Boolean)) {
     const tag = tagOf(part);
     const last = groups[groups.length - 1];
     if (last && last.tag === tag) last.parts.push(part);
@@ -103,7 +103,15 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   const lines: string[] = [];
   lines.push(`# ${escapeMdInline(draft.title)}`, '');
   lines.push(`_Draft made with BriefReady. Readiness: ${settledLaunchCount(draft, review)} of 12 decisions confirmed. Check before sending._`, '');
+  if (draft.confirmedScope) {
+    lines.push(`_Client confirmed scope ${escapeMdInline(draft.confirmedScope.scopeId)} in Reply ${draft.confirmedScope.replyIndex}._`, '');
+  }
   lines.push('## Original request', '', fence(review.request.replace(/\r\n?/g, '\n')), '');
+  if (review.replies?.length) {
+    for (const r of review.replies) {
+      lines.push(`### Client reply ${r.index}`, '', fence(r.text.replace(/\r\n?/g, '\n')), '');
+    }
+  }
   lines.push('## Brief', '');
   const scope = projectScope(draft, review);
   const later = scope.later;
@@ -117,7 +125,7 @@ export function briefMarkdown(draft: Draft, review: Review): string {
     (qa) => qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
   );
   for (const qa of extraAnswers) {
-    const tag = qa.by === 'ai' ? 'chosen by AI, check it' : 'added during review';
+    const tag = qa.by === 'ai' ? 'chosen by AI, check it' : qa.by === 'client' ? 'from client reply' : 'added during review';
     lines.push(`- **${escapeMdInline(qa.text)}:** ${escapeMdInline(qa.answer)} _(${tag})_`);
   }
   if (later.length) {
@@ -142,7 +150,7 @@ function checklistBody(draft: Draft, later: LaterEntry[], withLater: boolean, re
   const scope = projectScope(draft, review);
   const items = scope.launch;
   const excl = scope.exclusions.filter((c) => c.text.replace(/^Not included:\s*/i, '').trim());
-  const open = draft.checklist.filter((c) => c.open && c.text.trim());
+  const open = openChecklistItems(draft, review);
   const lines = ['## Deliverables checklist', ''];
   if (later.length && withLater) lines.push('### Launch scope', '');
   if (!items.length) lines.push(`- [ ] ${TO_BE_CONFIRMED}`);
@@ -170,14 +178,23 @@ function checklistBody(draft: Draft, later: LaterEntry[], withLater: boolean, re
 
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${settledLaunchCount(draft, review)} of 12 decisions confirmed. Draft - check before sending.`, ''];
+  if (draft.confirmedScope) {
+    lines.push(`Client confirmed scope ${draft.confirmedScope.scopeId} in Reply ${draft.confirmedScope.replyIndex}.`, '');
+  }
   const later = laterEntries(draft, review);
-  lines.push('ORIGINAL REQUEST', review.request, '', later.length ? 'BRIEF - LAUNCH SCOPE' : 'BRIEF');
+  lines.push('ORIGINAL REQUEST', review.request);
+  if (review.replies?.length) {
+    for (const r of review.replies) {
+      lines.push('', `CLIENT REPLY ${r.index}`, r.text);
+    }
+  }
+  lines.push('', later.length ? 'BRIEF - LAUNCH SCOPE' : 'BRIEF');
   for (const f of draft.fields) lines.push(`${f.title}: ${taggedValue(draft, f, (s) => `(${s})`, singleLine, review)}`);
   const extraAnswers = Object.values(draft.questionAnswers ?? {}).filter(
     (qa) => qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
   );
   for (const qa of extraAnswers) {
-    const tag = qa.by === 'ai' ? 'chosen by AI, check it' : 'added during review';
+    const tag = qa.by === 'ai' ? 'chosen by AI, check it' : qa.by === 'client' ? 'from client reply' : 'added during review';
     lines.push(`${singleLine(qa.text)}: ${singleLine(qa.answer)} (${tag})`);
   }
   if (later.length) {
@@ -210,7 +227,7 @@ function plainChecklist(draft: Draft, later: LaterEntry[], withLater: boolean, r
     for (const c of rows) lines.push(`[${c.done ? 'x' : ' '}] ${singleLine(c.text)}`);
   }
   for (const c of scope.exclusions.filter((x) => x.text.replace(/^Not included:\s*/i, '').trim())) lines.push(singleLine(c.text));
-  for (const c of draft.checklist.filter((x) => x.open && x.text.trim())) lines.push(singleLine(c.text));
+  for (const c of openChecklistItems(draft, review)) lines.push(singleLine(c.text));
   return lines.join('\n');
 }
 
@@ -240,11 +257,15 @@ export function briefPrompt(draft: Draft, review: Review): string {
     if (!has(qa.answer) || NON_COMMITTING_ANSWER_RE.test(qa.answer.trim())) continue;
     lines.push(`- ${singleLine(qa.text)}: ${singleLine(qa.answer)}${qa.by === 'ai' ? ' (my best guess; keep it easy to change)' : ''}`);
   }
-  const scope = projectScope(draft, review);
-  for (const c of scope.launch) {
-    if (c.added && c.text.trim()) {
-      lines.push(`- Checklist addition: ${singleLine(c.text)}`);
-    }
+  const responsibilities = draft.checklist.filter((c) => !c.open && c.kind === 'responsibility' && c.text.trim());
+  const constraints = draft.checklist.filter((c) => !c.open && c.kind === 'constraint' && c.text.trim());
+  if (responsibilities.length) {
+    lines.push('', 'Responsibilities:');
+    for (const c of responsibilities) lines.push(`- ${singleLine(c.text)}`);
+  }
+  if (constraints.length) {
+    lines.push('', 'Limits and checks:');
+    for (const c of constraints) lines.push(`- ${singleLine(c.text)}`);
   }
   const out = field('exclusions');
   const outVal = out ? splitLaunchField(draft, out, review).confirmed : '';
@@ -257,17 +278,22 @@ export function briefPrompt(draft: Draft, review: Review): string {
   }
   const qs = draft.questions.filter((q) => q.included && q.text.trim());
   const asked = new Set(qs.map((q) => q.decision));
+  const fieldSettledOrAssumed = (f: DraftField | undefined): boolean => {
+    if (!f) return false;
+    return isSettledLaunchField(draft, f, review) || Boolean(splitLaunchField(draft, f, review).assumed);
+  };
   // Open points: the client questions, then the ranked points still waiting past the message cap. A draft
   // from before the reserve existed lists its empty fields instead.
   const waiting = draft.reserve
-    ? draft.reserve.filter((q) => q.decision && !asked.has(q.decision) && !has(field(q.decision)?.value) && (asked.add(q.decision), true)).map((q) => q.text)
-    : draft.fields.filter((f) => f.key !== 'exclusions' && f.key !== 'deliverable' && !has(f.value) && !asked.has(f.key)).map((f) => f.title);
+    ? draft.reserve.filter((q) => q.decision && !asked.has(q.decision) && !fieldSettledOrAssumed(field(q.decision)) && (asked.add(q.decision), true)).map((q) => q.text)
+    : draft.fields.filter((f) => f.key !== 'exclusions' && f.key !== 'deliverable' && !fieldSettledOrAssumed(f) && !asked.has(f.key)).map((f) => f.title);
   if (qs.length || waiting.length) {
     lines.push('', 'Not decided yet. Choose the simplest sensible option for each, and list what you chose at the end so I can check it with the client:');
     for (const q of qs) lines.push(`- ${singleLine(q.text)}`);
     for (const w of waiting) lines.push(`- ${singleLine(w)}`);
   }
-  lines.push('', 'Keep it simple, mobile-friendly and easy for me to edit later.', '', "The client's original message, for context:", fence(review.request.replace(/\r\n?/g, '\n').trim()));
+  const replyBlocks = (review.replies ?? []).flatMap((r) => ['', `Client reply ${r.index}:`, fence(r.text.replace(/\r\n?/g, '\n').trim())]);
+  lines.push('', 'Keep it simple, mobile-friendly and easy for me to edit later.', '', "The client's original message, for context:", fence(review.request.replace(/\r\n?/g, '\n').trim()), ...replyBlocks);
   return lines.join('\n') + '\n';
 }
 

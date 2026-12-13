@@ -1,4 +1,4 @@
-import { META, type Constraint, type DecisionKey, type Draft, type Finding } from '../engine';
+import { META, type Constraint, type DecisionKey, type Draft, type Finding, type Review } from '../engine';
 import type { FindingChange } from './storage';
 
 const INFERRED_DATE_RE = /^(.*?)\s*\((\d{4}-\d{2}-\d{2})\)$/;
@@ -88,17 +88,39 @@ export function formatFindingReason(f: Finding): string {
   return f.reason;
 }
 
-/** Returns true if the user has edited fields, checklist items, questions, or findings. */
+/** Returns true if the user has edited fields, checklist items, questions, findings, sent records, or merged replies. */
 export function hasManualChanges(
   draft: Draft | null,
   findingChanges: FindingChange[],
+  review?: Review | null,
+  appliedRepliesCount = 0,
 ): boolean {
-  if (findingChanges.length > 0) return true;
+  if (findingChanges.length > 0 || appliedRepliesCount > 0) return true;
   if (!draft) return false;
-  return (
+  if (
+    draft.confirmedScope ||
+    draft.sentScopeId ||
+    (draft.sentQuestionIds?.length ?? 0) > 0 ||
+    (draft.previousSends?.length ?? 0) > 0 ||
+    (draft.removedChecklist?.length ?? 0) > 0
+  ) {
+    return true;
+  }
+  if (
     draft.fields.some((f) => f.edited || f.answeredInReview || f.customWording) ||
     Object.keys(draft.questionAnswers ?? {}).length > 0 ||
     draft.checklist.some((c) => c.edited || c.added || c.done || c.movedByPerson) ||
-    draft.questions.some((q) => q.edited || q.added || !q.included)
-  );
+    draft.questions.some((q) => q.edited || q.added || !q.included || (q.customOptions?.length ?? 0) > 0)
+  ) {
+    return true;
+  }
+  if (review) {
+    const origOrder = review.questions.map((q) => q.id);
+    const curOrder = draft.questions.filter((q) => !q.added && origOrder.includes(q.id)).map((q) => q.id);
+    const origFiltered = origOrder.filter((id) => curOrder.includes(id));
+    if (curOrder.length === origFiltered.length && curOrder.some((id, idx) => id !== origFiltered[idx])) {
+      return true;
+    }
+  }
+  return false;
 }

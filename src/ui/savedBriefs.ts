@@ -1,4 +1,4 @@
-import { settledLaunchCount } from '../engine';
+import { analyze, applyFindingChanges, applyReply, createDraft, settledLaunchCount, type Conversation, type Review } from '../engine';
 import { isValidStoredSession, type StoredSession } from '../utils/storage';
 
 export const SAVED_BRIEFS_KEY = 'briefready.saved.v1';
@@ -64,8 +64,43 @@ function entryIdentity(session: StoredSession): string {
   return session.projectId ? `id:${session.projectId}` : `req:${session.request}`;
 }
 
-function deriveEntryFromSession(session: StoredSession): SavedBriefEntry {
-  const confirmedCount = settledLaunchCount(session.draft);
+function deriveReviewForSession(session: StoredSession): Review | undefined {
+  try {
+    const base = analyze(session.request);
+    const rulesOnly = session.findingChanges.filter((c) => !c.id.startsWith('ai-'));
+    let rev = rulesOnly.length > 0 ? applyFindingChanges(base, rulesOnly) : base;
+    if (session.appliedReplies?.length) {
+      let conv: Conversation = { request: session.request, replies: [] };
+      let replayDraft = createDraft(rev);
+      for (const entry of session.appliedReplies) {
+        const scopedDraft = {
+          ...replayDraft,
+          sentScopeId: entry.analysis.scopeConfirmation ?? entry.analysis.scopeId ?? session.draft.sentScopeId,
+          sentQuestionIds: session.draft.sentQuestionIds,
+          sentOptions: session.draft.sentOptions,
+          previousSends: session.draft.previousSends,
+        };
+        const effectiveAccepted = entry.acceptedIds.filter((id) => {
+          const ch = entry.analysis.changes.find((c) => c.id === id);
+          if (ch && ch.touchesEditedField && (entry.choices[id] ?? 'keep-mine') === 'keep-mine') return false;
+          return true;
+        });
+        const out = applyReply(conv, rev, scopedDraft, entry.analysis, effectiveAccepted, entry.choices);
+        conv = out.conversation;
+        rev = out.review;
+        replayDraft = out.draft;
+      }
+      if (rulesOnly.length > 0) rev = applyFindingChanges(rev, rulesOnly);
+    }
+    return rev;
+  } catch {
+    return undefined;
+  }
+}
+
+function deriveEntryFromSession(session: StoredSession, review?: Review): SavedBriefEntry {
+  const effectiveReview = review ?? deriveReviewForSession(session);
+  const confirmedCount = settledLaunchCount(session.draft, effectiveReview);
   const openCount = session.draft.questions.filter((q) => q.included && q.text.trim() !== '').length;
   const replyCount = session.appliedReplies?.length ?? 0;
   const title = session.draft.title?.trim() || 'Project brief';
@@ -124,9 +159,10 @@ function persistSavedBriefs(
 export function upsertSavedBrief(
   session: StoredSession,
   storage: Storage | undefined = getDefaultLocalStorage(),
+  review?: Review,
 ): { entries: SavedBriefEntry[]; saved: SavedBriefEntry; ok: boolean } {
   const existing = readSavedBriefs(storage);
-  const nextEntry = deriveEntryFromSession(session);
+  const nextEntry = deriveEntryFromSession(session, review);
   if (!existing) return { entries: [], saved: nextEntry, ok: false };
   const identity = entryIdentity(session);
   const filtered = existing.filter((e) => entryIdentity(e.session) !== identity);
@@ -145,7 +181,6 @@ export function mergeSavedBriefs(
   const previous = new Map(existing.map((entry) => [entryIdentity(entry.session), entry]));
   const byIdentity = new Map(previous);
   let validImported = 0;
-  let staleSkipped = 0;
   for (const item of imported) {
     if (!isValidSavedEntry(item)) continue;
     validImported++;
@@ -153,13 +188,10 @@ export function mergeSavedBriefs(
     const local = byIdentity.get(identity);
     if (!local || Date.parse(item.savedAt) > Date.parse(local.savedAt)) {
       byIdentity.set(identity, item);
-    } else {
-      staleSkipped++;
     }
   }
   const mergedAll = Array.from(byIdentity.values())
     .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
-  const evictedCount = Math.max(0, mergedAll.length - MAX_SAVED_BRIEFS);
   const merged = mergedAll.slice(0, MAX_SAVED_BRIEFS);
   if (!persistSavedBriefs(merged, storage)) return failed;
   let addedCount = 0;
@@ -169,7 +201,7 @@ export function mergeSavedBriefs(
     if (!old) addedCount++;
     else if (entry !== old) updatedCount++;
   }
-  const skippedCount = Math.max(0, validImported - staleSkipped - addedCount - updatedCount) + staleSkipped + evictedCount;
+  const skippedCount = Math.max(0, validImported - addedCount - updatedCount);
   return { entries: merged, addedCount, updatedCount, skippedCount, ok: true };
 }
 

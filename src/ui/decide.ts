@@ -10,7 +10,7 @@
  * Every AI answer is checked against the client's own words (fitsClient) before it can be used, so an
  * invented date, amount or service falls through to the next tier instead of reaching the brief.
  */
-import { isClarification, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { isClarification, laterEntries, launchFieldValue, projectScope, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { proposalAllowed } from '../ai/proposal-audit';
 import { DecideUnsupported, fetchDecisions, fetchSuggestions } from '../ai/cloud';
 import { decideWithBrowserAi } from '../ai/browserAi';
@@ -42,37 +42,60 @@ export function usableAnswer(s: string): boolean {
   return Boolean(t) && !PLACEHOLDER_RE.test(t) && !/^(?:to be confirmed|advice needed|ask the client|not sure)\b/i.test(t) && !t.endsWith('?');
 }
 
-/** What the client ruled out, for checking answers against (value, subject and verbatim quote). */
-export function excludedText(review: Review): string {
-  return review.findings
-    .filter((f) => f.decision === 'exclusions' && !f.dismissed && (f.label === 'confirmed' || f.userConfirmed))
-    .map((f) => [f.value, f.relation?.subject, ...f.spans.map((sp) => sp.text)].filter(Boolean).join(' '))
-    .join('\n');
+/** What the client ruled out, for checking answers against (confirmed exclusions + manual draft exclusions). */
+export function excludedText(review: Review, draft?: Draft): string {
+  const parts: string[] = [];
+  if (draft) {
+    const scope = projectScope(draft, review);
+    for (const c of scope.exclusions) {
+      const t = c.text.replace(/^Not included:\s*/i, '').trim();
+      if (t) parts.push(t);
+    }
+  }
+  for (const f of review.findings) {
+    if (f.dismissed || f.supersededBy || f.kind === 'missing') continue;
+    if (f.decision !== 'exclusions' && f.kind !== 'exclusion' && !f.isExclusion) continue;
+    if (draft && (f.label === 'confirmed' || f.userConfirmed)) {
+      const exField = draft.fields.find((x) => x.key === 'exclusions');
+      if (exField?.edited) continue;
+    }
+    if (f.label === 'confirmed' || f.userConfirmed) {
+      const line = [f.value, f.relation?.subject, ...f.spans.map((sp) => sp.text)].filter(Boolean).join(' ');
+      if (line) parts.push(line);
+    }
+  }
+  return parts.join('\n');
 }
 
 /**
  * Whether a proposal (a cloud addition, an on-device find) leaves alone everything the client ruled out:
  * with "No blog" in the request, "Blog with weekly tips" is never offered as something to add.
  */
-export function respectsExclusions(text: string, review: Review, extra = ''): boolean {
-  return !contradictsExclusion(text, [excludedText(review), extra].filter(Boolean).join('\n'));
+export function respectsExclusions(text: string, review: Review, extra = '', draft?: Draft): boolean {
+  return !contradictsExclusion(text, [excludedText(review, draft), extra].filter(Boolean).join('\n'));
 }
 
-/** Points "Let AI decide" may answer: open, not blank, and not a clarification only the client can give. */
+/** Points "Let AI decide" may answer: open, not blank, tied to a decision, and not a clarification only the client can give. */
 export function decidable(questions: DraftQuestion[]): DraftQuestion[] {
-  return questions.filter((q) => q.included && q.text.trim() && !isClarification(q));
+  return questions.filter((q) => q.included && q.text.trim() && q.decision !== null && !isClarification(q));
 }
 
 function settledContext(review: Review, draft?: Draft): string {
   const lines = new Map<string, string>();
-  for (const f of review.findings) {
-    if (!f.dismissed && f.kind !== 'missing' && (f.label === 'confirmed' || f.userConfirmed)) {
-      lines.set(f.decision, `${f.decision}: ${f.value}`);
-    }
-  }
   if (draft) {
     for (const f of draft.fields) {
-      if (f.value && f.value.trim()) lines.set(f.key, `${f.key}: ${f.value.trim()}`);
+      const lv = launchFieldValue(draft, f, review).trim();
+      if (lv) lines.set(f.key, `${f.key}: ${lv}`);
+    }
+    const later = laterEntries(draft, review);
+    if (later.length) {
+      lines.set('later', `later (phase 2): ${later.map((l) => l.value).join('; ')}`);
+    }
+  } else {
+    for (const f of review.findings) {
+      if (!f.dismissed && !f.supersededBy && f.kind !== 'missing' && f.relation?.phase !== 'later' && (f.label === 'confirmed' || f.userConfirmed)) {
+        lines.set(f.decision, `${f.decision}: ${f.value}`);
+      }
     }
   }
   return [...lines.values()].join('\n').slice(0, 4_000);
@@ -147,7 +170,7 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
   const signal = opts.signal ?? new AbortController().signal;
   if (signal.aborted) return [];
   const allowed = proposalAllowed(review, opts.draft);
-  const excluded = excludedText(review);
+  const excluded = excludedText(review, opts.draft);
   const keyOf = (q: DraftQuestion): DecisionKey => q.decision ?? 'features';
   const out = new Map<string, DecidedItem>();
   const take = (q: DraftQuestion, raw: string | undefined, source: string) => {

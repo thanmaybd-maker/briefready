@@ -1073,22 +1073,27 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     });
   }
 
+const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)\b/i;
+
   const moneyRanges: Range[] = [];
   for (const m of text.matchAll(MONEY_RE)) {
-    const raw = m[0].trim();
-    const end = m.index + raw.length;
+    const baseRaw = m[0].trim();
+    const baseEnd = m.index + baseRaw.length;
     const clauseIdx = st.clauses.findIndex((cl) => m.index >= cl.start && m.index < cl.end);
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
-    if (isRejectedScalar(text, m.index) || REJECT_VALUE_RE.test(subClauseAt(text, clause, m.index, end))) {
-      moneyRanges.push({ start: m.index, end });
+    if (isRejectedScalar(text, m.index) || REJECT_VALUE_RE.test(subClauseAt(text, clause, m.index, baseEnd))) {
+      moneyRanges.push({ start: m.index, end: baseEnd });
       continue;
     }
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
-    const afterMoney = text.slice(end, end + 28);
-    const monetaryRole = roleAt(text, clause, m.index, raw, afterMoney, clauseCtx?.fieldLabel);
+    const afterMoney = text.slice(baseEnd, baseEnd + 28);
+    const monetaryRole = roleAt(text, clause, m.index, baseRaw, afterMoney, clauseCtx?.fieldLabel);
     if (monetaryRole === 'turnover' || monetaryRole === 'operating_cost' || monetaryRole === 'installment' || monetaryRole === 'other_price') continue;
+    const isRange = MONEY_RANGE_RE.test(baseRaw);
+    const gstMatch = monetaryRole === 'project_price' && !isRange ? GST_QUALIFIER_RE.exec(text.slice(baseEnd, clause.end)) : null;
+    const end = gstMatch ? baseEnd + gstMatch[0].length : baseEnd;
+    const raw = gstMatch ? text.slice(m.index, end) : baseRaw;
     moneyRanges.push({ start: m.index, end });
-    const isRange = MONEY_RANGE_RE.test(raw);
     const unknownRole = monetaryRole !== 'project_price';
     const relation: FindingRelation = {
       polarity: 'include',
@@ -2132,12 +2137,15 @@ function compareKey(f: Finding): string {
   if (f.decision === 'deadline') return /\((\d{4}-\d{2}(?:-\d{2})?)\)$/.exec(f.value)?.[1] ?? f.value;
   if (f.decision === 'budget') {
     const clean = f.value.toLowerCase().replace(/,/g, '').trim();
-    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(clean);
+    const gstTail = /(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)$/i.exec(clean);
+    const gstTag = !gstTail ? '' : /\bincl/i.test(gstTail[0]) ? ':incl-gst' : ':plus-gst';
+    const amountPart = gstTail ? clean.slice(0, gstTail.index).trim() : clean;
+    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(amountPart);
     if (m) {
       const mult = !m[3] ? 1 : m[3] === 'k' || m[3] === 'thousand' ? 1_000 : /^l/.test(m[3]) ? 100_000 : /^c/.test(m[3]) ? 10_000_000 : 1_000_000;
       const rawCur = m[1] || m[4] || currencyOf(f.value);
       const cur = rawCur.toLowerCase().replace(/^(?:rs\.?|inr|rupees?)$/, '₹').replace(/^(?:usd|dollars?)$/, '$').replace(/^(?:eur|euros?)$/, '€').replace(/^(?:gbp|pounds?)$/, '£');
-      return `${cur}${Math.round(Number(m[2]) * mult)}`;
+      return `${cur}${Math.round(Number(m[2]) * mult)}${gstTag}`;
     }
   }
   return f.value.toLowerCase().replace(/\s+/g, '');

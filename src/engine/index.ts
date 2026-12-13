@@ -23,18 +23,27 @@ export function applyFindingChanges(review: Review, changes: { id: string; userC
     .filter((f) => f.kind !== 'missing')
     .map((f) => {
       const c = byId.get(f.id);
-      if (!c) return f;
-      return { ...f, ...(c.userConfirmed !== undefined ? { userConfirmed: c.userConfirmed } : {}), ...(c.dismissed !== undefined ? { dismissed: c.dismissed } : {}) };
+      if (!c) {
+        if (f.userConfirmed === undefined && f.dismissed === undefined) return f;
+        const { userConfirmed: _u, dismissed: _d, ...clean } = f;
+        return clean;
+      }
+      const next: Finding = { ...f };
+      if (c.userConfirmed !== undefined) next.userConfirmed = c.userConfirmed;
+      else delete next.userConfirmed;
+      if (c.dismissed !== undefined) next.dismissed = c.dismissed;
+      else delete next.dismissed;
+      return next;
     });
   return buildReview(review.request, findings, review.speakers, review.clauses, review.clauseContexts, review.replies);
 }
 
 export { buildReview, hasInvalidConfirmedRelation, isClarification, MAX_QUESTIONS, verifyGrounding } from './build';
-export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, addCloudItem, addCustomWording, undoDecision, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, addQuestionOption, removeQuestion, moveQuestion, recordSentQuestions, moveChecklistItem } from './draft';
+export { createDraft, rebaseDraft, editField, resetField, saveReviewAnswer, addCloudItem, addCustomWording, undoDecision, editQuestionAnswer, topUpQuestions, editChecklistItem, toggleChecklistItem, addChecklistItem, removeChecklistItem, editQuestion, toggleQuestion, addQuestion, addQuestionOption, removeQuestion, moveQuestion, recordSentQuestions, moveChecklistItem, MAX_QUESTION_OPTIONS } from './draft';
 export { analyzeReply, applyReply, docTexts, replyDocId, sameReplyText, sentQuestionIds } from './reply';
 export { presetReplies, replyMeaning, sameReply, PHASE_REPLIES, type ReplyMeaning } from './options';
 export { sampleReply, type SampleReplyOptions } from './sample-reply';
-export { scopeOf, splitByScope, laterEntries, launchFieldValue, splitLaunchField, isSettledLaunchField, settledLaunchCount, projectScope, SIDE_KINDS, type LaterEntry } from './phase';
+export { scopeOf, splitByScope, laterEntries, launchFieldValue, splitLaunchField, isSettledLaunchField, settledLaunchCount, projectScope, openChecklistItems, SIDE_KINDS, type LaterEntry } from './phase';
 export { NON_COMMITTING_ANSWER_RE } from './draft';
 export { briefMarkdown, briefPlainText, briefPrompt, checklistMarkdown, checklistPlainText, questionsMessage, reviewPackMarkdown, fileName, escapeMd } from './export';
 export { highlightSegments, type HighlightSegment } from './partition';

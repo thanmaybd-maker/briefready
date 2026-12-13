@@ -10,6 +10,7 @@ import {
   DISPLAY_ORDER,
   isSettledLaunchField,
   laterEntries,
+  MAX_QUESTION_OPTIONS,
   NON_COMMITTING_ANSWER_RE,
   presetReplies,
   settledLaunchCount,
@@ -83,9 +84,17 @@ export function settledCount(draft: Draft, review?: Review): number {
 
 /** The request as it reads now: the client's words, plus every decision since, each with who made it. */
 export function updatedRequestLines(draft: Draft, review: Review): { title: string; text: string; by: string; status: NowStatus }[] {
-  return decisionChanges(draft, review)
+  const rows = decisionChanges(draft, review)
     .filter((c) => c.now.status !== 'open')
     .map((c) => ({ title: c.title, text: c.now.text, by: c.now.by, status: c.now.status }));
+  for (const qa of Object.values(draft.questionAnswers ?? {})) {
+    const ans = qa.answer.trim();
+    if (!ans || NON_COMMITTING_ANSWER_RE.test(ans)) continue;
+    const status: NowStatus = qa.by === 'ai' ? 'ai' : qa.by === 'client' ? 'client' : 'you';
+    const by = qa.by === 'ai' ? 'Chosen by AI' : qa.by === 'client' ? 'From client reply' : 'Your answer';
+    rows.push({ title: qa.text.trim(), text: ans, by, status });
+  }
+  return rows;
 }
 
 export function updatedRequestText(draft: Draft, review: Review): string {
@@ -93,11 +102,6 @@ export function updatedRequestText(draft: Draft, review: Review): string {
   const open = decisionChanges(draft, review).filter((c) => c.now.status === 'open').map((c) => c.title.toLowerCase());
   const out = [`Original request: “${review.request.trim()}”`, '', 'Updated request:'];
   lines.forEach((l) => out.push(`- ${l.title}: ${l.text}${l.status === 'ai' ? ' (AI pick, to confirm)' : ''}`));
-  for (const qa of Object.values(draft.questionAnswers ?? {})) {
-    const ans = qa.answer.trim();
-    if (!ans || NON_COMMITTING_ANSWER_RE.test(ans)) continue;
-    out.push(`- ${qa.text.trim()}: ${ans}${qa.by === 'ai' ? ' (AI pick, to confirm)' : ''}`);
-  }
   if (open.length) out.push('', `Still to confirm with the client: ${open.join(', ')}.`);
   return out.join('\n') + '\n';
 }
@@ -120,12 +124,13 @@ export function clientOptions(q: DraftQuestion, draft?: Draft): string[] {
   const out = [...base];
   const seen = new Set(out.map((s) => s.toLowerCase()));
   for (const c of custom) {
+    if (out.length >= MAX_QUESTION_OPTIONS) break;
     const t = c.trim();
     if (!t || seen.has(t.toLowerCase())) continue;
     seen.add(t.toLowerCase());
     out.push(t);
   }
-  return out;
+  return out.slice(0, MAX_QUESTION_OPTIONS);
 }
 
 export function openQuestions(draft: Draft): DraftQuestion[] {

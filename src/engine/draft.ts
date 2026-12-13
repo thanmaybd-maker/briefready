@@ -2,13 +2,36 @@
  * The editable draft. The UI edits this copy; the Review and its evidence
  * spans are never changed by an edit.
  */
-import { MAX_QUESTIONS } from './build';
+import { isClarification, MAX_QUESTIONS } from './build';
 import { presetReplies } from './options';
 import { launchFieldValue, projectScope, scopeOf } from './phase';
-import type { ClientQuestion, Draft, DraftChecklistItem, DraftField, DraftQuestion, Review, ScopeGroup } from './types';
+import type { ChecklistKind, ClientQuestion, DecisionKey, Draft, DraftChecklistItem, DraftField, DraftQuestion, RemovedChecklistEntry, Review, ScopeGroup } from './types';
+
+export const MAX_QUESTION_OPTIONS = 8;
 
 export const NON_COMMITTING_ANSWER_RE =
   /^(?:not\s+sure(?:\s*,?\s*please\s+recommend)?|i\s+have\s+a\s+fixed\s+budget(?:\s+and\s+will\s+share\s+it)?|tbd|tbc|to\s+be\s+confirmed(?:\s+with\s+the\s+client)?|please\s+quote(?:\s+first)?|advice\s+needed|ask\s+the\s+client|maybe\s+later|you\s+recommend|(?:i\s+)?need\s+to\s+ask\s+my\s+partner|abhi\s+decide\s+nahin?\s+kiya|budget\s+pata\s+nahin?)\s*[.!?]?$/i;
+
+const normPart = (s: string) => s.trim().toLowerCase();
+const stripExclusionPrefix = (s: string) => s.replace(/^Not included:\s*/i, '').trim();
+const splitParts = (s?: string | null) => (s ?? '').split(/;\s*/).map((p) => p.trim()).filter(Boolean);
+
+const KEY_OF_CHECKLIST_KIND: Partial<Record<ChecklistKind, DecisionKey>> = {
+  deliverable: 'deliverable',
+  page: 'pages',
+  feature: 'features',
+  integration: 'integrations',
+  exclusion: 'exclusions',
+};
+
+/** Keeps the default draft title synced whenever the launch deliverable changes. */
+export function syncTitle(d: Draft): Draft {
+  if (d.title !== 'Project brief' && !d.title.startsWith('Project brief: ')) return d;
+  const delivField = d.fields.find((f) => f.key === 'deliverable');
+  const deliv = delivField ? launchFieldValue(d, delivField).trim() : '';
+  const nextTitle = deliv ? `Project brief: ${deliv}` : 'Project brief';
+  return d.title === nextTitle ? d : { ...d, title: nextTitle };
+}
 
 const toDraftQuestion = (q: ClientQuestion): DraftQuestion => ({
   id: q.id, decision: q.decision, tier: q.tier, text: q.text, original: q.text, included: true, edited: false, added: false,
@@ -58,34 +81,63 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
   const wasEmpty = !before?.value?.trim() || NON_COMMITTING_ANSWER_RE.test(before.value.trim());
   const open = !v || NON_COMMITTING_ANSWER_RE.test(v.trim());
   const settleOpen = Boolean(before && before.original === null && wasEmpty && !open);
-  const reopen = open && before?.answeredInReview ? before.answeredQuestionId : undefined;
+  const reopen = open && (before?.answeredInReview || before?.answeredQuestionId) ? before.answeredQuestionId : undefined;
   const reopenManual = Boolean(open && !reopen && before && before.original === null && !wasEmpty);
+  const newPartNorms = new Set(open ? [] : splitParts(v).map(normPart));
+  const fieldPrefix = 'field-' + key + '-';
+  const nextChecklist = d.checklist.filter((c) => {
+    if (!c.id.startsWith(fieldPrefix)) return true;
+    const tNorm = normPart(stripExclusionPrefix(c.text));
+    const oNorm = normPart(stripExclusionPrefix(c.original));
+    return newPartNorms.has(tNorm) || newPartNorms.has(oNorm);
+  });
+  const nextRemoved = d.removedChecklist?.filter((r) => {
+    if (KEY_OF_CHECKLIST_KIND[r.kind] !== key) return true;
+    const tNorm = normPart(stripExclusionPrefix(r.text));
+    const oNorm = normPart(stripExclusionPrefix(r.original));
+    return !newPartNorms.has(tNorm) && !newPartNorms.has(oNorm);
+  });
   const updated: Draft = {
     ...d,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const next: DraftField = { ...f, value: v, edited: v !== f.original };
-      if (f.answeredInReview && v !== f.value) {
+      if ((f.answeredInReview || f.decidedByAi) && v !== f.value) {
         // Editing one part is not consent to the AI assumptions still present in another part.
-        const parts = v?.split(/;\s*/).map(p => p.trim()).filter(Boolean) ?? [];
-        const assumed = f.decidedByAi ? f.reviewAnswer?.split(/;\s*/).filter(p => parts.includes(p)) : undefined;
+        const parts = splitParts(v);
+        const partNorms = new Set(parts.map(normPart));
+        const assumed = f.decidedByAi ? splitParts(f.reviewAnswer).filter((p) => partNorms.has(normPart(p))) : undefined;
         if (assumed?.length) {
           next.reviewAnswer = assumed.join('; ');
-          next.manualAnswer = parts.filter(p => !assumed.includes(p) && !f.original?.split(/;\s*/).includes(p)).join('; ') || undefined;
+          const origNorms = new Set(splitParts(f.original).map(normPart));
+          const assumedNorms = new Set(assumed.map(normPart));
+          const customNorms = new Set(splitParts(f.customWording).map(normPart));
+          next.manualAnswer = parts
+            .filter((p) => {
+              const n = normPart(p);
+              return !assumedNorms.has(n) && !origNorms.has(n) && !customNorms.has(n);
+            })
+            .join('; ') || undefined;
         } else {
           delete next.answeredInReview;
           delete next.decidedByAi;
           delete next.decidedBy;
-          delete next.answeredQuestionId;
+          if (open) delete next.answeredQuestionId;
           delete next.reviewAnswer;
           delete next.manualAnswer;
         }
+      } else if (open && next.answeredQuestionId) {
+        delete next.answeredQuestionId;
       }
-      if (f.customWording && (!v || !v.toLowerCase().includes(f.customWording.toLowerCase()))) {
-        delete next.customWording;
+      if (f.customWording) {
+        const keptCustom = splitParts(f.customWording).filter((cw) => v && v.toLowerCase().includes(cw.toLowerCase()));
+        if (keptCustom.length) next.customWording = keptCustom.join('; ');
+        else delete next.customWording;
       }
       return next;
     }),
+    checklist: nextChecklist,
+    ...(nextRemoved?.length ? { removedChecklist: nextRemoved } : { removedChecklist: undefined }),
     ...(settleOpen
       ? {
           questions: d.questions.map((q) =>
@@ -102,14 +154,14 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
         }
       : {}),
   };
-  return settleOpen ? topUpQuestions(updated) : updated;
+  return syncTitle(settleOpen ? topUpQuestions(updated) : updated);
 }
 
 export function resetField(d: Draft, key: DraftField['key']): Draft {
   const before = d.fields.find((f) => f.key === key);
   const reopenQid = before?.answeredQuestionId;
   const reopenManual = Boolean(!reopenQid && before && before.original === null && before.value?.trim());
-  return {
+  return syncTitle({
     ...d,
     fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, manualAnswer: undefined, customWording: undefined } : f)),
     checklist: d.checklist.filter(c => !c.id.startsWith('field-' + key + '-')),
@@ -118,7 +170,7 @@ export function resetField(d: Draft, key: DraftField['key']): Draft {
       : reopenManual
         ? { questions: d.questions.map((q) => (!q.added && q.decision === key && !q.included ? { ...q, included: true } : q)) }
         : {}),
-  };
+  });
 }
 
 /**
@@ -126,7 +178,7 @@ export function resetField(d: Draft, key: DraftField['key']): Draft {
  * Questions ask about what is open, so the answer is added after what the client already confirmed for
  * that field ("Client has photos" stays when the 3D model question is answered). The field remembers the
  * answer on its own and that it came from review, and the question leaves the client list. Answering the
- * same field again replaces the earlier answer, never the confirmed facts.
+ * same field again replaces the earlier answer, never the confirmed facts, manual edits, cloud picks, or custom wording.
  */
 export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: string, questionId: string, by: 'person' | 'ai' = 'person', source?: string): Draft {
   const v = answer.trim();
@@ -150,24 +202,114 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
       questions: d.questions.map((q) => (q.id === questionId ? { ...q, included: false } : q)),
     });
   }
-  const combine = (f: DraftField): string => {
-    const base = (f.answeredInReview ? f.original : f.value)?.trim();
-    if (!base) return v;
-    if (base.toLowerCase().includes(v.toLowerCase())) return base;
-    return `${base}; ${v}`;
-  };
-  return topUpQuestions({
+  const updated = topUpQuestions({
     ...d,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
-      const value = combine(f);
-      if (by === 'ai' && value === (f.answeredInReview ? f.original : f.value)?.trim()) {
-        return { ...f, value, edited: value !== f.original, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: questionId, reviewAnswer: undefined };
+      const hasLayeredAi = Boolean(f.decidedByAi && f.reviewAnswer?.trim());
+      const reansweringSameQ = Boolean(f.answeredInReview && f.answeredQuestionId === questionId);
+      const currentParts = splitParts(f.value);
+      let baseParts = currentParts;
+
+      if (reansweringSameQ) {
+        // Strip only the prior answer belonging to this question; keep original, customWording, and separate cloud picks.
+        const stripStr = by === 'person' && hasLayeredAi && f.manualAnswer ? f.manualAnswer
+          : hasLayeredAi && !f.manualAnswer ? f.reviewAnswer
+          : f.reviewAnswer;
+        const toStrip = new Set(splitParts(stripStr).map(normPart));
+        const origNorms = new Set(splitParts(f.original).map(normPart));
+        baseParts = currentParts.filter((p) => {
+          const n = normPart(p);
+          return !toStrip.has(n) || origNorms.has(n);
+        });
       }
-      return { ...f, value, edited: value !== f.original, answeredInReview: true, decidedByAi: by === 'ai', decidedBy: by === 'ai' ? source : undefined, answeredQuestionId: questionId, reviewAnswer: v };
+
+      const base = baseParts.join('; ');
+      const alreadyPresent = Boolean(base && base.toLowerCase().includes(v.toLowerCase()));
+      const value = !base ? v : alreadyPresent ? base : `${base}; ${v}`;
+      const valueLower = value.toLowerCase();
+      const keptCustom = splitParts(f.customWording).filter((cw) => valueLower.includes(cw.toLowerCase())).join('; ') || undefined;
+
+      // Case 1: Person answering a field that already carries an accepted AI cloud addition.
+      if (by === 'person' && hasLayeredAi && (!reansweringSameQ || Boolean(f.manualAnswer))) {
+        const valueNorms = new Set(splitParts(value).map(normPart));
+        const keptAi = splitParts(f.reviewAnswer).filter((p) => valueNorms.has(normPart(p))).join('; ');
+        if (keptAi) {
+          const prevManual = reansweringSameQ ? '' : (f.manualAnswer?.trim() ?? '');
+          const manualAnswer = !prevManual
+            ? v
+            : prevManual.toLowerCase().includes(v.toLowerCase())
+              ? prevManual
+              : `${prevManual}; ${v}`;
+          return {
+            ...f,
+            value,
+            edited: value !== f.original,
+            answeredInReview: true,
+            decidedByAi: true,
+            decidedBy: f.decidedBy,
+            answeredQuestionId: questionId,
+            reviewAnswer: keptAi,
+            manualAnswer,
+            ...(keptCustom ? { customWording: keptCustom } : { customWording: undefined }),
+          };
+        }
+      }
+
+      // Case 2: AI answering a field that already carries an accepted AI cloud addition (without questionId).
+      if (by === 'ai' && hasLayeredAi && !f.answeredQuestionId) {
+        const prevAi = f.reviewAnswer?.trim() ?? '';
+        const reviewAnswer = !prevAi
+          ? v
+          : prevAi.toLowerCase().includes(v.toLowerCase())
+            ? prevAi
+            : `${prevAi}; ${v}`;
+        const keptManual = splitParts(f.manualAnswer).filter((m) => valueLower.includes(m.toLowerCase())).join('; ') || undefined;
+        return {
+          ...f,
+          value,
+          edited: value !== f.original,
+          answeredInReview: true,
+          decidedByAi: true,
+          decidedBy: source ?? f.decidedBy,
+          answeredQuestionId: questionId,
+          reviewAnswer,
+          ...(keptManual ? { manualAnswer: keptManual } : { manualAnswer: undefined }),
+          ...(keptCustom ? { customWording: keptCustom } : { customWording: undefined }),
+        };
+      }
+
+      if (by === 'ai' && alreadyPresent) {
+        return {
+          ...f,
+          value,
+          edited: value !== f.original,
+          answeredInReview: false,
+          decidedByAi: false,
+          decidedBy: undefined,
+          answeredQuestionId: questionId,
+          reviewAnswer: undefined,
+          manualAnswer: undefined,
+          ...(keptCustom ? { customWording: keptCustom } : { customWording: undefined }),
+        };
+      }
+
+      return {
+        ...f,
+        value,
+        edited: value !== f.original,
+        answeredInReview: true,
+        decidedByAi: by === 'ai',
+        decidedBy: by === 'ai' ? source : undefined,
+        answeredQuestionId: questionId,
+        reviewAnswer: v,
+        manualAnswer: undefined,
+        ...(keptCustom ? { customWording: keptCustom } : { customWording: undefined }),
+      };
     }),
-    questions: d.questions.map((q) => (q.id === questionId && (!q.decision || q.decision === key) ? { ...q, included: false } : q)),
+    questions: d.questions.map((q) => (q.id === questionId && (!q.decision || q.decision === key || isClarification(q)) ? { ...q, included: false } : q)),
   });
+  return syncTitle(updated);
 }
 
 /**
@@ -178,7 +320,7 @@ export function addCloudItem(d: Draft, key: DraftField['key'], item: string, sou
   const v = item.trim();
   if (!v) return d;
   const tag = source.trim() || 'Gemini';
-  return {
+  return syncTitle({
     ...d,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
@@ -205,7 +347,7 @@ export function addCloudItem(d: Draft, key: DraftField['key'], item: string, sou
         reviewAnswer,
       };
     }),
-  };
+  });
 }
 
 /**
@@ -214,13 +356,17 @@ export function addCloudItem(d: Draft, key: DraftField['key'], item: string, sou
  */
 export function addCustomWording(d: Draft, key: DraftField['key'], text: string): Draft {
   const v = text.trim();
-  if (!v) return d;
-  return {
+  if (!v || NON_COMMITTING_ANSWER_RE.test(v)) return d;
+  const before = d.fields.find((f) => f.key === key);
+  const wasEmpty = !before?.value?.trim() || NON_COMMITTING_ANSWER_RE.test(before.value.trim());
+  const settleOpen = Boolean(before && before.original === null && wasEmpty);
+  const updated: Draft = {
     ...d,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const base = f.value?.trim();
-      const value = !base ? v : base.toLowerCase().includes(v.toLowerCase()) ? base : `${base}; ${v}`;
+      const baseOpen = !base || NON_COMMITTING_ANSWER_RE.test(base);
+      const value = baseOpen ? v : base.toLowerCase().includes(v.toLowerCase()) ? base : `${base}; ${v}`;
       const prevCustom = f.customWording?.trim() ?? '';
       const customWording = !prevCustom
         ? v
@@ -234,11 +380,19 @@ export function addCustomWording(d: Draft, key: DraftField['key'], text: string)
         customWording,
       };
     }),
+    ...(settleOpen
+      ? {
+          questions: d.questions.map((q) =>
+            !q.added && q.decision === key && q.included ? { ...q, included: false } : q,
+          ),
+        }
+      : {}),
   };
+  return syncTitle(settleOpen ? topUpQuestions(updated) : updated);
 }
 
 /** Takes back an answer from the guided review, AskPage, or "Let AI decide": reverts only the chosen question or decision. */
-export function undoDecision(d: Draft, key: DraftField['key'], questionId?: string): Draft {
+export function undoDecision(d: Draft, key: DraftField['key'] | null, questionId?: string): Draft {
   if (questionId && d.questionAnswers && Object.hasOwn(d.questionAnswers, questionId)) {
     const { [questionId]: _removed, ...rest } = d.questionAnswers;
     const questionAnswers = Object.keys(rest).length ? rest : undefined;
@@ -248,21 +402,43 @@ export function undoDecision(d: Draft, key: DraftField['key'], questionId?: stri
       questions: d.questions.map((q) => (q.id === questionId ? { ...q, included: true } : q)),
     };
   }
+  if (!key) return d;
   const field = d.fields.find((f) => f.key === key);
   const qid = field?.answeredQuestionId;
   if (field?.decidedByAi && (field.manualAnswer || field.customWording)) {
-    const ai = new Set(field.reviewAnswer?.split(/;\s*/));
-    const value = field.value?.split(/;\s*/).filter(p => !ai.has(p)).join('; ') || null;
-    return {
+    const ai = new Set(splitParts(field.reviewAnswer).map(normPart));
+    const value = splitParts(field.value).filter((p) => !ai.has(normPart(p))).join('; ') || null;
+    return syncTitle({
       ...d,
       fields: d.fields.map(f => f.key !== key ? f : {
         ...f, value, edited: value !== f.original, decidedByAi: false, decidedBy: undefined,
         answeredInReview: Boolean(f.manualAnswer && qid), reviewAnswer: qid ? f.manualAnswer : undefined, manualAnswer: undefined,
       }),
-    };
+    });
   }
   const reset = resetField(d, key);
-  return qid ? { ...reset, questions: reset.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : reset;
+  return syncTitle(qid ? { ...reset, questions: reset.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : reset);
+}
+
+/** Updates or clears an independent answered question stored in `draft.questionAnswers`. */
+export function editQuestionAnswer(d: Draft, questionId: string, answer: string): Draft {
+  const existing = d.questionAnswers?.[questionId];
+  if (!existing) return d;
+  const v = answer.trim();
+  if (!v || NON_COMMITTING_ANSWER_RE.test(v)) {
+    return undoDecision(d, existing.key, questionId);
+  }
+  const nextEntry =
+    existing.by === 'client'
+      ? { ...existing, answer: v }
+      : { ...existing, answer: v, by: 'person' as const };
+  return {
+    ...d,
+    questionAnswers: {
+      ...d.questionAnswers,
+      [questionId]: nextEntry,
+    },
+  };
 }
 
 // A row created by a manual field edit has no source quote. Give it durable progress and phase only on interaction.
@@ -274,7 +450,7 @@ function checklistWithRow(d: Draft, id: string): DraftChecklistItem[] {
 }
 
 export function editChecklistItem(d: Draft, id: string, text: string): Draft {
-  return { ...d, checklist: checklistWithRow(d, id).map((c) => (c.id === id ? { ...c, text, edited: c.added ? false : text !== c.original } : c)) };
+  return syncTitle({ ...d, checklist: checklistWithRow(d, id).map((c) => (c.id === id ? { ...c, text, edited: c.added ? false : text !== c.original } : c)) });
 }
 
 export function toggleChecklistItem(d: Draft, id: string): Draft {
@@ -299,21 +475,76 @@ export function addChecklistItem(d: Draft, text: string): Draft {
 
 export function removeChecklistItem(d: Draft, id: string): Draft {
   const m = /^field-([a-z]+)-(\d+)$/.exec(id);
-  if (m && !d.checklist.some((c) => c.id === id)) {
+  const inChecklist = d.checklist.find((c) => c.id === id);
+  if (m) {
     const scope = projectScope(d);
-    const target = [...scope.launch, ...scope.exclusions].find((c) => c.id === id);
+    const target = inChecklist ?? [...scope.launch, ...scope.exclusions].find((c) => c.id === id);
     const key = m[1] as DraftField['key'];
     const field = d.fields.find((f) => f.key === key);
+    const withoutRow: Draft = { ...d, checklist: d.checklist.filter((c) => c.id !== id) };
     if (target && field?.value) {
-      const targetNorm = target.text.replace(/^Not included:\s*/i, '').trim().toLowerCase();
-      const kept = field.value
-        .split(/;\s*/)
-        .map((p) => p.trim())
-        .filter((p) => p && p.toLowerCase() !== targetNorm);
-      return editField(d, key, kept.join('; '));
+      const targetTextNorm = normPart(stripExclusionPrefix(target.text));
+      const targetOrigNorm = normPart(stripExclusionPrefix(target.original));
+      const kept = splitParts(field.value).filter((p) => {
+        const pn = normPart(p);
+        return pn !== targetTextNorm && pn !== targetOrigNorm;
+      });
+      return editField(withoutRow, key, kept.join('; '));
+    }
+    return syncTitle(withoutRow);
+  }
+
+  const target = inChecklist;
+  const key = target ? KEY_OF_CHECKLIST_KIND[target.kind] : undefined;
+  const field = key ? d.fields.find((f) => f.key === key) : undefined;
+  const hadLaunch = Boolean(field && launchFieldValue(d, field));
+
+  let nextRemoved = d.removedChecklist ? [...d.removedChecklist] : [];
+  if (target && !target.added && !target.open) {
+    const entry: RemovedChecklistEntry = {
+      id: target.id,
+      kind: target.kind,
+      original: target.original,
+      text: target.text,
+      ...(target.phase ? { phase: target.phase } : {}),
+    };
+    if (!nextRemoved.some((r) => r.id === entry.id && r.original === entry.original)) {
+      nextRemoved.push(entry);
     }
   }
-  return { ...d, checklist: d.checklist.filter((c) => c.id !== id) };
+
+  let next: Draft = {
+    ...d,
+    checklist: d.checklist.filter((c) => c.id !== id),
+    ...(nextRemoved.length ? { removedChecklist: nextRemoved } : {}),
+  };
+
+  // If the field was edited/answered and still carries the removed item in its text, strip it so projectScope won't re-synthesize it.
+  if (target && key && field && field.value && (field.edited || field.answeredInReview || field.customWording)) {
+    const tNorm = normPart(stripExclusionPrefix(target.text));
+    const oNorm = normPart(stripExclusionPrefix(target.original));
+    const parts = splitParts(field.value);
+    const kept = parts.filter((p) => {
+      const pn = normPart(p);
+      return pn !== tNorm && pn !== oNorm;
+    });
+    if (kept.length !== parts.length) {
+      next = editField(next, key, kept.join('; '));
+    }
+  }
+
+  if (key && field && hadLaunch && !launchFieldValue(next, next.fields.find((f) => f.key === key)!)) {
+    next = {
+      ...next,
+      questions: next.questions.map((q) => {
+        if (q.id === 'q-' + key && !q.added && (q.hiddenByPromotion || (!q.edited && !q.included))) {
+          return { ...q, included: true, hiddenByPromotion: false };
+        }
+        return q;
+      }),
+    };
+  }
+  return syncTitle(next);
 }
 
 export function editQuestion(d: Draft, id: string, text: string): Draft {
@@ -336,8 +567,11 @@ export function addQuestionOption(d: Draft, id: string, option: string): Draft {
     ...d,
     questions: d.questions.map((q) => {
       if (q.id !== id) return q;
+      const presets = presetReplies(q);
       const existing = q.customOptions ?? [];
-      if (existing.some((o) => o.toLowerCase() === trimmed.toLowerCase())) return q;
+      if (presets.length + existing.length >= MAX_QUESTION_OPTIONS) return q;
+      const lower = trimmed.toLowerCase();
+      if (presets.some((p) => p.toLowerCase() === lower) || existing.some((o) => o.toLowerCase() === lower)) return q;
       return { ...q, customOptions: [...existing, trimmed] };
     }),
   };
@@ -375,7 +609,7 @@ export function sentQuestionRows(d: Draft): NonNullable<Draft['sentQuestions']> 
 
 /**
  * Re-derives the draft from a changed Review (after confirm or dismiss) and keeps
- * everything the user did: edited fields, edited/added/ticked checklist items,
+ * everything the user did: edited fields, edited/added/ticked/removed checklist items,
  * edited/added/excluded questions and question order. Matching is by key or id.
  */
 export function rebaseDraft(prev: Draft, review: Review): Draft {
@@ -389,20 +623,46 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
       : {};
     return { ...f, value: old.value, edited: old.value !== f.original, ...flags, ...(old.manualAnswer ? { manualAnswer: old.manualAnswer } : {}), ...(old.customWording ? { customWording: old.customWording } : {}) };
   });
+  const removedList = prev.removedChecklist ?? [];
+  const isRemoved = (c: DraftChecklistItem): boolean =>
+    removedList.some(
+      (r) => (r.id === c.id && r.original === c.original) || (r.kind === c.kind && normPart(r.original) === normPart(c.original)),
+    );
   // Ids carry character offsets, so after the request is edited a different item can reuse an id.
   // An edit follows the engine wording it was made on: same id and same original text, or, failing
   // that, the one unclaimed item of the same kind whose original text is identical.
   const claimed = new Set<DraftChecklistItem>();
-  const checklist: DraftChecklistItem[] = next.checklist.map((c) => {
+  const checklist: DraftChecklistItem[] = [];
+  for (const c of next.checklist) {
+    if (!c.open && isRemoved(c)) continue;
     const old = prev.checklist.find((o) => !o.added && !claimed.has(o) && o.id === c.id && o.original === c.original)
       ?? prev.checklist.find((o) => !o.added && !claimed.has(o) && o.kind === c.kind && o.original === c.original);
-    if (!old) return c;
+    if (!old) {
+      checklist.push(c);
+      continue;
+    }
     claimed.add(old);
     // A Launch/Later move the person made outlives re-checks; otherwise the engine's phase stands.
     const moved = old.movedByPerson ? { phase: old.phase ?? 'launch', movedByPerson: true } : {};
-    return { ...c, done: old.done, text: old.edited ? old.text : c.text, edited: old.edited && old.text !== c.original, ...moved };
-  });
-  for (const old of prev.checklist) if (old.added || old.id.startsWith('field-')) checklist.push(old);
+    checklist.push({ ...c, done: old.done, text: old.edited ? old.text : c.text, edited: old.edited && old.text !== c.original, ...moved });
+  }
+  const fieldsByKey = new Map(fields.map((f) => [f.key, f]));
+  for (const old of prev.checklist) {
+    if (old.added) {
+      checklist.push(old);
+      continue;
+    }
+    if (old.id.startsWith('field-')) {
+      const m = /^field-([a-z]+)-/.exec(old.id);
+      const f = m ? fieldsByKey.get(m[1] as DecisionKey) : undefined;
+      if (f && (f.edited || f.answeredInReview || f.decidedByAi || f.customWording)) {
+        const partNorms = new Set(splitParts(f.value).map(normPart));
+        if (partNorms.has(normPart(stripExclusionPrefix(old.text))) || partNorms.has(normPart(stripExclusionPrefix(old.original)))) {
+          checklist.push(old);
+        }
+      }
+    }
+  }
   const nextIds = new Set(next.questions.map((q) => q.id));
   const kept: DraftQuestion[] = [];
   for (const old of prev.questions) {
@@ -425,7 +685,8 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     : {};
   const questionAnswers = prev.questionAnswers && Object.keys(prev.questionAnswers).length ? { questionAnswers: prev.questionAnswers } : {};
   const confirmedScope = prev.confirmedScope ? { confirmedScope: prev.confirmedScope } : {};
-  return topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent, ...questionAnswers, ...confirmedScope });
+  const removedChecklist = removedList.length ? { removedChecklist: removedList } : {};
+  return syncTitle(topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent, ...questionAnswers, ...confirmedScope, ...removedChecklist }));
 }
 
 /** Short version reference shared by the link and its saved answer key. Exclude local progress ticks. */
@@ -457,7 +718,7 @@ export function buildSentSnapshot(d: Draft, optionsOf?: (q: DraftQuestion) => st
   const sentOptions: Record<string, string[]> = {};
   for (const q of sent) {
     const options = optionsOf ? optionsOf(q) : [...presetReplies(q), ...(q.customOptions ?? [])];
-    sentOptions[q.id] = options.map((o) => o.trim()).filter(Boolean);
+    sentOptions[q.id] = options.map((o) => o.trim()).filter(Boolean).slice(0, MAX_QUESTION_OPTIONS);
   }
   const sentQuestions = sent.map(({ id, text }) => ({ id, text, answered: false }));
   const nextScopeId = scopeReference(d, sent, sentOptions);
@@ -491,23 +752,43 @@ export function moveChecklistItem(d: Draft, id: string, to: ScopeGroup): Draft {
   const checklist = checklistWithRow(d, id);
   const item = checklist.find(c => c.id === id);
   if (!item || scopeOf(item) === to) return d;
+  const key = item.kind === 'page' ? 'pages' : item.kind === 'feature' ? 'features'
+    : item.kind === 'integration' ? 'integrations' : item.kind === 'deliverable' ? 'deliverable' : undefined;
+  const prevField = key ? d.fields.find((f) => f.key === key) : undefined;
+  const hadLaunch = Boolean(prevField && launchFieldValue(d, prevField));
+
   const next: Draft = {
     ...d,
     checklist: checklist.map((c) => (c.id === id ? { ...c, phase: to, movedByPerson: true } : c)),
   };
-  // A promoted item can answer a missing field. Do not silence a conflict or an authored question.
-  const key = item.kind === 'page' ? 'pages' : item.kind === 'feature' ? 'features'
-    : item.kind === 'integration' ? 'integrations' : item.kind === 'deliverable' ? 'deliverable' : undefined;
-  const field = next.fields.find(f => f.key === key);
-  if (!field || field.value || !item.text.trim()) return next;
+  const field = key ? next.fields.find(f => f.key === key) : undefined;
+  if (!field || !item.text.trim()) return syncTitle(next);
   const hasLaunch = Boolean(launchFieldValue(next, field));
-  return {
-    ...next,
-    questions: next.questions.map(q => {
-      if (q.id !== 'q-' + key || q.edited || q.added) return q;
-      if (hasLaunch && q.included) return { ...q, included: false, hiddenByPromotion: true };
-      if (!hasLaunch && q.hiddenByPromotion) return { ...q, included: true, hiddenByPromotion: false };
-      return q;
-    }),
-  };
+  if (to === 'launch' && !hadLaunch && hasLaunch && !field.value) {
+    // A promoted item settles a missing field. Do not silence a conflict or an authored question.
+    return syncTitle(topUpQuestions({
+      ...next,
+      questions: next.questions.map((q) => {
+        if (q.id !== 'q-' + key || q.edited || q.added) return q;
+        return q.included ? { ...q, included: false, hiddenByPromotion: true } : q;
+      }),
+    }));
+  }
+  if (to === 'later' && hadLaunch && !hasLaunch) {
+    // Moving the sole launch item to Later leaves the launch decision open again.
+    return syncTitle({
+      ...next,
+      questions: next.questions.map((q) => {
+        if (q.added) return q;
+        if (q.id === 'q-' + key && (q.hiddenByPromotion || (!q.edited && !q.included))) {
+          return { ...q, included: true, hiddenByPromotion: false };
+        }
+        if (field.answeredQuestionId && q.id === field.answeredQuestionId && !q.included) {
+          return { ...q, included: true, hiddenByPromotion: false };
+        }
+        return q;
+      }),
+    });
+  }
+  return syncTitle(next);
 }

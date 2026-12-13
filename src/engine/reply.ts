@@ -13,7 +13,7 @@ import { checkReplyDependencies } from './reply-dependencies';
 import { currencyOf, isRejectedScalar, REJECT_VALUE_RE } from './scalar';
 import { blankChatNotices, blankQuotedEmail, scanLineBounds } from './chat-notices';
 import { buildReview, hasInvalidConfirmedRelation } from './build';
-import { rebaseDraft, sentQuestionRows } from './draft';
+import { rebaseDraft, sentQuestionRows, syncTitle } from './draft';
 import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
 import {
   type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
@@ -1493,6 +1493,7 @@ export function applyReply(
   let next = rebaseDraft(draft, merged);
 
   // Edited fields keep the person's wording unless they chose the client's.
+  const replacedKeys = new Set<DecisionKey>();
   const fields = next.fields.map((f) => {
     let out = f;
     for (const { change, finding } of applied) {
@@ -1500,6 +1501,7 @@ export function applyReply(
       const old = draft.fields.find((x) => x.key === f.key);
       const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi));
       if (touched && (choices[change.id] ?? 'keep-mine') === 'use-client') {
+        replacedKeys.add(f.key);
         const briefEntry = merged.brief.find((b) => b.key === f.key);
         const brief = briefEntry ? briefEntry.value : (change.kind === 'defers' ? null : change.after.value);
         out = { key: f.key, title: f.title, value: brief, original: f.original, edited: false };
@@ -1507,6 +1509,14 @@ export function applyReply(
     }
     return out;
   });
+  const checklist = replacedKeys.size > 0
+    ? next.checklist.filter((c) => {
+        for (const k of replacedKeys) {
+          if (c.id.startsWith('field-' + k + '-')) return false;
+        }
+        return true;
+      })
+    : next.checklist;
   // Questions the reply answered leave the message; a person-written one is switched off, not deleted.
   const answeredIds = new Set([
     ...applied.filter((a) => a.change.kind !== 'unclear' && a.change.answersQuestionId).map((a) => a.change.answersQuestionId!),
@@ -1545,13 +1555,14 @@ export function applyReply(
   const confirmedScope = analysis.scopeConfirmation
     ? { scopeId: analysis.scopeConfirmation, replyIndex: analysis.replyIndex }
     : next.confirmedScope;
-  next = {
+  next = syncTitle({
     ...next,
     fields,
+    checklist,
     questions,
     sentQuestions,
     ...(nextQuestionAnswers ? { questionAnswers: nextQuestionAnswers } : {}),
     ...(confirmedScope ? { confirmedScope } : {}),
-  };
+  });
   return { conversation, review: merged, draft: next };
 }

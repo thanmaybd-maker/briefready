@@ -316,6 +316,14 @@ export interface SentSnapshot {
   sentQuestions: { id: string; text: string; answered: boolean }[];
 }
 
+export interface RemovedChecklistEntry {
+  id: string;
+  kind: ChecklistKind;
+  original: string;
+  text: string;
+  phase?: ScopeGroup;
+}
+
 export interface Draft {
   /** Independent answers for custom questions without a decision field. */
   questionAnswers?: Record<string,
@@ -324,6 +332,8 @@ export interface Draft {
   >;
   /** Prior distinct message layouts. Old drafts have only the active sent snapshot. */
   previousSends?: SentSnapshot[];
+  /** Engine checklist items explicitly deleted by the person, so exports, Later, and rebases do not resurrect them. */
+  removedChecklist?: RemovedChecklistEntry[];
   title: string;
   fields: DraftField[];
   checklist: DraftChecklistItem[];

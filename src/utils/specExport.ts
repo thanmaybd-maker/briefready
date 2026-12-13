@@ -34,6 +34,9 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   lines.push(
     `> Prepared with BriefReady · ${confirmedCount} of 12 scoping decisions confirmed · Build only Confirmed Launch scope and ask before assuming any "To be confirmed" item.`,
   );
+  if (draft.confirmedScope) {
+    lines.push(`> Client confirmed scope ${cleanMd(draft.confirmedScope.scopeId)} in Reply ${draft.confirmedScope.replyIndex}.`);
+  }
   lines.push('');
 
   const later = scope.later;
@@ -67,7 +70,8 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
       }
     }
     for (const qa of extraPersonal) {
-      lines.push(`- **${cleanMd(qa.text)}:** ${cleanMd(qa.answer)} (added during review)`);
+      const tag = qa.by === 'client' ? 'from client reply' : 'added during review';
+      lines.push(`- **${cleanMd(qa.text)}:** ${cleanMd(qa.answer)} (${tag})`);
     }
   }
   lines.push('');
@@ -105,6 +109,23 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
     lines.push('');
   }
 
+  const responsibilityItems = draft.checklist.filter((c) => !c.open && c.kind === 'responsibility' && c.text.trim());
+  const constraintItems = draft.checklist.filter((c) => !c.open && c.kind === 'constraint' && c.text.trim());
+  if (responsibilityItems.length > 0) {
+    lines.push('## Responsibilities');
+    for (const c of responsibilityItems) {
+      lines.push(`- [${c.done ? 'x' : ' '}] ${cleanMd(c.text)}`);
+    }
+    lines.push('');
+  }
+  if (constraintItems.length > 0) {
+    lines.push('## Limits and Checks');
+    for (const c of constraintItems) {
+      lines.push(`- [${c.done ? 'x' : ' '}] ${cleanMd(c.text)}`);
+    }
+    lines.push('');
+  }
+
   lines.push('## Strict DO NOT BUILD (Client Exclusions)');
   if (excludedItems.length === 0) {
     lines.push('- None stated explicitly — clarify before adding extra features.');
@@ -128,6 +149,12 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   lines.push('');
   lines.push('## Original Client Request (Reference Only)');
   lines.push(safeFence(review.request.replace(/\r\n?/g, '\n').replace(/[<>]/g, (c) => `\\${c}`)));
+  if (review.replies?.length) {
+    for (const r of review.replies) {
+      lines.push('', `### Client Reply ${r.index} (Reference Only)`);
+      lines.push(safeFence(r.text.replace(/\r\n?/g, '\n').replace(/[<>]/g, (c) => `\\${c}`)));
+    }
+  }
 
   return `${lines.join('\n').trim()}\n`;
 }
