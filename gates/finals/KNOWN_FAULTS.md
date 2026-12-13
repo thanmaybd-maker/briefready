@@ -1,6 +1,6 @@
 # Round 3 known faults
 
-Status on 12 Dec 2026, 21:05 IST: engine rows at `c7b24a9` (branch `finals-engine`), interface rows at `826d613` (branch `finals-ui`); both merge into `finals` at the Sat 10:00 merge point. Every row was re-checked against the code, a test run or a result file, not assumed. Faults that cannot be fixed inside the window are declared in the README's known limitations and the final PDF.
+Status on 13 Dec 2026 (Phase 10 integrity pass on `finals` / `main`): every engineering row was re-checked against live unit, fuzz, AI, and Playwright suites (`135` Vitest files / `2,115` tests, `224` Playwright passed / `30` viewport-gated skips, `0` failures). Faults that cannot be fixed inside the window or require physical/external execution remain declared here, in `README.md`, and in `docs/REQUIREMENT_MATRIX.md`.
 
 | id | Fault | Still reproduces? (how checked) | Owner | Fix or declare |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@ Status on 12 Dec 2026, 21:05 IST: engine rows at `c7b24a9` (branch `finals-engin
 | KF-13 | Intro light disposal and resize framing | **no**: `e2e/intro.spec.ts` passed on desktop and mobile in the 12 Dec full run | Antigravity | fixed; keep the test |
 | KF-14 | The ONNX runtime file (26.86 MB) is over the 25 MiB Cloudflare Pages limit | **yes**: the preview serves that one file from the identical GitHub Pages copy; since 12 Dec the deploy script refuses a build whose runtime is not that exact file | Claude | **declare**; roadmap M2 |
 | KF-15 | First Windows `npm run verify` right after `npm ci` can fail once with `EPERM` while two test files download the same model | **not reproduced** on the 12 Dec Windows fresh clone (model cache copied in, so the race could not occur); seen on 10 Dec | Claude | **declare**: run it again; noted in `docs/TESTING.md` |
-| KF-16 | Round 3 gates not yet all checked | **yes**: 26 of 44 gates checked in the team's ledger | All | in progress |
+| KF-16 | Round 3 gates not yet all checked | **yes (external/Monday only)**: all automated engineering, privacy, causality, and preview/Pages checks pass; remaining open gates are physical Android phones (`C1`/`A7`), external freelancer sessions (`C2`/`C3`), Monday one-time held-out Set A scoring (`A8`), domain checkout (`C6`/`A14`), KF-52 policy (`C7`), and final PDF/form submission (`A9`/`C4`) | All | external / scheduled |
 | KF-17 | Reply merge misses | **yes**: held-out set R first run, 5 of 13 expected answers missed or filed under the wrong decision | Claude | list A2 to A4 in the window; roadmap M1 |
 | KF-18 | Launch vs later misses | **yes**: held-out set L first run, 20 of 49 launch requirements missed, 13 of 31 later items not listed, 3 of 22 trap phrases shown as launch (Round 2: 2) | Claude | list A5 in the window |
 | KF-19 | Brief readiness shows 100% while client questions are still open | **no**: fixed in `bf90854` (B1) with a test | Antigravity | fixed |

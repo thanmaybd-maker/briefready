@@ -14,12 +14,12 @@ npx playwright install chromium      # once, for the browser tests
 npm run test:e2e                     # desktop 1440x900 and mobile 375x812
 ```
 
-Checked from a fresh clone of commit `0025756` on 12 Dec, and re-verified on Windows after the 13 Dec Phase 8 hostile-audit fixes (`f0ec056`):
+Checked from a fresh clone of commit `0025756` on 12 Dec, and re-verified on Windows after the 13 Dec Phase 10 mutation-propagation and integrity pass (`8592baa`):
 
 | Machine | Node, npm | `npm ci` | `npm run verify` |
 |---|---|---|---|
 | Linux, cloud (no access to huggingface.co) | 22.23.5, 10.9.9 | 154 packages, 7 s | (historical check of `0025756`) 91 files, 0 violations; 1,219 passed, 6 skipped; build; 94 s in all |
-| Windows laptop (cached ONNX models locally, 13 Dec) | 24.20.0, 11.19.0 | 12 s | `npm run verify` on `f0ec056`: 104 static files, 0 violations; 4/4 preview tests; 132 Vitest files / 2,084 tests passed; clean build |
+| Windows laptop (cached ONNX models locally, 13 Dec) | 24.20.0, 11.19.0 | 12 s | `npm run verify` on `8592baa`: 104 static files, 0 violations; 4/4 preview tests; 135 Vitest files / 2,115 tests passed (`BRIEFREADY_SKIP_REAL_MODELS=0`); clean build |
 
 npm 11 warns that the postinstall script of `protobufjs` was not run; every check above passes without it. On Windows, the very first `npm run verify` after `npm ci` with an empty model cache once failed with `EPERM` while two test files downloaded the same model (KF-15); running it again passed.
 
@@ -32,12 +32,12 @@ Node 22 or newer. Six unit tests run the real ONNX models; the first run downloa
 | Type check (app and build config) | `npm run typecheck` | 0 errors |
 | Static safety check (CSP, no network calls from the engine, no stateful `/g` regex `.test()`, and more) | `npm run check:static` | 104 source files, 0 violations |
 | Release bundle & Worker check | `npm run verify` | 4/4 `scripts/preview-build.test.mjs` passed |
-| Unit, engine, AI and UI tests (Vitest) | `npm test` | 132 files, 2,084 tests passed (including `hostile-r3-engine.test.ts`, `hostile-r3-ai.test.ts`, `hostile-r3-ui.test.tsx`; with `BRIEFREADY_SKIP_REAL_MODELS=1` or no network, real-model tests skip) |
-| Browser tests (Playwright, desktop and mobile, served cross-origin isolated) | `npm run test:e2e` | 221 passed, 27 skipped, 0 failed (plus `Esc skips` x25: 50 passed; `release-journeys.spec.ts` x5: 70 passed, 10 skipped) |
+| Unit, engine, AI and UI tests (Vitest) | `npm test` | 135 files, 2,115 tests passed (including `phase10a-engine-integrity.test.ts`, `phase10b-ui-integrity.test.tsx`, `mutation-propagation.test.tsx`, `hostile-r3-engine.test.ts`, `hostile-r3-ai.test.ts`, `hostile-r3-ui.test.tsx`; with `BRIEFREADY_SKIP_REAL_MODELS=1` or no network, real-model tests skip) |
+| Browser tests (Playwright, desktop and mobile, served cross-origin isolated) | `npm run test:e2e` | 224 passed, 30 skipped, 0 failed (including `e2e/phase10-integrity.spec.ts`, plus `Esc skips` x25: 50 passed) |
 | Production build | `npm run build` | builds; CSP written into the page |
 | Docs check (every path, test and script the docs name exists) | `npm run check:docs` | `docs/REQUIREMENT_MATRIX.md` + 13 docs, 0 missing references |
 
-The 27 skipped browser checks are intentional viewport-gated tests across `desktop` and `mobile` projects (`layout.spec.ts`, `sunday-baseline.spec.ts`, `judge-path.spec.ts`, `workflow.spec.ts`, `release-journeys.spec.ts`, `responsive-matrix.spec.ts`). The browser tests run with the cloud gateway switched off (`BRIEFREADY_DISABLE_CLOUD=1`); on a machine without access to Hugging Face the on-device models fail to download, so the same run also proves the journeys complete with the AI off.
+The 30 skipped browser checks are intentional viewport-gated tests across `desktop` and `mobile` projects (`layout.spec.ts`, `sunday-baseline.spec.ts`, `judge-path.spec.ts`, `workflow.spec.ts`, `release-journeys.spec.ts`, `responsive-matrix.spec.ts`, `phase10-integrity.spec.ts`). The browser tests run with the cloud gateway switched off (`BRIEFREADY_DISABLE_CLOUD=1`); on a machine without access to Hugging Face the on-device models fail to download, so the same run also proves the journeys complete with the AI off.
 
 ## Main journeys covered end to end
 
@@ -51,6 +51,7 @@ The 27 skipped browser checks are intentional viewport-gated tests across `deskt
 | Launch vs later in checklist, brief and exports; move an item and reload | `launch-later.spec.ts` |
 | Device check: notice, settings, start, cancel, copy JSON and summary | `device-check.spec.ts` |
 | AI handoff, SPEC.md, WhatsApp and email links, print sheet, history, share target | `forged-workflows.spec.ts` |
+| End-to-end mutation propagation, post-reply BriefPage/reload, Undo, non-blank print media, mid-edit checklist | `phase10-integrity.spec.ts` |
 | Opening, tour and motion, with reduced-motion fallback | `opening.spec.ts`, `intro.spec.ts`, `motion.spec.ts` |
 | Layout at 320 px, 375 px, 390 px, 768 px, 1024 px and 1440 px, 44 px targets, storage denial, aborted WASM/ONNX, stale cloud guard | `layout.spec.ts`, `hostile.spec.ts`, `sunday-baseline.spec.ts` |
 | Production CSP: the default page sends nothing anywhere | `smoke.spec.ts` |

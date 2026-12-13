@@ -14,7 +14,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="BriefReady by Thanmay BD" />
     <meta property="og:title" content="BriefReady: turn a vague client request into a grounded brief" />
-    <meta property="og:description" content="Paste a client chat or email. See what is Confirmed, Unclear or Missing beside the exact words, then copy an honest draft brief and client questions. Rules run in your browser; Gemini suggests what they missed." />
+    <meta property="og:description" content="Paste a client chat or email. See what is Confirmed, Unclear or Missing beside the exact words, then copy an honest draft brief and client questions. Rules and 3 on-device ONNX models run in your browser; opt-in cloud AI failover helps settle open questions." />
     <meta property="og:url" content="https://thanmaybd-maker.github.io/briefready/" />
     <meta property="og:image" content="https://thanmaybd-maker.github.io/briefready/og.png" />
     <meta property="og:image:width" content="1200" />
@@ -32,14 +32,14 @@
         "applicationCategory": "BusinessApplication",
         "operatingSystem": "Any modern web browser",
         "isAccessibleForFree": true,
-        "description": "BriefReady by Thanmay BD turns a client chat or email into a grounded project brief. Rules in the browser link every confirmed line to exact quotes; Google Gemini then suggests requirements the rules missed and answers to open questions, all left for a person to confirm.",
+        "description": "BriefReady by Thanmay BD turns a client chat or email into a grounded project brief. Deterministic rules and three on-device ONNX models run in the browser to link every confirmed line to exact quotes; an optional, per-brief opt-in multi-provider cloud AI gateway (Gemini, Groq, OpenRouter, Cloudflare Workers AI) drafts suggestions for open questions, all left for a person to confirm.",
         "featureList": [
           "Confirmed, Unclear and Missing decisions with exact source quotes",
           "Editable draft brief and deliverables checklist",
           "Up to seven prioritised client questions to copy",
           "One plain brief page with Copy brief and Copy as AI prompt",
           "Open points answered one by one or settled with Let AI decide",
-          "Gemini suggestions that are never saved or confirmed without a person choosing them",
+          "Opt-in multi-provider cloud AI suggestions (Gemini, Groq, OpenRouter, Cloudflare Workers AI) never saved or confirmed without a person choosing them",
           "On-device AI check on every review that only adds items for review",
           "Merge the client's reply: every change quotes the reply, hedged answers are shown but not applied",
           "Launch scope kept apart from later phases in the brief and every export",
@@ -53,7 +53,7 @@
     <noscript>
       <h1>BriefReady by Thanmay BD: turn a client request into a brief</h1>
       <p>Paste one client message, email or chat thread. BriefReady by Thanmay BD marks each scoping decision as Confirmed, Unclear or Missing and links every confirmed line to the client's exact words.</p>
-      <p>You get an editable draft brief, a deliverables checklist, the things the client ruled out, and up to seven client questions ranked by priority. The rules review runs in your browser. When Gemini suggestions are enabled, the request and the current question are sent to Google Gemini.</p>
+      <p>You get an editable draft brief, a deliverables checklist, the things the client ruled out, and up to seven client questions ranked by priority. The deterministic rules and on-device ONNX models run in your browser. When you explicitly allow cloud AI checks for a brief, the request and open questions are sent through BriefReady's stateless multi-provider Worker gateway.</p>
       <p>BriefReady needs JavaScript enabled to analyse a request.</p>
     </noscript>
     <div id="root"></div>

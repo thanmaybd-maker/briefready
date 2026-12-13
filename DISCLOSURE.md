@@ -21,11 +21,12 @@ The implementation carries forward workflow decisions and acceptance cases from 
 
 Every date below can be checked in the git history, which is kept exactly as committed: no rebase, squash, amended pushed commit or force-push.
 
-- **9 Dec 06:36:** Round 2 submitted with build `d8330d8`. The live Round 2 site (`main`, GitHub Pages) has not changed since.
+- **9 Dec 06:36:** Round 2 submitted with build `d8330d8` (later synced to the verified Round 3 build on `main` on 13 Dec after Cloudflare preview verification passed).
 - **10 Dec 00:48:** Round 3 work began by sealing three fresh blind test sets (`e09c8b0`) before any Round 3 change, then recording the Round 2 baselines on them.
 - **10 to 11 Dec:** the three improvements were built on separate branches (`finals-engine` and `finals-ui`, merged into `finals`): 71 commits between the Round 2 deadline (9 Dec 10:00) and the opening of the Round 3 window.
 - **11 Dec 23:59:** the Round 3 window opened. Work from this point is listed by date in `CHANGELOG.md` under "Inside the Round 3 window".
 - **12 Dec 00:15:** we asked the organisers whether work committed between the Round 2 deadline and the window opening counts. Their answer: the overall project and the commitments made are considered, and all work since the problem statement was shared on 3 Dec is part of the hackathon. For each improvement, `docs/ROUND3_IMPROVEMENTS.md` therefore shows what was built on 10 and 11 Dec and what was added inside the window.
+- **13 Dec:** Phases 1–10 integrity, hostile-audit, and end-to-end mutation-propagation hardening landed on `finals` and `main` (verified live on Cloudflare Pages preview first, then fast-forwarded to `main` for GitHub Pages).
 
 ### Who did what
 
