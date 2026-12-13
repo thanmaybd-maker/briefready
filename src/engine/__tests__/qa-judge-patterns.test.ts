@@ -141,3 +141,48 @@ describe('a dated addition after the launch date', () => {
     grounded(t, r);
   });
 });
+
+describe('conflicts between groups and between dates', () => {
+  it('ruling login out for guests while the owner logs in is not a conflict', () => {
+    const t = 'No login needed for guests. The owner will log in to change the menu.';
+    const r = run(t);
+    expect(r.findings.some((f) => on(f) && f.kind === 'conflict')).toBe(false);
+    grounded(t, r);
+  });
+
+  it('the same thing ruled out and asked for by the same group is still a conflict', () => {
+    const t = 'We don\'t want customer accounts or logins. Customers must log in to see their past orders.';
+    const r = run(t);
+    expect(r.findings.some((f) => on(f) && (f.kind === 'conflict' || f.kind === 'tension'))).toBe(true);
+  });
+
+  it('an event date the site must be ready for is compared with the stated go-live date', () => {
+    const t = 'Please have the site live by 12 March. Our opening party is on 8 March and the site must be ready for the party.';
+    const r = run(t);
+    expect(r.findings.some((f) => on(f) && f.decision === 'deadline' && f.kind === 'conflict')).toBe(true);
+    grounded(t, r);
+  });
+
+  it('a launch party date alone is still not a deadline', () => {
+    const r = run('We need a portfolio site. Our launch party is on 9 April.');
+    expect(r.findings.some((f) => on(f) && f.decision === 'deadline' && f.label === 'confirmed')).toBe(false);
+  });
+});
+
+describe('a plain login ruled out and asked for under another name', () => {
+  it('"No member logins" against "members must sign in to book" is a conflict', () => {
+    const t = 'No member logins please. Members must sign in to book a court.';
+    const r = run(t);
+    expect(r.findings.filter((f) => on(f) && f.kind === 'conflict')).toHaveLength(1);
+    grounded(t, r);
+  });
+
+  it.each([
+    'Guests should be able to change their booking later without creating a login.',
+    'The default is no account. We lose donors when forced to sign up.',
+    'No social login. Customers must log in with their email.',
+  ])('is not raised when nobody asks to log in: %s', (t) => {
+    const r = run(t);
+    expect(r.findings.some((f) => on(f) && f.kind === 'conflict' && /login|account/i.test(f.value))).toBe(false);
+  });
+});

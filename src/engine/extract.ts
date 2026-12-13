@@ -109,6 +109,9 @@ function thirdPartyLead(st: Structure, clause: Range, c: Candidate): Range | nul
 const QUARTER_DEADLINE_RE = /\b(?:(?:end of |early |mid[- ]?|late )?Q[1-4](?:\s+\d{4})?)\b/gi;
 /** The verb of another event right before its date: "school reopens", "the board meets on". */
 const EVENT_DATE_LEAD_RE = /\b(?:we|i|they)\s+(?:have|'ve\s+got|have\s+got|got)\s+(?:a|an|the|our|my|one)\s+(?:[\w-]+\s+){0,3}?(?:(?:on|at)\s+)?$|\b(?:tender|submission|audit|inspection|exams?|interviews?|visit|demo\s+day|pitch|presentation|meeting|hearing|camp|drive|auction|admissions?|intake|trial|competition|contest|match|tournament|seminar|webinar|workshop|expo|exhibition|fair|ceremony|reception|inauguration)\s+(?:(?:on|at)\s+)?$|\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?|runs?|falls|go(?:es)?\s+on\s+sale|hits?\s+(?:the\s+)?shelves)\s+(?:on\s+)?$|\b(?:wedding|conference|festival|event|retreat|ceremony|party|concert|exhibition|expo|fair|show|summit|workshop|seminar|webinar|tournament|marathon|celebration|function|reception|anniversary|birthday|inauguration|convocation|graduation|induction|orientation|rathotsava|puja|pooja|mela|utsav)\s+(?:itself\s+)?(?:is|will be|falls|happens|takes place|is held|runs|starts|begins)\s+(?:on\s+)?$/i;
+/** Who a rule is for: the public side of the site and the people who run it. */
+const PUBLIC_AUDIENCE_RE = /\b(?:visitors?|customers?|users?|guests?|(?:the\s+)?public|buyers?|shoppers?|members?|students?|patients?|parents?|readers?|viewers?|end[\s-]users?)\b/i;
+const TEAM_NOUN_RE = /\b(?:staff|admins?|administrators?|owners?|team|employees?|managers?|editors?|moderators?|back[\s-]?office|our\s+(?:team|people|staff))\b/i;
 const EVENT_LAUNCH_AMBIGUOUS_RE =
   /\b(?:public\s+(?:showcase|opening|unveiling)|showcase\s+(?:opening|night|event|date)|opening\s+(?:night|day|evening|date|ceremony|reception)|grand\s+opening|exhibition\s+opens?|gallery\s+opens?)\b/i;
 const INDIRECT_CEILING_CUE_RE =
@@ -824,6 +827,11 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     // or the subject itself is the deliverable ("Our website opens on 15 May").
     let isDeliverableOpen = false;
     const isOpeningEvent = EVENT_LAUNCH_AMBIGUOUS_RE.test(clauseText);
+    // "Our launch event is on 2 January and the site has to be ready for the event": the rest of the sentence ties
+    // the event's date to the launch.
+    const eventSentence = rangeAt(st.sentences, r.index);
+    const tiedLater = Boolean(eventSentence) && /\b(?:ready|live|up|done|launched|finished|complete)\s+(?:(?:in\s+time\s+)?for|before|by)\s+(?:the|that|this|our)\s+(?:event|day|date|launch|party|function|opening|show|celebration)\b|\b(?:ready|live|up)\s+(?:by\s+then|before\s+(?:then|that|it))\b/i
+      .test(text.slice(end, eventSentence!.end));
     {
       const beforeSeg = text.slice(clause.start, r.index);
       const segment = beforeSeg.slice(Math.max(beforeSeg.lastIndexOf(','), beforeSeg.lastIndexOf(';')) + 1);
@@ -831,7 +839,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       // "The launch party is on 9 April" names an event called a launch party, not the launch itself.
       const milestoneText = segment.replace(/\blaunch\s+(?:party|event|celebration|function|dinner|night|show)\b/gi, '');
       if ((EVENT_DATE_LEAD_RE.test(segment) || FESTIVAL_DATE_LEAD_RE.test(segment)) && !LAUNCH_MILESTONE_RE.test(milestoneText) && !isDeliverableOpen
-        && !isOpeningEvent && !isDoubtedDateChoice(st, r.index)) continue;
+        && !isOpeningEvent && !tiedLater && !isDoubtedDateChoice(st, r.index)) continue;
     }
     const nearby = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 20));
     const isDuration = isRelativeOffset || /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate) || /^within\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:days?|weeks?|months?)\b/i.test(rawDate);
@@ -963,7 +971,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       && /^[., \t]*(?:but|make it|instead|use|let['’]s do)\s+(?:on\s+|by\s+)?$/i.test(text.slice(prior.end, start));
     const milestoneRole: MilestoneRole = pronounUnknownMilestone || isOpeningEvent
       ? 'unknown'
-      : (subject?.group === 'launch' || correctsLaunchDate || launchTiedToEvent || Boolean(pronounLaunchSubject) || LAUNCH_MILESTONE_RE.test(clauseText))
+      : (subject?.group === 'launch' || correctsLaunchDate || launchTiedToEvent || tiedLater || Boolean(pronounLaunchSubject) || LAUNCH_MILESTONE_RE.test(clauseText))
         ? 'launch'
         : 'unknown';
     if (REJECT_VALUE_RE.test(subClauseAt(text, clause, start, end))) continue;
@@ -1832,6 +1840,20 @@ function itemPart(f: Finding): string | null {
   return hits.length === 1 ? hits[0]!.part : null;
 }
 
+/** "No customer logins" against "Customers must log in to see their past orders": one plain login, two names. */
+const PLAIN_LOGIN_EXCLUSION_RE = /^(?:(?:user|customer|client|member|visitor|guest|student|patient)s?\s+)?(?:log\s*-?\s*ins?|logins?|sign\s*-?\s*ins?|accounts?|user\s+login\s+and\s+accounts|login\s+and\s+accounts)$/i;
+/** An explicit ask to log in ("customers must log in to ...", "users should be able to sign in"), not "without a login". */
+const LOGIN_ASK_RE = /\b(?:must|should|need\s+to|needs\s+to|have\s+to|has\s+to|can|will)\s+(?:(?:be\s+)?able\s+to\s+)?(?:log\s*-?\s*in|sign\s*-?\s*in|create\s+(?:an?\s+)?accounts?|register)\b/i;
+const LOGIN_WORD_RE = /\b(?:log\s*-?\s*ins?|logins?|sign\s*-?\s*ins?|accounts?|register)\b/i;
+/** The clause around a login item asks for it explicitly, and the exclusion is said somewhere else. */
+function sameLoginConcept(request: string, st: Structure, x: Finding, f: Finding): boolean {
+  if (!PLAIN_LOGIN_EXCLUSION_RE.test(x.value.trim()) || f.decision !== 'features') return false;
+  if (!LOGIN_WORD_RE.test(`${f.value} ${f.spans.map((s) => s.text).join(' ')}`)) return false;
+  const fc = f.spans[0] ? rangeAt(st.clauses, f.spans[0].start) : null;
+  if (!fc || x.spans.some((xs) => xs.start < fc.end && xs.end > fc.start)) return false;
+  return LOGIN_ASK_RE.test(request.slice(fc.start, fc.end));
+}
+
 /** An exclusion and a request name the same thing unless each names a different part of it. */
 function samePart(x: Finding, f: Finding): boolean {
   const a = itemPart(x);
@@ -1861,7 +1883,7 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
     const asked = findings.filter((f) => {
       if (f.kind !== 'item' || f.label !== 'confirmed' || f.decision === 'exclusions') return false;
       const inMention = f.spans.length > 0 && f.spans.every((sp) => mentions.some((m) => sp.start >= m.start && sp.end <= m.end));
-      if (f.value !== x.value && !inMention) return false;
+      if (f.value !== x.value && !inMention && !(sameLoginConcept(request, st, x, f) && !removed.has(f))) return false;
       if (!samePart(x, f)) return false;
       // Same-clause label + negated answer ("Payments: we don't need payments", "Blog section: we don't need a blog") is an exclusion, not a self-conflict.
       const fClause = f.spans[0] ? rangeAt(st.clauses, f.spans[0].start) : null;
@@ -1890,6 +1912,14 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
       x.spans = [span(request, { start: from, end: to })];
       continue;
     }
+    // "No login needed for visitors. Staff will log in to the admin panel": ruled out for the public, asked for the
+    // team. Two groups, not a contradiction; both keep the client's words.
+    const xText = xClause ? request.slice(xClause.start, xClause.end) : '';
+    if (PUBLIC_AUDIENCE_RE.test(xText) && !TEAM_NOUN_RE.test(xText) && asked.every((f) => {
+      const c = f.spans[0] ? rangeAt(st.clauses, f.spans[0].start) : null;
+      const t = c ? request.slice(c.start, c.end) : '';
+      return (TEAM_NOUN_RE.test(t) || /^\W*(?:we|i)\b/i.test(t)) && !PUBLIC_AUDIENCE_RE.test(t);
+    })) continue;
     // "Actually skip the online store" after asking for one: the later, revised word stands. The exclusion stays
     // Confirmed and what it takes back goes; without a revision cue the client is asked which is right.
     const xSentence = x.spans[0] ? rangeAt(st.sentences, x.spans[0].start) : null;
