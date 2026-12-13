@@ -20,7 +20,9 @@ export function explainDecisionChoice(
 ): string {
   const title = (META[key]?.title ?? key).toLowerCase();
   const related = review.findings.filter((f) => f.decision === key && !f.dismissed && !f.supersededBy);
-  const confirmed = related.find((f) => (f.label === 'confirmed' || f.userConfirmed) && f.kind !== 'missing' && f.spans.length > 0);
+  const confirmed =
+    related.find((f) => (f.label === 'confirmed' || f.userConfirmed) && f.kind !== 'missing' && f.relation?.phase !== 'later' && f.spans.length > 0) ??
+    related.find((f) => (f.label === 'confirmed' || f.userConfirmed) && f.kind !== 'missing' && f.spans.length > 0);
   const unclear = related.find((f) => !f.userConfirmed && f.label === 'unclear' && f.kind !== 'missing');
   const exclCount = review.findings.filter(
     (f) => f.decision === 'exclusions' && !f.dismissed && !f.supersededBy && (f.label === 'confirmed' || f.userConfirmed),
