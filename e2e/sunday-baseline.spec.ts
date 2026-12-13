@@ -157,7 +157,7 @@ test.describe('Sunday Audit Baseline — Responsive FTUX, Resilience & Keyboard 
     // A new client starts private, even after opting in on the previous brief.
     await expect(consentCheckbox).not.toBeChecked();
     releaseFirst();
-    await expect(page.getByText(/physiotherapy clinic/i).first()).toBeVisible();
+    await expect(page.locator('.brief-page')).toContainText('₹30,000');
     expect(postCount).toBe(1);
     await expect(page.locator('.brief-page')).not.toContainText('Stale Bakery Gallery Item');
   });
