@@ -6,6 +6,20 @@ Times are IST, taken from the commit history. Round 2 was submitted as `d8330d8`
 
 ### 13 Dec
 
+- 20:00 to 22:00 IST · Claude (`2dd298c`, `f34afca`, `fd0db40`, `67c442d`, `306a188`) · QA judge pass on synthetic briefs, replies and conflicts ([QA_JUDGE.md](gates/qa-judge/QA_JUDGE.md)). It fixed 14 defects, each with a test that failed first:
+  - table "No" cells;
+  - MoSCoW headings without a colon;
+  - after-launch and all-caps later wording;
+  - quoted earlier emails;
+  - requirements no lexicon entry knows;
+  - Hinglish timing;
+  - dated additions read as deadlines;
+  - "Yes." and "works for us" replies to a proposed date;
+  - event-date, audience and login-name conflicts;
+  - a Node 22-only slowdown on padded pastes that CI would have hit.
+
+  Every older scoring set is unchanged. Vitest is at 2,175 tests (Node 24) and 2,168 passed with 7 skipped (Node 22); Playwright is at 225 passed with 31 skipped.
+
 - 19:30 IST · Codex (`19f81e9`, `9a581f5`) · Fixed recovery of oversized pastes. Kept short form answers attached to their labels, preserved the original quote and removed repeated scans of long padding between columns.
 
 - 00:37 to 02:19, Antigravity & Codex: B18 brutal critic hardening for Client Scope Link, Device Check, conflict editing, and Print Scope Sheet (`ebf342c`); WhatsApp `#client=` LZ77 `v2` compression & `KF-11`/`KF-36`/`KF-57` engine fixes (`d165fe3`); auto-retry countdown, chunk reload recovery, Gmail/Email zero-domain handoff, Step 2 scope reminder (`0abc3eb`); B20 live two-tab reply and preload reliability fixes (`f0707b2`).
