@@ -1,6 +1,6 @@
 # BriefReady testing
 
-Every number on this page comes from a command you can re-run. Counts are for the final `finals` build; the commit is named in `README.md`.
+Every number on this page comes from a command you can re-run. The current test counts cover code through `9a581f5`. Earlier benchmark rows retain their original build IDs.
 
 ## Run it yourself from a fresh clone
 
@@ -25,6 +25,10 @@ npm 11 warns that the postinstall script of `protobufjs` was not run; every chec
 
 Node 22 or newer. Six unit tests run the real ONNX models; the first run downloads about 241.1 MB (warm profile) or 115.8 MB (compact profile) from Hugging Face into `node_modules/@huggingface/transformers/.cache`. With no access to huggingface.co they are skipped (the summary shows them as skipped) and everything else still runs. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose (as GitHub Actions CI does before deploying `main`).
 
+## Pasted briefs
+
+The review limit is 50,000 characters. A longer request can still be recovered in the same tab and shortened before review. The storage tests check that its last line survives. The form tests check that “Login — No” quotes the answer as well as the label, and that a following “Photo gallery — Maybe” stays open. The large-paste benchmark includes a form with 48,000 padding spaces.
+
 ## Test layers
 
 | Layer | Command | Result on the final build |
@@ -32,7 +36,7 @@ Node 22 or newer. Six unit tests run the real ONNX models; the first run downloa
 | Type check (app and build config) | `npm run typecheck` | 0 errors |
 | Static safety check (CSP, no network calls from the engine, no stateful `/g` regex `.test()`, and more) | `npm run check:static` | 104 source files, 0 violations |
 | Release bundle & Worker check | `npm run verify` | 4/4 `scripts/preview-build.test.mjs` passed |
-| Unit, engine, AI and UI tests (Vitest) | `npm test` | 137 files, 2,128 tests passed (including `phase11-closure.test.ts`, `phase11-closure.test.tsx`, `phase10a-engine-integrity.test.ts`, `phase10b-ui-integrity.test.tsx`, `mutation-propagation.test.tsx`, `hostile-r3-engine.test.ts`, `hostile-r3-ai.test.ts`, `hostile-r3-ui.test.tsx`; with `BRIEFREADY_SKIP_REAL_MODELS=1` or no network, real-model tests skip) |
+| Unit, engine, AI and UI tests (Vitest) | `npm test` | 137 files, 2,131 tests passed (including `phase11-closure.test.ts`, `phase11-closure.test.tsx`, `phase10a-engine-integrity.test.ts`, `phase10b-ui-integrity.test.tsx`, `mutation-propagation.test.tsx`, `hostile-r3-engine.test.ts`, `hostile-r3-ai.test.ts`, `hostile-r3-ui.test.tsx`; with `BRIEFREADY_SKIP_REAL_MODELS=1` or no network, real-model tests skip) |
 | Browser tests (Playwright, desktop and mobile, served cross-origin isolated) | `npm run test:e2e` | 225 passed, 31 skipped, 0 failed (including `e2e/phase10-integrity.spec.ts` `page.pdf()` & `webglcontextlost`, plus `Esc skips` x25: 50 passed) |
 | Production build | `npm run build` | builds; CSP written into the page |
 | Docs check (every path, test and script the docs name exists) | `npm run check:docs` | `docs/REQUIREMENT_MATRIX.md` + 13 docs, 0 missing references |

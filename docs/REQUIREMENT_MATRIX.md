@@ -8,6 +8,7 @@ Historical Round 1 and early December prototype exploration (archived in ignored
 
 | Requirement | Implementation | Regression Tests | Verification Status |
 | --- | --- | --- | --- |
+| Recover oversized pastes before review and retain exact answers on padded form rows | `src/utils/storage.ts`, `src/engine/extract.ts`, `src/engine/segment.ts` | `src/ui/storage-recovery.test.tsx`, `src/engine/__tests__/soft-wrap.test.ts` | Verified locally |
 | Every Confirmed/Unclear item quotes exact client offsets; no ungrounded claims; `reply-*` NLI demotion safety | `src/engine/build.ts`, `src/engine/policy.ts`, `src/ai/stage2-nli.ts`, `src/ai/stage3-qa.ts`, `src/ai/merge.ts` | `src/engine/__tests__/labelled.test.ts`, `src/engine/__tests__/contract-r3.test.ts`, `src/ai/__tests__/hostile-r3-ai.test.ts` | Verified (`npm test`) |
 | Contradictory budgets in a reply never confirm together | `src/engine/reply.ts`, `src/engine/scalar.ts` | `src/engine/reply-integrity.test.ts`, `src/engine/hostile-ai-audit.test.ts` | Verified (`npm test`) |
 | Negated/rejected money & date amounts (`"Not $4,500, it's $3,600"`, `"40k USD or 50k USD"`, `"cannot afford"`) resolve safely | `src/engine/scalar.ts`, `src/engine/extract.ts`, `src/engine/reply.ts` | `src/engine/reply-integrity.test.ts`, `src/engine/__tests__/hostile-r3-engine.test.ts` | Verified (`npm test`, live Chromium) |
