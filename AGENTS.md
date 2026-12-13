@@ -8,14 +8,14 @@ The [pesitm BriefReady graph](https://app.graphify.com/pesitm/graph?repo=briefre
 
 | Area | Entry points | Evidence |
 | --- | --- | --- |
-| Rules and grounding | `src/engine/index.ts`, `interpret.ts`, `extract.ts`, `build.ts` | [Completed ledgers](COMPLETED.md), [unseen inputs](gates/engine-repair/RESULTS.md), [Locked Set 6](gates/engine-repair/BLIND_SET6.md) |
-| Optional on-device AI | `src/ai/client.ts` → `worker.ts` → `pipeline.ts` → `merge.ts` | [Locked Set 4](gates/neural-ensemble/LOCKED_RUN_SET4.md), [browser measurements](gates/neural-ensemble/BROWSER_RUN.md) |
+| Rules and grounding | `src/engine/index.ts`, `interpret.ts`, `extract.ts`, `build.ts` | [Finished work archive](FINISHED_WORK.md), [Testing](docs/TESTING.md), [Known faults](gates/finals/KNOWN_FAULTS.md) |
+| Optional on-device AI | `src/ai/client.ts` → `worker.ts` → `pipeline.ts` → `merge.ts` | [Finished work archive](FINISHED_WORK.md), [Requirement matrix](docs/REQUIREMENT_MATRIX.md) |
 | Editing, evidence and copy | `src/ui/App.tsx`, `src/ui/state.ts`, `src/engine/export.ts` | `e2e/workflow.spec.ts`, `e2e/layout.spec.ts` |
-| Release and submission | `.github/workflows/deploy.yml`, `vite.config.ts` | [Release checklist](GATES.md#gate-6-round-2-submission-package), [disclosure](DISCLOSURE.md) |
+| Release and submission | `.github/workflows/deploy.yml`, `vite.config.ts` | [Testing](docs/TESTING.md), [disclosure](DISCLOSURE.md) |
 
-The on-device models load while the person types and run on every review; Gemini refinement runs through the Worker gateway when one is configured. If either fails, the rules workflow still completes with no visible error and no key. Sets 4 and 5 are spent; Set 6 (`gates/engine-repair/BLIND_SET6.md`) is locked and untouched (scored once with zero tuning) — use a fresh labelled set 7 for any future accuracy claim. The compact laptop measurements and physical Android status are documented separately in the browser report. Leave existing uncommitted work in place. The historical prototype lives in the ignored coordination archive.
+The on-device models load while the person types and run on every review; Gemini/multi-provider refinement runs through the Worker gateway when one is configured. If either fails, the rules workflow still completes with no visible error and no key. Sets 4 and 5 are spent; Set 6 (`gates/engine-repair/locked-set-6.json`) and held-out Round 3 sets (`gates/finals/sets/heldout/`, `gates/finals/sets/extra/set-A8.json`) remain sealed/untouched as documented in [FINISHED_WORK.md](FINISHED_WORK.md) and [docs/TESTING.md](docs/TESTING.md). Leave existing uncommitted work in place unless executing an explicit task.
 
-Round 3 records written on 8 Dec and kept only on the laptop until 9 Dec are in `gates/round3/` (`CRITIC_AUDIT_FOR_CLAUDE.md`, `OPTIONAL_ENGINE_RESTRICTIONS.md`, `OPTIONAL_ZERO_DEFECT_DEEP_AUDIT.md`, `EVENT_UPDATE_LUFOLIO.md`); they describe `f234549` and `round4`, so check an item against the current code before acting on it. The 9 Dec final pass is in [gates/final/GATES.md](gates/final/GATES.md).
+All historical Round 1–5 ledgers, critic audits, and QA judge reports have been consolidated into [FINISHED_WORK.md](FINISHED_WORK.md). Active open faults (physical hardware runs, external user sessions, and Monday held-out scoring) are tracked in [gates/finals/KNOWN_FAULTS.md](gates/finals/KNOWN_FAULTS.md).
 
 Run `node graphify-out/refresh.mjs` from the repository root after material code or evidence changes. Use `graphify query "optional on-device AI" --depth 2` or `graphify explain "NeuralEnsemblePipeline"` from the same directory for targeted context.
 

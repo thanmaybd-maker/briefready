@@ -132,7 +132,7 @@ const VERT = /* glsl */ `
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = size * uScale / -mv.z;
+    gl_PointSize = clamp(size * uScale / -mv.z, 1.0, 64.0);
     vColor = color;
     vAlpha = alpha;
     vGlyph = glyph;
@@ -505,6 +505,7 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
         }
       }
     }
+    pointer.active = false;
     pointer.pressed = false;
   };
   const onLeave = () => {
@@ -519,9 +520,15 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
   window.addEventListener('pointercancel', onLeave, { passive: true });
   document.addEventListener('pointerleave', onLeave, { passive: true });
 
-  let raf = 0;
-  let last = performance.now();
   let stopped = false;
+  let raf = 0;
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+    stopped = true;
+    cancelAnimationFrame(raf);
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost);
+  let last = performance.now();
   let acc = 0;
   const SUB = 1 / 120;
   /** 0..1 progress of resolve or exit, driven by their own clocks. */
@@ -651,6 +658,7 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
       window.removeEventListener('pointercancel', onLeave);
       document.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('resize', onResize);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       geometry.dispose();
       material.dispose();
       titleMat.dispose();

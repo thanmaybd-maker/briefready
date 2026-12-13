@@ -8,7 +8,7 @@ BriefReady is a static web app. All reading of client text happens in the browse
 flowchart LR
   Req["Client request"] --> Seg["Segmenter: lines, clauses, speakers, CRLF and emoji safe offsets"]
   Seg --> Rules["Rules engine: 12 decisions, hedges, exclusions, conflicts, dates, money, launch vs later"]
-  Seg --> Dep["Dependency rules: 22 requires/excludes pairs"]
+  Seg --> Dep["Dependency rules: 58 requires/excludes rules"]
   Rules --> Review["Grounded review: every Confirmed or Unclear item quotes exact offsets"]
   Dep --> Review
   Review --> Local["On-device AI worker: MiniLM routing, DeBERTa NLI, RoBERTa QA"]
@@ -29,7 +29,7 @@ flowchart LR
 |---|---|---|
 | Rules engine | `src/engine/` (`analyze.ts`, `segment.ts`, `interpret.ts`, `extract.ts`, `build.ts`, `lexicon.ts`) | Pure TypeScript. Segments the request, extracts items, hedges, negations, exclusions, conflicts, dates and money for 12 decisions, and builds the review. `verifyGrounding` checks every span against the source text. |
 | Launch vs later | `src/engine/phase.ts`, `scope.ts` | Classes each item as Launch or Later from cues and headings; exports split Launch scope, Later (phase 2) and Not included. |
-| Implied conflicts | `src/engine/dependencies.ts`, `src/ai/dependency-nli.ts` | 22 requires/excludes rules; on-device NLI for paraphrases. Output is always an Unclear tension with both quotes. |
+| Implied conflicts | `src/engine/dependencies.ts`, `src/engine/data-dependencies.ts`, `src/engine/production-dependencies.ts`, `src/ai/dependency-nli.ts` | 58 requires/excludes rules; on-device NLI for paraphrases (plus optional grounded cloud conflict check). Output is always an Unclear tension with both quotes. |
 | Draft and edits | `src/engine/draft.ts` | Editable fields, checklist and questions on top of the immutable review; hand edits are kept across re-checks. |
 | Client message and options | `src/engine/options.ts`, `src/ui/changes.ts` | Built-in lettered replies chosen by the question's form; `recordSentQuestions` saves the question ids and the exact options sent. |
 | Reply merge | `src/engine/reply.ts`, `reply-read.ts`, `invisible.ts` | Reads a reply into proposed changes; `applyReply` applies only accepted ones and returns new conversation, review and draft (pure, so Undo keeps the old triple). |
@@ -64,9 +64,9 @@ flowchart LR
 
 ## Deployment
 
-- `main` builds to GitHub Pages through `.github/workflows/deploy.yml` (the Round 2 release).
+- `main` builds to GitHub Pages through `.github/workflows/deploy.yml` (synced to the verified Round 3 release).
 - The Round 3 build (`finals`) is on Cloudflare Pages (`briefready-finals.pages.dev`) through `scripts/deploy-pages-preview.mjs`. Its `_worker.js` adds the cross-origin isolation headers to every response (ADR-7); `BRIEFREADY_PAGES_BRANCH` deploys a trial to another branch alias. Pages caps one file at 25 MiB and the ONNX Runtime WebAssembly file is 26.9 MB, so the script serves that one file through a small `_worker.js` from the identical file on GitHub Pages; the script stops if the build's runtime file is not that exact file.
 
 ## Performance
 
-The rules engine reads a normalized copy and maps quotes back to the original text. The [large-paste tests](TESTING.md#bad-input-and-repeated-actions) include form fields separated by thousands of spaces. Rules analysis works without a download. The browser caches model files after the first download. Earlier measurements recorded 115.8 MB for the compact profile and 241.1 MB for the warm profile by observed content length in `gates/neural-ensemble/BROWSER_RUN.md`.
+The rules engine reads a normalized copy and maps quotes back to the original text. The [large-paste tests](TESTING.md#bad-input-and-repeated-actions) include form fields separated by thousands of spaces. Rules analysis works without a download. The browser caches model files after the first download. Earlier measurements recorded 115.8 MB for the compact profile and 241.1 MB for the warm profile by observed content length (archived in [FINISHED_WORK.md](../FINISHED_WORK.md)).

@@ -53,6 +53,7 @@ export const FIELD_LABELS = new Set([
   'turnover', 'revenue', 'sales', 'income', 'profit', 'valuation', 'funding', 'rent', 'salary', 'expenses',
   'billing', 'invoicing', 'invoice', 'deposit', 'advance', 'installment', 'instalment', 'terms', 'format',
   'export', 'audience', 'users', 'browser', 'browsers', 'devices', 'security', 'privacy', 'compliance', 'region', 'currency',
+  'from', 'to', 'cc', 'bcc', 'sent', 'organization', 'organisation', 'company', 'department',
 ]);
 
 /** Multi-word commercial/spec labels kept intact in cleanSpan and surfaced via `fieldLabel`. */
@@ -62,7 +63,7 @@ const MULTIWORD_FIELD_LABELS = new Set([
   'annual revenue', 'monthly revenue', 'project budget', 'total budget', 'target budget',
   'launch date', 'go-live date', 'target date', 'delivery date', 'delivery format', 'output format',
   'operating cost', 'operating costs', 'monthly rent', 'ad spend', 'monthly spend',
-  'key sections', 'core features', 'acceptance criteria', 'sign-off', 'nice to have',
+  'key sections', 'core features', 'acceptance criteria', 'sign-off', 'nice to have', 'target users', 'target audience',
 ]);
 
 /** Discourse/structural words that may appear before a colon mid-line but are never chat speakers. */
@@ -162,7 +163,7 @@ const INLINE_SPEAKER_RE =
 
 const PHASE_HEADING_RE = /^(?:phase|version|stage|release)[-–](?:\d+|one|two|three|ii|iii)$/i;
 
-const INLINE_SENTENCE_BOUNDARY_RE = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?।。！？]+[ \t]+/gi;
+const INLINE_SENTENCE_BOUNDARY_RE = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|VS|etc|ETC))[.!?।。！？]+[ \t]+/g;
 
 const FIELD_LABEL_PREFIX_RE = /^(?:[*_]{0,2})([A-Za-z][A-Za-z0-9 /\-'.]{0,28}?)(?:[*_]{0,2})\s*:(?:\s+|$)/;
 
@@ -179,12 +180,12 @@ export function detectFieldLabel(cleanText: string): string | undefined {
   return undefined;
 }
 
-const SENTENCE_SEP = /\.{3}|…|(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?।。！？]+(?=\s|$)|\n+/gi;
+const SENTENCE_SEP = /\.{3}|…|(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|VS|etc|ETC))[.!?।。！？]+(?=\s|$)|\n+/g;
 const CLAUSE_SEP =
   /;|\bbut\b(?<!\b(?:anything|everything|all|nothing)\s{1,3}but)|\bhowever\b|\balthough\b|\bthough\b|\bwhereas\b|\blekin\b|\bmagar\b|\bkintu\b|\bparantu\b|,\s+(?=par\s)|—|(?<=\s)–(?=\s)|(?=\brather than\b|\binstead of\b)|,\s+(?=(?:just|only|instead|rather|include|add|build|make|create|design|use)\b)|,\s+(?=no\s+(?!(?:later|more|less|matter|one|rush|hurry|worries|problem|doubt|wait|need)\b)[a-z][\w-]*(?:\s+[a-z][\w-]*)?\s*(?:[,.;!)]|$))|(?:,|\band\b)\s+(?=(?:we|i|you|they|he|she|the client)\b)(?!(?:we|i)\s+(?:think|guess|suppose|believe)\s*,)/gi;
 const PHASE_LEAD_RE =
   /^(?:for\s+(?:this|the|our)\s+(?:release|version|phase|stage|round|sprint|launch|mvp|v1|first\s+(?:version|release|phase))|in\s+(?:this\s+(?:release|version|phase|stage)|v1|version\s*1|phase\s*(?:1|one|i)|the\s+first\s+(?:version|release|phase))|at\s+launch|for\s+(?:now|v1|phase\s*1|launch)|on\s+launch|this\s+(?:release|version|time|phase))$/i;
-const PHRASE_SEP = /,|\band\b|&|\bplus\b|\bwith\b|\balso\b|\bas well as\b|\bor\b|\/|—|–|:|\(|\)/gi;
+const PHRASE_SEP = /(?:(?<!\d),|,(?!\d))|\band\b|&|\bplus\b|\bwith\b|\balso\b|\bas well as\b|\bor\b|\/|—|–|:|\(|\)/gi;
 
 export function segment(text: string): Structure {
   const speakerMeta = findSpeakers(text);
@@ -444,7 +445,7 @@ function isSoftBreak(text: string, prevLine: string, nextStart: number, speakerS
   let p = nextStart;
   while (p < text.length && (text[p] === ' ' || text[p] === '\t')) p++;
   const first = text[p];
-  if (!first || !/\p{L}/u.test(first)) return false;
+  if (!first || !/[\p{L}\p{N}₹$€£]/u.test(first)) return false;
   if (speakerStarts.has(p) || speakerStarts.has(nextStart)) return false;
   const lineEnd = text.indexOf('\n', p);
   const nextLine = text.slice(p, lineEnd === -1 ? text.length : lineEnd).replace(/\r$/, '');
@@ -453,18 +454,20 @@ function isSoftBreak(text: string, prevLine: string, nextStart: number, speakerS
   // A standalone negation governs the next line, even a capitalised feature.
   // "Login: No" is already a complete answer and must not negate its neighbour.
   if (/^(?:please\s+)?(?:no|without|(?:do not|don't) (?:include|add|want))$/i.test(content.trim())) return true;
+  const words = content.trim().split(/\s+/);
+  const lastWord = (/([\p{L}']+)[^\p{L}']*$/u.exec(content)?.[1] ?? '').toLowerCase();
+  const tailWrap = words.length >= 3 && WRAP_TAIL_WORDS.has(lastWord);
+  if (tailWrap && /[\p{N}₹$€£]/u.test(first)) return true;
   if (!/\p{Ll}/u.test(first)) return false;
   if (HINGLISH_SENTENCE_END_RE.test(content)) return false;
   if (content.length >= PROSE_LINE_CHARS) return true;
   // One or two words on a line is a list item ("About", "home page"), whatever the word.
-  const words = content.trim().split(/\s+/);
-  const lastWord = (/([\p{L}']+)[^\p{L}']*$/u.exec(content)?.[1] ?? '').toLowerCase();
-  return words.length >= 3 && WRAP_TAIL_WORDS.has(lastWord);
+  return tailWrap;
 }
 
 /** Slices up to the end of the current sentence on the same line, for label-answer checks. */
 function firstSentenceTail(s: string): string {
-  const m = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|etc))[.!?]+(?=\s|$)/i.exec(s);
+  const m = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|Rs|vs|VS|etc|ETC))[.!?]+(?=\s|$)/.exec(s);
   return (m ? s.slice(0, m.index) : s).trim();
 }
 
@@ -575,6 +578,8 @@ export function overlapsAny(ranges: Range[], a: number, b: number): boolean {
 /** Shrinks a range so it starts and ends on non-space, non-separator characters. */
 export function trimRange(text: string, r: Range): Range {
   let { start, end } = r;
+  const leadCheck = /^\[[ xX]\]\s*/.exec(text.slice(start, end));
+  if (leadCheck) start += leadCheck[0].length;
   while (start < end && /[\s,;:—–\-•*(]/.test(text[start]!)) start++;
   while (end > start && /[\s,;:—–\-•*)]/.test(text[end - 1]!)) end--;
   return { start, end };

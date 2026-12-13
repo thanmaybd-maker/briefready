@@ -95,6 +95,8 @@ interface Cand {
   phaseLater?: boolean;
   /** The clause names an item, amount or date of its own, not only a pronoun for the clause beside it. */
   own?: boolean;
+  /** Additional verbatim ranges when duplicate candidates merge into one change. */
+  extraRanges?: Range[];
 }
 
 interface Ctx {
@@ -596,7 +598,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
         : photo.test(s) || (sent ? photo.test(ctx.text.slice(sent.start, sent.end)) : false) ? 'assets' : 'content';
       return [tentative({ decision: d, role: 'value', value: valueFrom(fr), range, item: tokens(s).join(' '), relation: INCLUDE, reason: 'The client says when they will hand this over.', qid: qidFor(d, true) })];
     }
-    if (want === 'deadline' || LAUNCH_WORDS_RE.test(s) || tokens(s.replace(date.text, '')).length <= 1 || onlyAgreementWords(s.replace(date.text, ''))) {
+    if (want === 'deadline' || LAUNCH_WORDS_RE.test(s) || (ctx.hintDecision === 'deadline' && (CORRECTION_LEAD_RE.test(s) || tokens(s.replace(date.text, '')).length <= 3)) || tokens(s.replace(date.text, '')).length <= 1 || onlyAgreementWords(s.replace(date.text, ''))) {
       const rejected = findDates(s, ctx.now).length === 1 && REJECT_VALUE_RE.test(s);
       const firm = !rejected && date.certainDay && !date.isRange && !date.isRelativeOffset;
       const c: Cand = {
@@ -1323,19 +1325,26 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       if (later.cand.role === 'unclear' || !SINGLE_VALUED.includes(later.cand.decision) || !CORRECTION_LEAD_RE.test(later.frag.text)) continue;
       for (let i = 0; i < j; i++) {
         const earlier = lineCands[i]!;
-        if (earlier.cand.decision === later.cand.decision && earlier.frag !== later.frag && earlier.cand.role !== 'unclear') {
+        if (earlier.cand.decision === later.cand.decision && earlier.frag !== later.frag && earlier.cand.role !== 'unclear' && !(earlier.cand.scalar && later.cand.scalar && earlier.cand.scalar === later.cand.scalar)) {
           earlier.cand = { ...earlier.cand, origRole: earlier.cand.role, role: 'unclear', reason: "The client corrects this in the next words, so it is shown but not applied." };
         }
       }
     }
-    // "Later, after launch please": two clauses that make the same change to the same item are one change.
-    const seenChange = new Set<string>();
-    lineCands = lineCands.filter(({ cand }) => {
-      const key = `${cand.decision}|${cand.role}|${cand.qid ?? ''}|${cand.value.trim().toLowerCase()}`;
-      if (seenChange.has(key)) return false;
-      seenChange.add(key);
-      return true;
-    });
+    // "Later, after launch please": two clauses that make the same change to the same item are one change, keeping all quoted spans.
+    const seenChange = new Map<string, { cand: Cand }>();
+    const deduped: typeof lineCands = [];
+    for (const item of lineCands) {
+      const key = `${item.cand.decision}|${item.cand.role}|${item.cand.qid ?? ''}|${item.cand.value.trim().toLowerCase()}`;
+      const existing = seenChange.get(key);
+      if (existing) {
+        const extra = [item.cand.range, ...(item.cand.extraRanges ?? [])];
+        existing.cand.extraRanges = [...(existing.cand.extraRanges ?? []), ...extra];
+      } else {
+        seenChange.set(key, item);
+        deduped.push(item);
+      }
+    }
+    lineCands = deduped;
     // One change per decision and quote; two readings of the same decision on one line merge into the first.
     for (const { cand } of lineCands) {
       if (!cand.qid && cand.role === 'value') {
@@ -1349,6 +1358,10 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       }
       const relation = relationFor({ decision: cand.decision, kind: cand.role === 'remove' ? 'removes' : cand.role === 'defer' ? 'defers' : 'answers', after: { value: cand.value } } as ReplyChange);
       const quote = spanOf(doc, replyText, cand.range);
+      const quotes = [quote];
+      for (const r of cand.extraRanges ?? []) {
+        if (!quotes.some((q) => q.start === r.start && q.end === r.end)) quotes.push(spanOf(doc, replyText, r));
+      }
       let id = `${doc}:${cand.decision}:${cand.range.start}-${cand.range.end}`;
       for (let n = 2; usedIds.has(id); n++) id = `${doc}:${cand.decision}:${cand.range.start}-${cand.range.end}#${n}`;
       usedIds.add(id);
@@ -1361,7 +1374,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         ...(kind === 'defers' || (unclear && cand.phaseLater) ? { phase: 'later' as const } : {}),
       };
       let change: ReplyChange = {
-        id, decision: cand.decision, kind, before: beforeOf(review, draft, cand.decision), after, quotes: [quote],
+        id, decision: cand.decision, kind, before: beforeOf(review, draft, cand.decision), after, quotes,
         ...(cand.qid ? { answersQuestionId: cand.qid } : {}), reason: cand.reason, touchesEditedField: touches,
         defaultAccept: !unclear && kind !== 'restates', ...(supersedes.length ? { supersedes } : {}),
       };
@@ -1400,7 +1413,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
     if (!CORRECTION_LEAD_RE.test(quoteText)) continue;
     for (let i = 0; i < j; i++) {
       const earlier = changes[i]!;
-      if (earlier.decision === later.decision && earlier.kind !== 'unclear' && earlier.kind !== 'restates') {
+      if (earlier.decision === later.decision && earlier.kind !== 'unclear' && earlier.kind !== 'restates' && !(scalarKeyOf(earlier) && scalarKeyOf(earlier) === scalarKeyOf(later))) {
         demoteToUnclear(earlier, 'The client corrects this in the next words, so it is shown but not applied.');
       }
     }

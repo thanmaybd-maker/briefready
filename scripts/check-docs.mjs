@@ -27,9 +27,9 @@ const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts ?? {};
 const PRODUCED = new Set(['gates/finals/A_RESULTS.md']);
 // File names the app or a script writes for the person (downloads and deploy output), not repo files.
 const OUTPUT_NAMES = new Set(['SPEC.md', '_worker.js']);
-const GENERATED_PREFIXES = ['node_modules/', 'dist/', 'test-results/', 'playwright-report/'];
+const GENERATED_PREFIXES = ['node_modules/', 'dist/', 'test-results/', 'playwright-report/', 'graphify-out/'];
 
-const docs = ['README.md', 'CHANGELOG.md', 'ROADMAP.md', 'DISCLOSURE.md', 'gates/finals/KNOWN_FAULTS.md', 'gates/finals/phones/README.md',
+const docs = ['README.md', 'CHANGELOG.md', 'ROADMAP.md', 'DISCLOSURE.md', 'AGENTS.md', 'FINISHED_WORK.md', 'worker/README.md', 'gates/finals/KNOWN_FAULTS.md', 'gates/finals/phones/README.md',
   ...readdirSync('docs').filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`)].filter((f) => existsSync(f));
 
 const FILE_EXT = /\.(tsx?|mjs|cjs|js|md|json|ps1|ya?ml|sha256|html|css|toml|txt)$/;

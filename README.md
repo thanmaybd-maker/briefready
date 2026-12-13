@@ -43,7 +43,7 @@ npm run test:e2e             # builds, serves on http://localhost:4173, runs des
 npm run preview              # serve the production build at http://localhost:4173
 ```
 
-Six unit tests run the real ONNX models. The first run downloads about 241 MB from Hugging Face into `node_modules/@huggingface/transformers/.cache`; without access to huggingface.co those six are skipped and the rest still run. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose.
+Seven unit tests run the real ONNX models. The first run downloads about 241 MB from Hugging Face into `node_modules/@huggingface/transformers/.cache`; without access to huggingface.co those seven are skipped and the rest still run. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose.
 
 Checked on Linux (Node 22, npm 10) and Windows (Node 24, npm 11). Results are in [docs/TESTING.md](docs/TESTING.md) and [docs/REQUIREMENT_MATRIX.md](docs/REQUIREMENT_MATRIX.md).
 
@@ -64,7 +64,7 @@ The complete list, with the tests that cover each feature: [docs/FEATURES.md](do
 
 | Engine | Where it runs | What it does | What it can never do |
 | --- | --- | --- | --- |
-| **1. Rules** | Your browser, instantly, no network | TypeScript pipeline (segment → interpret → extract → build → verify): hedges, negations, exclusions, conflicts, dates, budgets, launch vs later, 22 requires/excludes rules, and the reply reader. | Confirm anything that is not an exact quote at verified `[start, end]` offsets. |
+| **1. Rules** | Your browser, instantly, no network | TypeScript pipeline (segment → interpret → extract → build → verify): hedges, negations, exclusions, conflicts, dates, budgets, launch vs later, 58 requires/excludes rules, and the reply reader. | Confirm anything that is not an exact quote at verified `[start, end]` offsets. |
 | **2. On-device AI** | A Web Worker on your device | Quantized ONNX models: MiniLM routes clauses, DeBERTa-v3 checks meaning and implied conflicts, RoBERTa-SQuAD2 finds missing answers (phones and devices with 4 GB of memory or less load the first two). | Send client text off the device, or confirm a finding. |
 | **3. Cloud AI gateway (optional)** | A stateless Cloudflare Worker | **Let AI decide** and suggestions through Gemini, Groq, OpenRouter and Cloudflare Workers AI, with backup keys and failover. | Expose a key to the browser, or show a quote that does not match the request. |
 
@@ -86,7 +86,7 @@ What is not met yet is listed on that page, as measured.
 
 ## Tests
 
-- `npm run verify`: 0 type errors; static check over 104 source files, 0 violations; 4 preview-build release tests passed; 137 Vitest test files with 2,136 tests passed (with cached or reachable Hugging Face weights; without access or with `BRIEFREADY_SKIP_REAL_MODELS=1` the real-model tests are skipped); production build.
+- `npm run verify`: 0 type errors (app, node, and worker); static check over 104 source files, 0 violations; 4 preview-build release tests passed; 143 Vitest test files with 2,208 tests passed (2,201 passed and 7 skipped with `BRIEFREADY_SKIP_REAL_MODELS=1` or without Hugging Face access); production build.
 - `npm run test:e2e`: 225 passed, 31 skipped, 0 failed across desktop (1440x900) and mobile (375x812) (plus repeatability check: `e2e/intro.spec.ts` `Esc skips` x25 -> 50 passed). The 31 skips are viewport-specific desktop/mobile tests that run on their matching project or explicit viewport matrix.
 - Blind sets sealed before any Round 3 change, random-merge fuzzing (`node gates/finals/fuzz-merge.mjs`: 10,000 merges per seed, 0 faults), large-paste timing and the axe accessibility scan: [docs/TESTING.md](docs/TESTING.md).
 
@@ -111,7 +111,7 @@ All open faults: [gates/finals/KNOWN_FAULTS.md](gates/finals/KNOWN_FAULTS.md).
 - [Testing: suites, counts, blind sets, how to re-run](docs/TESTING.md)
 - [The three Round 3 improvements, as measured](docs/ROUND3_IMPROVEMENTS.md)
 - [Phone results](docs/PHONE_RESULTS.md) · [User testing](docs/USER_TESTING.md) · [Requirement matrix](docs/REQUIREMENT_MATRIX.md) · [Known faults](gates/finals/KNOWN_FAULTS.md)
-- [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Development disclosure](DISCLOSURE.md) · [Design system](docs/DESIGN_SYSTEM.md)
+- [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Development disclosure](DISCLOSURE.md) · [Finished work archive](FINISHED_WORK.md) · [Design system](docs/DESIGN_SYSTEM.md)
 
 ## Optional: the cloud AI gateway
 
@@ -134,7 +134,7 @@ npx wrangler deploy                           # prints https://briefready-gatewa
 
 The build adds that Worker origin, and nothing else, to the page's Content Security Policy. Limits and origin settings: `worker/README.md`.
 
-`gates/teacher/` asks Gemini to write and label fresh test requests, scores the rules against them and writes a disagreement report for a person to judge. No model is trained; people write every rule fix. See `gates/teacher/README.md`.
+`gates/teacher/` asks Gemini to write and label fresh test requests, scores the rules against them and writes a disagreement report for a person to judge. No model is trained; people write every rule fix.
 
 ## Development disclosure
 

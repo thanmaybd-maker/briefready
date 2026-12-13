@@ -79,7 +79,7 @@ Tests: `src/engine/__tests__/phase.test.ts`, `export-phase.test.ts`, `contract-r
 
 - Three ONNX models run in a Web Worker on the device, downloading while you type: MiniLM routes clauses, DeBERTa-v3 checks meaning, RoBERTa-SQuAD2 finds missing answers (phones use the first two).
 - The models add checks the rules missed, always with the source quote and never as Confirmed.
-- 22 requires/excludes rules catch implied conflicts (for example a personal dashboard with "no login"), and on-device NLI catches paraphrased ones; each is shown as Unclear with both quotes and one question **(R3)**.
+- **58 requires/excludes rules** (`src/engine/dependencies.ts`, `src/engine/data-dependencies.ts`, `src/engine/production-dependencies.ts`) catch implied conflicts (for example a personal dashboard with "no login"), and on-device NLI catches paraphrased ones; each is shown as Unclear with both quotes and one question **(R3)**.
 - Every AI-rescued clause is filed under one of the 12 decisions; a close call says "Filed under X - check" **(R3)**.
 - The models run on up to four threads where the site is cross-origin isolated, as the Round 3 site is; the Round 2 site on GitHub Pages could only use one **(R3)**.
 - AI status shows what is loaded. A failed model or gateway check is retried every 10 seconds, up to six times (15 seconds after a rate limit); if the models cannot run, the rules review still completes.
@@ -99,10 +99,10 @@ Tests: `src/ai/__tests__/bench-contract.test.ts`, `src/ai/__tests__/bench-thread
 
 - **Let AI decide** and suggestions use a stateless Cloudflare Worker that holds the keys; the browser never sees one.
 - Failover across Gemini, Groq, OpenRouter and Cloudflare Workers AI, with backup keys, origin allowlist and request coalescing.
-- Any quote in an AI suggestion must match the request exactly, checked on the server and in the browser; nothing is confirmed without the person.
+- Any quote or conflict pair (`quoteA`, `quoteB`, dismissed individually) in an AI suggestion must match the request exactly, checked on the server and in the browser; nothing is confirmed without the person.
 - Without a gateway the app makes no API calls at all.
 
-Tests: `server/gemini-core.test.ts`, `ai-chain.test.ts`, `policy-chain.test.ts`, `readiness.test.ts`, `refine.test.ts`, `worker-gateway.test.ts`, `src/ai/cloud.test.ts`, `src/ai/__tests__/cloud-readiness-timeout.test.ts`; e2e `hostile.spec.ts` (cloud 429 and offline).
+Tests: `server/gemini-core.test.ts`, `ai-chain.test.ts`, `policy-chain.test.ts`, `readiness.test.ts`, `refine.test.ts`, `worker-gateway.test.ts`, `src/ai/cloud.test.ts`, `src/ai/__tests__/browserAi.test.ts`, `src/ai/__tests__/cloud-readiness-timeout.test.ts`; e2e `hostile.spec.ts` (cloud 429 and offline).
 
 ## 11. Hand it over
 
@@ -118,10 +118,10 @@ Tests: `src/engine/__tests__/export-phase.test.ts`, `src/ui/forged-workflows.tes
 - Saved briefs drawer preserves distinct projects even with identical input via `projectId` and exports/restores JSON backups cleanly **(R3)**; WhatsApp `.txt` chat exports import via picker or drag-and-drop **(R3)**.
 - Scope history of what changed and why **(R3)**; if something fails or a chunk reloads, the error boundary preserves saved drafts so they can be copied **(R3)**.
 - Share text into the app from a phone (PWA share target) even when another draft is active **(R3)**.
-- Empty input, whitespace, emoji only, HTML or script text, right-to-left text, storage denial, aborted WASM/ONNX downloads, stale delayed cloud responses, a reply before a request, an empty reply, double clicks, Undo twice, reload mid-merge, offline, a failed model download and a busy cloud all end in a clear state.
+- Empty input (including the `UX-04` empty-requirements notice banner with `"Update request text"`), whitespace, emoji only, HTML or script text, right-to-left text, storage denial, aborted WASM/ONNX downloads, stale delayed cloud responses, a reply before a request, an empty reply, double clicks, Undo twice, reload mid-merge, offline, a failed model download and a busy cloud all end in a clear state.
 - Keyboard-only use, visible focus, 44 px touch targets, 320–1440 px reflow, reduced motion, and 0 axe violations on the screens tested.
 
-Tests: `src/ui/state.test.ts`, `src/ui/saved-briefs.test.tsx`, `src/ui/sunday-integrity.test.tsx`, `src/utils/utils.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `hostile.spec.ts`, `sunday-baseline.spec.ts`, `workflow.spec.ts`, `forged-workflows.spec.ts`, `saved-briefs.spec.ts`, `composer-upload.spec.ts`, `layout.spec.ts`, `send-a11y.spec.ts`, `motion.spec.ts`.
+Tests: `src/ui/state.test.ts`, `src/ui/saved-briefs.test.tsx`, `src/ui/sunday-integrity.test.tsx`, `src/ui/audit-closure-ui.test.tsx`, `src/engine/__tests__/audit-closure.test.ts`, `src/utils/utils.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `hostile.spec.ts`, `sunday-baseline.spec.ts`, `workflow.spec.ts`, `forged-workflows.spec.ts`, `saved-briefs.spec.ts`, `composer-upload.spec.ts`, `layout.spec.ts`, `send-a11y.spec.ts`, `motion.spec.ts`.
 
 ## 13. Opening and tour
 

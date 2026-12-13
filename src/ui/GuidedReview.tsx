@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch } from 'react';
 import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, isSettledLaunchField, launchFieldValue, NON_COMMITTING_ANSWER_RE, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, settledLaunchCount, splitLaunchField, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
-import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
+import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition, type CloudConflict } from '../ai/cloud';
 import { proposalAllowed } from '../ai/proposal-audit';
 import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
@@ -168,12 +168,15 @@ function CopyButton({ label, text, primary, disabled, iconKind, onCopyClick }: {
         <span>{state === 'copied' ? 'Copied' : label}</span>
         {iconKind ? <ExportIconCluster kind={iconKind} /> : null}
       </button>
-      {state === 'manual' ? (
-        <span className="copy-btn__manual">
-          <label htmlFor={`manual-${label}`}>Copy this text yourself (Ctrl+C):</label>
-          <textarea id={`manual-${label}`} ref={areaRef} readOnly value={manualText} rows={6} />
-        </span>
-      ) : null}
+      {state === 'manual' ? (() => {
+        const manualId = `manual-${label.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'copy'}`;
+        return (
+          <span className="copy-btn__manual">
+            <label htmlFor={manualId}>Copy this text yourself (Ctrl+C):</label>
+            <textarea id={manualId} ref={areaRef} readOnly value={manualText} rows={6} />
+          </span>
+        );
+      })() : null}
     </span>
   );
 }
@@ -245,6 +248,7 @@ function BriefPage({
   const cloud = useCloudEnabled();
   const cloudPermitted = cloud && cloudAllowed;
   const [additions, setAdditions] = useState<{ seq: number; items: CloudAddition[] } | null>(null);
+  const [cloudConflicts, setCloudConflicts] = useState<{ seq: number; items: CloudConflict[] } | null>(null);
   const [additionsBusy, setAdditionsBusy] = useState(false);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<{ key: DecisionKey; text: string } | null>(null);
@@ -271,13 +275,16 @@ function BriefPage({
     if (!cloudPermitted || !settled) {
       setAdditionsBusy(false);
       setAdditions(null);
+      setCloudConflicts(null);
       return;
     }
     const r = reviewRef.current;
     const controller = new AbortController();
     const found = r.findings.filter((f) => !f.dismissed && f.kind !== 'missing').map((f) => `${f.decision}: ${f.value}`).join('\n').slice(0, 4_000);
     setAdditionsBusy(true);
-    fetchAdditions(r.request, found, controller.signal, undefined, { review: r, draft })
+    fetchAdditions(r.request, found, controller.signal, undefined, { review: r, draft }, (foundConflicts) => {
+      if (!controller.signal.aborted) setCloudConflicts({ seq: reviewSeq, items: foundConflicts });
+    })
       .then((items) => { if (!controller.signal.aborted) setAdditions({ seq: reviewSeq, items }); })
       .catch(() => undefined)
       .finally(() => {
@@ -524,9 +531,13 @@ function BriefPage({
   // a hedge, a question, background or someone else's idea is never offered as a requirement.
   // Nothing the client ruled out is offered back as something to add ("No blog" hides a found blog).
   const aiFound = review.findings.filter((f) => f.source === 'ai' && !f.dismissed && !f.userConfirmed && f.kind !== 'missing'
-    && (f.kind === 'exclusion' || f.decision === 'exclusions' || (respectsExclusions(f.value, review, '', draft) && allowed({ text: f.value, decision: f.decision })))
+    && f.kind !== 'conflict' && f.kind !== 'tension' && f.kind !== 'hedge' && f.kind !== 'exclusion'
+    && (respectsExclusions(f.value, review, '', draft) && allowed({ text: f.value, decision: f.decision }))
     && !f.spans.some((sp) => covered(sp.start, sp.end))
-    && (f.kind === 'conflict' || f.spans.every((sp) => aiEvidenceVerdict(review, sp.start, sp.end, f.decision) === 'ok')));
+    && f.spans.every((sp) => aiEvidenceVerdict(review, sp.start, sp.end, f.decision) === 'ok'));
+  const visibleCloudConflicts = cloudPermitted && cloudConflicts && cloudConflicts.seq === reviewSeq
+    ? cloudConflicts.items.filter((c) => !hidden[`conflict:${c.quoteA}|${c.quoteB}`])
+    : [];
   const cloudFound = cloudPermitted && additions && additions.seq === reviewSeq
     ? additions.items.filter((a) => {
       if (hidden[a.quote] || !allowed({ text: a.item, decision: a.decision })) return false;
@@ -654,7 +665,7 @@ function BriefPage({
             />
             <span>Allow cloud AI checks for this brief</span>
           </label>
-          <small id="brief-cloud-details">Shares the request, relevant brief details and questions with AI providers. Leave off to work on this device.</small>
+          <small id="brief-cloud-details">Shares the request, relevant brief details and questions with AI providers (free-tier providers may log or retain prompts under their terms — avoid confidential secrets). Leave off to work on this device.</small>
         </div>
       ) : null}
       {handoffStatus ? <p className="export-status" role="status">{handoffStatus}</p> : null}
@@ -745,6 +756,15 @@ function BriefPage({
         </p>
       ) : null}
       {!decidingAll && decidedNote ? <p className="brief-page__status brief-page__status--done" role="status">{decidedNote}</p> : null}
+
+      {review.findings.length > 0 && review.findings.every((f) => f.kind === 'missing') && !decided.length && !laterOnlyKeys.length && !questionAnswerRows.length ? (
+        <div className="notice-well" role="status">
+          <span>BriefReady didn’t spot specific project requirements in this text yet. Try pasting the client’s message with scope, pages, timeline, or budget details.</span>
+          <button type="button" className="btn btn--secondary" onClick={onEditRequest}>
+            Update request text
+          </button>
+        </div>
+      ) : null}
 
       <section className="brief-block" aria-labelledby="decided-heading">
         <h3 id="decided-heading" className="brief-block__title">What the client wants</h3>
@@ -1035,7 +1055,7 @@ function BriefPage({
         </section>
       ) : null}
 
-      {conflicts.length ? (
+      {conflicts.length || visibleCloudConflicts.length ? (
         <section className="brief-block brief-conflicts" aria-labelledby="conflicts-heading">
           <h3 id="conflicts-heading" className="brief-block__title">Conflicts to resolve</h3>
           <ul className="conflict-list">
@@ -1094,6 +1114,35 @@ function BriefPage({
                         Edit<span className="visually-hidden"> {TITLE[f.decision]}</span>
                       </button>
                     )}
+                  </div>
+                </li>
+              );
+            })}
+            {visibleCloudConflicts.map((c, idx) => {
+              const hiddenKey = `conflict:${c.quoteA}|${c.quoteB}`;
+              return (
+                <li key={`${c.decision}-${c.quoteA}-${idx}`} className="conflict-card">
+                  <div className="conflict-card__head">
+                    <strong className="conflict-card__title">{TITLE[c.decision]}</strong>
+                    <div className="conflict-card__badges">
+                      <span className="tag-inline tag-inline--conflict">Implied conflict</span>
+                      <span className="tag-inline">{`Suggested by ${c.provider ?? 'AI'} · check it`}</span>
+                    </div>
+                  </div>
+                  <p className="conflict-card__reason">{c.reason}</p>
+                  <div className="conflict-card__quotes">
+                    <q className="bp-row__quote">{c.quoteA}</q>
+                    <q className="bp-row__quote">{c.quoteB}</q>
+                  </div>
+                  <p className="conflict-card__reason">{c.question}</p>
+                  <div className="conflict-card__actions">
+                    <button
+                      type="button"
+                      className="btn btn--link btn--small"
+                      onClick={() => setHidden((m) => ({ ...m, [hiddenKey]: true }))}
+                    >
+                      Dismiss<span className="visually-hidden"> conflict: {c.quoteA}</span>
+                    </button>
                   </div>
                 </li>
               );

@@ -135,6 +135,8 @@ export function AiStatus({
                 className="btn btn--link"
                 onClick={(e) => {
                   const details = e.currentTarget.closest('details');
+                  const summary = details?.querySelector('summary');
+                  if (summary instanceof HTMLElement) summary.focus();
                   if (details) details.open = false;
                   onOpenDeviceCheck();
                 }}

@@ -179,7 +179,7 @@ export default {
     if (request.method !== 'POST') return json(405, { error: 'Use GET or POST.' }, origin);
     if (!available) return json(503, { error: 'No AI provider is configured.' }, origin);
 
-    limiter ??= new Limiter(Number(env.PER_IP_PER_MINUTE) || 30, 12);
+    limiter ??= new Limiter(Math.max(1, Number(env.PER_IP_PER_MINUTE) || 30), 12);
     const caller = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     let acquired = false;
     try {

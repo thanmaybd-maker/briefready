@@ -808,7 +808,7 @@ function buildBrief(root: THREE.Group, disposables: { dispose(): void }[]): (t: 
   sun.shadow.camera.top = 30;
   sun.shadow.camera.bottom = -30;
   sun.shadow.radius = 4;
-  root.add(sun, new THREE.HemisphereLight(0xfff8ee, 0xd8cfc0, 1.6));
+  root.add(sun, sun.target, new THREE.HemisphereLight(0xfff8ee, 0xd8cfc0, 1.6));
   disposables.push(floor.geometry, cardGeo, edge, gold, sealTex, sealTop, seal.geometry);
 
   return (t, enter) => {

@@ -340,7 +340,7 @@
   --t-ink: #121212;
   --t-muted: #5e5e58;
   --t-rule: rgb(18 18 18 / 0.12);
-  --t-accent: #846810;
+  --t-accent: #755b0d;
   --t-card: #f6f3ec;
   position: absolute;
   left: max(24px, 4vw);
@@ -367,7 +367,7 @@
   --t-ink: #121212;
   --t-muted: #55565c;
   --t-rule: rgb(18 18 18 / 0.12);
-  --t-accent: #846810;
+  --t-accent: #755b0d;
   --t-card: #f3f4f6;
   border-color: rgb(255 255 255 / 0.12);
   box-shadow: 0 30px 80px -28px rgb(0 0 0 / 0.7);
@@ -385,7 +385,7 @@
   --t-ink: #0a0a0a;
   --t-muted: #555;
   --t-rule: rgb(10 10 10 / 0.14);
-  --t-accent: #8a6d12;
+  --t-accent: #755b0d;
   --t-card: #f3eee5;
   box-shadow: 0 30px 80px -36px rgb(80 60 20 / 0.45);
 }

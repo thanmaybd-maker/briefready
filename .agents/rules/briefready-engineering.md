@@ -5,7 +5,7 @@ description: BriefReady verification, grounding, regex safety, AI invariant, and
 
 # BriefReady Engineering Guardrails
 
-1. **Verify live output, never trust `.md` claims:** Run `git status --short --branch` and live checks (`npm run verify`, `context-audit.mjs`, `playwright`) before reporting release readiness. Never modify submission docs (`README.md`, `GATES.md`, `DISCLOSURE.md`, `ROUND2_FORM_ANSWERS.md`) or rebuild the Round 2 PDF unless the user explicitly asks to update docs.
+1. **Verify live output, never trust `.md` claims:** Run `git status --short --branch` and live checks (`npm run verify`, `check-all.mjs`, `playwright`) before reporting release readiness. Never modify submission docs (`README.md`, `DISCLOSURE.md`, `FINISHED_WORK.md`, `docs/TESTING.md`) or rebuild the submission PDF unless explicitly requested.
 2. **Regex & newline safety:** Never call `.test()` on a global `/g` `RegExp` (alternating-call parity bug); use non-global regexes for boolean checks and reset `.lastIndex = 0` in match helpers. Never combine case-sensitive proper-noun branches (`[A-Z][a-z]+`) with `/i`. Preserve source offsets across Windows `\r\n` by replacing both `\r` and `\n` on soft breaks so `\r` never breaks `.+?` patterns or leaks into values.
 3. **Single parser for speakers vs. field labels:** Never strip capitalized `Word:` prefixes independently in downstream stages. Preserve commercial field labels (`Budget:`, `Turnover:`, `Payment:`, etc.) via the shared `ClauseContext` emitted by `src/engine/`.
 4. **Ground semantic relations, not just quotes:** Verbatim span offsets alone do not prove an amount is a project budget, a date is a launch deadline, or a billing term is a product feature. Validate typed semantic roles upstream of `Confirmed` findings.

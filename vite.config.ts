@@ -28,8 +28,9 @@ function buildCommit(): string {
  * VITE_REFINE_URL at build time, which is added to connect-src and nothing else is.
  */
 function refineOrigin(url: string | undefined): string | null {
-  if (!url?.trim()) return null;
-  const parsed = new URL(url.trim());
+  const trimmed = url?.trim();
+  if (!trimmed || trimmed.startsWith('/')) return null;
+  const parsed = new URL(trimmed);
   if (parsed.protocol !== 'https:' && parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
     throw new Error('VITE_REFINE_URL must use https.');
   }
@@ -69,13 +70,21 @@ export const ISOLATION_HEADERS = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 } as const;
 
+function loadServerEnv(mode: string): Record<string, string> {
+  if (process.env.BRIEFREADY_DISABLE_CLOUD === '1') return {};
+  const loaded = loadEnv(mode, process.cwd(), '');
+  return Object.fromEntries(
+    Object.entries(loaded).filter(([k]) => /^(?:GEMINI|GROQ|OPENROUTER|CLOUDFLARE)_/.test(k)),
+  );
+}
+
 export default defineConfig(({ mode }) => ({
   base: './',
   define: { __BRIEFREADY_COMMIT__: JSON.stringify(buildCommit()) },
   plugins: [
     react(),
     cspInBuild(buildCsp(refineOrigin(loadEnv(mode, process.cwd(), 'VITE_').VITE_REFINE_URL))),
-    refinePlugin(process.env.BRIEFREADY_DISABLE_CLOUD === '1' ? {} : loadEnv(mode, process.cwd(), 'GEMINI_')),
+    refinePlugin(loadServerEnv(mode)),
   ],
   server: { host: '127.0.0.1', headers: ISOLATION_HEADERS },
   preview: { host: '127.0.0.1', headers: ISOLATION_HEADERS },
@@ -85,5 +94,6 @@ export default defineConfig(({ mode }) => ({
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'server/**/*.test.ts'],
     environment: 'node',
+    globalSetup: ['./scripts/vitest-global-setup.mjs'],
   },
 }));

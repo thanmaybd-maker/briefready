@@ -203,6 +203,7 @@ function currentSession(state: AppState): StoredSession | null {
     appliedReplies: state.appliedReplies,
     replyChangedDecisions: state.replyChangedDecisions,
     activeLedgerDoc: state.activeLedgerDoc,
+    reviewChecklistIds: state.reviewChecklistIds,
   };
 }
 
@@ -350,6 +351,7 @@ function BriefReadyWorkspace({
     state.draft,
     state.projectId,
     state.replyChangedDecisions,
+    state.reviewChecklistIds,
     state.reviewed,
     state.storageOk,
     state.view,

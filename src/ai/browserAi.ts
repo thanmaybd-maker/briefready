@@ -30,11 +30,14 @@ function api(): LanguageModelApi | null {
 }
 
 /** True when Chrome's on-device model is present and ready, without downloading anything. */
-export async function browserAiReady(): Promise<boolean> {
+export async function browserAiReady(signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return false;
   const lm = api();
   if (!lm) return false;
   try {
-    return (await lm.availability()) === 'available';
+    const avail = await lm.availability();
+    if (signal?.aborted) return false;
+    return avail === 'available';
   } catch {
     return false;
   }
@@ -59,15 +62,21 @@ const SCHEMA = {
   },
 };
 
+function parseJsonObject(text: string): unknown {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  return JSON.parse(start >= 0 && end > start ? text.slice(start, end + 1) : text);
+}
+
 /** Answers every question in one prompt, or returns null. Results still pass the caller's checks. */
 export async function decideWithBrowserAi(request: string, questions: BrowserQuestion[], signal: AbortSignal): Promise<{ id: string; answer: string }[] | null> {
   const lm = api();
-  if (!lm || !questions.length || !(await browserAiReady())) return null;
+  if (!lm || !questions.length || !(await browserAiReady(signal))) return null;
   let session: PromptSession | null = null;
   try {
     session = await lm.create({ initialPrompts: [{ role: 'system', content: SYSTEM }], signal });
     const text = await session.prompt(JSON.stringify({ request: request.slice(0, 6_000), questions }), { responseConstraint: SCHEMA, signal });
-    const parsed: unknown = JSON.parse(text);
+    const parsed: unknown = parseJsonObject(text);
     const list = (parsed as { answers?: unknown }).answers;
     if (!Array.isArray(list)) return null;
     const ids = new Set(questions.map((q) => q.id));

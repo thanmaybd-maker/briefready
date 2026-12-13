@@ -60,6 +60,7 @@ async function readInput(req: IncomingMessage): Promise<CloudInput> {
 
 interface GatewayOptions {
   apiKey?: string;
+  backupApiKey?: string;
   model?: string;
   fetcher?: typeof fetch;
   timeoutMs?: number;
@@ -67,9 +68,12 @@ interface GatewayOptions {
 }
 
 export function createRefineMiddleware(options: GatewayOptions): Connect.NextHandleFunction {
-  const apiKey = options.apiKey?.trim();
+  const primaryKey = options.apiKey?.trim();
+  const backupKey = options.backupApiKey?.trim();
+  const apiKey = primaryKey || backupKey;
+  const backupApiKey = primaryKey && backupKey && primaryKey !== backupKey ? backupKey : undefined;
   const model = options.model?.trim() || DEFAULT_MODEL;
-  const gemini = apiKey && MODEL_RE.test(model) ? { apiKey, model } : undefined;
+  const gemini = apiKey && MODEL_RE.test(model) ? { apiKey, ...(backupApiKey ? { backupApiKey } : {}), model } : undefined;
   const extras = options.extras ?? [];
   const available = Boolean(gemini || extras.length);
   const fetcher = options.fetcher ?? fetch;
@@ -119,7 +123,7 @@ export function createRefineMiddleware(options: GatewayOptions): Connect.NextHan
 }
 
 export function refinePlugin(env: Record<string, string | undefined>): Plugin {
-  const middleware = createRefineMiddleware({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL, extras: extraProviders(env) });
+  const middleware = createRefineMiddleware({ apiKey: env.GEMINI_API_KEY, backupApiKey: env.GEMINI_API_KEY_BACKUP, model: env.GEMINI_MODEL, extras: extraProviders(env) });
   return {
     name: 'briefready-local-refinement',
     configureServer(server) { server.middlewares.use(middleware); },

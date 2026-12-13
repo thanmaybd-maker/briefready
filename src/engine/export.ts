@@ -12,7 +12,7 @@ const LABEL: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclea
 
 /** Escapes characters that could become HTML or Markdown structure. */
 export function escapeMd(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/[<>]/g, (c) => `\\${c}`).replace(/([*_`[\]#|])/g, '\\$1');
+  return s.replace(/\\/g, '\\\\').replace(/[<>]/g, (c) => `\\${c}`).replace(/([*_`[\]#|~])/g, '\\$1');
 }
 
 /** Escapes single-line list/field text so user-edited newlines or leading markers cannot create Markdown structure. */
@@ -179,7 +179,11 @@ export function briefPlainText(draft: Draft, review: Review): string {
   const later = laterEntries(draft, review);
   lines.push('ORIGINAL REQUEST', review.request);
   lines.push('', later.length ? 'BRIEF - LAUNCH SCOPE' : 'BRIEF');
-  for (const f of draft.fields) lines.push(`${f.title}: ${taggedValue(draft, f, (s) => `(${s})`, singleLine, review)}`);
+  for (const f of draft.fields) {
+    const body = taggedValue(draft, f, (s) => `(${s})`, singleLine, review);
+    const extra = !f.customWording && !f.decidedByAi && !f.answeredInReview && f.edited ? ' (edited)' : '';
+    lines.push(`${f.title}: ${body}${extra}`);
+  }
   const extraAnswers = Object.values(draft.questionAnswers ?? {}).filter(
     (qa) => qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
   );
@@ -234,18 +238,23 @@ export function briefPrompt(draft: Draft, review: Review): string {
   const what = field('deliverable');
   const whatVal = what ? launchFieldValue(draft, what, review) : '';
   const lines: string[] = [];
-  lines.push(`Build ${has(whatVal) ? `a ${singleLine(whatVal).toLowerCase()}` : 'this project'} for my client. Follow the requirements below exactly.`, '');
+  const whatText = has(whatVal) ? singleLine(whatVal).toLowerCase() : '';
+  const whatPhrase = whatText ? (/^(?:a|an|the)\s+/i.test(whatText) ? whatText : `a ${whatText}`) : 'this project';
+  lines.push(`Build ${whatPhrase} for my client. Follow the requirements below exactly.`, '');
   const later = laterEntries(draft, review);
-  lines.push(later.length ? 'Launch scope:' : 'Requirements:');
+  const reqLines: string[] = [];
   for (const f of draft.fields) {
     if (f.key === 'deliverable' || f.key === 'exclusions') continue;
     const { confirmed, assumed } = splitLaunchField(draft, f, review);
-    if (has(confirmed)) lines.push(`- ${f.title}: ${singleLine(confirmed)}`);
-    if (has(assumed)) lines.push(`- ${f.title}: ${singleLine(assumed)} (my best guess; keep it easy to change)`);
+    if (has(confirmed)) reqLines.push(`- ${f.title}: ${singleLine(confirmed)}`);
+    if (has(assumed)) reqLines.push(`- ${f.title}: ${singleLine(assumed)} (my best guess; keep it easy to change)`);
   }
   for (const qa of Object.values(draft.questionAnswers ?? {})) {
     if (!has(qa.answer) || NON_COMMITTING_ANSWER_RE.test(qa.answer.trim())) continue;
-    lines.push(`- ${singleLine(qa.text)}: ${singleLine(qa.answer)}${qa.by === 'ai' ? ' (my best guess; keep it easy to change)' : ''}`);
+    reqLines.push(`- ${singleLine(qa.text)}: ${singleLine(qa.answer)}${qa.by === 'ai' ? ' (my best guess; keep it easy to change)' : ''}`);
+  }
+  if (reqLines.length) {
+    lines.push(later.length ? 'Launch scope:' : 'Requirements:', ...reqLines);
   }
   const responsibilities = draft.checklist.filter((c) => !c.open && c.kind === 'responsibility' && c.text.trim());
   const constraints = draft.checklist.filter((c) => !c.open && c.kind === 'constraint' && c.text.trim());

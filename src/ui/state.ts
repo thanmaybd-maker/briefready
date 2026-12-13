@@ -1225,6 +1225,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           answeredQuestionIds: [...new Set(answeredQuestionIds)],
           answeredQuestions: restoredAnsweredQuestions,
           activeLedgerDoc: action.session.activeLedgerDoc ?? 'request',
+          reviewChecklistIds: action.session.reviewChecklistIds ?? {},
         };
       } catch (err) {
         return {

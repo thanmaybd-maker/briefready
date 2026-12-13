@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchAdditions, refineEndpoint, verifiedAdditions } from './cloud';
+import { fetchAdditions, refineEndpoint, verifiedAdditions, verifiedConflicts } from './cloud';
+import { analyze } from '../engine';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -63,5 +64,64 @@ describe('fetchAdditions', () => {
     expect(items).toEqual([
       { quote: 'the Pine Quay print archive', decision: 'features', item: 'Browsable print archive', provider: 'Groq' },
     ]);
+  });
+
+  it('delivers verified non-overlapping cloud conflicts to onConflicts callback without breaking additions', async () => {
+    const request = 'Launch must happen before Eid.\nWe open two days later, 40 days before Easter.';
+    const crlfReq = request.replace(/\n/g, '\r\n');
+    expect(verifiedAdditions([{ quote: 'Launch must happen before Eid.\nWe open', decision: 'deadline', item: 'Conflicting date note' }], crlfReq))
+      .toEqual([{ quote: 'Launch must happen before Eid.\r\nWe open', decision: 'deadline', item: 'Conflicting date note' }]);
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({
+        provider: 'openrouter',
+        additions: [],
+        conflicts: [
+          {
+            quoteA: 'Launch must happen before Eid.',
+            quoteB: '40 days before Easter.',
+            decision: 'deadline',
+            reason: 'Two different holiday anchors appear for launch.',
+            question: 'Which holiday anchor controls the launch date?',
+          },
+          {
+            quoteA: 'must happen before Eid',
+            quoteB: 'before Eid',
+            decision: 'deadline',
+            reason: 'Overlapping quotes must be dropped.',
+            question: 'Should drop?',
+          },
+        ],
+      }),
+    }));
+    let seenConflicts: unknown[] = [];
+    const review = analyze(request);
+    const additions = await fetchAdditions(request, '', new AbortController().signal, '/api/refine', { review, draft: undefined as never }, (c) => {
+      seenConflicts = c;
+    });
+    expect(additions).toEqual([]);
+    expect(seenConflicts).toEqual([
+      {
+        quoteA: 'Launch must happen before Eid.',
+        quoteB: '40 days before Easter.',
+        decision: 'deadline',
+        reason: 'Two different holiday anchors appear for launch.',
+        question: 'Which holiday anchor controls the launch date?',
+        provider: 'OpenRouter',
+      },
+    ]);
+  });
+});
+
+describe('verifiedConflicts', () => {
+  it('rejects paraphrased, unknown-decision, self-equal, and overlapping quotes', () => {
+    const req = 'Launch on 15 January. Only works offline with zero server calls.';
+    expect(verifiedConflicts([
+      { quoteA: 'Launch on 15 January.', quoteB: 'Only works offline with zero server calls.', decision: 'features', reason: 'Mismatch', question: 'Confirm?' },
+      { quoteA: 'not in request', quoteB: 'Launch on 15 January.', decision: 'features', reason: 'Paraphrased', question: 'Confirm?' },
+      { quoteA: 'Launch on 15 January.', quoteB: 'Launch on 15 January.', decision: 'deadline', reason: 'Same quote', question: 'Confirm?' },
+      { quoteA: 'Launch on 15 January.', quoteB: '15 January.', decision: 'deadline', reason: 'Overlapping', question: 'Confirm?' },
+    ], req)).toHaveLength(1);
   });
 });

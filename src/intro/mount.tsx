@@ -38,12 +38,14 @@ export function mountIntro(appRoot: HTMLElement, opts: { force?: boolean; return
   const root = createRoot(host);
 
   let closed = false;
-  const reveal = () => html.classList.remove('intro-active');
+  const reveal = () => {
+    html.classList.remove('intro-active');
+    appRoot.inert = false;
+  };
   const done = () => {
     if (closed) return;
     closed = true;
     reveal();
-    appRoot.inert = false;
     if (document.activeElement instanceof HTMLElement && host.contains(document.activeElement)) {
       document.activeElement.blur();
     }
@@ -51,7 +53,10 @@ export function mountIntro(appRoot: HTMLElement, opts: { force?: boolean; return
       root.unmount();
       host.remove();
       playing = false;
-      opts.returnFocus?.focus({ preventScroll: true });
+      const target = opts.returnFocus && opts.returnFocus.isConnected
+        ? opts.returnFocus
+        : appRoot.querySelector<HTMLElement>('textarea, main, [tabindex="-1"]') ?? appRoot;
+      target.focus({ preventScroll: true });
     }, 0);
   };
 

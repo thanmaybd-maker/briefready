@@ -463,12 +463,12 @@ export function AskPage({
         .map((q) => byId.get(q.id))
         .filter((q): q is DraftQuestion => Boolean(q && q.included && q.text.trim()));
       const seen = new Set([...prefix, ...upcoming].map((q) => q.id));
-      const extras = draft.questions.filter((q) => q.included && q.text.trim() && !seen.has(q.id) && (q.added || prev.some((p) => p.id === q.id)));
+      const extras = draft.questions.filter((q) => q.included && q.text.trim() && !seen.has(q.id) && (q.added || prev.some((p) => p.id === q.id) || !hasAppliedReplies));
       const next = [...prefix, ...upcoming, ...extras];
       if (next.length === prev.length && next.every((q, i) => q === prev[i])) return prev;
       return next;
     });
-  }, [draft.questions, index, leaving]);
+  }, [draft.questions, hasAppliedReplies, index, leaving]);
 
   const rawCard = deck[index];
   const card = rawCard ? (draft.questions.find((q) => q.id === rawCard.id) ?? rawCard) : undefined;

@@ -73,6 +73,7 @@ export interface StoredSession {
   appliedReplies?: StoredAppliedReply[];
   replyChangedDecisions?: DecisionKey[];
   activeLedgerDoc?: SpanDoc;
+  reviewChecklistIds?: Record<string, string>;
 }
 
 export interface DraftRecovery {
@@ -350,7 +351,8 @@ export function isValidStoredSession(val: unknown): val is StoredSession {
     (val.conversation === undefined || (isValidConversation(val.conversation) && val.conversation.request === val.request)) &&
     (val.appliedReplies === undefined || (Array.isArray(val.appliedReplies) && val.appliedReplies.every(isValidAppliedReply))) &&
     (val.replyChangedDecisions === undefined || (isStringArray(val.replyChangedDecisions) && val.replyChangedDecisions.every(isDecisionKey))) &&
-    (val.activeLedgerDoc === undefined || (typeof val.activeLedgerDoc === 'string' && /^(request|reply-\d+)$/.test(val.activeLedgerDoc)));
+    (val.activeLedgerDoc === undefined || (typeof val.activeLedgerDoc === 'string' && /^(request|reply-\d+)$/.test(val.activeLedgerDoc))) &&
+    (val.reviewChecklistIds === undefined || (isSafeRecord(val.reviewChecklistIds) && Object.values(val.reviewChecklistIds).every((v) => typeof v === 'string')));
 }
 
 export function shouldPersistSession(
@@ -407,6 +409,10 @@ export function loadSession(storage?: Storage): LoadResult {
       typeof parsed.projectId === 'string' && parsed.projectId.trim().length > 0 && parsed.projectId.length <= 120
         ? parsed.projectId
         : undefined;
+    const reviewChecklistIds =
+      isSafeRecord(parsed.reviewChecklistIds) && Object.values(parsed.reviewChecklistIds).every((v) => typeof v === 'string')
+        ? (parsed.reviewChecklistIds as Record<string, string>)
+        : undefined;
     return {
       data: {
         v: SCHEMA_VERSION,
@@ -420,6 +426,7 @@ export function loadSession(storage?: Storage): LoadResult {
         ...(appliedReplies ? { appliedReplies } : {}),
         ...(replyChangedDecisions ? { replyChangedDecisions } : {}),
         ...(activeLedgerDoc ? { activeLedgerDoc } : {}),
+        ...(reviewChecklistIds ? { reviewChecklistIds } : {}),
       },
       ok: true,
       ...recovery,
@@ -461,6 +468,7 @@ export function saveSession(
       ...(payload.appliedReplies ? { appliedReplies: payload.appliedReplies } : {}),
       ...(payload.replyChangedDecisions ? { replyChangedDecisions: payload.replyChangedDecisions } : {}),
       ...(payload.activeLedgerDoc ? { activeLedgerDoc: payload.activeLedgerDoc } : {}),
+      ...(payload.reviewChecklistIds && Object.keys(payload.reviewChecklistIds).length ? { reviewChecklistIds: payload.reviewChecklistIds } : {}),
     };
     store.setItem(STORAGE_KEY, JSON.stringify(record));
     return true;

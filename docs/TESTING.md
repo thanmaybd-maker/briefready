@@ -19,11 +19,11 @@ Checked from a fresh clone of commit `0025756` on 12 Dec, and re-verified on Win
 | Machine | Node, npm | `npm ci` | `npm run verify` |
 |---|---|---|---|
 | Linux, cloud (no access to huggingface.co) | 22.23.5, 10.9.9 | 154 packages, 7 s | (historical check of `0025756`) 91 files, 0 violations; 1,219 passed, 6 skipped; build; 94 s in all |
-| Windows laptop (cached ONNX models locally, 13 Dec) | 24.20.0, 11.19.0 | 12 s | `npm run verify` on `c0aa49f`: 104 static files, 0 violations; 4/4 preview tests; 137 Vitest files / 2,128 tests passed (`BRIEFREADY_SKIP_REAL_MODELS=0`); clean build |
+| Windows laptop (cached ONNX models locally, final closure) | 24.20.0, 11.19.0 | 12 s | `npm run verify`: 104 static files, 0 violations; 4/4 preview tests; 143 Vitest files / 2,208 tests passed (`BRIEFREADY_SKIP_REAL_MODELS=0`); clean build (Node 22.24.0 CI: `142 passed \| 1 skipped`, `2,201 passed \| 7 skipped`) |
 
-npm 11 warns that the postinstall script of `protobufjs` was not run; every check above passes without it. On Windows, the very first `npm run verify` after `npm ci` with an empty model cache once failed with `EPERM` while two test files downloaded the same model (KF-15); running it again passed.
+npm 11 warns that the postinstall script of `protobufjs` was not run; every check above passes without it. `scripts/vitest-global-setup.mjs` now sequentially pre-warms all three ONNX models before worker threads run (closing `KF-15`, skipped automatically when `BRIEFREADY_SKIP_REAL_MODELS=1` or `CI=true`).
 
-Node 22 or newer. Six unit tests run the real ONNX models; the first run downloads about 241.1 MB (warm profile) or 115.8 MB (compact profile) from Hugging Face into `node_modules/@huggingface/transformers/.cache`. With no access to huggingface.co they are skipped (the summary shows them as skipped) and everything else still runs. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose (as GitHub Actions CI does before deploying `main`).
+Node 22 or newer. Seven unit tests run the real ONNX models; the first run downloads about 241.1 MB (warm profile) or 115.8 MB (compact profile) from Hugging Face into `node_modules/@huggingface/transformers/.cache`. With no access to huggingface.co they are skipped (the summary shows them as skipped) and everything else still runs. Set `BRIEFREADY_SKIP_REAL_MODELS=1` to skip them on purpose (as GitHub Actions CI does before deploying `main`).
 
 ## Pasted briefs
 
@@ -33,13 +33,13 @@ The review limit is 50,000 characters. A longer request can still be recovered i
 
 | Layer | Command | Result on the final build |
 |---|---|---|
-| Type check (app and build config) | `npm run typecheck` | 0 errors |
-| Static safety check (CSP, no network calls from the engine, no stateful `/g` regex `.test()`, and more) | `npm run check:static` | 104 source files, 0 violations |
+| Type check (app, build config, and Cloudflare Worker) | `npm run typecheck` | 0 errors |
+| Static safety check (CSP, no network calls from the engine, no `innerHTML` / `any` / `console.log`, and more) | `npm run check:static` | 104 source files, 0 violations |
 | Release bundle & Worker check | `npm run verify` | 4/4 `scripts/preview-build.test.mjs` passed |
-| Unit, engine, AI and UI tests (Vitest) | `npm test` | 137 files, 2,136 tests passed (including `phase11-closure.test.ts`, `phase11-closure.test.tsx`, `phase10a-engine-integrity.test.ts`, `phase10b-ui-integrity.test.tsx`, `mutation-propagation.test.tsx`, `hostile-r3-engine.test.ts`, `hostile-r3-ai.test.ts`, `hostile-r3-ui.test.tsx`; with `BRIEFREADY_SKIP_REAL_MODELS=1` or no network, real-model tests skip) |
-| Browser tests (Playwright, desktop and mobile, served cross-origin isolated) | `npm run test:e2e` | 225 passed, 31 skipped, 0 failed (including `e2e/phase10-integrity.spec.ts` `page.pdf()` & `webglcontextlost`, plus `Esc skips` x25: 50 passed) |
+| Unit, engine, AI and UI tests (Vitest) | `npm test` | 143 files, 2,208 tests passed (including `audit-closure.test.ts`, `browserAi.test.ts`, `audit-closure-ui.test.tsx`, `phase11-closure.test.ts`, `phase11-closure.test.tsx`, `phase10a-engine-integrity.test.ts`, `phase10b-ui-integrity.test.tsx`, `mutation-propagation.test.tsx`, `hostile-r3-engine.test.ts`, `hostile-r3-ai.test.ts`, `hostile-r3-ui.test.tsx`; on Node 22 CI with `BRIEFREADY_SKIP_REAL_MODELS=1`: `2,201 passed, 7 skipped`) |
+| Browser tests (Playwright, desktop and mobile, served cross-origin isolated) | `npm run test:e2e` | 225 passed, 31 skipped, 0 failed (`256` total, including `e2e/phase10-integrity.spec.ts` `page.pdf()` & `webglcontextlost`) |
 | Production build | `npm run build` | builds; CSP written into the page |
-| Docs check (every path, test and script the docs name exists) | `npm run check:docs` | `docs/REQUIREMENT_MATRIX.md` + 13 docs, 0 missing references |
+| Docs check (every path, test and script the docs name exists) | `npm run check:docs` | 17 docs checked, 0 missing references |
 
 The 31 skipped browser checks are intentional viewport-gated tests across `desktop` and `mobile` projects (`layout.spec.ts`, `sunday-baseline.spec.ts`, `judge-path.spec.ts`, `workflow.spec.ts`, `release-journeys.spec.ts`, `responsive-matrix.spec.ts`, `phase10-integrity.spec.ts`). The browser tests run with the cloud gateway switched off (`BRIEFREADY_DISABLE_CLOUD=1`); on a machine without access to Hugging Face the on-device models fail to download, so the same run also proves the journeys complete with the AI off.
 
@@ -70,7 +70,7 @@ The 31 skipped browser checks are intentional viewport-gated tests across `deskt
 
 Random merges: `node gates/finals/fuzz-merge.mjs --n 10000 --seed 7` merges random replies into random requests and checks invariants after each merge (exact quotes, unmatched text exact, no Confirmed change without a quote, every clause covered, hand edits kept unless "Use client's answer" was chosen). 40,000 merges over seeds 7, 1, 20261210 and 424242: 0 faults. `src/engine/__tests__/reply-edits.property.test.ts` runs 1,000 random edit-and-reply sequences.
 
-Run `node gates/finals/perf-large.mjs` to time seven large pastes. The script reports the median of three runs per input. On the Windows development machine, the form with 48,000 padding spaces took 34 ms in the 13 December regression run at `500b5ac`. The slowest median across the seven was 2.00 s. These timings cover rules analysis on this computer only.
+Run `node gates/finals/perf-large.mjs` to time seven large pastes. The script reports the median of three runs per input. On the Windows development machine, `node gates/finals/check-all.mjs` measured the form with 48,000 padding spaces at `33 ms` on Node 24 (`38 ms` on Node 22), with all eight floor checks passing. These timings cover rules analysis on this computer only.
 
 ## Accessibility
 
@@ -86,7 +86,7 @@ Three fresh labelled sets were written and sealed in git (commit `e09c8b0`, 10 D
 | L (30 requests) | Launch vs later: unsupported launch confirmations, missed launch items, later items listed | `node gates/finals/score-phase.mjs <set>` |
 | A (20 requests) | Implied conflicts, false alarms, AI noise on clean requests, routing | `node gates/finals/score-ai.mjs <set> --ai` |
 
-All results with Round 2 alongside are in `docs/ROUND3_IMPROVEMENTS.md`, `docs/REQUIREMENT_MATRIX.md`, `gates/finals/R_RESULTS.md`, `gates/finals/A2_RESULTS.md`, `gates/finals/GEMINI_RESULTS.md` and `gates/finals/BASELINE.md`. Re-run every development check at once with `node gates/finals/check-all.mjs` (add `--ai` for the model runs, `--verify` for the full verify).
+All archived baseline and first-run tables are consolidated in [FINISHED_WORK.md](../FINISHED_WORK.md), alongside live matrices in [ROUND3_IMPROVEMENTS.md](ROUND3_IMPROVEMENTS.md) and [REQUIREMENT_MATRIX.md](REQUIREMENT_MATRIX.md). Re-run every development check at once with `node gates/finals/check-all.mjs` (add `--ai` for the model runs, `--verify` for the full verify).
 
 ## Not covered yet
 

@@ -4,7 +4,7 @@
  * on localhost through `npm run dev` / `npm run preview`. With neither, cloud help is simply unavailable and
  * the rules review keeps working.
  */
-import { analyze, type DecisionKey } from '../engine';
+import { analyze, type DecisionKey, type Review } from '../engine';
 import { quoteVerdict } from '../engine/policy';
 import { auditCloud, type ProposalContext } from './proposal-audit';
 
@@ -12,6 +12,15 @@ export interface CloudAddition {
   quote: string;
   decision: DecisionKey;
   item: string;
+  provider?: string;
+}
+
+export interface CloudConflict {
+  quoteA: string;
+  quoteB: string;
+  decision: DecisionKey;
+  reason: string;
+  question: string;
   provider?: string;
 }
 
@@ -176,12 +185,22 @@ export async function fetchSuggestions(input: SuggestRequest, signal: AbortSigna
  * Asks Gemini for requirements the rules missed. Every item is re-checked here: its quote must appear in
  * the request exactly, so nothing paraphrased or invented can reach the screen.
  */
-export async function fetchAdditions(request: string, context: string, signal: AbortSignal, endpoint = refineEndpoint(), scope?: ProposalContext): Promise<CloudAddition[]> {
+export async function fetchAdditions(
+  request: string,
+  context: string,
+  signal: AbortSignal,
+  endpoint = refineEndpoint(),
+  scope?: ProposalContext,
+  onConflicts?: (conflicts: CloudConflict[]) => void,
+): Promise<CloudAddition[]> {
   if (!endpoint) throw new Error('Gemini is not set up for this site.');
-  const data = await post<{ additions?: unknown; provider?: unknown }>(endpoint, { mode: 'review', request, context }, signal);
+  const data = await post<{ additions?: unknown; conflicts?: unknown; provider?: unknown }>(endpoint, { mode: 'review', request, context }, signal);
   if (!Array.isArray(data.additions)) throw new Error('Gemini did not return review items.');
   const provider = typeof data.provider === 'string' ? PROVIDER_NAMES[data.provider] ?? 'AI' : 'Gemini';
   const review = scope?.review.request === request ? scope.review : analyze(request);
+  if (onConflicts && Array.isArray(data.conflicts)) {
+    onConflicts(verifiedConflicts(data.conflicts, request, review).map((c) => ({ ...c, provider })));
+  }
   const items = verifiedAdditions(data.additions, request)
     .filter((a) => quoteVerdict(review, a.quote, a.decision) === 'ok')
     .map((a) => ({ ...a, provider }));
@@ -248,6 +267,27 @@ export async function fetchDecisions(
 
 const KEYS: readonly string[] = ['deliverable', 'deadline', 'pages', 'features', 'integrations', 'content', 'assets', 'platform', 'hosting', 'budget', 'acceptance', 'exclusions'];
 
+function verbatimSlice(request: string, quote: string): { start: number; end: number; text: string } | null {
+  const direct = request.indexOf(quote);
+  if (direct >= 0) return { start: direct, end: direct + quote.length, text: quote };
+  const normReq = request.replace(/\r\n/g, '\n');
+  const normQuote = quote.replace(/\r\n/g, '\n');
+  const idx = normReq.indexOf(normQuote);
+  if (idx < 0) return null;
+  let origStart = -1;
+  let origEnd = -1;
+  let normPos = 0;
+  for (let i = 0; i < request.length; i++) {
+    if (normPos === idx && origStart < 0) origStart = i;
+    const step = request[i] === '\r' && request[i + 1] === '\n' ? 2 : 1;
+    normPos += 1;
+    if (normPos === idx + normQuote.length) { origEnd = i + step; break; }
+    if (step === 2) i++;
+  }
+  if (origStart < 0 || origEnd < origStart) return null;
+  return { start: origStart, end: origEnd, text: request.slice(origStart, origEnd) };
+}
+
 export function verifiedAdditions(items: unknown[], request: string): CloudAddition[] {
   const out: CloudAddition[] = [];
   const seen = new Set<string>();
@@ -255,10 +295,50 @@ export function verifiedAdditions(items: unknown[], request: string): CloudAddit
     if (typeof a !== 'object' || a === null) continue;
     const { quote, decision, item } = a as Record<string, unknown>;
     if (typeof quote !== 'string' || typeof decision !== 'string' || typeof item !== 'string') continue;
-    const q = quote.trim();
-    if (q.length < 4 || !request.includes(q) || seen.has(q) || !KEYS.includes(decision) || !item.trim()) continue;
-    seen.add(q);
-    out.push({ quote: q, decision: decision as DecisionKey, item: item.trim().slice(0, 160) });
+    const rawQuote = quote.trim();
+    const match = rawQuote.length >= 4 ? verbatimSlice(request, rawQuote) : null;
+    if (!match || seen.has(match.text) || !KEYS.includes(decision) || !item.trim()) continue;
+    seen.add(match.text);
+    out.push({ quote: match.text, decision: decision as DecisionKey, item: item.trim().slice(0, 160) });
   }
   return out.slice(0, 6);
+}
+
+export function verifiedConflicts(items: unknown[], request: string, review?: Review): CloudConflict[] {
+  const out: CloudConflict[] = [];
+  const seen = new Set<string>();
+  const existingConflictSpans = (review?.findings ?? [])
+    .filter((f) => !f.dismissed && (f.kind === 'conflict' || f.kind === 'tension'))
+    .map((f) => f.spans.filter((s) => s.doc === 'request'));
+  for (const c of items) {
+    if (typeof c !== 'object' || c === null) continue;
+    const { quoteA, quoteB, decision, reason, question } = c as Record<string, unknown>;
+    if (typeof quoteA !== 'string' || typeof quoteB !== 'string' || typeof decision !== 'string' || typeof reason !== 'string' || typeof question !== 'string') continue;
+    const r = reason.trim();
+    const q = question.trim();
+    if (!r || !q || !KEYS.includes(decision)) continue;
+    const rawA = quoteA.trim();
+    const rawB = quoteB.trim();
+    if (rawA.length < 4 || rawB.length < 4) continue;
+    const spanA = verbatimSlice(request, rawA);
+    const spanB = verbatimSlice(request, rawB);
+    if (!spanA || !spanB || spanA.text === spanB.text) continue;
+    if (spanA.start < spanB.end && spanB.start < spanA.end) continue;
+    const overlapsExisting = existingConflictSpans.some((spans) =>
+      spans.some((s) => s.start < spanA.end && spanA.start < s.end) &&
+      spans.some((s) => s.start < spanB.end && spanB.start < s.end),
+    );
+    if (overlapsExisting) continue;
+    const pairKey = spanA.start < spanB.start ? `${spanA.start}:${spanB.start}` : `${spanB.start}:${spanA.start}`;
+    if (seen.has(pairKey)) continue;
+    seen.add(pairKey);
+    out.push({
+      quoteA: spanA.text,
+      quoteB: spanB.text,
+      decision: decision as DecisionKey,
+      reason: r.slice(0, 240),
+      question: q.slice(0, 240),
+    });
+  }
+  return out.slice(0, 4);
 }

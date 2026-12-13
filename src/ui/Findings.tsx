@@ -96,7 +96,6 @@ export function Findings({
   const decisionsByKey = new Map(review.decisions.map((d) => [d.key, d]));
   const reviewGroupFindings = review.findings.filter((f) => {
     if (f.kind !== 'review') return false;
-    if (f.dismissed) return true;
     return activeFilter === 'all' || effectiveLabel(f) === activeFilter;
   });
   const activeReviewFindings = reviewGroupFindings.filter((f) => !f.dismissed);
@@ -195,7 +194,6 @@ export function Findings({
         const groupFindings = review.findings.filter((f) => {
           if (f.kind === 'review') return false;
           if (f.decision !== key) return false;
-          if (f.dismissed) return true;
           return activeFilter === 'all' || effectiveLabel(f) === activeFilter;
         });
 

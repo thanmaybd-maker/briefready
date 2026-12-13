@@ -117,6 +117,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
   const tour = useRef<Tour | null>(null);
   const ended = useRef(false);
   const busy = useRef(false);
+  const timersRef = useRef<number[]>([]);
 
   const finish = useCallback(() => {
     if (ended.current) return;
@@ -125,11 +126,17 @@ export function Intro({ onReveal, onDone }: IntroProps) {
     onDone();
   }, [onDone]);
 
-  // Stop every scene on unmount.
+  // Stop every scene and pending timer on unmount.
   useEffect(() => () => {
+    ended.current = true;
+    for (const id of timersRef.current) clearTimeout(id);
+    timersRef.current = [];
     wall.current?.stop();
+    wall.current = null;
     dots.current?.stop();
+    dots.current = null;
     tour.current?.stop();
+    tour.current = null;
   }, []);
 
   /* wall */
@@ -229,12 +236,14 @@ export function Intro({ onReveal, onDone }: IntroProps) {
     setPhase('enter');
     onReveal();
     await dots.current?.resolve(reduced ? 0 : 750);
+    if (ended.current) return;
     const overlay = overlayRef.current;
     if (overlay && !reduced) overlay.classList.add('is-leaving');
     await dots.current?.exit(reduced ? 0 : 650);
+    if (ended.current) return;
     dots.current?.stop();
     dots.current = null;
-    window.setTimeout(finish, reduced ? 0 : 120);
+    timersRef.current.push(window.setTimeout(finish, reduced ? 0 : 120));
   }, [phase, reduced, onReveal, finish]);
 
   // Nobody chose after two minutes on the dots, even while playing with them: reveal the app anyway.
@@ -275,6 +284,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
         if (overlay) overlay.style.opacity = (1 - smoothstep(0.4, 1, p)).toFixed(3);
       });
     }
+    if (ended.current) return;
     finish();
   }, [finish, onReveal, reduced]);
 
@@ -301,7 +311,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
       return;
     }
     setSkipping(true);
-    window.setTimeout(finish, 340);
+    timersRef.current.push(window.setTimeout(finish, 340));
   }, [finish, onReveal, reduced, skipping]);
 
   useLayoutEffect(() => {

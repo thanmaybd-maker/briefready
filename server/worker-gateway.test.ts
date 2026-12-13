@@ -4,7 +4,7 @@
  * browser meets it. No real keys, no network, no client text.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CANARY_INPUT, FALLBACK_MODEL } from './gemini-core';
+import { CANARY_INPUT, FALLBACK_MODEL, Limiter, parseConflicts } from './gemini-core';
 
 const ORIGIN = 'https://thanmaybd-maker.github.io';
 const KEYS = {
@@ -469,5 +469,54 @@ describe('the Worker gateway as the browser meets it', () => {
       cloudflare: 'ready',
     });
     noKeys(text);
+  });
+
+  it('handles HTTP 200 { error } envelopes from OpenAI-compatible providers and clamps PER_IP_PER_MINUTE', async () => {
+    const openAiOkReview = () => new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({
+        additions: [],
+        conflicts: [{
+          quoteA: 'Site must launch 10 days after copy arrives.',
+          quoteB: 'Copy arrives 25 March, launch is 1 April.',
+          decision: 'deadline',
+          reason: 'Ten days after 25 March is 4 April, after 1 April.',
+          question: 'Can launch move to 4 April or copy arrive by 22 March?',
+        }],
+      }) } }],
+    }), { status: 200 });
+    network({
+      gemini: () => new Response('{}', { status: 429 }),
+      'gemini-fallback': () => new Response('{}', { status: 429 }),
+      groq: () => new Response(JSON.stringify({ error: { message: 'upstream model overloaded' } }), { status: 200 }),
+      openrouter: openAiOkReview,
+    });
+    const w = await worker();
+    const res = await w.fetch(post({
+      mode: 'review',
+      request: 'Site must launch 10 days after copy arrives. Copy arrives 25 March, launch is 1 April.',
+    }), { ...env, PER_IP_PER_MINUTE: '-5' });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { provider: string; additions: unknown[]; conflicts?: unknown[] };
+    expect(body.provider).toBe('openrouter');
+    expect(body.conflicts).toHaveLength(1);
+    // Clamped to >= 1/min, so a second request from the same IP in the same minute returns 429.
+    expect((await w.fetch(post({ mode: 'review', request: 'Build a site.' }), { ...env, PER_IP_PER_MINUTE: '-5' })).status).toBe(429);
+  });
+
+  it('Limiter evicts expired keys over 5,000 entries without dropping active rate-limited callers', () => {
+    const lim = new Limiter(1, 10);
+    const t0 = 1_000_000;
+    for (let i = 0; i < 4_999; i++) {
+      expect(lim.take(`old-${i}`, t0)).toBe(true);
+      lim.release();
+    }
+    const tActive = t0 + 120_000;
+    expect(lim.take('active-caller', tActive)).toBe(true);
+    lim.release();
+    expect(lim.take('trigger-evict', tActive)).toBe(true);
+    lim.release();
+    // Active caller was NOT wiped and is still limited within the 60 s window.
+    expect(lim.take('active-caller', tActive + 1_000)).toBe(false);
+    expect(parseConflicts('not json', 'anything')).toEqual([]);
   });
 });

@@ -477,16 +477,36 @@ export function addCustomWording(d: Draft, key: DraftField['key'], text: string)
   return syncTitle(settleOpen ? topUpQuestions(updated) : updated);
 }
 
+/** Keeps included open-question count within MAX_QUESTIONS after reopening an undone question. */
+function capQuestions(d: Draft, keepId?: string): Draft {
+  const isIncluded = (q: DraftQuestion) => q.included && q.text.trim().length > 0;
+  if (d.questions.filter(isIncluded).length <= MAX_QUESTIONS) return d;
+  const reserveIds = new Set((d.reserve ?? []).map((r) => r.id));
+  const questions = [...d.questions];
+  const count = () => questions.filter(isIncluded).length;
+  for (let i = questions.length - 1; i >= 0 && count() > MAX_QUESTIONS; i--) {
+    const q = questions[i]!;
+    if (q.id === keepId || q.added || q.edited || !isIncluded(q)) continue;
+    if (reserveIds.has(q.id)) questions.splice(i, 1);
+  }
+  for (let i = questions.length - 1; i >= 0 && count() > MAX_QUESTIONS; i--) {
+    const q = questions[i]!;
+    if (q.id === keepId || q.added || q.edited || !isIncluded(q)) continue;
+    questions[i] = { ...q, included: false };
+  }
+  return { ...d, questions };
+}
+
 /** Takes back an answer from the guided review, AskPage, or "Let AI decide": reverts only the chosen question or decision. */
 export function undoDecision(d: Draft, key: DraftField['key'] | null, questionId?: string): Draft {
   if (questionId && d.questionAnswers && Object.hasOwn(d.questionAnswers, questionId)) {
     const { [questionId]: _removed, ...rest } = d.questionAnswers;
     const questionAnswers = Object.keys(rest).length ? rest : undefined;
-    return {
+    return capQuestions({
       ...d,
       questionAnswers,
       questions: d.questions.map((q) => (q.id === questionId ? { ...q, included: true } : q)),
-    };
+    }, questionId);
   }
   if (!key) return d;
   const field = d.fields.find((f) => f.key === key);
@@ -530,7 +550,7 @@ export function undoDecision(d: Draft, key: DraftField['key'] | null, questionId
     });
   }
   const reset = resetField(d, key);
-  return syncTitle(qid ? { ...reset, questions: reset.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : reset);
+  return capQuestions(syncTitle(qid ? { ...reset, questions: reset.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : reset), qid);
 }
 
 /** Updates or clears an independent answered question stored in `draft.questionAnswers`. */

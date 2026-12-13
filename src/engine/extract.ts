@@ -336,7 +336,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
       const afterRemoval = remMatch ? lead.slice(remMatch.index + remMatch[0].length) : '';
       const switchedToPositive = /\b(?:and|then)\s+(?:build|use|switch\s+to|move\s+to|go\s+with|make|create|keep|add|include|replace(?:\s+\w+)?\s+with)\b/i.test(afterRemoval);
       if (remMatch && /\bfrom\s+(?:the\s+|our\s+|my\s+|this\s+)?(?:current\s+|existing\s+|old\s+)?$/i.test(lead)) continue;
-      if (remMatch && !switchedToPositive && !/\bdrop\s+(?:by|in|us|me|a line)\b/i.test(clauseText)) {
+      if (remMatch && !DOUBLE_NEG_BEFORE_RE.test(lead.slice(0, remMatch.index)) && !switchedToPositive && !/\bdrop\s+(?:by|in|us|me|a line)\b/i.test(clauseText)) {
         findings.push({
           ...make(request, 'exclusions', 'exclusion', 'confirmed', c.value, [{ start: c.start, end: c.end }],
             'The client asked to remove this rather than include it.'),
@@ -556,7 +556,7 @@ export function classifyMonetaryRole(clauseText: string, rawMoney = '', afterMon
   if (COMPONENT_CAP_RE.test(clauseText)) return 'operating_cost';
   if (INSTALLMENT_AFTER_RE.test(afterMoney)) return 'installment';
   const hasExplicitBudgetPhrase =
-    /\b(?:total\s+budget|project\s+budget|our\s+budget|budget\s*(?:is|of|:|cap|range)|(?:sanctioned|allocated|approved|allotted|earmarked)\s+(?:fund|funds|amount|budget|grant|money)|hard\s+(?:fixed\s+)?(?:budget\s+)?cap|fixed\s+(?:budget|fee)\s+(?:cap\s+)?for\s+(?:this|the)\s+(?:build|project|site|website|app|work)|approved\s+a\s+[^,.;]{0,20}?\bfixed\s+fee\s+for\s+(?:this|the)\s+(?:build|project))\b/i.test(clauseText);
+    /\b(?:total\s+budget|project\s+budget|our\s+budget|budget\s*(?:is|of|:|cap|range)|(?:sanctioned|allocated|approved|allotted|earmarked)\s+(?:fund|funds|amount|budget|grant|money)|approved\s+(?:a\s+[^,.;]{0,20}?\bfixed\s+fee|[₹$€£]?\s*\d[\d,.]*(?:\s*(?:k|lakhs?|lacs?|crores?))?)\s+for\s+(?:this|the)\s+(?:build|project|site|website|app|work)|hard\s+(?:fixed\s+)?(?:budget\s+)?cap|fixed\s+(?:budget|fee)\s+(?:cap\s+)?for\s+(?:this|the)\s+(?:build|project|site|website|app|work))\b/i.test(clauseText);
   if (OTHER_PRICE_RE.test(clauseText) && !hasExplicitBudgetPhrase) return 'other_price';
   if (SERVICE_FEE_RE.test(clauseText) && !hasExplicitBudgetPhrase) return 'operating_cost';
   if (INSTALLMENT_ROLE_RE.test(clauseText) && !hasExplicitBudgetPhrase) {
@@ -1242,6 +1242,13 @@ const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(
         reason: `The client does not want ${ruledOut[1]} for hosting.` });
       out.push({ decision: 'hosting', value: clauseText, start: r.start, end: r.end, kind: 'statement', label: 'unclear',
         reason: `${ruledOut[1]} is ruled out, but not who hosts the project.` });
+      continue;
+    }
+    const exclHost = /^(?:please\s+)?(?:exclud(?:e|ing)|skip(?:ping)?|omit(?:ting)?|leave\s+out|no\s+need\s+(?:for|to)|do\s+not\s+(?:include|add|handle|set\s+up)|don['’]?t\s+(?:include|add|handle|set\s+up)|no)\s+(.+)$/i.exec(clauseText);
+    if (exclHost && exclHost[1] && !open && !/\balready\b/i.test(clauseText) && !/\bsub-?domain\b/i.test(clauseText)) {
+      const target = exclHost[1].replace(/[.;!?]+$/, '').trim();
+      out.push({ decision: 'exclusions', value: target.charAt(0).toUpperCase() + target.slice(1), start: r.start, end: r.end, kind: 'statement', label: 'confirmed',
+        reason: 'The client explicitly does not want this.' });
       continue;
     }
     const owned = !open && HOSTING_OWNER_RE.test(clauseText);
@@ -2238,9 +2245,8 @@ function addTensions(request: string, st: Structure, findings: Finding[], cands:
   const existingPagesIssue = findings.some((f) => f.decision === 'pages' && (f.kind === 'conflict' || f.kind === 'tension'));
   if (!existingPagesIssue && pageCounts.length === 1 && namedList.length > Number(pageCounts[0]!.m[1])) {
     const countFinding = pageCounts[0]!.f;
-    const firstNamed = Math.min(...namedList.map((f) => f.spans[0]?.start ?? Infinity));
-    const lastNamed = Math.max(...namedList.map((f) => f.spans[0]?.end ?? -Infinity));
-    if (countFinding.spans[0] && Number.isFinite(firstNamed) && Number.isFinite(lastNamed)) {
+    const pageSpans = namedList.map((f) => f.spans[0]).filter((sp): sp is SourceSpan => Boolean(sp)).map((sp) => ({ start: sp.start, end: sp.end }));
+    if (countFinding.spans[0] && pageSpans.length > 0) {
       out.push(
         make(
           request,
@@ -2250,7 +2256,7 @@ function addTensions(request: string, st: Structure, findings: Finding[], cands:
           `${countFinding.value} vs ${namedList.length} listed pages`,
           [
             { start: countFinding.spans[0].start, end: countFinding.spans[0].end },
-            { start: firstNamed, end: lastNamed },
+            ...pageSpans,
           ],
           `The request says ${countFinding.value} but lists ${namedList.length} distinct pages.`,
         ),

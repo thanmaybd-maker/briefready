@@ -31,7 +31,7 @@ What was built:
 - Nothing changes until the person ticks and applies. Unclear changes start unticked. A field the person edited by hand is kept unless they choose "Use client's answer".
 - After a merge each sent question shows Answered or Still open, and the next client message asks only what is still open. A second reply merges on top; the same reply pasted twice applies nothing; Undo restores the exact earlier state.
 
-Measured (`gates/finals/R_RESULTS.md`, `gates/finals/GEMINI_RESULTS.md`):
+Measured ([FINISHED_WORK.md](../FINISHED_WORK.md)):
 
 | Check | Round 2 | Round 3 |
 |---|---:|---:|
@@ -51,7 +51,7 @@ Round 2 had no reply merge, so its column is zero by construction. After the fir
 - WhatsApp export notices in a reply ("This message was deleted", missed calls, edited markers) change nothing (`26e6052`, C2).
 - After a merge the remaining question cards can be reopened, and Brief readiness stays below 100% while questions are open (`1603df3`, `bf90854` Antigravity).
 - Checks after these changes: merge fuzz, 10,000 merges with seed 7, 0 invariant faults; the cross-model set G2 (no longer unseen) went from 14 to 15 of 21 with 0 mistaken confirmations; G1 stayed at 15 of 20.
-- A fresh blind reply set, R3 (16 cases), was written inside the window by a code-blind agent and scored once per build before anything was changed for it: 29 of 44 resolved at the start of the window (`0025756`), 27 of 44 after the stricter numbered-line reading (`65f0f9b`, `8f6032a`), with 1 of 14 wrongly confirmed throughout. One general fix for misnumbered answers then brought it back to 29 of 44 (`7698888`, no longer unseen). Details: `gates/finals/sets/extra/README.md`.
+A fresh blind reply set, R3 (16 cases), was written inside the window by a code-blind agent and scored once per build before anything was changed for it: 29 of 44 resolved at the start of the window (`0025756`), 27 of 44 after the stricter numbered-line reading (`65f0f9b`, `8f6032a`), with 1 of 14 wrongly confirmed throughout. One general fix for misnumbered answers then brought it back to 29 of 44 (`7698888`, no longer unseen), and the final closure pass reaches 31 of 44 with 0 dropped labelled phrases and 0 edits lost. Details: [FINISHED_WORK.md](../FINISHED_WORK.md).
 - Letters, "yes to all" and whole-message acknowledgements (`bb36529`, `65f0f9b` Claude; `6927da9` Codex); choices survive a re-check and an "Online payments" pick keeps its payment evidence (`be71375`, `ed5cdfc` Codex).
 
 ## Improvement 2: launch scope vs later phases
@@ -86,7 +86,7 @@ One more trap phrase was shown as launch than in Round 2 (3 against 2); it is pu
 - "We never want a blog, not even in phase 2" is an exclusion, never a later item; "Hindi version" and "site in Kannada too" are language requests; "Phase 2 (after Diwali):" lists are read (`678a79f`, critic audit C4).
 - "Go live by 1 Feb" is the deadline and never a feature, and a chat timestamp on the next line no longer changes the date (`26e6052`, C3).
 - Items move between Launch and Later straight from the Brief, and a "Moves to later" card shows only the item that moves (`39aa240`, `f93ee24` Antigravity).
-- A fresh blind launch/later set, L3 (16 cases), was written inside the window by a code-blind agent and scored once per build before anything was changed for it (`9730f4b`): the Round 2 submission missed 21 of 46 launch items and found 0 of 25 later items; the start of the window missed 10, found 20, with 7 unsupported launch confirmations; `0c4c7ee` missed 9, found 21, with 4 (`gates/finals/sets/extra/README.md`).
+- A fresh blind launch/later set, L3 (16 cases), was written inside the window by a code-blind agent and scored once per build before anything was changed for it (`9730f4b`): the Round 2 submission missed 21 of 46 launch items and found 0 of 25 later items; the start of the window missed 10, found 20, with 7 unsupported launch confirmations; `0c4c7ee` missed 9, found 21, with 4 ([FINISHED_WORK.md](../FINISHED_WORK.md)).
 - Fixes from reading its failures and the spent Gemini sets, each a pattern with its own test in new wording (`71ab079`, `89b1160`): "Version 1:" and Hinglish "chahiye" lists, the last item after "and", bracketed and mid-list phase words, volume and funding triggers ("only after we cross 100 orders", "Once we get funding"), "Later" inside a business name, a "- Phase 2:" bullet that coloured the bullets after it, "Right now launch needs X", and a client handoff that also confirmed a feature. After them (no longer unseen, so not an accuracy claim) L3 misses 0 of 46 launch items and finds 25 of 25 later ones; the spent Gemini sets went from 9 to 14 of 16 (g1-L) and 5 to 12 of 14 (g2-L) later items found, with no floor broken.
 - The development half (dev set L, open for tuning) went from 7 to 3 of 50 launch items missed and from 1 to 0 later items shown as launch ("MVP =" lists, "No:" label lines, "X with Y can be considered in phase 2"; `cdaf439`).
 - The last item of a launch list is kept when a trailing phrase makes it long ("a free trial milk request form that emails our manager", found on the spent set g1-L): g1-L now misses 0 of 28 launch items, against 5 at the start of the window (`665c127`).
@@ -99,12 +99,12 @@ Round 2 PDF: "Route every AI-rescued clause to its exact decision category, dete
 
 What was built:
 
-- 22 requires/excludes rules (`src/engine/dependencies.ts`), for example a member dashboard needs a login, online payments need checkout, a newsletter needs an email list, booking needs availability, admin editing needs a CMS. Each conflict is shown as Unclear with both quotes and one question; it is never confirmed.
+- 58 requires/excludes rules (`src/engine/dependencies.ts`, `src/engine/data-dependencies.ts`, `src/engine/production-dependencies.ts`), for example a member dashboard needs a login, online payments need checkout, a newsletter needs an email list, booking needs availability, admin editing needs a CMS. Each conflict is shown as Unclear with both quotes and one question; it is never confirmed (plus optional grounded cloud conflict suggestions in `server/gemini-core.ts` and `src/ai/cloud.ts`).
 - On-device NLI (`src/ai/dependency-nli.ts`): MiniLM shortlists clause pairs and DeBERTa-v3 checks whether they contradict, so paraphrased conflicts are caught too. Its findings are always labelled "Found by on-device AI, please confirm".
 - Every clause the AI rescues is filed under one of the 12 decisions; a close call says "Filed under X - check".
 - An in-app Device check (`src/ai/bench.ts`) runs a fixed workload and records model download size, cold and warm load times, request times, memory, an output hash (the same hash on a phone and a laptop means the same answers) and the exact build commit. `scripts/phone-ram.ps1` reads Chrome's memory over USB.
 
-Measured (`gates/finals/A2_RESULTS.md`, `gates/finals/GEMINI_RESULTS.md`), first runs on sets not seen before:
+Measured ([FINISHED_WORK.md](../FINISHED_WORK.md)), first runs on sets not seen before:
 
 | Check | Round 2 | Round 3 |
 |---|---:|---:|
@@ -120,7 +120,7 @@ Not met yet, stated plainly:
 
 - **Fewer noise checks than Round 2.** Noise on clean requests is equal to Round 2 or one higher on the fresh sets. We claim "no more noise than Round 2" only where the numbers show it.
 - **Real phones.** The Device check is built and deployed on the exact final build, and it records the build commit in its result. The budget-phone and mid-range-phone runs are being done now; their raw results go into `docs/PHONE_RESULTS.md` as measured, including if Round 3 is not faster.
-- **Final blind score.** The held-out half of set A is sealed and will be scored once on the frozen final build; the first-run numbers will be published unchanged in `gates/finals/A_RESULTS.md`.
+- **Final blind score.** The held-out half of set A is sealed and will be scored once on the frozen final build.
 
 ### Added inside the window (12 Dec)
 
@@ -129,7 +129,7 @@ Not met yet, stated plainly:
 - The Device check saves its result as a JSON file, and its model-cache size no longer reads as zero when a browser hides file sizes (`12f0d5a` Antigravity; `fff5ef8`, C11).
 - Two implied conflicts that were missed now fire: "a static HTML site with zero admin panel or CMS" against "staff log in and update gold rates themselves", and "patients see past visits without signing up" in one sentence; clinic records (visits, prescriptions, reports) count as personal data (`a887526`, C7). Implied conflicts are shown on the Brief with both quotes (`1311d04` Antigravity).
 - The preview deploy refuses a build whose ONNX runtime is not the one it serves, and never caches a failed fetch of it (`64c00e1`, `8db1c0e`, C9).
-- The rules now catch all six conflicts on the scored set A3, against two before, and raise no false alarm on its 32 consistent requests, against three. These fixes came after A3's first run, so they are no longer unseen; each is a pattern with tests in new wording ("free of user accounts" against "each tutor must create a personal account", "leave class booking out", uploads, automated emails, sign-in versus registration, sketch and on-sale dates) (`58f596d`, [A3 results](../gates/finals/A3_RESULTS.md#a20--rules-fixes-after-a3-was-scored-no-longer-unseen)).
+- The rules now catch all six conflicts on the scored set A3, against two before, and raise no false alarm on its 32 consistent requests, against three. These fixes came after A3's first run, so they are no longer unseen; each is a pattern with tests in new wording ("free of user accounts" against "each tutor must create a personal account", "leave class booking out", uploads, automated emails, sign-in versus registration, sketch and on-sale dates) (`58f596d`, [FINISHED_WORK.md](../FINISHED_WORK.md)).
 - A delivery date before a launch date is read as the deadline rather than raised as two different dates ("The app launches on 15 May. Send the finished page by 10 May"); a delivery date after the launch still conflicts (`96fd9c4`).
 - A tentative or relayed exclusion ("Maybe no login", "Our lawyer says the app must never send automated emails") against a request for the same thing is raised as a conflict, so the request is no longer shown as Confirmed beside it (`c7b24a9`).
 
@@ -139,7 +139,7 @@ Not met yet, stated plainly:
 - Judge pass on 11 Dec: lettered replies ("1A, 2C") now merge; built-in replies fit each question (the blog question offered "Just a contact form" before); typed answers close to an option are read as meant; the message preview is reachable by keyboard; the Device check names its build.
 - Accessibility: 0 axe violations and 0 console errors on every main screen tested, desktop and mobile (see `docs/TESTING.md`).
 - Inside the window, 12 Dec: Hinglish requests are read more safely. "Koi login ya account nahi hona chahiye" rules login out (it was read as a request for login); "Mere cousin ne bola chatbot lagwa lo, dekh lenge baad mein" is someone else's idea that the client has not decided, never a confirmed chatbot; "abhi fix nahi" leaves a budget open (`a887526`, critic audit C5). A Saved briefs drawer with JSON backup and WhatsApp `.txt` import were added (`d1ea1ef`, `232e9b2` Antigravity).
-- Inside the window, 13 Dec: Sunday hostile-audit hardening and Phases 1–11B causality/integrity repairs (`5708f00`, `1475ab5`, `343ad7c`, `479ef9d`, `d658e24`, `28892d1`, `3aeb73a`, `f0ec056`, `2e1aadd`, `bb6f5c9`, `bd498b9`, `973e970`, `8592baa`, `c09bada`, `da92175`, `c0aa49f`) closed remaining engine/AI/UI edge cases across coordinated negative budgets/dates, Indian GST qualifiers (request + reply merge), long single-clause hedges, `'ll`/`Let's check` reply deferrals, `reply-*` NLI demotion safety, `fetchAdditions` `quoteVerdict` filtering, `BriefPage` superseded/Later/removed/layered-AI filtering, `ChangesPage` `request`-only highlight slicing, clean `UNDO_REPLY` & post-reply `UNDO_FINDING`/reload/`CLEAR_AI_REVIEW` preservation, `ChecklistPanel` mid-edit persistence, `field-*` sync & `removedChecklist` restoration, non-blank multi-page `page.pdf()` `@media print`, `webglcontextlost` recovery, editable/undoable custom question answers, and `X -> Y -> Z` mutation propagation (`137` Vitest files / `2,128` tests, `225` Playwright E2E passed / `31` skipped, `Esc skips` x25 `50/50`, `tuple-eval` `16/16` across `rules`/`compact`/`warm`).
+- Inside the window, 13 Dec: Sunday hostile-audit hardening and Phases 1–11B causality/integrity repairs closed remaining engine/AI/UI edge cases, followed by the final zero-defect audit closure (`audit-closure.test.ts`, `browserAi.test.ts`, `audit-closure-ui.test.tsx`, grounded cloud conflicts `KF-52`, `KF-04`/`KF-10`/`KF-15`, `UX-04` notice banner, `AI-MERGE-09`, `FE-04`/`13`/`16`, `ZD-RELOAD-04`) verified on Node 24 (`143` Vitest files / `2,208` tests passed), Node 22 CI (`142` passed / `1` skipped, `2,201` passed / `7` skipped), Playwright (`225` passed / `31` skipped / `0` failed), and `check-all.mjs` (all 8 floors PASS).
 
 ## Timeline
 

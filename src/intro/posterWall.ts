@@ -102,6 +102,12 @@ function startCanvasWallFallback(host: HTMLElement, atlasCanvas: HTMLCanvasEleme
   let last = performance.now();
   let raf = 0;
   let stopped = false;
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+    stopped = true;
+    cancelAnimationFrame(raf);
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost);
 
   const frame = (now: number) => {
     if (stopped) return;
@@ -149,6 +155,7 @@ function startCanvasWallFallback(host: HTMLElement, atlasCanvas: HTMLCanvasEleme
     stop() {
       stopped = true;
       cancelAnimationFrame(raf);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.remove();
     },
   };
@@ -250,6 +257,12 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean; mob
   let last = performance.now();
   let raf = 0;
   let stopped = false;
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+    stopped = true;
+    cancelAnimationFrame(raf);
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost);
 
   const frame = (now: number) => {
     if (stopped) return;
@@ -288,6 +301,7 @@ export function startPosterWall(host: HTMLElement, opts: { reduced: boolean; mob
     stop() {
       stopped = true;
       cancelAnimationFrame(raf);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       spot.dispose();
       ambient.dispose();
       geometries.forEach((g) => g.dispose());

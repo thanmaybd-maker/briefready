@@ -384,7 +384,8 @@ function amounts(text: string): { value: number; currency: string; nonBudget: bo
     const sentText = text.slice(sentStart, sentEndRaw < 0 ? text.length : idx + m[0].length + sentEndRaw);
     const role = classifyMonetaryRole(sentText, m[0], after);
     const nonBudget = role === 'turnover' || role === 'installment' || role === 'operating_cost' || role === 'other_price';
-    out.push({ value: Number(rawNum.replace(/,/g, '')) * scale, currency: currencyOf(m[0]), nonBudget, hedged: HEDGE_RE.test(before.slice(-14)) });
+    const hedged = HEDGE_RE.test(before.slice(-14)) || /\b(?:or\s+so|approx(?:\.|imately)?|roughly)\b|-ish\b/i.test(after.slice(0, 20));
+    out.push({ value: Number(rawNum.replace(/,/g, '')) * scale, currency: currencyOf(m[0]), nonBudget, hedged });
   }
   return out;
 }
@@ -398,7 +399,7 @@ function amounts(text: string): { value: number; currency: string; nonBudget: bo
 export function fitsClient(suggestion: string, request: string, excluded: string, decision: DecisionKey): string | null {
   const text = suggestion.trim()
     .replace(/\byour\b/gi, "the client's")
-    .replace(/\byou\b/gi, 'the client');
+    .replace(/\byou\b(?!\s+(?:(?:will|'ll|’ll|should|must|can|could|need\s+to)\s+)?(?:draft|build|design|develop|create|code|implement|deliver|handle|host|deploy|configure|set\s+up|maintain|update|integrate|migrate)\b)/gi, 'the client');
   if (!text) return null;
   const req = request.toLowerCase();
   const saidDates = dates(request);

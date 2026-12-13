@@ -13,6 +13,23 @@ export interface AnalyzeOptions {
   now?: Date;
 }
 
+function extractNormalized(text: string, now: Date) {
+  const unwrapped = unwrapForReading(blankChatNotices(text));
+  const folded = foldPaste(unwrapped.text);
+  const reading = foldFormSeparators(folded.text);
+  const result = extract(reading, now);
+  if (reading !== text) restoreQuotes(result, text, readingToOriginal(unwrapped.map, folded.map, reading.length));
+  if (reading !== text || text.includes('\r') || /[\u00A0\u200B\uFEFF]/.test(text)) {
+    for (const f of result.findings) {
+      f.value = f.value.replace(/[\r\n\u00A0\u200B\uFEFF]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+    }
+  }
+  for (const f of result.findings) {
+    if (f.value.includes('|')) f.value = f.value.replace(/^[\s|]+|[\s|]+$/g, '').replace(/\s*\|\s*/g, ' ') || f.value;
+  }
+  return result;
+}
+
 export function analyze(request: string, options: AnalyzeOptions = {}): Review {
   const text = request ?? '';
   // Rules read a normalised copy where soft-wrapped line breaks (LF or CRLF) become a single space
@@ -20,24 +37,9 @@ export function analyze(request: string, options: AnalyzeOptions = {}): Review {
   // offsets and sliced verbatim from the original request, so evidence stays 100% verbatim while
   // CRLF inputs behave identically to LF inputs.
   // WhatsApp export notices (encryption banner, deleted and media placeholders) are blanked first; same length.
-  const unwrapped = unwrapForReading(blankChatNotices(text));
-  // Pasted text is folded too (curly quotes, odd spaces, invisible marks), so "don’t" and "If\u200b there"
-  // read like typed text; the folding map is composed with the line-break map.
-  const folded = foldPaste(unwrapped.text);
-  const reading = foldFormSeparators(folded.text);
-  const result = extract(reading, options.now ?? new Date());
-  if (reading !== text) restoreQuotes(result, text, readingToOriginal(unwrapped.map, folded.map, reading.length));
-  if (reading !== text || text.includes('\r') || /[\u00A0\u200B\uFEFF]/.test(text)) {
-    for (const f of result.findings) {
-      f.value = f.value.replace(/[\r\n\u00A0\u200B\uFEFF]+/g, ' ').replace(/ {2,}/g, ' ').trim();
-    }
-  }
-  // A table cell ("| Payment online | Later |") keeps its words, not the pipes around them.
-  for (const f of result.findings) {
-    if (f.value.includes('|')) f.value = f.value.replace(/^[\s|]+|[\s|]+$/g, '').replace(/\s*\|\s*/g, ' ') || f.value;
-  }
-  const { findings, speakers, clauses, clauseContexts } = result;
-  return buildReview(text, renumber(dropNestedExclusions(holdQuotedHistory(text, findings))), speakers, clauses, clauseContexts);
+  const now = options.now ?? new Date();
+  const { findings, speakers, clauses, clauseContexts } = extractNormalized(text, now);
+  return buildReview(text, renumber(dropNestedExclusions(holdQuotedHistory(text, findings, now))), speakers, clauses, clauseContexts);
 }
 
 /**
@@ -45,7 +47,7 @@ export function analyze(request: string, options: AnalyzeOptions = {}): Review {
  * When the client also wrote something new, what only the quoted history says is not confirmed by this
  * message: it stays visible, quoted and open, so the freelancer checks it still applies.
  */
-function holdQuotedHistory(text: string, findings: Finding[]): Finding[] {
+function holdQuotedHistory(text: string, findings: Finding[], now: Date): Finding[] {
   const blanked = blankQuotedEmail(text);
   if (blanked === text || !blanked.trim()) return findings;
   const inHistory = (start: number, end: number) => {
@@ -57,14 +59,39 @@ function holdQuotedHistory(text: string, findings: Finding[]): Finding[] {
     }
     return seen;
   };
+  const mixedDecisions = new Set<string>();
   for (const f of findings) {
+    if (f.kind !== 'conflict' || f.spans.length < 2) continue;
+    const histFlags = f.spans.filter((s) => s.doc === 'request').map((s) => inHistory(s.start, s.end));
+    if (histFlags.some(Boolean) && !histFlags.every(Boolean)) mixedDecisions.add(f.decision);
+  }
+  let working = findings;
+  if (mixedDecisions.size > 0) {
+    const fresh = extractNormalized(blanked, now).findings.filter((f) => mixedDecisions.has(f.decision));
+    const quoted = findings.filter((f) => mixedDecisions.has(f.decision) && f.kind !== 'conflict' && f.spans.some((s) => s.doc === 'request' && inHistory(s.start, s.end)));
+    const quotedConflicts = findings.filter((f) => mixedDecisions.has(f.decision) && f.kind === 'conflict' && !f.spans.every((s) => !inHistory(s.start, s.end)));
+    // Recover any quoted findings suppressed inside the mixed conflict by re-extracting the quoted slice only.
+    const onlyQuoted = text.split('').map((ch, idx) => (blanked[idx] === ch && !/\s/.test(ch) ? ' ' : ch)).join('');
+    const quotedExtracted = quotedConflicts.length ? extractNormalized(onlyQuoted, now).findings.filter((f) => mixedDecisions.has(f.decision)) : [];
+    const seenSpan = new Set(fresh.map((f) => `${f.decision}:${f.spans[0]?.start}-${f.spans[0]?.end}`));
+    const extraQuoted = [...quoted, ...quotedExtracted].filter((f) => {
+      const sp = f.spans[0];
+      if (!sp || !inHistory(sp.start, sp.end)) return false;
+      const k = `${f.decision}:${sp.start}-${sp.end}`;
+      if (seenSpan.has(k)) return false;
+      seenSpan.add(k);
+      return true;
+    });
+    working = [...findings.filter((f) => !mixedDecisions.has(f.decision)), ...fresh, ...extraQuoted];
+  }
+  for (const f of working) {
     if (f.label !== 'confirmed' || f.kind === 'missing' || !f.spans.length) continue;
     if (!f.spans.every((s) => s.doc === 'request' && inHistory(s.start, s.end))) continue;
     f.label = 'unclear';
     f.reason = 'Only the quoted earlier email says this. Check it still applies.';
     if (f.relation) f.relation = { ...f.relation, ambiguous: true };
   }
-  return findings;
+  return working;
 }
 
 /**

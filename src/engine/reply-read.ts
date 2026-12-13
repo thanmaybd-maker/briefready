@@ -377,7 +377,7 @@ export const LAUNCH_QUALIFIER_RE = /\b(?:for\s+now|at\s+the\s+moment|right\s+now
 
 /* ----------------------------------------------------------------------------------------- exclusion */
 
-const EXCL_LEAD_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|please|pls|yes|haan|but|however|then|plus|maybe|perhaps|probably|possibly)\b[\s,]*)*(?:(?:we|i)\s+)?(?:(?:don'?t|do\s+not|dont)\s+(?:need|want|require)|no\s+need\s+(?:for|of|to\s+(?:add|have|include|build|make))|(?:skip|drop|remove|exclude|avoid|cancel|ignore|scrap|without|leave\s+out|forget(?:\s+about)?)|(?:not|no|nahi)(?!\s+(?:later|more|less|sure|decided|yet|idea|clue|rush|hurry|problem|worries|issue|doubt|matter|thanks)\b)(?:\s+(?:to|for|about)(?!\s+(?:now|the\s+(?:moment|time\s+being|first|initial)|first|initial|this\s+time|launch|start(?:ers)?|v1|mvp)\b))?)(?![\p{L}\p{N}'’])[\s,:-]*/iu;
+const EXCL_LEAD_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|please|pls|yes|haan|but|however|then|plus|maybe|perhaps|probably|possibly)\b[\s,]*)*(?:(?:we|i)\s+)?(?:(?:don'?t|do\s+not|dont)\s+(?:need|want|require)|no\s+need\s+(?:for|of|to\s+(?:add|have|include|build|make))|(?:skip|drop|remove|exclude|avoid|cancel|ignore|scrap|without|leave\s+out|forget(?:\s+about)?)|(?:not|no|nahi)(?!\s+(?:later|more|less|sure|decided|yet|idea|clue|rush|hurry|problem|worries|issue|doubt|matter|thanks|wait|actually|sorry|hold\s+on)\b)(?:\s+(?:to|for|about)(?!\s+(?:now|the\s+(?:moment|time\s+being|first|initial)|first|initial|this\s+time|launch|start(?:ers)?|v1|mvp)\b))?)(?![\p{L}\p{N}'’])[\s,:-]*/iu;
 const EXCL_TRAIL_RE = /\s+(?:(?:is|are|will\s+be|should\s+be|can\s+be|would\s+be)\s+)?(?:not\s+(?:needed|required|necessary|wanted|included|in\s+(?:the\s+)?(?:first|initial)\s+(?:version|release|launch|phase)|for\s+now|at\s+launch|this\s+time|in\s+scope)|(?:isn|aren)'?t\s+(?:needed|required|necessary)|skipped|dropped|out\s+of\s+scope|nahi\s+chahiye|nahin\s+chahiye|mat\s+\w+)\b/i;
 const OBJ_NOISE_LEAD_RE = /^(?:(?:a|an|the|any|our|my|more|extra|that|this|these|those|need\s+for|a\s+need\s+for|the\s+need\s+for|to\s+(?:add|have|include|build|make)|to)\s+)+/i;
 const OBJ_NOISE_TRAIL_RE = /\s*(?:[,.;!]|\b(?:for\s+now|at\s+launch|in\s+the\s+first\s+(?:version|release|launch|phase)|in\s+first\s+(?:version|release|launch|phase)|for\s+the\s+first\s+(?:version|release|launch|phase)|at\s+the\s+moment|right\s+now|this\s+time|to\s+start\s+with|initially|yet|please|pls|thanks|thank\s+you|needed|required|necessary|is\s+fine|is\s+ok|as\s+of\s+now|too|also|as\s+well|for\s+the\s+moment|in\s+v1)\b)\s*$/i;
@@ -522,7 +522,7 @@ function findWordMoney(s: string): MoneyHit[] {
 }
 
 /** "25k, no wait, actually 30k": when the client corrects themselves between two amounts, the last one stands. */
-const CORRECTION_RE = /\b(?:no\s*,?\s*wait|wait\s*,?\s*no|actually|sorry|i\s+mean|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|no\s+no|rather|change\s+(?:it\s+)?to)\b/i;
+const CORRECTION_RE = /\b(?:no\s*,?\s*wait|wait\s*,?\s*no|actually|sorry|i\s+meant?|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|no\s+no|rather|change\s+(?:it\s+)?to)\b/i;
 export function lastCorrectedMoney(s: string, hits: MoneyHit[]): MoneyHit | undefined {
   let chosen: MoneyHit | undefined;
   for (let i = 1; i < hits.length; i++) if (CORRECTION_RE.test(s.slice(hits[i - 1]!.end, hits[i]!.start))) chosen = hits[i];
@@ -534,7 +534,7 @@ export function lastCorrectedDate(s: string, hits: DateHit[]): DateHit | undefin
   return chosen;
 }
 /** A clause that opens by taking back what came before ("Actually make it 45k", "no wait, 30k"). */
-export const CORRECTION_LEAD_RE = /^\W*(?:no\s*,?\s*(?:wait|actually|sorry|make|it'?s|i\s+mean)|actually|wait|sorry|i\s+mean|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|rather)\b/i;
+export const CORRECTION_LEAD_RE = /^\W*(?:(?:but|and)\s+)?(?:no\s*,?\s*(?:wait|actually|sorry|make|it'?s|i\s+meant?)|actually|wait|sorry|i\s+meant?|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|rather)\b/i;
 
 /* -------------------------------------------------------------------------------------------- dates */
 

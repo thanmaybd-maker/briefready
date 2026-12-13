@@ -106,7 +106,7 @@ const BUDGET_CUE_RE =
   /(?:₹|\$|€|£|\b(?:budget|cost|price\s+(?:cap|limit|range)|spend|spending|fee|grand|lakh|lakhs|crore|rupees?|inr|usd|dollars?|rs\.?|pocket\s+limit|afford|tight\s+budget)\b|\b\d+(?:,\d{3})*\s*k\b)/i;
 
 /** Detects a second negated item in a compound exclusion clause ("Leave out X, and omit Y"). */
-const COMPOUND_EXCLUSION_RE = /\b(?:and|or)\s+(?:omit|leave\s+out|skip|exclude|no\s+|don['’]?t|do\s+not|any\s+[a-z]{3,})\b/i;
+const COMPOUND_EXCLUSION_RE = /\b(?:and|or)\s+(?:omit|leave\s+out|skip|exclude|no\s+|don['’]?t|do\s+not)\b/i;
 
 const REQUIREMENT_ACTION_RE =
   /\b(?:need|needs|want|wants|require|requires|must|should|has\s+to|have\s+to|build|create|make|design|deliver|include|allow|support|track|book|reserve|browse|upload|download|search|filter|send|approve|sign\s+off|export|import|launching|launch|max|under|within|at\s+most|at\s+least|only|can|will)\b/i;
@@ -125,9 +125,9 @@ const STRONG_OBLIGATION_OR_REQUEST_RE =
   /\b(?:need|needs|needed|want|wants|require|requires|required|must|should|shall|has\s+to|have\s+to|please|build|create|make|develop|deliver|include|allow|enable|support|let\s+\w+|can\s+[a-z]+|will\s+(?:need|have|include|show|display|support|allow|send|export|import|write|supply|provide|share|deliver|prepare|handle|manage)|sign\s+off|export|import|chahiye|chaiye|chahie|zaroori|zaruri|jaruri|must\s+hai|kar\s+sake|bana\s+do|banao)\b/i;
 /** Simple deliverable commission already settled by Stage 0 ("Build a website for our pottery studio"). */
 const SIMPLE_SETTLED_DELIVERABLE_RE =
-  /^(?:(?:hi|hello|hey|dear\s+\w+)[,!:-]?\s+)?(?:(?:please|pls|kindly)\s+)?(?:(?:we|i)(?:'d|’d|\s+would)?\s+(?:need|want|like|require|are\s+looking\s+for|am\s+looking\s+for)\s+(?:to\s+)?)?(?:build|create|make|design|develop|deliver|launch|redo|re-?design|refresh|revamp|set\s+up|get|have)?\s*(?:a|an|the|our|my|new|simple|clean|modern|small|basic|fresh|updated)?\s*(?:[\w'-]+\s+){0,3}?(?:web ?site|site|web ?app|mobile app|app|online store|storefront|store|shop|landing[- ]page|portfolio(?:\s+(?:site|website))?|brochure|logo|portal|dashboard)(?:\s+(?:for|of)\s+(?:us|me|(?:a|an|the|our|my|this)\s+[\w'&.-]+(?:\s+[\w'&.-]+){0,4}|(?:[\w'-]+\s+){0,2}(?:products|items|goods|merchandise|classes|lessons|batches|courses|workshops)))?[.!?]?$/i;
+  /^(?:(?:hi|hello|hey|bro|sir|dear\s+\w+)[,!:-]?\s+)?(?:(?:please|pls|kindly)\s+)?(?:(?:(?:we|i)(?:'d|’d|\s+would)?\s+)?(?:need|want|like|require|are\s+looking\s+for|am\s+looking\s+for)\s+(?:to\s+)?)?(?:build|create|make|design|develop|deliver|launch|redo|re-?design|refresh|revamp|set\s+up|get|have)?\s*(?:a|an|the|our|my|new|simple|clean|modern|small|basic|fresh|updated)?\s*(?:[\w'-]+\s+){0,3}?(?:web ?site|site|web ?app|mobile app|app|online store|storefront|store|shop|landing[- ]page|portfolio(?:\s+(?:site|website))?|brochure|logo|portal|dashboard)(?:\s+(?:for|of)\s+(?:us|me|(?:a|an|the|our|my|this)\s+[\w'&.,-]+(?:\s+[\w'&.,-]+){0,7}|(?:[\w'-]+\s+){0,2}(?:products|items|goods|merchandise|classes|lessons|batches|courses|workshops)))?[.!?]?$/i;
 const EXTRA_SCOPE_IN_DELIV_RE =
-  /\d|\b(?:with|that|where|including|include|featuring|and|for\b[^.!?]{1,60}\bto|using|selling|allowing|letting|pdf|svg|png|mp4|csv|1080p|4k|stripe|razorpay|shopify|webflow|wordpress|framer|next\.?js|react|vercel|netlify)\b/i;
+  /\d|\b(?:with|that|where|including|include|featuring|and\s+(?:a|an|the|also|we|it|should|must|need|want|include|add|have|build|blog|shop|store|cart|checkout|login|booking|payment|cms|seo|chat|form|gallery|dashboard|portal|app|page|pages|integration|whatsapp|razorpay|stripe)|for\b[^.!?]{1,60}\bto|using|selling|allowing|letting|pdf|svg|png|mp4|csv|1080p|4k|stripe|razorpay|shopify|webflow|wordpress|framer|next\.?js|react|vercel|netlify)\b/i;
 
 /** Explicit retraction cues allowed for Round 2 AI conflicts (LOCKED_RUN.md fix #3). */
 export const RETRACTION_RE =
@@ -221,12 +221,22 @@ export function isPureGreetingOrSignOff(text: string): boolean {
 
 /** True when a clause is a greeting, self-intro, social chatter, filler, or too short (< 4 words) to rescue. */
 export function isNonActionableForRescue(text: string, clauseIndex: number): boolean {
-  if (wordCount(text) < MIN_RESCUE_WORDS) return true;
-  if (isPureGreetingOrSignOff(text)) return true;
-  if (FILLER_RE.test(text)) return true;
-  if (SOCIAL_CHAT_RE.test(text)) return true;
-  if (SELF_INTRO_RE.test(text) && !REQUIREMENT_ACTION_RE.test(text)) return true;
-  if (clauseIndex === 0 && SELF_INTRO_RE.test(text) && !/\b(?:need|want|require|must|should|build|create)\b/i.test(text)) {
+  const trimmed = text.trim();
+  if (wordCount(trimmed) < MIN_RESCUE_WORDS) return true;
+  if (isPureGreetingOrSignOff(trimmed)) return true;
+  if (FILLER_RE.test(trimmed)) return true;
+  if (SOCIAL_CHAT_RE.test(trimmed)) return true;
+  if (/^if\s+(?:i|we|they|someone|a\s+user|customers?|users?|staff)\b/i.test(trimmed)
+    && !trimmed.includes(',')
+    && !/\b(?:must|should|need\s+to|has\s+to|have\s+to|will|can\s+edit|cannot)\b/i.test(trimmed)) {
+    return true;
+  }
+  if (/^namaste[,\s]+(?:hum|ham|main|mein)\b/i.test(trimmed)
+    && !/\b(?:chahiye|chaiye|chahie|banana|banwana|zaroori|zaruri|need|want|build)\b/i.test(trimmed)) {
+    return true;
+  }
+  if (SELF_INTRO_RE.test(trimmed) && !REQUIREMENT_ACTION_RE.test(trimmed)) return true;
+  if (clauseIndex === 0 && SELF_INTRO_RE.test(trimmed) && !/\b(?:need|want|require|must|should|build|create)\b/i.test(trimmed)) {
     return true;
   }
   return false;
