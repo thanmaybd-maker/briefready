@@ -121,7 +121,7 @@ const DELIVERABLE_OPEN_LEAD_RE =
   /\b(?:our|my|the|new)\s+(?:[\w-]+\s+){0,2}?(?:web ?site|site|web ?app|mobile\s+app|app|storefront|online\s+(?:store|shop)|e-?commerce\s+(?:store|site)|portal|platform)\s+(?:opens?|goes?\s+live|starts?)\s+(?:on\s+)?$/i;
 /** Launch/readiness explicitly tied to an upcoming event ("ready for the board meeting on 22 June", "Launch must precede the summer opening on 2 May"). */
 const LAUNCH_RELATIVE_EVENT_RE =
-  /\b(?:launch(?:ed|ing)?|go[- ]?live|live|ready|deliver(?:ed|y)?|finish(?:ed)?|complete(?:d)?|done|up)\s+(?:must\s+precede|(?:in\s+time\s+)?for|before|ahead\s+of|prior\s+to)\b|\b(?:launch|deliverable|report|site|website|storefront|app|store|guide|video|film)\s+(?:must|should|has\s+to|needs?\s+to|will)\s+(?:precede|be\s+(?:ready|live|done|finished|delivered|complete))\s+(?:(?:in\s+time\s+)?for|before|ahead\s+of|prior\s+to)\b/i;
+  /\b(?:launch(?:ed|ing)?|go[- ]?live|live|ready|deliver(?:ed|y)?|finish(?:ed)?|complete(?:d)?|done|up)\s+(?:(?:is|are)\s+)?(?:must\s+precede|(?:in\s+time\s+)?for|before|ahead\s+of|prior\s+to)\b|\b(?:launch|deliverable|report|site|website|storefront|app|store|guide|video|film)\s+(?:must|should|has\s+to|needs?\s+to|will)\s+(?:precede|be\s+(?:ready|live|done|finished|delivered|complete))\s+(?:(?:in\s+time\s+)?for|before|ahead\s+of|prior\s+to)\b/i;
 /** "by 15th", "before the 3rd": a day of the month without the month. */
 const ORDINAL_DAY_DEADLINE_RE =
   /\b(?:by|before|on|until|till)\s+(?:the\s+)?(?<day>[1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b(?!\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b)(?!\s+of\s+(?:each|every|the)\s+month\b)(?!\s+(?:floor|time|anniversary|birthday|edition|version|draft|revision|page|phase|sprint|round|screen|step|stage|tab|stop|slide|item|line|row|column|part|section|level|tier|option|choice|try|attempt|pass|call|visit|month|week|year|quarter|day)s?\b)/gi;
@@ -1966,8 +1966,8 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
 /** Words that hand the finished work over: "send the finished page by", "must reach us by", "is due on". */
 const DELIVERY_LEAD_RE =
   /\b(?:send|sent|deliver(?:ed|s)?|submit(?:ted|s)?|hand(?:ed)?\s+(?:[\w-]+\s+){0,3}?over|handover|reach(?:es)?\s+(?:us|me)|get\s+(?:it|them|the\s+[\w-]+)\s+to\s+(?:us|me)|turn(?:ed)?\s+(?:it\s+|them\s+)?in|due|deadline)\b/i;
-/** Words for the day the client puts something out: "the app launches on", "our store goes live on". */
-const LAUNCH_LEAD_RE = /\b(?:launch(?:es|ed|ing)?|go(?:es)?\s+live|live|opens?|opening|premieres?|is\s+released|releases?)\b/i;
+/** Words for the day the client puts something out: "the app launches on", "our conference on". */
+const LAUNCH_LEAD_RE = /\b(?:launch(?:es|ed|ing)?|go(?:es)?\s+live|live|opens?|opening|premieres?|is\s+released|releases?|conference|wedding|summit|expo|marathon|festival|concert|event|fair|tournament|seminar|ceremony|demo)\b/i;
 
 /** A date's own words: its clause up to the date, after the last comma, semicolon or joining word. */
 function dateLead(request: string, st: Structure, f: Finding): string {

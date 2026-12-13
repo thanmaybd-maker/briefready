@@ -31,11 +31,12 @@ export const DATA_DEPENDENCIES: DependencyRule[] = [
     decision: 'integrations',
     needs: 'a stock update for each sale',
     want: phrases(
-      /(?:real[ -]?time|live)\s+(?:inventory|stock(?:\s+(?:levels?|counts?))?)/,
+      /(?:real[ -]?time|live)\s+(?:\w+\s+){0,2}?(?:inventory|stock(?:\s+(?:levels?|counts?|quantities))?)/,
       /(?:stock|inventory|quantity|(?:number of|how many)\s+\w+\s+(?:left|remaining))[^.;!?]{0,60}?(?:instantly|in real time|immediately|as soon as|after each sale)/,
     ),
     rulesOut: phrases(
       /(?:only|sole)\s+(?:source[^.;!?]{0,12}|a\s+)?(?:nightly|daily|weekly|monthly|end[ -]of[ -]day)\s+(?:stock|inventory)\s+(?:exports?|sheets?|reports?|files?|snapshots?|updates?)/,
+      /(?:manual\s+(?:excel|csv|spreadsheet)[^.;!?]{0,36}?(?:once\s+(?:every|a|per)\s+\w+|weekly|nightly|daily))/,
       /(?:stock|inventory)[^.;!?]{0,24}?(?:only|just)\s+(?:once\s+(?:a|per)\s+(?:day|week|month)|daily|weekly|nightly)/,
       /(?:bas|sirf)\s+(?:raat|subah|shaam)\s+(?:ko|mein)\s+(?:ek\s+)?(?:stock|inventory)\s+(?:sheet|report|file|update)/,
     ),
@@ -208,14 +209,14 @@ export const DATA_DEPENDENCIES: DependencyRule[] = [
     needs: 'permission for a public search engine to read the content',
     want: phrases(
       /(?:google|bing|public search engines?)[^.;!?]{0,28}?index\s+(?:the\s+)?(?:full text|entire (?:articles?|reports?|documents?|posts?))/,
-      /(?:full text|entire (?:articles?|reports?|documents?|posts?))[^.;!?]{0,60}?(?:indexed|searchable)\s+(?:by|on|in)\s+(?:google|bing|public search engines?)/,
+      /(?:full text|entire (?:articles?|reports?|documents?|posts?)|(?:alumni|member|user|student|doctor)?\s*(?:profiles?|directory|listings?))[^.;!?]{0,60}?(?:indexed|searchable)\s+(?:by|on|in)\s+(?:google|bing|public search engines?)/,
     ),
     rulesOut: phrases(
-      /(?:articles?|reports?|documents?|contents?|pages?|posts?)[^.;!?]{0,34}?(?:behind|requires?)\s+(?:a\s+)?(?:staff |member |user |private )?login/,
-      /(?:staff|members?)[ -]only\s+(?:articles?|reports?|documents?|contents?|pages?|posts?)/,
+      /(?:articles?|reports?|documents?|contents?|pages?|posts?|profiles?|directory|listings?)[^.;!?]{0,42}?(?:hidden\s+)?(?:behind|requires?)\s+(?:a\s+)?(?:verified\s+)?(?:staff |member |members?[ -]only |user |private )?login/,
+      /(?:staff|members?)[ -]only\s+(?:articles?|reports?|documents?|contents?|pages?|posts?|profiles?|directory|listings?)/,
     ),
     unless: phrases(/(?:public|indexable)\s+(?:full[ -]text\s+)?(?:copies|versions?)/, /(?:allow|grant)\s+(?:googlebot|search engines?|crawlers?)\s+access/),
-    pairVeto: differentSubjects(/\b(article|report|document|post|page)s?\b/i),
+    pairVeto: differentSubjects(/\b(article|report|document|post|page|profile|directory|listing)s?\b/i),
     ask: clarify('May search engines read the full text, or should they index only a public summary?'),
   },
   {

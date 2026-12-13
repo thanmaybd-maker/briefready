@@ -20,7 +20,7 @@ import {
   inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, isSpeedRequirement, itemAroundCue, lastCorrectedDate, lastCorrectedMoney,
   PENDING_RE, CONSIDER_LATER_RE, HANDOVER_RE, STRICT_LAUNCH_RE,
   leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
-  CORRECTION_LEAD_RE, DELEGATE_RE, LAUNCH_WORDS_RE, onlyFiller as onlyAgreementWords,
+  CORRECTION_LEAD_RE, DELEGATE_RE, isRetractionComment, LAUNCH_WORDS_RE, onlyFiller as onlyAgreementWords,
 } from './reply-read';
 import { isItemQuestion, presetReplies, replyMeaning, sameReply } from './options';
 import type {
@@ -157,9 +157,13 @@ const INCLUDE: FindingRelation = { polarity: 'include', phase: 'current' };
 
 /** Decisions that hold a list of items: a numbered line naming any such item can answer a question about another one. */
 const LIST_DECISIONS = new Set<DecisionKey>(['deliverable', 'pages', 'features', 'integrations', 'exclusions']);
-/** A line's reading can answer the question its number points at (critic audit C6). */
+/** A line's reading can answer the question its number points at (critic audit C6), keeping pages/integrations distinct. */
 function fitsQuestion(qDecision: DecisionKey | undefined, d: DecisionKey): boolean {
-  return !qDecision || qDecision === d || (LIST_DECISIONS.has(qDecision) && LIST_DECISIONS.has(d));
+  if (!qDecision || qDecision === d) return true;
+  if (qDecision === 'pages' || d === 'pages') return qDecision === 'exclusions' || d === 'exclusions';
+  if (qDecision === 'integrations') return d === 'features' || d === 'exclusions';
+  if (qDecision === 'deliverable') return d === 'features' || d === 'exclusions';
+  return LIST_DECISIONS.has(qDecision) && LIST_DECISIONS.has(d);
 }
 /** Words that only agree ("Sab theek hai, go ahead", "all good, proceed") without saying what. */
 const VAGUE_WORDS = new Set(['sab', 'sabkuch', 'kuch', 'theek', 'thik', 'sahi', 'badhiya', 'accha', 'achha', 'acha', 'hai', 'h', 'hain', 'ji', 'haan', 'han', 'bilkul', 'chalega', 'chalo', 'go', 'ahead', 'proceed', 'carry', 'on', 'continue', 'ok', 'okay', 'fine', 'good', 'great', 'perfect', 'cool', 'nice', 'all', 'everything', 'looks', 'look', 'sounds', 'sound', 'is', 'its', "it's", 'thats', "that's", 'yes', 'yeah', 'yep', 'yup', 'sure', 'done', 'please', 'pls', 'kar', 'karo', 'kardo', 'do', 'aage', 'badho', 'then', 'so']);
@@ -348,7 +352,7 @@ function sentenceDoubt(text: string, sentences: Range[], i: number, c: Cand, hed
 
 /** A yes or no to a sent question, valued with the item the question names; null when the question names none. */
 function answerToQuestion(bound: SentQ, no: boolean, range: Range, ctx: Ctx): Cand | null {
-  const d = questionDecision(bound, 'stored');
+  const d = questionDecision(bound, 'stored') ?? (bound.text ? inferDecision(bound.text) : undefined);
   // "Can we move the launch to 15 March?" — "Yes." agrees to the one firm date the question proposes. A "No" keeps
   // the request's date, so nothing changes.
   if (!no && bound.text) {
@@ -419,6 +423,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   const bareYes = isBareYes(s);
   const delegating = DELEGATE_RE.test(s);
   if (/^(?:(?:oh|and|so)\s+)?(?:we|i)\s+forgot\b/i.test(s)) return [];
+  if (isRetractionComment(s) && !findDates(s, ctx.now).length && !findMoney(s).length) return [];
   // "For the domain question", "Regarding your second point": a lead-in that names the question, not an answer.
   if (/^\W*(?:(?:and|so|also|now|ok(?:ay)?)\s+)?(?:for|regarding|re|about|on|as\s+for|coming\s+to|with\s+regard\s+to)\s+(?:the\s+|your\s+|that\s+)?(?:[\w-]+\s+){0,3}?(?:question|point|query|part|bit)s?\W*$/i.test(s)) return [];
   if (!bound && !bareYes) {
@@ -651,11 +656,20 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     const aroundItem = around && !FILLER_ITEM_RE.test(cleanPhrase(around)) ? around : '';
     const item = capitalise(cleanPhrase(eng && aroundItem ? aroundItem : aroundItem || (askedItem ? askedItem.value : '')).replace(/^(?:a|an|the)\s+(?=\S)/i, ''));
     if (item && /[\p{L}]/u.test(item)) {
-      const d: DecisionKey = eng && ['deliverable', 'pages', 'features', 'integrations'].includes(eng.decision) ? eng.decision
-        : qDecision && ['deliverable', 'pages', 'features', 'integrations'].includes(qDecision) ? qDecision : 'features';
+      const itemWords = item.toLowerCase().match(/[a-z]{3,}/g) ?? [];
+      const existingOpen = liveFindings(ctx.review).find((f) => LIST_DECISIONS.has(f.decision) && f.kind !== 'exclusion'
+        && (related({ item: tokens(item).join(' ') } as Cand, f)
+          || (eng && eng.value.toLowerCase() === f.value.toLowerCase())
+          || (itemWords.length > 0 && itemWords.every((w) => f.value.toLowerCase().includes(w)))));
+      const d: DecisionKey = existingOpen?.decision
+        ?? (eng && ['deliverable', 'pages', 'features', 'integrations'].includes(eng.decision) ? eng.decision : undefined)
+        ?? (qDecision && ['deliverable', 'pages', 'features', 'integrations'].includes(qDecision) ? qDecision : 'features');
+      const matchedQ = ctx.qs.find((q) => q.open && (q.decision === d || (!q.decision && q.text && inferDecision(q.text) === d))
+        && (tokens(item).some((t) => q.text.toLowerCase().includes(t))
+          || itemWords.some((t) => q.text.toLowerCase().includes(t))));
       const c: Cand = {
         decision: d, role: 'defer', value: item, range, item, relation: { polarity: 'include', phase: 'later' },
-        reason: `The client moves "${item}" to a later phase.`, qid: qidFor(d, true), phaseLater: true, own: true,
+        reason: `The client moves "${item}" to a later phase.`, qid: qidFor(d, true) ?? matchedQ?.id, phaseLater: true, own: true,
       };
       return [tentative(c)];
     }
@@ -687,11 +701,12 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     if (out.length) return out;
   }
   const d: DecisionKey | undefined = line.labelDecision ?? (bound ? qDecision : undefined) ?? items[0]?.decision;
-  const useD = how === 'numbered' && qDecision && items[0] && items[0].decision !== qDecision && coversMost(items[0], s) ? items[0].decision : d;
+  const itemTextOnly = items[0] ? tokens(s.slice(0, items[0].start) + ' ' + s.slice(items[0].end)).every((t) => VAGUE_WORDS.has(t) || t === 'only' || t === 'just' || t === 'strictly') : false;
+  const useD = how === 'numbered' && qDecision && items[0] && items[0].decision !== qDecision && (coversMost(items[0], s) || itemTextOnly) ? items[0].decision : d;
   if (!useD || useD === 'deadline' || useD === 'budget') return [];
   if (!bound && !items.length && !line.labelDecision) return [];
   const value = valueFrom(fr);
-  if (tokens(value).length === 0) return [];
+  if (tokens(value).length === 0 && !items.length) return [];
   if (how === 'numbered' && bound && !fitsQuestion(qDecision, useD)) {
     // "1. WordPress" under "Do you have a domain?" while question 2 asks for the platform: a line that answers exactly
     // one other open question of its kind is filed there, and the card says which number it was written under.
@@ -701,6 +716,13 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
       return [tentative({
         decision: useD, role: 'value', value, range, item: tokens(value).join(' '), relation: INCLUDE, qid: target.id,
         reason: `Written as answer ${line.number}, but it answers question ${ctx.qs.indexOf(target) + 1} ("${target.text}").`,
+      })];
+    }
+    const alreadyConfirmed = items[0] && liveFindings(ctx.review, useD).some((f) => isConfirmedFinding(f) && related({ item: items[0]!.value } as Cand, f));
+    if (alreadyConfirmed) {
+      return [tentative({
+        decision: useD, role: 'value', value, range, item: tokens(value).join(' '), relation: INCLUDE,
+        reason: `The client restates ${META[useD].title.toLowerCase()}.`,
       })];
     }
     return [{
@@ -1256,9 +1278,11 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       }
       if (!lineCands.length) {
         let prevFragDecision: DecisionKey | undefined;
+        const numberedDec = numbered ? questionDecision(numbered, 'stored') : undefined;
         for (const fr of frags) {
           ctx.hintDecision = prevFragDecision ?? (CORRECTION_LEAD_RE.test(fr.text) ? lastSingleDecision : undefined);
-          const cands = readFragment(fr, line, numbered, ctx);
+          const passNumbered = prevFragDecision && numberedDec && !fitsQuestion(numberedDec, prevFragDecision) ? undefined : numbered;
+          const cands = readFragment(fr, line, passNumbered, ctx);
           ctx.hintDecision = undefined;
           if (!cands.length && /\bbudget\b/i.test(fr.text)) prevFragDecision = 'budget';
           else if (!cands.length && /\b(?:deadline|launch)\b/i.test(fr.text)) prevFragDecision = 'deadline';

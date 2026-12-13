@@ -285,7 +285,13 @@ export function isBareYes(s: string): boolean {
 }
 
 /** "Whatever you think is best": the client hands the choice over. */
-export const DELEGATE_RE = /\b(?:whatever\s+(?:you|u)\s+(?:think|feel|decide|prefer)|up\s+to\s+you|your\s+(?:call|choice|decision)|you\s+decide|as\s+you\s+(?:think|see)\s+fit|go\s+ahead\s+with\s+whatever|you\s+choose|surprise\s+me)\b/i;
+export const DELEGATE_RE = /\b(?:whatever\s+(?:you|u)\s+(?:think|feel|decide|prefer)|up\s+to\s+you|your\s+(?:call|choice|decision)|you\s+decide|(?:proceed|continue|go\s+ahead)\s+(?:as\s+(?:you|u)\s+(?:think|see|feel)|however\s+(?:you|u)\s+(?:want|prefer|think))|as\s+(?:you|u)\s+(?:think|feel|see)\s+(?:best|fit|right|appropriate)|go\s+ahead\s+with\s+whatever|you\s+choose|surprise\s+me)\b/i;
+
+/** Meta explanation/retraction clause ("the insta one was a mistake", "that date was a typo") naming no new scope. */
+export function isRetractionComment(s: string): boolean {
+  const t = s.trim();
+  return /^(?:(?:the|that|this|our|my)\s+)?[\w\s'-]{0,36}\b(?:was|is|were)\s+(?:just\s+|simply\s+)?(?:a\s+)?(?:mistake|typo|error|wrong|incorrect|outdated|accidental|old\s+(?:date|info|number|figure|post))\b|^(?:please\s+)?(?:ignore|disregard|forget)\s+(?:the|that|our)\s+(?:earlier|old|previous|other|insta\w*)\b/i.test(t);
+}
 
 /* -------------------------------------------------------------------------------------------- hedges */
 

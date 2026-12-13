@@ -26,9 +26,9 @@ const INTRO_RE = new RegExp(
     String.raw`\b(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+|only\s+|must\s+)?(?:need|want|require|include)\b(?:\s+the\s+following)?\s*:?`,
     String.raw`\b(?:banana|banwana|banwani)\s+(?:hai|hain)\b\s*[:,]?`,
     String.raw`\b(?:hume|humein|hamein|humhe|humko|hamko|mujhe|muje)\s+(?:bas\s+|sirf\s+|abhi\s+)?(?:(?:ye|yeh)\s+(?:sab\s+)?)?(?:chahiye|chahie|chaiye)\b\s*:?`,
-    String.raw`\b(?:for\s+now|to\s+start(?:\s+with)?|initially|abhi|at\s+launch|for\s+(?:v1|launch|the\s+launch))\s*,?\s*(?:(?:we|i)\s+)?(?:just|only|bas)?\s*(?:put|add|build|make|include|show|give|need|want|create)\b(?:\s+(?:us|me))?`,
-    // "Version 1:", "Version 1 (launch):", "Phase-1 (MVP):" (blind set L3).
-    String.raw`\b(?:launch|v1|mvp|phase[\s-]*(?:1|one|i)\b|version\s*(?:1|one)\b|first\s+(?:version|release))(?:\s+[\w-]+){0,2}(?:\s*\([^)\n]{1,40}\))?\s*[:=]`,
+    String.raw`\b(?:for\s+now|to\s+start(?:\s+with)?|initially|right\s+now|abhi|at\s+launch|for\s+(?:v1|launch|the\s+launch))\s*,?\s*(?:(?:we|i)\s+)?(?:just|only|bas)?\s*(?:put|add|build|make|include|show|give|need|want|create|ship)\b(?:\s+(?:us|me))?`,
+    // "Version 1:", "Version 1 (launch):", "Phase-1 (MVP):", "MVP for our pet clinic app:" (blind set L3 / SYN-L02).
+    String.raw`\b(?:launch|v1|mvp|phase[\s-]*(?:1|one|i)\b|version\s*(?:1|one)\b|first\s+(?:version|release))(?:\s+[\w'-]+){0,5}(?:\s*\([^)\n]{1,40}\))?\s*[:=]`,
     // "Want a simple sales dashboard on the web: a, b, c": the longer form first, or the bare "Want" would win (dev L-25).
     String.raw`\b(?:want|need)\s+(?:a|an)\s+[^:,.;\n]{3,60}?:`,
     String.raw`^\W*(?:need|want|required?|requirements?)\b`,
@@ -247,7 +247,7 @@ function lineListCandidates(text: string, st: Structure, taken: Candidate[], out
 /** Wanting something that is not a buildable feature: an outcome, a person, a price or an answer. */
 const ABSTRACT_OBJECT_RE = /^(?:(?:more|better|some|good|lots\s+of|a\s+lot\s+of|new|real|full|complete|total)\s+)?(?:sales|customers?|clients?|traffic|visibility|leads|growth|money|profits?|revenue|help|time|exposure|reach|followers|engagement|presence|trust|awareness|results|attention|advice|clarity|control|quotes?|estimates?|updates?|replies|reply|responses?|answers?|ideas?|feedback|discounts?|budget|deadline|support|someone|people|everything|anything|something|changes?|work|options?|suggestions?|recommendations?|price|cost|invoice|photos?|images?|pictures?|videos?|logos?|content|text|copy|domain|hosting|access|approval|permission|details|information|confirmation)$/i;
 /** "We need online delivery.", "Site needs product pages and an FAQ.", "Please add ticket sales." */
-const SINGLE_NEED_RE = /\b(?:(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+|only\s+|still\s+)?(?:need|want|require)|(?:the\s+)?(?:site|website|app|store|shop|portal)\s+(?:needs|must\s+have|should\s+have|will\s+need)|please\s+add|(?:launch|go\s+live|open)(?:\s+(?:on|by|in)\s+[^.;,\n]{1,30}?)?\s+with|(?<=^\W{0,12}|\b(?:we|it|site|website|app)\s{1,4})must\s+have)\s+(?!(?:to|it|this|that|them|you|us|me|him|her|someone|somebody|more\s+than|less\s+than)\b)/gi;
+const SINGLE_NEED_RE = /\b(?:(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+|only\s+|still\s+)?(?:need|want|require|(?:plan|hope|intend)\s+to\s+(?:add|introduce|include|build)|(?:'d|would)\s+like\s+to\s+(?:add|introduce|include|build))|(?:the\s+)?(?:site|website|app|store|shop|portal)\s+(?:needs|must\s+have|should\s+have|will\s+need)|please\s+add|(?:launch|go\s+live|open)(?:\s+(?:on|by|in)\s+[^.;,\n]{1,30}?)?\s+with|(?<=^\W{0,12}|\b(?:we|it|site|website|app)\s{1,4})must\s+have)\s+(?!(?:to|it|this|that|them|you|us|me|him|her|someone|somebody|more\s+than|less\s+than)\b)/gi;
 const OBJECT_END_RE = /[.;!?\n]|\s(?:but|because|so|as|since|before|by|until|till|within|asap|which|who|where|when|if)\s/i;
 /** "online delivery baad mein karenge": a Hinglish line that names the thing first and its timing after. */
 const HINGLISH_LATER_RE = /(?:^|:\s+|\b(?:abhi|aur|bhi|and|also|phir)\s+)((?:[a-z][\w-]*\s+){0,3}[a-z][\w-]*)\s+(?:baad\s*(?:me|mein|mai)|agle\s+phase\s+(?:me|mein))\s+(?:karenge|karte\s+hain|denge|add\s+karenge|lagayenge|banayenge|dalenge|karna\s+hai|chahiye)\b/gim;

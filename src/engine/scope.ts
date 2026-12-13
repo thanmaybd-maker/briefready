@@ -44,7 +44,7 @@ const g = (src: string) => new RegExp(src, 'gi');
 const LATER_CUES: { re: RegExp; conditional?: boolean; timing?: boolean }[] = [
   { re: g(String.raw`\bphase[\s-]*(?:[2-9]|two|three|four|ii|iii|iv)\b`) },
   { re: g(String.raw`(?<!(?:build|launch|release|redesign|create|develop|our|the)\s{1,4})\b(?:v|version\s*)[2-9]\b(?!\.\d)`) },
-  { re: g(String.raw`\b(?:second|next|later|future|2nd|third)\s+(?:phase|release|iteration|round|stage|sprint)s?\b`) },
+  { re: g(String.raw`\b(?:second|next|later|future|subsequent|following|2nd|third)\s+(?:phase|release|iteration|round|stage|sprint)s?\b`) },
   { re: g(String.raw`\b(?:after|post)[\s-]+(?:the\s+)?(?:launch|go[\s-]?live|release|mvp|first\s+(?:version|release|phase)|initial\s+(?:launch|release))\b|\bpost-?launch\b`) },
   // "After we go live, add X", "once the site is live", "after we launch": the same after-launch cue in a clause.
   { re: g(String.raw`\b(?:after|once)\s+(?:we|it|the\s+(?:site|website|app|store|shop|portal))\s+(?:(?:have\s+|has\s+)?(?:gone|go(?:es)?)\s+live|(?:is|are|'s|'re|’s|’re)\s+(?:live|launched|up\s+and\s+running)|launch(?:es|ed)?)\b`) },
@@ -190,7 +190,7 @@ export function hasPastLater(t: string): boolean {
 /* ------------------------------------------------------------------ headings */
 
 const LATER_HEADING_RE =
-  /^(?:phase[\s-]*(?:[2-9]|two|three|four|ii|iii)|v[2-9]|version\s*[2-9]|later(?:\s+(?:phases?|scope|releases?|work))?|future(?:\s+(?:phases?|scope|ideas|work|enhancements|features|plans|releases?))?|next\s+phase|second\s+phase|post[\s-]?launch|after\s+(?:the\s+)?launch|down\s+the\s+(?:line|road)|nice[\s-]*to[\s-]*haves?|wish[\s-]?list|stretch(?:\s+goals?)?|backlog|parking\s+lot|not\s+(?:for\s+)?now|not\s+in\s+(?:the\s+)?(?:first\s+(?:version|release|phase)|v1|mvp|launch)|can\s+wait|eventually|someday|extras)$/i;
+  /^(?:phase[\s-]*(?:[2-9]|two|three|four|ii|iii)|v[2-9]|version\s*[2-9]|later(?:\s+(?:phases?|scope|releases?|work))?|future(?:\s+(?:phases?|scope|ideas|work|enhancements|features|plans|releases?|roadmap))?|roadmap|next\s+phase|second\s+phase|post[\s-]?launch|after\s+(?:the\s+)?launch|down\s+the\s+(?:line|road)|nice[\s-]*to[\s-]*haves?|wish[\s-]?list|stretch(?:\s+goals?)?|backlog|parking\s+lot|not\s+(?:for\s+)?now|not\s+in\s+(?:the\s+)?(?:first\s+(?:version|release|phase)|v1|mvp|launch)|can\s+wait|eventually|someday|extras)$/i;
 const LAUNCH_HEADING_RE =
   /^(?:phase[\s-]*(?:1|one|i)|v1|version\s*1|mvp(?:\s+scope)?|must[\s-]*haves?|launch(?:\s+(?:scope|list|requirements|features|version))?|for\s+(?:the\s+)?launch|at\s+launch|on\s+launch|first\s+(?:version|release|phase)|to\s+(?:start|begin)\s+with|initially|initial\s+(?:scope|release|version)|day[\s-]*(?:one|1)|now|core\s+features|first\s+release)$/i;
 const TENTATIVE_HEADING_RE = /^(?:maybe|tbd|tbc|perhaps|undecided|unsure|not\s+sure|to\s+decide|open\s+(?:points|questions)|questions?|could[\s-]*haves?)$/i;

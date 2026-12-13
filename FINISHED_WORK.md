@@ -4,7 +4,7 @@ This document is the single consolidated ledger of every tested, verified, and c
 
 ---
 
-## 1. Final Automated Verification Summary (Commit `09be333` & Pre-Consolidation Baseline)
+## 1. Final Automated Verification Summary (Pre-Release & Generalization Pass)
 
 Run from a clone of `https://github.com/thanmaybd-maker/briefready` (`main` / `finals`):
 
@@ -21,15 +21,16 @@ node gates/finals/check-all.mjs      # all regression floors + large-paste laten
 | Type checking (app, Vite config, Cloudflare Worker) | `npm run typecheck` | `0` errors (`tsconfig.json`, `tsconfig.node.json`, `worker/tsconfig.json`) |
 | Static safety & CSP check | `npm run check:static` | `104` source files checked, `0` violations |
 | Cloudflare Pages preview release check | `node --test scripts/preview-build.test.mjs` | `4/4` passed |
-| Unit, engine, AI & UI suites (Node `v24.20.0`, cached ONNX weights) | `npm test` | **`143` Vitest files / `2,208` passed** (`25.61s`) |
-| Node `v22.24.0` CI run (`BRIEFREADY_SKIP_REAL_MODELS=1`) | `npx vitest run` | **`142` passed \| `1` skipped (`143` files), `2,201` passed \| `7` skipped (`2,208` tests)** |
-| Playwright E2E (desktop `1440x900` & mobile `375x812`, COOP/COEP isolated) | `npm run test:e2e` | **`225` passed, `31` skipped** (viewport-gated), **`0` failed** (`256` total, `1.5m`) |
-| Finals regression & floor harness | `node gates/finals/check-all.mjs` | All `8` floor checks **PASS** (`dev A` `5/5`, `A2` `11/12`, `dev L` `50/50` launch / `26/27` later, `dev R` `14/14`, `fuzz 3000`: `0` faults, `48 KB` form padding `33 ms` Node 24 / `38 ms` Node 22) |
+| Unit, engine, AI & UI suites (Node `v24.20.0`, cached ONNX weights) | `npm test` | **`144` Vitest files / `2,225` passed** (`24.89s`) |
+| Node `v22.24.0` CI run (`BRIEFREADY_SKIP_REAL_MODELS=1`) | `npx vitest run` | **`143` passed \| `1` skipped (`144` files), `2,218` passed \| `7` skipped (`2,225` tests)** |
+| Playwright E2E (desktop `1440x900` & mobile `375x812`, COOP/COEP isolated) | `npm run test:e2e` | **`227` passed, `31` skipped** (viewport-gated), **`0` failed** (`258` total, `1.6m`, incl. `e2e/user-testing-session.spec.ts` T1–T6) |
+| Finals regression & floor harness | `node gates/finals/check-all.mjs` | All `8` floor checks **PASS** (`dev A` `5/5`, `A2` `11/12`, `dev L` `50/50` launch / `26/27` later, `dev R` `14/14`, `fuzz 3000`: `0` faults, `48 KB` form padding `18 ms` Node 24 / `22 ms` Node 22) |
 | Blind reply set R3 (`gates/finals/sets/extra/set-R3.json`) | `node gates/finals/score-replies.mjs` | `31/44` resolvedRight, `45/46` stillOpenRight, `0` dropped, `0` editsLost, `0` groundingFailures |
 | On-device AI scorers (`--ai --compact`) | `node gates/finals/score-ai.mjs` | `set-A` `5/5` (`0` aiOnClean), `set-A2` `11/12` (`0` aiOnClean), `set-A3` `6/6` (`2` aiOnClean across 32 clean), `g1-A` `6/6` (`0`), `g2-A` `6/6` (`1`), all `0` groundingFailures |
 | Accessibility (`@axe-core/playwright` 4.14.1) | `e2e/hostile.spec.ts` / `e2e/` | `0` axe violations and `0` console errors across tested desktop and mobile flows |
 | Random reply-merge fuzzing | `node gates/finals/fuzz-merge.mjs` | `40,000` merges across 4 seeds (`7`, `1`, `20261210`, `424242`): `0` invariant faults; `reply-edits.property.test.ts` runs `1,000` sequences |
-| Live Cloudflare Pages & GitHub Pages deployment | Deployed build `09be333b5b62` | Both `https://briefready-finals.pages.dev/` (with `COOP: same-origin`, `COEP: require-corp`, `HEAD` `200` ONNX WASM proxy) and `https://thanmaybd-maker.github.io/briefready/` verified HTTP `200`, matching entry bundle "index-DSBbyyIr.js", Worker `?check=1` `5/5` routes `ready` (`gemini`, `gemini-fallback`, `groq`, `cloudflare`, `openrouter`) |
+| Synthetic usability & Monday held-out simulation (`src/engine/__tests__/usability-and-generalization.test.ts`) | `npx vitest run` | `SYN-A` (24 cases): `4/14 -> 14/14` conflicts, `1 -> 0` FA, `8/11 -> 11/11` routing; `SYN-L` (8 cases): `20/25 -> 25/25` launch, `2/12 -> 0/12` later-in-launch, `8/12 -> 12/12` laterFound; `SYN-R` (8 cases): `13/16 -> 16/16` resolved, `1/5 -> 0/5` wronglyConfirmed, `3/3` later; untouched post-fix `SYN-VAL` (12 cases, zero tuning): `4/6` conflicts, `3/3` clean, `3/3` scope, `2/3` reply, `0` grounding failures (sealed Monday held-out sets untouched) |
+| Live Cloudflare Pages & GitHub Pages deployment | Latest pushed build (`9dbc3bf` -> current) | Both `https://briefready-finals.pages.dev/` (with `COOP: same-origin`, `COEP: require-corp`, `HEAD` `200` ONNX WASM proxy) and `https://thanmaybd-maker.github.io/briefready/` verified HTTP `200`, matching entry bundle, Worker `?check=1` `5/5` routes `ready` (`gemini`, `gemini-fallback`, `groq`, `cloudflare`, `openrouter`) |
 
 Notes on on-device model weights: 7 Vitest specs exercise real ONNX weights (~`241.1 MB` warm / ~`115.8 MB` compact cached in `node_modules/@huggingface/transformers/.cache`). `scripts/vitest-global-setup.mjs` sequentially pre-warms all three models to avoid Windows `EPERM` cache races (`KF-15`), skipping automatically when `BRIEFREADY_SKIP_REAL_MODELS=1` or `CI=true`.
 

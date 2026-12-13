@@ -265,6 +265,8 @@ export const ITEM_PATTERNS: ItemPattern[] = [
     re: /\b(?:3d|360(?:[- ]degree)?)\s+(?:product\s+|model\s+)?(?:viewer|configurator|scene|showcase|walk-?through|tour)\b/gi },
   { decision: 'features', value: 'Animations and hover effects', accept: notAReference,
     re: /\b(?:animated (?:intro|hero|logo|header|banner|transitions?|elements?|icons?|illustrations?|backgrounds?|headlines?)|(?:intro|hero|page|loading|entrance|hover) animations?|hover effects?|micro-?interactions?)\b/gi },
+  { decision: 'features', value: 'Pop-ups', re: /\bpop-?ups?(?:\s+ads?)?\b/gi },
+  { decision: 'features', value: 'Auto-playing videos', re: /\bauto-?play(?:ing)?\s+videos?\b/gi },
 
   /* integrations */
   { decision: 'integrations', value: 'Instagram feed embed', re: /\binstagram\s+feed(?:\s+embed)?\b/gi },
@@ -405,7 +407,7 @@ export const STATEMENT_PATTERNS: StatementPattern[] = [
   { decision: 'content', value: 'Client team provides the text', label: 'confirmed', reason: 'The client says someone on their side will supply the written content.',
     re: /\b(?:our|my) [a-z][\w -]{0,25}? (?:will|can|shall) (?:provide|supply|send|write|share)\b[^.;\n]{0,40}?\b(?:copy|content|text|wording)\b/gi },
   { decision: 'content', value: 'Builder writes the text', label: 'confirmed', reason: 'The client asks the builder to write the content.',
-    re: /\b(?:(?:you|freelancer|developer|designer)(?:'ll| will| should| would)? (?:write|create|draft)\b[^.;\n]{0,30}?\b(?:copy|content|text)|(?:need|want|include)s? (?:help with )?(?:copy ?writing|content writing)|original (?:copy|text|content))\b/gi },
+    re: /\b(?:(?:you|freelancer|developer|designer)(?:'ll| will| should| would)? (?:write|create|draft)\b[^.;\n]{0,30}?\b(?:copy|content|text)|(?:copy ?writing|content writing)\s+(?:needs?\s+to\s+be|will\s+be|should\s+be|must\s+be|is)\s+(?:done|written|handled)\s+by\s+(?:you|your\s+(?:side|team)|the\s+(?:freelancer|developer|agency|team))|(?:need|want|include)s? (?:help with )?(?:copy ?writing|content writing)|original (?:copy|text|content))\b/gi },
 
   { decision: 'content', value: 'Languages of the content', label: 'confirmed', reason: 'The client names the languages the content must be in.',
     re: new RegExp(`\\b(?:(?:available|written|published|shown|displayed|both)\\s+)?in\\s+${LANG}(?:\\s*(?:,|&|\\/|\\band\\b|\\bplus\\b)\\s*${LANG})+\\b|\\b${LANG}(?:\\s*(?:,|&|\\/|\\band\\b)\\s*${LANG})+\\s+(?:pages?|versions?|content|text|site|website|app|screens?|languages?|both)\\b|\\b${LANG}\\s+(?:language\\s+)?only\\b|\\bonly\\s+(?:in\\s+)?${LANG}\\b`, 'gi') },
@@ -471,7 +473,7 @@ export const DEFER_RE = /\b(?:later|eventually|in (?:the )?future|down the line|
 /** A clause that describes how things work today rather than asking for something. */
 export const CURRENT_STATE_RE = /\b(?:right now|currently|at the moment|at present|these days|so far|until now|already (?:use|using|run|running|have|working with)|happens? (?:on|through|via|over)|(?:we|i) (?:use|run|manage|handle|take (?:orders|bookings)) (?:it |everything |orders |bookings )?(?:on|through|via|over))\b/i;
 /** Wording that asks for something; it overrides CURRENT_STATE_RE. */
-export const REQUEST_VERB_RE = /\b(?:needs?|wants?|would like|'d like|includes?|add|adds|build|builds|make|create|should|must|requires?|set up)\b/i;
+export const REQUEST_VERB_RE = /\b(?:needs?|wants?|would like|'d like|includes?|add|adds|build|builds|make|create|should|must|requires?|set up|(?:just|only)\s+(?:ship|launch))\b/i;
 
 export const DEADLINE_CUE_RE = /\b(?:by|before|deadline|due|launch(?:ed|ing)?|live|go[- ]live|ready|deliver(?:ed|y)?|finish(?:ed)?|complete(?:d)?|need (?:it|this|the (?:site|website|app|store))|until|within|in \d+|no later than|turnaround|timeline|done|(?:no )?rush|(?:no )?hurry|not urgent|aim(?:ing)? (?:for|to)|target(?:ing)?|sometime|end of|flexible)\b/i;
 

@@ -65,7 +65,7 @@ Tests: `src/ui/changes.test.ts`, `src/ui/client-roundtrip.test.tsx`, `src/ui/fin
 - No client at hand? An example reply built from the questions that were sent merges cleanly and leaves some questions open **(R3)**.
 - Several replies in a row, duplicate paste detection ("This reply is already merged"), and exact Undo.
 
-Tests: `src/engine/__tests__/reply.test.ts`, `sample-reply.test.ts`, `reply-quality.test.ts`, `reply-critic.test.ts`, `reply-l8.test.ts`, `reply-l10.test.ts`, `reply-letters.test.ts`, `reply-nearcopy.test.ts`, `reply-edits.property.test.ts`, `contract-r3.test.ts`, `src/ai/__tests__/merge-replies.test.ts`, `src/ui/reply-merge.test.tsx`; e2e `reply-merge.spec.ts`, `reply-merge-real.spec.ts`, `reply-letters.spec.ts`, `hostile.spec.ts`.
+Tests: `src/engine/__tests__/reply.test.ts`, `sample-reply.test.ts`, `reply-quality.test.ts`, `reply-critic.test.ts`, `reply-l8.test.ts`, `reply-l10.test.ts`, `reply-letters.test.ts`, `reply-nearcopy.test.ts`, `reply-edits.property.test.ts`, `usability-and-generalization.test.ts`, `contract-r3.test.ts`, `src/ai/__tests__/merge-replies.test.ts`, `src/ui/reply-merge.test.tsx`; e2e `reply-merge.spec.ts`, `reply-merge-real.spec.ts`, `reply-letters.spec.ts`, `user-testing-session.spec.ts`, `hostile.spec.ts`.
 
 ## 7. Launch scope and later phases (Improvement 2, R3)
 

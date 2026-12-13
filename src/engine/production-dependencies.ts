@@ -141,9 +141,9 @@ function overflowsSlot(text: string): boolean {
  * ("edit 12 videos", "150 sarees to be listed"); the rate's unit must name the same thing ("per video"), or be a
  * generic product or listing when the count is listed, or be "each" beside the only count. Same currency only.
  */
-const WORK_COUNT = String.raw`(?:\b(?:list|make|design|create|write|edit|shoot|film|produce|translate|print|build|draw|illustrate|record|need|want|deliver)\s+(?:(?:the|all|our|about|around|approx(?:imately)?|best)\s+){0,2}(\d[\d,]*)\s+((?:[a-z][\w-]*\s+){0,2}?[a-z][\w-]*?s)\b|\b(\d[\d,]*)\s+((?:[a-z][\w-]*\s+){0,2}?[a-z][\w-]*?s)\s+(?:to\s+be\s+[a-z]+ed|that\s+need)\b)`;
+const WORK_COUNT = String.raw`(?:\b(?:list|make|design|create|write|edit|shoot|film|produce|translate|print|build|draw|illustrate|record|need|want|deliver|support|include|cover|with|having|featuring)\s+(?:(?:the|all|our|about|around|approx(?:imately)?|best)\s+){0,2}(\d[\d,]*)\s+((?:[a-z][\w-]*\s+){0,2}?[a-z][\w-]*?s)\b|\b(\d[\d,]*)\s+((?:[a-z][\w-]*\s+){0,2}?[a-z][\w-]*?s)\s+(?:to\s+be\s+[a-z]+ed|that\s+need)\b)`;
 // A ceiling counts as the total too: "do not go above ₹60,000 for the whole run" (A7 a7-009), "keep it within $1,000".
-const TOTAL_CUE = String.raw`\b(?:total|overall|budget|all-?in|altogether|in\s+all|spend|cap(?:ped)?|ceiling|limit|max(?:imum)?|within|(?:not|never)\s+(?:go\s+)?(?:above|over|beyond|exceed))\b`;
+const TOTAL_CUE = String.raw`\b(?:total|overall|budget|all-?in(?:clusive)?|altogether|in\s+all|spend|cap(?:ped)?|ceiling|limit|max(?:imum)?|within|(?:not|never)\s+(?:go\s+)?(?:above|over|beyond|exceed))\b`;
 const TOTAL_BUDGET = new RegExp(String.raw`${TOTAL_CUE}[^.!?;\n]{0,40}?${MONEY.source}|${MONEY.source}[^.!?;\n]{0,40}?${TOTAL_CUE}`, 'i');
 const UNIT_RATE = new RegExp(MONEY.source + String.raw`\s*(?:(?:per|a|an|\/)\s*((?:[a-z][\w-]*\s+){0,1}?[a-z][\w-]*)|(each|apiece))\b`, 'gi');
 const NOT_WORK_UNIT = /^(?:day|week|month|year|hour|hr|minute|min|second|sec|lakh|crore|rupee|dollar|percent|kg|km|people|person|member|user|customer|student|guest|visitor|employee|staff)$/;
@@ -164,18 +164,21 @@ function unitOverrun(want: string, out: string, text: string): boolean {
     return !/^\s*(?:per|a|an|each|apiece|\/)\b/i.test(after);
   });
   const counts = [...want.matchAll(new RegExp(WORK_COUNT, 'gi'))]
-    .map((m) => ({ n: amount(m[1] ?? m[3] ?? ''), noun: singular(lastWord(m[2] ?? m[4] ?? '')) }))
+    .map((m) => ({ n: amount(m[1] ?? m[3] ?? ''), noun: singular(lastWord(m[2] ?? m[4] ?? '')), raw: (m[2] ?? m[4] ?? '').toLowerCase() }))
     .filter((c) => Number.isSafeInteger(c.n) && c.n > 1 && !NOT_WORK_UNIT.test(c.noun));
   if (!counts.length || !totals.length) return false;
   for (const r of text.matchAll(UNIT_RATE)) {
     const rate = amount(r[2]!);
-    const unit = r[4] ? 'each' : singular(lastWord(r[3] ?? ''));
+    const rawUnit = (r[3] ?? '').trim();
+    const unit = r[4] ? 'each' : singular(lastWord(rawUnit));
+    const firstUnit = r[4] ? 'each' : singular(rawUnit.split(/\s+/)[0] ?? '');
     for (const t of totals) {
       const total = amount(t[2]!);
       if (t[1]!.toLowerCase() !== r[1]!.toLowerCase() || !(rate > 0 && rate < total)) continue;
       for (const c of counts) {
         const tie = unit === 'each' ? counts.length === 1
-          : unit === c.noun || (GENERIC_UNIT.test(unit) && /\b(?:list|listed|listing|catalog(?:ue)?)\b/i.test(want));
+          : unit === c.noun || (firstUnit.length >= 3 && firstUnit === c.noun)
+            || (GENERIC_UNIT.test(unit) && /\b(?:list|listed|listing|catalog(?:ue)?)\b/i.test(want));
         if (tie && c.n * rate > total) return true;
       }
     }
