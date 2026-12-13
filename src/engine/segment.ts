@@ -96,7 +96,12 @@ const LABEL_ANSWER_RE =
  */
 export function foldFormSeparators(text: string): string {
   return text.replace(/(?:[–—]|(?<=[ \t])-)(?=([^;\n.!?–—]{1,64})(?:[;\n.!?]|$))/g,
-    (dash, tail: string) => LABEL_ANSWER_RE.test(tail.replace(/[*_]/g, '')) ? ':' : dash);
+    (dash, tail: string) => {
+      const answer = tail.replace(/[*_]/g, '').trim();
+      // Phase markers need the original clause boundary to route the preceding item.
+      if (/^(?:phase|later|yes|required|needed)/i.test(answer)) return dash;
+      return LABEL_ANSWER_RE.test(answer) ? ':' : dash;
+    });
 }
 
 const SPEAKER_RE =

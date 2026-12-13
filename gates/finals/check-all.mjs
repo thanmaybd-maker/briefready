@@ -46,7 +46,11 @@ for (const [name, file] of [['dev A', 'gates/finals/sets/dev/set-A.json'], ['A2 
 for (const [name, file] of [['dev L', 'gates/finals/sets/dev/set-L.json'], ['L2 (spent)', 'gates/finals/sets/extra/set-L2.json']]) {
   const { json: j } = lastJson(['gates/finals/score-phase.mjs', file]);
   const keys = Object.entries(j).filter(([, v]) => typeof v === 'number').map(([k, v]) => `${k} ${v}`).join(' ');
-  row(`I2 ${name}`, keys, (j.groundingFailures ?? 0) === 0);
+  // Grounded quotes alone do not guarantee the item landed in the correct phase.
+  const phaseFloor = name !== 'dev L' || (j.missedLaunch === 0 && j.laterInLaunch === 0 &&
+    j.laterFound >= 26 && j.wronglyConfirmed === 0 && j.unsupportedConfirmations === 0 &&
+    j.notExcluded === 0 && j.notQuotedAnywhere === 0);
+  row(`I2 ${name}`, keys, j.groundingFailures === 0 && phaseFloor);
 }
 
 // I1: reply merge.

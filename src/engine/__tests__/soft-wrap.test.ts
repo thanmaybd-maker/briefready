@@ -174,6 +174,10 @@ it('keeps short form answers with the right row, while ordinary dash clauses sta
     expect(verbatim(text)).toBe(true);
   }
   expect(live('Blog — Not sure').some(f => f.label === 'unclear' && /blog/i.test(f.value))).toBe(true);
+  const phase = 'Build a website.\nRegistration form — phase 2';
+  expect(live(phase).some(f => f.label === 'confirmed' && f.relation?.phase === 'later'
+    && /registration|sign-up/i.test(f.value))).toBe(true);
+  expect(verbatim(phase)).toBe(true);
   const separate = live('We need a blog — no login.');
   expect(separate.some(f => f.kind === 'item' && /blog/i.test(f.value))).toBe(true);
   expect(separate.some(f => f.kind === 'exclusion' && /login/i.test(f.value))).toBe(true);

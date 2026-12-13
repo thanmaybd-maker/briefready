@@ -1,6 +1,6 @@
 # BriefReady testing
 
-Every number on this page comes from a command you can re-run. The current test counts cover code through `9a581f5`. Earlier benchmark rows retain their original build IDs.
+Every number on this page comes from a command you can re-run. The current test counts cover the 13 December paste and form-answer fixes. The development phase gate requires at least 26 of 27 Later items and all 50 Launch items, with no incorrect confirmations, missed exclusions or missing quotes. Earlier benchmark rows retain their original build IDs.
 
 ## Run it yourself from a fresh clone
 
