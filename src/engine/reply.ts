@@ -530,7 +530,29 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   const moneyHits = hits.filter((m) => !isRejectedScalar(s, m.start));
   if (hits.length && !moneyHits.length) return [];
   const bareMoneyCue = /[\s.,!:-]|(?:total|only|approx|about|around|budget|is|of|rs|inr|actually|make|it|it's|it’s|that's|that’s|now|then)\b/gi;
-  const money = lastCorrectedMoney(s, moneyHits) ?? moneyHits.find((m) => m.role === 'project_price' || want === 'budget' || ctx.hintDecision === 'budget' || /^\s*$/.test(s.replace(m.text, '').replace(bareMoneyCue, '')));
+  const correctedMoney = lastCorrectedMoney(s, moneyHits);
+  const candidateMoney = moneyHits.filter((m) => m.role === 'project_price' || m.role === 'unknown');
+  const distinctMoney = new Set(candidateMoney.map((m) => moneyKey(m)));
+  if (!correctedMoney && distinctMoney.size >= 2) {
+    let rest = s;
+    for (const mh of candidateMoney) rest = rest.replace(mh.text, ' ');
+    const bareAlt = /^\s*$/.test(rest.replace(/\b(?:or|and|maybe|either)\b/gi, ' ').replace(bareMoneyCue, ''));
+    const budgetContext = want === 'budget' || ctx.hintDecision === 'budget' || candidateMoney.some((m) => m.role === 'project_price');
+    if (budgetContext || bareAlt) {
+      return candidateMoney.map((m) => ({
+        decision: 'budget' as const,
+        role: 'unclear' as const,
+        value: m.text,
+        range,
+        item: 'budget',
+        relation: PROJECT_PRICE,
+        reason: 'The reply gives conflicting values; ask the client which one is final.',
+        qid: qidFor('budget', false),
+        scalar: moneyKey(m),
+      }));
+    }
+  }
+  const money = correctedMoney ?? moneyHits.find((m) => m.role === 'project_price' || want === 'budget' || ctx.hintDecision === 'budget' || /^\s*$/.test(s.replace(m.text, '').replace(bareMoneyCue, '')));
   if (money && (money.role === 'project_price' || money.role === 'unknown')) {
     const rejected = moneyHits.length === 1 && REJECT_VALUE_RE.test(s);
     const approx = isApproximateMoney(s) || money.isRange;
@@ -734,8 +756,12 @@ function decisionLabel(review: Review, d: DecisionKey): Label {
   return review.decisions.find((x) => x.key === d)?.label ?? 'missing';
 }
 
+const GST_TAIL_RE = /(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)$/i;
+
 function moneyKey(hit: { amount: number; text: string }): string {
-  return `${currencyOf(hit.text)}:${hit.amount}`;
+  const gstTail = GST_TAIL_RE.exec(hit.text.trim());
+  const gstTag = !gstTail ? '' : /\bincl/i.test(gstTail[0]) ? ':incl-gst' : ':plus-gst';
+  return `${currencyOf(hit.text)}:${hit.amount}${gstTag}`;
 }
 
 function sameScalar(f: Finding, c: Cand): boolean {
@@ -747,7 +773,26 @@ function sameScalar(f: Finding, c: Cand): boolean {
 
 interface Resolved { kind: ChangeKind; supersedes: string[] }
 
-function resolveKind(c: Cand, review: Review): Resolved {
+const REMOVED_KIND_TO_DECISION: Partial<Record<import('./types').ChecklistKind, DecisionKey>> = {
+  deliverable: 'deliverable',
+  page: 'pages',
+  feature: 'features',
+  integration: 'integrations',
+  exclusion: 'exclusions',
+};
+
+function isRemovedInDraft(f: Finding, draft?: Draft): boolean {
+  if (!draft?.removedChecklist?.length) return false;
+  const fNorm = f.value.replace(/^Not included:\s*/i, '').trim().toLowerCase();
+  return draft.removedChecklist.some((r) => {
+    if (REMOVED_KIND_TO_DECISION[r.kind] !== f.decision) return false;
+    const tNorm = r.text.replace(/^Not included:\s*/i, '').trim().toLowerCase();
+    const oNorm = r.original.replace(/^Not included:\s*/i, '').trim().toLowerCase();
+    return tNorm === fNorm || oNorm === fNorm;
+  });
+}
+
+function resolveKind(c: Cand, review: Review, draft?: Draft): Resolved {
   const mine = liveFindings(review, c.decision);
   const ids = (fs: Finding[]) => fs.map((f) => f.id);
   if (c.role === 'unclear') return { kind: 'unclear', supersedes: [] };
@@ -772,13 +817,13 @@ function resolveKind(c: Cand, review: Review): Resolved {
   const unclearRel = rel.filter((f) => !isConfirmedFinding(f));
   if (unclearRel.length) return { kind: 'answers', supersedes: ids(unclearRel) };
   const ct = tokens(c.item);
-  const confirmedRel = rel.filter(isConfirmedFinding);
+  const confirmedRel = rel.filter((f) => isConfirmedFinding(f) && !isRemovedInDraft(f, draft));
   // "No blog" in the request, "Actually add a blog too" in the reply: the client now wants what they ruled out, which is
   // a change of their earlier decision, never a restatement of it (critic audit C6).
   const reversed = liveFindings(review).filter((f) => isConfirmedFinding(f) && (f.isExclusion || f.kind === 'exclusion' || f.decision === 'exclusions') && related(c, f));
   if (reversed.length && c.relation.polarity !== 'exclude') return { kind: 'changes', supersedes: ids([...reversed, ...confirmedRel]) };
   if (!c.qid && c.role !== 'add' || c.role === 'add') {
-    const all = liveFindings(review).filter((f) => isConfirmedFinding(f) && related(c, f));
+    const all = liveFindings(review).filter((f) => isConfirmedFinding(f) && !isRemovedInDraft(f, draft) && related(c, f));
     const union = new Set(all.flatMap(findingTokens));
     if (all.length && ct.length > 0 && ct.every((t) => union.has(t))) return { kind: 'restates', supersedes: [] };
   }
@@ -1282,7 +1327,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         const same = qs.filter((x) => x.open && (x.text ? inferDecision(x.text) : undefined) === cand.decision || x.open && x.decision === cand.decision);
         if (same.length === 1) cand.qid = same[0]!.id;
       }
-      const { kind, supersedes } = resolveKind(cand, review);
+      const { kind, supersedes } = resolveKind(cand, review, draft);
       // The reply asks for something the request ruled out: say so, rather than "which the request did not mention".
       if (kind === 'changes' && cand.role === 'add' && supersedes.some((sid) => review.findings.some((f) => f.id === sid && (f.isExclusion || f.kind === 'exclusion' || f.decision === 'exclusions')))) {
         cand.reason = `The client now asks for "${cand.value}", which the request ruled out.`;
@@ -1490,7 +1535,43 @@ export function applyReply(
   const base = review.findings.filter((f) => f.kind !== 'missing').map((f) => (supersede.has(f.id) && !f.supersededBy ? { ...f, supersededBy: supersede.get(f.id)! } : f));
   const findings = created.length ? checkReplyDependencies(review, draft, [...base, ...created]) : base;
   const merged = buildReview(review.request, findings, review.speakers, review.clauses, review.clauseContexts, conversation.replies);
-  let next = rebaseDraft(draft, merged);
+  const KEY_FOR_REMOVED_KIND: Partial<Record<import('./types').ChecklistKind, DecisionKey>> = {
+    deliverable: 'deliverable',
+    page: 'pages',
+    feature: 'features',
+    integration: 'integrations',
+    exclusion: 'exclusions',
+  };
+  let draftForRebase = draft;
+  if (draft.removedChecklist?.length) {
+    const reactivatedNorms = new Set<string>();
+    const replacedDecisionKeys = new Set<DecisionKey>();
+    for (const { change, finding } of applied) {
+      if (!finding || change.kind === 'unclear') continue;
+      const old = draft.fields.find((x) => x.key === change.decision);
+      const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi));
+      if (touched && (choices[change.id] ?? 'keep-mine') === 'use-client') {
+        replacedDecisionKeys.add(change.decision);
+      }
+      if (change.kind !== 'removes') {
+        for (const p of (change.after.value ?? '').split(/;\s*/).map((s) => s.trim().toLowerCase()).filter(Boolean)) {
+          reactivatedNorms.add(`${change.decision}|${p}`);
+        }
+      }
+    }
+    const nextRemoved = draft.removedChecklist.filter((r) => {
+      const k = KEY_FOR_REMOVED_KIND[r.kind];
+      if (!k) return true;
+      if (replacedDecisionKeys.has(k)) return false;
+      const tNorm = r.text.replace(/^Not included:\s*/i, '').trim().toLowerCase();
+      const oNorm = r.original.replace(/^Not included:\s*/i, '').trim().toLowerCase();
+      return !reactivatedNorms.has(`${k}|${tNorm}`) && !reactivatedNorms.has(`${k}|${oNorm}`);
+    });
+    if (nextRemoved.length !== draft.removedChecklist.length) {
+      draftForRebase = { ...draft, removedChecklist: nextRemoved.length ? nextRemoved : undefined };
+    }
+  }
+  let next = rebaseDraft(draftForRebase, merged);
 
   // Edited fields keep the person's wording unless they chose the client's.
   const replacedKeys = new Set<DecisionKey>();

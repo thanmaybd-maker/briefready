@@ -15,6 +15,53 @@ export const NON_COMMITTING_ANSWER_RE =
 const normPart = (s: string) => s.trim().toLowerCase();
 const stripExclusionPrefix = (s: string) => s.replace(/^Not included:\s*/i, '').trim();
 const splitParts = (s?: string | null) => (s ?? '').split(/;\s*/).map((p) => p.trim()).filter(Boolean);
+const hasPart = (s: string | null | undefined, candidate: string): boolean => {
+  const existing = new Set(splitParts(s).map(normPart));
+  const target = splitParts(candidate).map(normPart);
+  return target.length > 0 && target.every((p) => existing.has(p));
+};
+
+function restoreRemovedChecklist(
+  checklist: DraftChecklistItem[],
+  removedChecklist: RemovedChecklistEntry[] | undefined,
+  shouldRestore: (r: RemovedChecklistEntry) => boolean,
+): { checklist: DraftChecklistItem[]; removedChecklist?: RemovedChecklistEntry[] } {
+  if (!removedChecklist?.length) return { checklist };
+  const nextChecklist = [...checklist];
+  const remaining: RemovedChecklistEntry[] = [];
+  for (const r of removedChecklist) {
+    if (shouldRestore(r)) {
+      if (!nextChecklist.some((c) => c.id === r.id)) {
+        nextChecklist.push({
+          id: r.id,
+          kind: r.kind,
+          text: r.original,
+          original: r.original,
+          open: false,
+          done: false,
+          edited: false,
+          added: false,
+          ...(r.phase ? { phase: r.phase } : {}),
+        });
+      }
+    } else {
+      remaining.push(r);
+    }
+  }
+  return {
+    checklist: nextChecklist,
+    ...(remaining.length ? { removedChecklist: remaining } : { removedChecklist: undefined }),
+  };
+}
+
+function pruneRemovedEntries(
+  removedChecklist: RemovedChecklistEntry[] | undefined,
+  shouldDrop: (r: RemovedChecklistEntry) => boolean,
+): RemovedChecklistEntry[] | undefined {
+  if (!removedChecklist?.length) return undefined;
+  const remaining = removedChecklist.filter((r) => !shouldDrop(r));
+  return remaining.length ? remaining : undefined;
+}
 
 const KEY_OF_CHECKLIST_KIND: Partial<Record<ChecklistKind, DecisionKey>> = {
   deliverable: 'deliverable',
@@ -85,18 +132,20 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
   const reopenManual = Boolean(open && !reopen && before && before.original === null && !wasEmpty);
   const newPartNorms = new Set(open ? [] : splitParts(v).map(normPart));
   const fieldPrefix = 'field-' + key + '-';
-  const nextChecklist = d.checklist.filter((c) => {
+  const filteredChecklist = d.checklist.filter((c) => {
     if (!c.id.startsWith(fieldPrefix)) return true;
     const tNorm = normPart(stripExclusionPrefix(c.text));
     const oNorm = normPart(stripExclusionPrefix(c.original));
     return newPartNorms.has(tNorm) || newPartNorms.has(oNorm);
   });
-  const nextRemoved = d.removedChecklist?.filter((r) => {
-    if (KEY_OF_CHECKLIST_KIND[r.kind] !== key) return true;
-    const tNorm = normPart(stripExclusionPrefix(r.text));
-    const oNorm = normPart(stripExclusionPrefix(r.original));
-    return !newPartNorms.has(tNorm) && !newPartNorms.has(oNorm);
-  });
+  const { checklist: nextChecklist, removedChecklist: nextRemoved } = restoreRemovedChecklist(
+    filteredChecklist,
+    d.removedChecklist,
+    (r) =>
+      KEY_OF_CHECKLIST_KIND[r.kind] === key &&
+      (newPartNorms.has(normPart(stripExclusionPrefix(r.text))) ||
+        newPartNorms.has(normPart(stripExclusionPrefix(r.original)))),
+  );
   const updated: Draft = {
     ...d,
     fields: d.fields.map((f) => {
@@ -130,14 +179,14 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
         delete next.answeredQuestionId;
       }
       if (f.customWording) {
-        const keptCustom = splitParts(f.customWording).filter((cw) => v && v.toLowerCase().includes(cw.toLowerCase()));
+        const keptCustom = splitParts(f.customWording).filter((cw) => hasPart(v, cw));
         if (keptCustom.length) next.customWording = keptCustom.join('; ');
         else delete next.customWording;
       }
       return next;
     }),
     checklist: nextChecklist,
-    ...(nextRemoved?.length ? { removedChecklist: nextRemoved } : { removedChecklist: undefined }),
+    removedChecklist: nextRemoved,
     ...(settleOpen
       ? {
           questions: d.questions.map((q) =>
@@ -161,10 +210,17 @@ export function resetField(d: Draft, key: DraftField['key']): Draft {
   const before = d.fields.find((f) => f.key === key);
   const reopenQid = before?.answeredQuestionId;
   const reopenManual = Boolean(!reopenQid && before && before.original === null && before.value?.trim());
+  const filteredChecklist = d.checklist.filter((c) => !c.id.startsWith('field-' + key + '-'));
+  const { checklist, removedChecklist } = restoreRemovedChecklist(
+    filteredChecklist,
+    d.removedChecklist,
+    (r) => KEY_OF_CHECKLIST_KIND[r.kind] === key,
+  );
   return syncTitle({
     ...d,
     fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, manualAnswer: undefined, customWording: undefined } : f)),
-    checklist: d.checklist.filter(c => !c.id.startsWith('field-' + key + '-')),
+    checklist,
+    removedChecklist,
     ...(reopenQid
       ? { questions: d.questions.map((q) => (q.id === reopenQid ? { ...q, included: true } : q)) }
       : reopenManual
@@ -202,8 +258,19 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
       questions: d.questions.map((q) => (q.id === questionId ? { ...q, included: false } : q)),
     });
   }
+  const vPartNorms = new Set(splitParts(v).map(normPart));
+  const { checklist: restoredSaveChecklist, removedChecklist: restoredSaveRemoved } = restoreRemovedChecklist(
+    d.checklist,
+    d.removedChecklist,
+    (r) =>
+      KEY_OF_CHECKLIST_KIND[r.kind] === key &&
+      (vPartNorms.has(normPart(stripExclusionPrefix(r.text))) ||
+        vPartNorms.has(normPart(stripExclusionPrefix(r.original)))),
+  );
   const updated = topUpQuestions({
     ...d,
+    checklist: restoredSaveChecklist,
+    removedChecklist: restoredSaveRemoved,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const hasLayeredAi = Boolean(f.decidedByAi && f.reviewAnswer?.trim());
@@ -225,10 +292,9 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
       }
 
       const base = baseParts.join('; ');
-      const alreadyPresent = Boolean(base && base.toLowerCase().includes(v.toLowerCase()));
+      const alreadyPresent = Boolean(base && hasPart(base, v));
       const value = !base ? v : alreadyPresent ? base : `${base}; ${v}`;
-      const valueLower = value.toLowerCase();
-      const keptCustom = splitParts(f.customWording).filter((cw) => valueLower.includes(cw.toLowerCase())).join('; ') || undefined;
+      const keptCustom = splitParts(f.customWording).filter((cw) => hasPart(value, cw)).join('; ') || undefined;
 
       // Case 1: Person answering a field that already carries an accepted AI cloud addition.
       if (by === 'person' && hasLayeredAi && (!reansweringSameQ || Boolean(f.manualAnswer))) {
@@ -238,7 +304,7 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
           const prevManual = reansweringSameQ ? '' : (f.manualAnswer?.trim() ?? '');
           const manualAnswer = !prevManual
             ? v
-            : prevManual.toLowerCase().includes(v.toLowerCase())
+            : hasPart(prevManual, v)
               ? prevManual
               : `${prevManual}; ${v}`;
           return {
@@ -261,10 +327,10 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
         const prevAi = f.reviewAnswer?.trim() ?? '';
         const reviewAnswer = !prevAi
           ? v
-          : prevAi.toLowerCase().includes(v.toLowerCase())
+          : hasPart(prevAi, v)
             ? prevAi
             : `${prevAi}; ${v}`;
-        const keptManual = splitParts(f.manualAnswer).filter((m) => valueLower.includes(m.toLowerCase())).join('; ') || undefined;
+        const keptManual = splitParts(f.manualAnswer).filter((m) => hasPart(value, m)).join('; ') || undefined;
         return {
           ...f,
           value,
@@ -320,20 +386,29 @@ export function addCloudItem(d: Draft, key: DraftField['key'], item: string, sou
   const v = item.trim();
   if (!v) return d;
   const tag = source.trim() || 'Gemini';
+  const vPartNorms = new Set(splitParts(v).map(normPart));
+  const nextRemoved = pruneRemovedEntries(
+    d.removedChecklist,
+    (r) =>
+      KEY_OF_CHECKLIST_KIND[r.kind] === key &&
+      (vPartNorms.has(normPart(stripExclusionPrefix(r.text))) ||
+        vPartNorms.has(normPart(stripExclusionPrefix(r.original)))),
+  );
   return syncTitle({
     ...d,
+    removedChecklist: nextRemoved,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const base = f.value?.trim();
       // Already there, in the client's words or an earlier answer: nothing to add, and no AI tag on them.
-      if (base && base.toLowerCase().includes(v.toLowerCase())) return f;
+      if (base && hasPart(base, v)) return f;
       const value = !base ? v : `${base}; ${v}`;
       const prevAnswer = f.decidedByAi ? f.reviewAnswer?.trim() : '';
       const manualAnswer = f.decidedByAi ? f.manualAnswer
         : f.reviewAnswer ?? (f.edited && !f.customWording ? base : undefined);
       const reviewAnswer = !prevAnswer
         ? v
-        : prevAnswer.toLowerCase().includes(v.toLowerCase())
+        : hasPart(prevAnswer, v)
           ? prevAnswer
           : `${prevAnswer}; ${v}`;
       return {
@@ -360,17 +435,28 @@ export function addCustomWording(d: Draft, key: DraftField['key'], text: string)
   const before = d.fields.find((f) => f.key === key);
   const wasEmpty = !before?.value?.trim() || NON_COMMITTING_ANSWER_RE.test(before.value.trim());
   const settleOpen = Boolean(before && before.original === null && wasEmpty);
+  const vPartNorms = new Set(splitParts(v).map(normPart));
+  const { checklist: restoredChecklist, removedChecklist } = restoreRemovedChecklist(
+    d.checklist,
+    d.removedChecklist,
+    (r) =>
+      KEY_OF_CHECKLIST_KIND[r.kind] === key &&
+      (vPartNorms.has(normPart(stripExclusionPrefix(r.text))) ||
+        vPartNorms.has(normPart(stripExclusionPrefix(r.original)))),
+  );
   const updated: Draft = {
     ...d,
+    checklist: restoredChecklist,
+    removedChecklist,
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const base = f.value?.trim();
       const baseOpen = !base || NON_COMMITTING_ANSWER_RE.test(base);
-      const value = baseOpen ? v : base.toLowerCase().includes(v.toLowerCase()) ? base : `${base}; ${v}`;
+      const value = baseOpen ? v : hasPart(base, v) ? base : `${base}; ${v}`;
       const prevCustom = f.customWording?.trim() ?? '';
       const customWording = !prevCustom
         ? v
-        : prevCustom.toLowerCase().includes(v.toLowerCase())
+        : hasPart(prevCustom, v)
           ? prevCustom
           : `${prevCustom}; ${v}`;
       return {
@@ -416,6 +502,33 @@ export function undoDecision(d: Draft, key: DraftField['key'] | null, questionId
       }),
     });
   }
+  if (field && !field.decidedByAi && field.answeredInReview && field.reviewAnswer && field.customWording) {
+    const revNorms = new Set(splitParts(field.reviewAnswer).map(normPart));
+    const origNorms = new Set(splitParts(field.original).map(normPart));
+    const customNorms = new Set(splitParts(field.customWording).map(normPart));
+    const remaining = splitParts(field.value).filter((p) => {
+      const n = normPart(p);
+      return !revNorms.has(n) || origNorms.has(n) || customNorms.has(n);
+    });
+    const nextValue = remaining.join('; ') || null;
+    return syncTitle({
+      ...d,
+      fields: d.fields.map((f) =>
+        f.key !== key
+          ? f
+          : {
+              ...f,
+              value: nextValue,
+              edited: nextValue !== f.original,
+              answeredInReview: false,
+              answeredQuestionId: undefined,
+              reviewAnswer: undefined,
+              manualAnswer: undefined,
+            },
+      ),
+      ...(qid ? { questions: d.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : {}),
+    });
+  }
   const reset = resetField(d, key);
   return syncTitle(qid ? { ...reset, questions: reset.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : reset);
 }
@@ -450,7 +563,35 @@ function checklistWithRow(d: Draft, id: string): DraftChecklistItem[] {
 }
 
 export function editChecklistItem(d: Draft, id: string, text: string): Draft {
-  return syncTitle({ ...d, checklist: checklistWithRow(d, id).map((c) => (c.id === id ? { ...c, text, edited: c.added ? false : text !== c.original } : c)) });
+  const checklist = checklistWithRow(d, id);
+  const beforeRow = checklist.find((c) => c.id === id);
+  const nextChecklist = checklist.map((c) => (c.id === id ? { ...c, text, edited: c.added ? false : text !== c.original } : c));
+  const m = /^field-([a-z]+)-\d+$/.exec(id);
+  if (m && beforeRow) {
+    const key = m[1] as DecisionKey;
+    const oldTextNorm = normPart(stripExclusionPrefix(beforeRow.text));
+    const oldOrigNorm = normPart(stripExclusionPrefix(beforeRow.original));
+    const cleanNew = key === 'exclusions' ? stripExclusionPrefix(text) : text.trim();
+    const nextFields = d.fields.map((f) => {
+      if (f.key !== key) return f;
+      let replaced = false;
+      const nextParts: string[] = [];
+      for (const p of splitParts(f.value)) {
+        const pn = normPart(p);
+        if (!replaced && (pn === oldTextNorm || pn === oldOrigNorm)) {
+          replaced = true;
+          if (cleanNew) nextParts.push(cleanNew);
+        } else {
+          nextParts.push(p);
+        }
+      }
+      if (!replaced && cleanNew) nextParts.push(cleanNew);
+      const nextVal = nextParts.join('; ') || null;
+      return { ...f, value: nextVal, edited: nextVal !== f.original };
+    });
+    return syncTitle({ ...d, fields: nextFields, checklist: nextChecklist });
+  }
+  return syncTitle({ ...d, checklist: nextChecklist });
 }
 
 export function toggleChecklistItem(d: Draft, id: string): Draft {
@@ -470,7 +611,12 @@ function uniqueAddedId(prefix: string, existing: { id: string }[]): string {
 
 export function addChecklistItem(d: Draft, text: string): Draft {
   const item: DraftChecklistItem = { id: uniqueAddedId('check-user', d.checklist), kind: 'feature', text, original: text, open: false, done: false, edited: false, added: true };
-  return { ...d, checklist: [...d.checklist, item] };
+  const tNorm = normPart(text);
+  const removedChecklist = pruneRemovedEntries(
+    d.removedChecklist,
+    (r) => r.kind === 'feature' && (normPart(r.text) === tNorm || normPart(r.original) === tNorm),
+  );
+  return { ...d, checklist: [...d.checklist, item], removedChecklist };
 }
 
 export function removeChecklistItem(d: Draft, id: string): Draft {
@@ -764,7 +910,7 @@ export function moveChecklistItem(d: Draft, id: string, to: ScopeGroup): Draft {
   const field = key ? next.fields.find(f => f.key === key) : undefined;
   if (!field || !item.text.trim()) return syncTitle(next);
   const hasLaunch = Boolean(launchFieldValue(next, field));
-  if (to === 'launch' && !hadLaunch && hasLaunch && !field.value) {
+  if (to === 'launch' && !hadLaunch && hasLaunch) {
     // A promoted item settles a missing field. Do not silence a conflict or an authored question.
     return syncTitle(topUpQuestions({
       ...next,

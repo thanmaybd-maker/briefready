@@ -445,6 +445,7 @@ export interface MoneyHit extends Range {
 const MULT: Record<string, number> = { k: 1e3, thousand: 1e3, l: 1e5, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, cr: 1e7, crore: 1e7, crores: 1e7, m: 1e6, mn: 1e6, million: 1e6 };
 const MONEY_ITEM_RE = /(?:(₹|\brs\.?|\binr|\$|\b(?:usd|eur|gbp)|€|£)\s?)?(\d(?:[\d,]*\d)?(?:\.\d+)?)(?:\s?(crores?|cr|lakhs?|lacs?|lac|thousand|million|mn|k|l|m)(?![\p{L}\p{N}]))?(?:\s?(?:rupees?|rs\.?|inr|bucks|usd|eur|gbp|dollars?|euros?|pounds?)(?![\p{L}]))?/giu;
 const NOT_MONEY_AFTER_RE = /^\s*(?:visitors?|users?|customers?|orders?|products?|photos?|pictures?|people|members?|views?|items?|skus?|followers?|subscribers?|downloads?|requests?|sessions?|pages?|rows?|students?|riders?|employees?|staff|days?|weeks?|months?|years?|hours?|minutes?|mins?|secs?|seconds?|px|kb|mb|gb|km|kg|%|sq|x\b)/i;
+const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)\b/i;
 
 /** Amounts in a clause: "40k", "1.5L", "2.5 lakh", "₹60,000", "Rs. 50,000", "60000 rupees". */
 export function findMoney(s: string): MoneyHit[] {
@@ -472,9 +473,12 @@ export function findMoney(s: string): MoneyHit[] {
       end += rangeTail[0].length;
       isRange = true;
     }
-    const text = s.slice(m.index, end);
+    const baseText = s.slice(m.index, end);
     const trailing = /^\s?(?:upfront|in\s+advance|advance|deposit)\b/i.test(s.slice(end));
-    const role = trailing ? 'installment' : classifyMonetaryRole(s, text, s.slice(end));
+    const role = trailing ? 'installment' : classifyMonetaryRole(s, baseText, s.slice(end));
+    const gstMatch = (role === 'project_price' || role === 'unknown') && !isRange ? GST_QUALIFIER_RE.exec(s.slice(end)) : null;
+    if (gstMatch) end += gstMatch[0].length;
+    const text = s.slice(m.index, end);
     out.push({ start: m.index, end, text, amount: value, role, hasCurrency: Boolean(cur) || hasRupeeWord, isRange });
   }
   for (const w of findWordMoney(s)) if (!out.some((o) => w.start < o.end && o.start < w.end)) out.push(w);
@@ -503,13 +507,16 @@ function findWordMoney(s: string): MoneyHit[] {
     if (m[2]) n += 0.5;
     const value = n * (WORD_MULT[m[3]!.toLowerCase()] ?? 1);
     if (!(value > 0)) continue;
-    const end = m.index + m[0].length;
+    let end = m.index + m[0].length;
     const after = s.slice(end);
     const hasRupeeWord = /(?:rupees?|rs\.?|inr)\s*$/i.test(m[0]);
     if (!hasRupeeWord && NOT_MONEY_AFTER_RE.test(after)) continue;
     const trailing = /^\s?(?:upfront|in\s+advance|advance|deposit)\b/i.test(after);
     const role = trailing ? 'installment' : classifyMonetaryRole(s, m[0], after);
-    out.push({ start: m.index, end, text: m[0], amount: value, role, hasCurrency: hasRupeeWord, isRange: false });
+    const gstMatch = role === 'project_price' || role === 'unknown' ? GST_QUALIFIER_RE.exec(after) : null;
+    if (gstMatch) end += gstMatch[0].length;
+    const text = s.slice(m.index, end);
+    out.push({ start: m.index, end, text, amount: value, role, hasCurrency: hasRupeeWord, isRange: false });
   }
   return out;
 }

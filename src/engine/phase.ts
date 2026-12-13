@@ -54,20 +54,13 @@ export function laterEntries(draft: Draft, review?: Review): LaterEntry[] {
     draft.checklist.filter((c) => c.movedByPerson && scopeOf(c) === 'launch').map((c) => norm(c.text)),
   );
   const removed = new Set<string>();
-  const removedText = new Set<string>();
   for (const r of draft.removedChecklist ?? []) {
     const rk = KEY_OF_KIND[r.kind];
     if (!rk) continue;
     const rt = norm(r.text);
     const ro = norm(r.original);
-    if (rt) {
-      removed.add(`${rk}|${rt}`);
-      removedText.add(rt);
-    }
-    if (ro) {
-      removed.add(`${rk}|${ro}`);
-      removedText.add(ro);
-    }
+    if (rt) removed.add(`${rk}|${rt}`);
+    if (ro) removed.add(`${rk}|${ro}`);
   }
   const boundary = draft.fields.find((f) => f.key === 'exclusions');
   const excluded = new Set(boundary ? partsOf(splitLaunchField(draft, boundary, review).confirmed).map(norm) : []);
@@ -83,7 +76,6 @@ export function laterEntries(draft: Draft, review?: Review): LaterEntry[] {
         movedBackText.has(n) ||
         movedBack.has(`${b.key}|${n}`) ||
         removed.has(`${b.key}|${n}`) ||
-        removedText.has(n) ||
         excluded.has(n) ||
         reworded.has(n)
       ) continue;
