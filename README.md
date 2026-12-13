@@ -86,8 +86,8 @@ What is not met yet is listed on that page, as measured.
 
 ## Tests
 
-- `npm run verify`: 0 type errors; static check over 104 source files, 0 violations; 4 preview-build release tests passed; 121 Vitest test files with 1,986 tests passed (without access to huggingface.co or with `BRIEFREADY_SKIP_REAL_MODELS=1` the 6 real-model tests are skipped); production build.
-- `npm run test:e2e`: 196 passed, 14 skipped, 0 failed across desktop (1440x900) and mobile (375x812). The 14 skips are desktop-only responsive tests that set their own window sizes (including 320px, 390px, 768px and 1352px).
+- `npm run verify`: 0 type errors; static check over 104 source files, 0 violations; 4 preview-build release tests passed; 132 Vitest test files with 2,084 tests passed (with cached or reachable Hugging Face weights; without access or with `BRIEFREADY_SKIP_REAL_MODELS=1` the real-model tests are skipped); production build.
+- `npm run test:e2e`: 221 passed, 27 skipped, 0 failed across desktop (1440x900) and mobile (375x812) (plus repeatability checks: `e2e/intro.spec.ts` `Esc skips` x25 -> 50 passed; `e2e/release-journeys.spec.ts` x5 -> 70 passed, 10 skipped). The 27 skips are viewport-specific desktop/mobile tests that run on their matching project or explicit viewport matrix.
 - Blind sets sealed before any Round 3 change, random-merge fuzzing (`node gates/finals/fuzz-merge.mjs`: 10,000 merges per seed, 0 faults), large-paste timing and the axe accessibility scan: [docs/TESTING.md](docs/TESTING.md).
 
 ## Known limitations
