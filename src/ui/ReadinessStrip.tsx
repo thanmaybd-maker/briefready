@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { DISPLAY_ORDER, type DecisionKey, type Draft, type Review } from '../engine';
+import { DISPLAY_ORDER, settledLaunchCount, type DecisionKey, type Draft, type Review } from '../engine';
 import { StatusIcon } from './Icons';
 
 interface ReadinessStripProps {
@@ -21,7 +21,7 @@ export function ReadinessStrip({ review, draft, reviewSeq, exportSlot, forceOpen
   const byKey = new Map(review.decisions.map((d) => [d.key, d]));
   const draftByKey = new Map((draft?.fields ?? []).map((f) => [f.key, f]));
   const detailsRef = useRef<HTMLDetailsElement>(null);
-  const settledNow = draft ? draft.fields.filter((f) => Boolean(f.value && f.value.trim())).length : review.readiness.confirmed;
+  const settledNow = draft ? settledLaunchCount(draft, review) : review.readiness.confirmed;
 
   useEffect(() => {
     if (forceOpenSeq > 0 && detailsRef.current) {
@@ -34,11 +34,11 @@ export function ReadinessStrip({ review, draft, reviewSeq, exportSlot, forceOpen
       <summary className="disclosure__summary">
         <span>Review details</span>
         <span className="disclosure__meta">
-          <span key={review.readiness.confirmed} className="readiness-count">
-            {review.readiness.confirmed}
+          <span key={settledNow} className="readiness-count">
+            {settledNow}
           </span>{' '}
           of {review.readiness.total} decisions settled
-          {settledNow !== review.readiness.confirmed ? ` (${settledNow} settled in brief)` : ''} · {review.grounding.matched}/{review.grounding.checked} quotes found word for word
+          {settledNow !== review.readiness.confirmed ? ` (${review.readiness.confirmed} from client text)` : ''} · {review.grounding.matched}/{review.grounding.checked} quotes found word for word
         </span>
       </summary>
 

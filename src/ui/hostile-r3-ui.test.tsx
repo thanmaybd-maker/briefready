@@ -342,4 +342,20 @@ describe('Phase 8B — Hostile UI state, scope parity, and client-link P1/P2 gat
       }, 280);
     });
   });
+
+  it('C-P1-2 (ReadinessStrip): Review details shows live settledLaunchCount matching Brief tab and Scoping decisions', () => {
+    const req =
+      '[12/12/26, 9:41 pm] Rohan: Bhai website banana hai for our fitness gym in Hubli. Launch 20 Jan 2027, budget 45k. No online payments. Phase 2 mein trainer booking app maybe. Wait, flyer says launch 28 Jan 2027.';
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Client request'), { target: { value: req } });
+    fireEvent.click(screen.getByRole('button', { name: 'Review request' }));
+    fireEvent.click(screen.getByRole('button', { name: /Edit\s*Deliverable/i }));
+    fireEvent.change(screen.getByLabelText('Deliverable'), { target: { value: 'Gym marketing website (Hubli)' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open full editor' }));
+
+    const reviewDetailsText = document.getElementById('review-details')?.querySelector('.disclosure__meta')?.textContent ?? '';
+    expect(reviewDetailsText).toMatch(/3\s+of 12 decisions settled/i);
+    expect(reviewDetailsText).not.toMatch(/2\s+of 12 decisions settled/i);
+  });
 });

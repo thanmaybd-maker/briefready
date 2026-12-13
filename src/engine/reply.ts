@@ -24,7 +24,7 @@ import {
 } from './reply-read';
 import { isItemQuestion, presetReplies, replyMeaning, sameReply } from './options';
 import type {
-  ChangeKind, Conversation, DecisionKey, DocText, Draft, EditChoice, Finding, FindingRelation, Label, ReplyAnalysis, ReplyChange,
+  ChangeKind, Conversation, DecisionKey, DocText, Draft, DraftField, EditChoice, Finding, FindingRelation, Label, ReplyAnalysis, ReplyChange,
   ReplyDoc, Review, SourceSpan,
 } from './types';
 
@@ -1293,7 +1293,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       for (let n = 2; usedIds.has(id); n++) id = `${doc}:${cand.decision}:${cand.range.start}-${cand.range.end}#${n}`;
       usedIds.add(id);
       const field = draft.fields.find((f) => f.key === cand.decision);
-      const touches = Boolean(field && (field.edited || field.answeredInReview || field.decidedByAi));
+      const touches = Boolean(field && (field.edited || field.answeredInReview || field.decidedByAi) && (kind !== 'defers' || defersTouchesField(field, cand.value)));
       const unclear = kind === 'unclear';
       const after: ReplyChange['after'] = {
         value: cand.value,
@@ -1431,6 +1431,15 @@ function relationFor(ch: ReplyChange): FindingRelation {
 
 /* ----------------------------------------------------------------------------------------- apply */
 
+function defersTouchesField(field: DraftField | undefined, value: string | null): boolean {
+  if (!field?.value || !value) return false;
+  const vNorm = value.trim().toLowerCase();
+  if (!vNorm) return false;
+  const fTokens = tokens(field.value);
+  const vTokens = tokens(value);
+  return field.value.toLowerCase().includes(vNorm) || (vTokens.length > 0 && overlapCount(fTokens, vTokens) >= vTokens.length);
+}
+
 /**
  * Applies the accepted changes (by id) and returns the new conversation, review and draft.
  * A duplicate reply changes nothing. Changes that touch a field the person edited follow `choices`
@@ -1459,7 +1468,7 @@ export function applyReply(
     if (!wanted.has(c.id) || c.quotes.length === 0) return false;
     if (!c.quotes.every((q) => q.doc === doc && analysis.text.slice(q.start, q.end) === q.text)) return false;
     const old = draft.fields.find((x) => x.key === c.decision);
-    const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi));
+    const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi) && (c.kind !== 'defers' || defersTouchesField(old, c.after.value)));
     if (touched && (choices[c.id] ?? 'keep-mine') === 'keep-mine') return false;
     return true;
   });

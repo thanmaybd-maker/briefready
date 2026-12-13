@@ -1535,7 +1535,7 @@ function hedgeFor(st: Structure, clause: Range, phrase: Range, c: Candidate, hed
       best = best ? union(best, h) : h;
       continue;
     }
-    if (lead || h.end > c.start || h.start - clause.start > 80) continue;
+    if (lead || h.end > c.start) continue;
     const between = text.slice(h.end, c.start);
     const afterComma = between.includes(',') ? between.slice(between.lastIndexOf(',') + 1) : '';
     if (
@@ -1681,7 +1681,10 @@ function isNegated(
           const lastComma = between.lastIndexOf(',');
           if (NEW_POSITIVE_CLAUSE_RE.test(between.slice(lastComma + 1))) continue;
           // "with a blog, no payments, and a contact form": a positive item introduced after ", and" exits the exclusion.
-          if (/^(?:no|not|never)\b/i.test(negWord) && /,\s*and\s+/i.test(between) && !/\b(?:no|not|never|nor|without)\b/i.test(between.slice(lastComma + 1))) continue;
+          if (
+            (/^(?:no|not|never)\b/i.test(negWord) && /,\s*and\s+/i.test(between) && !/\b(?:no|not|never|nor|without)\b/i.test(between.slice(lastComma + 1))) ||
+            (/^without$/i.test(negWord) && !/,[^,]*,/.test(between) && /,\s*and\s+(?:a|an)\s+$/i.test(between))
+          ) continue;
         }
       }
       return true;

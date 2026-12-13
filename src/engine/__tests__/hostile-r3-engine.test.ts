@@ -134,4 +134,71 @@ describe('Phase 8A — Hostile engine & reply P0/P1 regression gates', () => {
     const applied = applyReply({ request: req, replies: [] }, review, draft, analysis, changeIds, {});
     expect(applied.review.questions.some((q) => /Phase 2 mein trainer booking app maybe/i.test(q.text))).toBe(false);
   });
+
+  it('Phase 8C-engine: closes follow-up bypasses (>80-char lead, multiplier+currency negation, Let\'s check/confirm, without X and a Y, editFirst+defers)', () => {
+    // A-P0-1 (>80-char single-clause lead)
+    const longLead =
+      'Our multi-location physiotherapy and dental clinic chain across Bengaluru Mysuru and Hubli probably needs a blog and a contact form.';
+    const rLong = analyze(longLead, { now: NOW });
+    expect(
+      rLong.findings.filter((f) => !f.dismissed && f.label === 'confirmed' && f.decision !== 'deliverable' && f.kind !== 'missing'),
+    ).toHaveLength(0);
+
+    // A-P0-3 (multiplier + trailing currency in coordinated negations)
+    for (const s of [
+      'Build a website. Budget is not 40k USD or 50k USD.',
+      'Build a website. Budget is not 40k INR or 50k INR.',
+      'Build a website. Budget is not 1L INR or 2L INR.',
+      'Build a website. Budget is not 40k rupees or 50k rupees.',
+    ]) {
+      expect(confirmed(s).some((f) => f.decision === 'budget'), s).toBe(false);
+    }
+
+    // A-P1-5 follow-up ("Let's check / confirm")
+    const reqShop = 'Build a website for our shop.';
+    const revShop = analyze(reqShop, { now: NOW });
+    const drShop = recordSentQuestions(createDraft(revShop));
+    const incShop = drShop.questions.filter((q) => q.included);
+    const dlQ = incShop.findIndex((q) => q.decision === 'deadline') + 1;
+    const budQ = incShop.findIndex((q) => q.decision === 'budget') + 1;
+    for (const rep of [
+      `${dlQ}. Let's confirm Friday`,
+      `${budQ}. Let's check ₹50k`,
+      `${budQ}. Let us check ₹50k later.`,
+    ]) {
+      const a = analyzeReply({ request: reqShop, replies: [] }, revShop, drShop, rep, { now: NOW });
+      expect(a.changes.some((c) => c.defaultAccept && c.after.label === 'confirmed'), rep).toBe(false);
+    }
+
+    // A-P1-6 follow-up ("without X, and a Y" vs Oxford exclusion list)
+    const rPos = analyze('Build a website without payments, and a contact form.', { now: NOW });
+    expect(rPos.findings.some((f) => f.kind === 'exclusion' && f.label === 'confirmed' && /Online payments/i.test(f.value))).toBe(true);
+    expect(rPos.findings.some((f) => f.kind !== 'exclusion' && f.label === 'confirmed' && /Contact form/i.test(f.value))).toBe(true);
+
+    const rOx = analyze('Build a website without login, payments, and analytics.', { now: NOW });
+    expect(rOx.findings.some((f) => f.kind === 'exclusion' && f.label === 'confirmed' && /Analytics/i.test(f.value))).toBe(true);
+
+    // C-P1-1 / C-P1-2 (editFirst=true + defers does not clash with edited Launch deliverable)
+    const hubliReq =
+      '[12/12/26, 9:41 pm] Rohan: Bhai website banana hai for our fitness gym in Hubli. Launch 20 Jan 2027, budget 45k. No online payments. Phase 2 mein trainer booking app maybe. Wait, flyer says launch 28 Jan 2027.';
+    const revHubli = analyze(hubliReq, { now: NOW });
+    const editedHubli = recordSentQuestions(editField(createDraft(revHubli), 'deliverable', 'Gym marketing website (Hubli)'));
+    const incHubli = editedHubli.questions.filter((q) => q.included);
+    const p2Num = incHubli.findIndex((q) => /Phase 2 mein trainer booking app maybe/i.test(q.text)) + 1;
+    const hubliAnalysis = analyzeReply({ request: hubliReq, replies: [] }, revHubli, editedHubli, `1B\n${p2Num}B`, { now: NOW });
+    const deferChange = hubliAnalysis.changes.find((c) => c.kind === 'defers')!;
+    expect(deferChange).toBeDefined();
+    expect(deferChange.touchesEditedField).toBe(false);
+    const hubliApplied = applyReply(
+      { request: hubliReq, replies: [] },
+      revHubli,
+      editedHubli,
+      hubliAnalysis,
+      hubliAnalysis.changes.map((c) => c.id),
+      {},
+    );
+    expect(hubliApplied.draft.fields.find((f) => f.key === 'deliverable')?.value).toBe('Gym marketing website (Hubli)');
+    expect(laterEntries(hubliApplied.draft, hubliApplied.review).some((l) => /Mobile app/i.test(l.value))).toBe(true);
+    expect(hubliApplied.review.questions.some((q) => /Phase 2 mein trainer booking app maybe/i.test(q.text))).toBe(false);
+  });
 });
