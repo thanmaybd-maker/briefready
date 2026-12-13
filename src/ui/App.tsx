@@ -253,7 +253,13 @@ function BriefReadyWorkspace({
   const [savedBriefs, setSavedBriefs] = useState<SavedBriefEntry[]>(() => loadSavedBriefs());
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
   // Local models are part of every review: they preload while typing and refine each result.
-  const localAi = useLocalAi({ composerText: state.composerText, reviewed: state.reviewed, aiEnhanced: state.aiEnhanced, dispatch });
+  const localAi = useLocalAi({
+    projectId: state.projectId,
+    composerText: state.composerText,
+    reviewed: state.reviewed,
+    aiEnhanced: state.aiEnhanced,
+    dispatch,
+  });
   const readiness = useReadiness();
   const localSettled = useLocalAiSettled(localAi, state.reviewed?.text ?? null);
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);

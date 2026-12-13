@@ -92,7 +92,7 @@ const NUM = `(?:\\d{1,3}|${TENS}(?:[- ]${UNITS})?|one|single|two|three|four|five
 const PAGE_MOD = '(?:[- ](?:core|main|static|inner|simple|key|principal|product|service|category|location|landing|content))?';
 /** An amount written in words: "twenty-five thousand rupees", "one and a half lakh". */
 export const WORD_MONEY_RE = new RegExp(
-  `\\b(?:(?:${TENS}(?:[- ]${UNITS})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|a|one and a half|two and a half)\\s+(?:thousand|lakhs?|lacs?|crores?))(?:\\s+(?:rupees|rs\\.?|inr|dollars))?\\b`,
+  `\\b(?:(?:${TENS}(?:[- ]${UNITS})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|a|one and a half|two and a half)\\s+(?:thousand|grand|lakhs?|lacs?|crores?))(?:\\s+(?:rupees|rs\\.?|inr|dollars))?\\b`,
   'gi',
 );
 
@@ -140,7 +140,7 @@ export const ITEM_PATTERNS: ItemPattern[] = [
     // A subject line that names the work ("Subject: Cold-storage dashboard").
     accept: (c) => /(?:^|\n)\s*(?:subject|re)\s*:\s*$/i.test(c.before) },
   { decision: 'deliverable', value: 'Logo design', re: /\b(?:logo (?:design|creation)|(?:design|create|make) (?:a |our |my )?(?:new )?logo)\b/gi },
-  { decision: 'deliverable', value: 'Brochure', re: /\b(?:brochures?|company profile)\b/gi, accept: notFollowedBy(/^\s*(?:web ?sites?|sites?|pages?)\b/i) },
+  { decision: 'deliverable', value: 'Brochure', re: /\b(?:brochures?|company profile)\b/gi, accept: notFollowedBy(/^\s*(?:web ?sites?|sites?|pages?|downloads?|pdf)\b/i) },
 
   /* features */
   { decision: 'features', value: 'Contact form', re: /\b(?:(?:contact|enquiry|inquiry|lead|quote)[- ]forms?|request a quote)\b/gi },
@@ -169,7 +169,9 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   { decision: 'features', value: 'Search and filters', re: /\b(?:search(?: bar| function(?:ality)?| feature)?|searchable|filterable|filters?)\b/gi, accept: notFollowedBy(/^\s*engines?/i) },
   // "a receipt should go on email automatically", "emailed receipts".
   { decision: 'features', value: 'Email receipts', re: /\b(?:e-?mail(?:ed)? receipts?|receipts?\s+(?:should|must|will|to|need to|needs to)\s+(?:go|be sent|be emailed|come|reach)\s+(?:on|by|via|over|through|to)\s+(?:e-?mail|the\s+donor|the\s+customer)|receipts?\s+(?:on|by|via|over)\s+e-?mail)\b/gi },
-  { decision: 'features', value: 'Online donations', re: /\b(?:(?:online\s+)?donations?(?:\s+(?:page|form|button|portal|system|wall))?|donate\s+(?:button|online|page|form))\b/gi,
+  { decision: 'features', value: 'Donate button', re: /\bdonate\s+button\b/gi,
+    accept: (c) => !/\b(?:last year|received|collected|totall?ed|were|was)\b[^.;\n]{0,30}$/i.test(c.before) && !/^\s*(?:were|was|of\s+(?:₹|rs|inr|\$)|totall?ed|came to)/i.test(c.after) },
+  { decision: 'features', value: 'Online donations', re: /\b(?:(?:online\s+)?donations?(?:\s+(?:page|form|button|portal|system|wall))?|donate\s+(?:online|page|form))\b/gi,
     accept: (c) => !/\b(?:last year|received|collected|totall?ed|were|was)\b[^.;\n]{0,30}$/i.test(c.before) && !/^\s*(?:were|was|of\s+(?:₹|rs|inr|\$)|totall?ed|came to)/i.test(c.after) },
   { decision: 'features', value: 'Community forum', re: /\b(?:(?:discussion|community)\s+)?forums?\b|\bcommunity\s+board\b/gi },
   // "I do not want patients writing anything directly on our website": visitors posting on the site (blind set A2-17).
@@ -233,7 +235,10 @@ export const ITEM_PATTERNS: ItemPattern[] = [
   // Print sizes are a format requirement of the work ("A5 size", "It should be A3"). Case-sensitive: "a4" in prose is rarely a size.
   { decision: 'features', value: 'Print size', re: /\bA[0-6](?:\s+size)?\b/g, valueFromMatch: true },
   { decision: 'features', value: 'Print finish', re: /\b(?:double[- ]sided|single[- ]sided|two[- ]sided|front and back|tri-?fold|bi-?fold|matte finish|gloss(?:y)? finish|laminated)\b/gi, valueFromMatch: true },
-  { decision: 'features', value: 'Product catalogue', re: /\b(?:product (?:catalog(?:ue)?|listings?))\b/gi },
+  { decision: 'features', value: 'Product catalogue', re: /\b(?:(?:product\s+)?catalog(?:ue)?|product\s+listings?)\b/gi,
+    accept: (c) => !/\b(?:print(?:ed)?|redesign|layout|pdf|old|our\s+existing)\b[^.;\n]{0,16}$/i.test(c.before) && !/\b(?:skus?|items?|products?|listings?|dishes|books|articles|posts)\s+in\s+(?:the|our|a)\s*$/i.test(c.before) },
+  { decision: 'features', value: 'Downloadable files', valueFromMatch: true,
+    re: /\b(?:floor\s+plans?|brochure|price\s+list|menu|catalog(?:ue)?|pdf|syllabus|prospectus|timetable)\s+download(?:s|able)?\b|\bdownload(?:able)?\s+(?:floor\s+plans?|brochure|pdf|prospectus)\b/gi },
   { decision: 'features', value: 'Social media links', re: /\b(?:social (?:media )?(?:links|icons|feeds?))\b/gi },
 
   // A gallery named as a site section ("a booking calendar and a gallery"); a page list keeps it as a page.
@@ -470,7 +475,7 @@ export const REQUEST_VERB_RE = /\b(?:needs?|wants?|would like|'d like|includes?|
 export const DEADLINE_CUE_RE = /\b(?:by|before|deadline|due|launch(?:ed|ing)?|live|go[- ]live|ready|deliver(?:ed|y)?|finish(?:ed)?|complete(?:d)?|need (?:it|this|the (?:site|website|app|store))|until|within|in \d+|no later than|turnaround|timeline|done|(?:no )?rush|(?:no )?hurry|not urgent|aim(?:ing)? (?:for|to)|target(?:ing)?|sometime|end of|flexible)\b/i;
 
 /** Non-request sentence cues (past/competitor sites, removals, revision markers). */
-export const PAST_OR_COMPETITOR_RE = /\b(?:(?:our|the|my) (?:old|previous|former|last|current|legacy) (?:[\w-]+\s+)?(?:site|website|microsite|app|store|system|portal|pages?)|(?:purani|purana|pichli|pichla)\s+(?:site|website|app|film|video|sheet|logo|design)|was\s+last\s+(?:re-?designed|built|created|made|updated)|used to have|competitor(?:s|'s)?|rival(?:s|'s)?|another agency|previously|formerly|in the past|last (?:year|month|season|time)|(?:we|i|they) (?:had|used|were using|was using)(?! to\b)|earlier,?\s+(?:we|i|they)\s+(?:had|ran|used|tried|did|made|built)|(?:just\s+)?like\s+(?:how\s+)?[A-Z][\w.&'’-]*(?:\s+[A-Z][\w.&'’-]*){0,3}\s+(?:has|have|had|does|did|uses|used|shows|showed|offers|offered|lets|gives)|[A-Z][\w.&'’-]*(?:\s+[A-Z][\w.&'’-]*){0,2}\s+jaise)\b/i;
+export const PAST_OR_COMPETITOR_RE = /\b(?:(?:(?:our|the|my|a)\s+)?(?:old|previous|former|last|current|legacy) (?:[\w-]+\s+)?(?:site|website|microsite|app|store|system|portal|pages?)|(?:purani|purana|pichli|pichla)\s+(?:site|website|app|film|video|sheet|logo|design)|was\s+last\s+(?:re-?designed|built|created|made|updated)|used to have|competitor(?:s|'s)?|rival(?:s|'s)?|another agency|previously|formerly|in the past|last (?:year|month|season|time)|(?:we|i|they) (?:had|used|were using|was using)(?! to\b)|earlier,?\s+(?:we|i|they)\s+(?:had|ran|used|tried|did|made|built)|(?:just\s+)?like\s+(?:how\s+)?[A-Z][\w.&'’-]*(?:\s+[A-Z][\w.&'’-]*){0,3}\s+(?:has|have|had|does|did|uses|used|shows|showed|offers|offered|lets|gives)|[A-Z][\w.&'’-]*(?:\s+[A-Z][\w.&'’-]*){0,2}\s+jaise)\b/i;
 export const REMOVAL_RE = /\b(?:remove|delete|drop|strip out|get rid of|take down|disable|turn off|scratch(?:\s+the)?|retir(?:e|ing)|moving\s+away\s+from)\b/i;
 export const ALREADY_OR_NO_HAVE_RE = /\b(?:(?:don'?t|do not|doesn'?t) have|already have)\s+(?:a |an |any |our |my )?$/i;
 export const POLITE_REQUEST_Q_RE = /^\s*(?:(?:can|could|would|will) (?:you|u|someone)\b(?!\s+(?:please\s+)?also\b)|(?:can|could) we\s+(?:please\s+)?(?:get|have|make|build|create|start)\s+(?:a|an|our|my|the)\s+(?:new\s+)?(?:website|site|web\s?app|app|online\s+(?:store|shop)|store|portal|landing\s+page)\b)/i;

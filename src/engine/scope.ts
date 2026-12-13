@@ -55,8 +55,8 @@ const LATER_CUES: { re: RegExp; conditional?: boolean; timing?: boolean }[] = [
   // put the item after launch (blind set L3).
   { re: g(String.raw`\b(?:only\s+)?(?:after|once|when)\s+we\s+(?:cross|reach|hit|touch|pass|get\s+to|grow\s+to|have|get|make|do)\s+(?:(?:about|around|over|more\s+than|at\s+least)\s+)?(?:\d[\d,.]*\s*(?:k|lakh|lakhs|crore|thousand|hundred)?|a\s+(?:few\s+)?(?:hundred|thousand|lakh))\s+(?:\w+\s+)?(?:orders|customers|clients|users|members|sales|subscribers|students|followers|visitors|bookings|downloads|patients|guests|sign-?ups)\b`) },
   { re: g(String.raw`\b(?:can|could|will|should|may|might)\s+(?:come|follow|be\s+(?:added|done|built))\s+(?:later|afterwards|after\s+(?!(?:that|this)\b)[\w']+)`) },
-  // "Once we get funding", "jab orders badhenge" (when orders grow): after launch (spent Gemini sets g1-L, g2-L).
-  { re: g(String.raw`\bonce\s+(?:we\s+)?(?:get|have|raise|secure|receive|close)\s+(?:the\s+|some\s+|more\s+|our\s+|enough\s+)?(?:funding|funds|investment|investors?|money|grant|capital|seed\s+round)\b|\bjab\s+(?:orders?|business|sales|customers?|members?|students?)\s+(?:badh\w*|zyada\s+ho\w*)`) },
+  // "Once we get funding", "Once we raise seed funding", "jab orders badhenge": after launch (spent Gemini sets g1-L, g2-L).
+  { re: g(String.raw`\bonce\s+(?:we\s+)?(?:get|have|raise|secure|receive|close)\s+(?:the\s+|some\s+|more\s+|our\s+|enough\s+|[\w-]+\s+)?(?:funding|funds|investment|investors?|money|grant|capital|seed\s+round)\b|\bjab\s+(?:orders?|business|sales|customers?|members?|students?)\s+(?:badh\w*|zyada\s+ho\w*)`) },
 ];
 
 const LATER_WORD_RE = g(String.raw`\blater\b`);
@@ -187,7 +187,9 @@ const LATER_HEADING_RE =
 const LAUNCH_HEADING_RE =
   /^(?:phase[\s-]*(?:1|one|i)|v1|version\s*1|mvp(?:\s+scope)?|must[\s-]*haves?|launch(?:\s+(?:scope|list|requirements|features|version))?|for\s+(?:the\s+)?launch|at\s+launch|on\s+launch|first\s+(?:version|release|phase)|to\s+(?:start|begin)\s+with|initially|initial\s+(?:scope|release|version)|day[\s-]*(?:one|1)|now|core\s+features|first\s+release)$/i;
 const TENTATIVE_HEADING_RE = /^(?:maybe|tbd|tbc|perhaps|undecided|unsure|not\s+sure|to\s+decide|open\s+(?:points|questions)|questions?)$/i;
-/** A heading that is none of the above ("Notes:", "Not needed:", "Pages:") ends the section above it. */
+const EXCLUDED_HEADING_RE =
+  /^(?:not\s+(?:needed|required|wanted|included)|out\s+of\s+scope|exclusions?|excluded|do\s+not\s+(?:build|include|want|need)|don['’]?t\s+(?:build|include|want|need)|no\s+need|skip|avoid|exclude)$/i;
+/** A heading that is none of the above ("Notes:", "Pages:") ends the section above it. */
 const OTHER_HEADING_RE = /^[*_#>\s-]*[A-Za-z][A-Za-z0-9 /&'.-]{0,30}[*_]*\s*:\s*$/;
 const BULLET_RE = /^\s*(?:[-*•–·]|\d{1,2}[.)]|[a-z][.)](?=\s))\s*/;
 
@@ -208,6 +210,7 @@ interface LineInfo {
   heading: boolean;
   label: SectionSide | null;
   carried: SectionSide | null;
+  excludedSection?: boolean;
 }
 
 export interface ScopeIndex {
@@ -260,24 +263,51 @@ export function buildScopeIndex(st: Structure): ScopeIndex {
   // Carry: a heading scopes the lines under it until the next heading or a blank line.
   let state: SectionSide | null = null;
   let bulletState: SectionSide | null = null;
+  let excludedState = false;
   for (const ln of lines) {
-    if (ln.blank) { state = null; bulletState = null; continue; }
+    if (ln.blank) { state = null; bulletState = null; excludedState = false; continue; }
     if (ln.heading) {
-      const m = HEAD_SPLIT_RE.exec(text.slice(ln.start, ln.end).replace(BULLET_RE, ''));
+      const cleanHeading = text.slice(ln.start, ln.end).replace(BULLET_RE, '');
+      const m = HEAD_SPLIT_RE.exec(cleanHeading);
+      const headingName = m ? m[2]!.trim().replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' ') : cleanHeading.replace(/[:*_\s]+$/, '').trim();
       const side = m ? classifyLabel(m[2]!) : null;
       state = side && side !== 'other' ? side : null;
+      excludedState = EXCLUDED_HEADING_RE.test(headingName);
       bulletState = null;
       continue;
     }
     const isBullet = BULLET_RE.test(text.slice(ln.start, ln.end));
     // "Phase 2: these\n- a\n- b" carries to the bullets under it; "- Phase 2: X" is one bullet and its
     // siblings stay launch ("- Like PhysicsWallah has quiz polls" is not phase 2; spent Gemini set g2-L).
-    if (ln.label) { bulletState = isBullet ? null : ln.label; continue; }
-    if (state) ln.carried = state;
+    if (ln.label) { bulletState = isBullet ? null : ln.label; excludedState = false; continue; }
+    if (excludedState) ln.excludedSection = true;
+    else if (state) ln.carried = state;
     else if (bulletState && isBullet) ln.carried = bulletState;
     else bulletState = null;
   }
   return { text, lines, bySentence: new Map() };
+}
+
+/** True when `pos` sits on a list line under an explicit exclusion heading ("Not needed:", "Out of scope:"). */
+export function isExcludedSection(idx: ScopeIndex, pos: number): boolean {
+  const ln = lineAt(idx, pos);
+  return Boolean(ln && !ln.heading && ln.excludedSection);
+}
+
+/** Non-heading lines inside explicit exclusion sections ("Not needed:\n- X"), with clean content ranges. */
+export function excludedSectionLines(idx: ScopeIndex): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  for (const ln of idx.lines) {
+    if (!ln.heading && !ln.blank && ln.excludedSection) {
+      const raw = idx.text.slice(ln.start, ln.end).replace(/\r$/, '');
+      const bullet = BULLET_RE.exec(raw);
+      const start = ln.start + (bullet ? bullet[0].length : 0);
+      const trimmed = raw.slice(bullet ? bullet[0].length : 0).trimEnd();
+      const end = start + trimmed.length;
+      if (end > start) out.push({ start, end });
+    }
+  }
+  return out;
 }
 
 function lineAt(idx: ScopeIndex, pos: number): LineInfo | undefined {
@@ -559,8 +589,14 @@ export function scopeFor(idx: ScopeIndex, st: Structure, start: number, end: num
       const hseg = info.segs.find((s) => h.start >= s.start && h.start < s.end);
       const cseg = info.segs.find((s) => start >= s.start && start < s.end);
       if (hseg === cseg) return true;
-      // A doubt right before the segment ("maybe, later we add X") or the cue's own segment still hedges it.
-      if (verdict!.cue && h.start >= verdict!.cue.start - 14 && h.end <= verdict!.cue.end + 14) return true;
+      // A doubt right before the segment ("maybe, later we add X") or bare hedge filler after it
+      // ("item later, maybe") hedges it; an optional variant after a comma (", maybe AI one") does not.
+      if (verdict!.cue && h.start >= verdict!.cue.start - 14 && h.end <= verdict!.cue.end + 14) {
+        if (h.start <= verdict!.cue.start) return true;
+        if (hseg && /^[\s,]*(?:maybe|perhaps|probably|not\s+sure|unsure|let['’]?s\s+see|we(?:'ll|\s+will)\s+see|if\s+possible|tbd|tbc|i\s+guess|i\s+think)[\s,.!?]*$/i.test(idx.text.slice(hseg.start, hseg.end))) {
+          return true;
+        }
+      }
       return false;
     });
     if (mine.length) verdict = { ...verdict, hedged: true };

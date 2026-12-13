@@ -24,6 +24,7 @@ const INTRO_RE = new RegExp(
     // "Abhi ke liye hume chahiye: a, b aur c" is the Hinglish "we need: a, b and c" (blind set L3).
     String.raw`\b(?:features?|pages?|requirements?|scope|must\s+include|should\s+include|it\s+should\s+have|it\s+needs|needs?|wants?|chahiye|chahie|chaiye)\s*:`,
     String.raw`\b(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+|only\s+|must\s+)?(?:need|want|require|include)\b(?:\s+the\s+following)?\s*:?`,
+    String.raw`\b(?:banana|banwana|banwani)\s+(?:hai|hain)\b\s*[:,]?`,
     String.raw`\b(?:hume|humein|hamein|humhe|humko|hamko|mujhe|muje)\s+(?:bas\s+|sirf\s+|abhi\s+)?(?:(?:ye|yeh)\s+(?:sab\s+)?)?(?:chahiye|chahie|chaiye)\b\s*:?`,
     String.raw`\b(?:for\s+now|to\s+start(?:\s+with)?|initially|abhi|at\s+launch|for\s+(?:v1|launch|the\s+launch))\s*,?\s*(?:(?:we|i)\s+)?(?:just|only|bas)?\s*(?:put|add|build|make|include|show|give|need|want|create)\b(?:\s+(?:us|me))?`,
     // "Version 1:", "Version 1 (launch):", "Phase-1 (MVP):" (blind set L3).
@@ -47,7 +48,7 @@ const NEGATED_INTRO_RE = /\b(?:no|not|never|without|don'?t|doesn'?t|won'?t|nahi|
 const LAUNCH_PHRASE_RE = /^(?:(?:and|or|also|plus|&)\s+)*(?:(?:go(?:es|ing)?|be|is|are|should\s+be|must\s+be|get(?:ting)?)\s+)?(?:live|launch(?:ed|es|ing)?|ready|delivered|up\s+and\s+running|completed?|finished|done)(?:\s+(?:by|before|on|in|until|till|within|from|after|around|latest|asap|soon|next|this|end)\b|\s*$)/i;
 const LEAD_DROP_RE = /^(?:(?:and|or|also|plus|&|then|after\s+that|followed\s+by)\s+)*(?:(?:a|an|the|some|our|my)\s+)?/i;
 /** "online report download (next year)", "measurement form later": the phase words are a cue for scope.ts, not part of the name. */
-const TRAIL_CUE_RE = /(?:\s*\([^()]*\b(?:later|next\s+(?:year|month|quarter|phase|version)|phase[\s-]*\w+|v[2-9]|version\s*[2-9]|after\s+launch|eventually|future|maybe|optional|if\s+(?:budget|time|possible)|nice[\s-]to[\s-]have|for\s+now|at\s+launch|first)\b[^()]*\)?|\s+(?:later(?:\s+on)?|eventually|afterwards|right\s+away|first|too|as\s+well))+$/i;
+const TRAIL_CUE_RE = /(?:\s*\([^()]*\b(?:later|next\s+(?:year|month|quarter|phase|version)|phase[\s-]*\w+|v[2-9]|version\s*[2-9]|after\s+launch|eventually|future|maybe|optional|if\s+(?:budget|time|possible)|nice[\s-]to[\s-]have|for\s+now|at\s+launch|first)\b[^()]*\)?|\s+(?:later(?:\s+on)?|eventually|afterwards|right\s+away|first|too|as\s+well|dikhana\s+hai|dikhane\s+hain|rakhna\s+hai))+$/i;
 const PP_RE = /\s+(?:with|via|through|using|for|from|on|in|of|by|to|showing|that|which)\s+/i;
 const ADJ_ONLY_RE = /^(?:fast|quick|cheap|good|simple|clean|modern|nice|beautiful|responsive|easy|minimal|professional|elegant|colou?rful|attractive|premium|affordable|secure|safe|mobile[- ]friendly|seo[- ]friendly|bright|dark|light|big|small|basic|proper|neat|fresh|cool|classy)$/i;
 /** One-word elements are kept only when they name a buildable thing. */
@@ -120,9 +121,9 @@ function splitList(text: string, body: Piece, colon: boolean): Piece[] | null {
   return elements.length ? elements : null;
 }
 
-/** A lexicon item inside the element that is already a candidate elsewhere ("donate button" when "donation" was read). */
-function knownInside(s: string, taken: Candidate[]): boolean {
-  return KNOWN.some((k) => k.re.test(s) && taken.some((c) => c.value === k.value));
+/** A lexicon item inside the element that is already matched within this sentence ("search bar" beside "search"). */
+function knownInside(s: string, taken: Candidate[], sent: Range): boolean {
+  return KNOWN.some((k) => k.re.test(s) && taken.some((c) => c.value === k.value && c.start >= sent.start && c.end <= sent.end));
 }
 
 function decisionFor(head: string): DecisionKey {
@@ -130,7 +131,7 @@ function decisionFor(head: string): DecisionKey {
 }
 
 /** Validates one element (or its core before a trailing phrase); null when it is not a buildable thing. */
-function acceptElement(text: string, el: Piece, taken: Candidate[], speakers: Range[]): Piece | null {
+function acceptElement(text: string, el: Piece, taken: Candidate[], speakers: Range[], sent: Range): Piece | null {
   const s = text.slice(el.start, el.end);
   const words = s.split(/\s+/).filter(Boolean);
   if (!words.length) return null;
@@ -147,15 +148,19 @@ function acceptElement(text: string, el: Piece, taken: Candidate[], speakers: Ra
   if (/^\d+(?:[.,]\d+)?$/.test(s) || /^(?:₹|rs\.?|inr|\$)/i.test(s)) return null;
   if (overlapsAny(speakers, el.start, el.end)) return null;
   const overlaps = taken.some((c) => c.start < el.end && c.end > el.start);
-  if (!overlaps && !knownInside(s, taken)) return el;
+  if (!overlaps && !knownInside(s, taken, sent)) return el;
   // "donate button with Razorpay": the thing before a trailing phrase can stand alone when only the phrase was known.
   const pp = PP_RE.exec(s);
-  if (!pp || pp.index === 0) return null;
-  const core = { start: el.start, end: el.start + pp.index };
-  const coreText = text.slice(core.start, core.end);
-  if (taken.some((c) => c.start < core.end && c.end > core.start) || knownInside(coreText, taken)) return null;
-  if (coreText.split(/\s+/).length === 1 && !HEAD_NOUN_RE.test(coreText)) return null;
-  return core;
+  if (pp && pp.index > 0) {
+    const core = trimPiece(text, { start: el.start, end: el.start + pp.index });
+    if (core) {
+      const coreText = text.slice(core.start, core.end);
+      if (!taken.some((c) => c.start < core.end && c.end > core.start) && !knownInside(coreText, taken, sent)) {
+        if (coreText.split(/\s+/).length > 1 || HEAD_NOUN_RE.test(coreText)) return core;
+      }
+    }
+  }
+  return null;
 }
 
 /** Item candidates for listed requirements that no other candidate covers. */
@@ -174,7 +179,7 @@ export function listItemCandidates(text: string, st: Structure, taken: Candidate
     // A pasted table or data dump is not a requirement list.
     if (!elements || elements.length > MAX_ELEMENTS) continue;
     for (const el of elements) {
-      const piece = acceptElement(text, el, [...taken, ...out], st.speakers);
+      const piece = acceptElement(text, el, [...taken, ...out], st.speakers, s);
       if (!piece) {
         // A clause inside the list ("…, and we will send photos") ends it.
         if (FINITE_VERB_RE.test(text.slice(el.start, el.end))) break;

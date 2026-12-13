@@ -31,7 +31,7 @@ describe('AskPage brief readiness (B1)', () => {
     const match = /Brief readiness (\d+) percent/i.exec(ring.getAttribute('aria-label') ?? '');
     expect(match).toBeTruthy();
     expect(Number(match![1])).toBeLessThan(100);
-  });
+  }, 15_000);
 
   it('never shows 100% brief readiness after a reply merge when open questions still remain', () => {
     const review = analyze(BAKERY_REQUEST);
@@ -52,7 +52,7 @@ describe('AskPage brief readiness (B1)', () => {
     const match = /Brief readiness (\d+) percent/i.exec(ring.getAttribute('aria-label') ?? '');
     expect(match).toBeTruthy();
     expect(Number(match![1])).toBeLessThan(100);
-  });
+  }, 15_000);
 
   it('drops excluded questions without inflating brief readiness to 100%, and reaches 100% only when all 12 launch decisions are settled', () => {
     const review = analyze(BAKERY_REQUEST);

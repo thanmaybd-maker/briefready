@@ -443,7 +443,7 @@ export interface MoneyHit extends Range {
 }
 
 const MULT: Record<string, number> = { k: 1e3, thousand: 1e3, l: 1e5, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, cr: 1e7, crore: 1e7, crores: 1e7, m: 1e6, mn: 1e6, million: 1e6 };
-const MONEY_ITEM_RE = /(?:(₹|\brs\.?|\binr\b|\$|\b(?:usd|eur|gbp)\b|€|£)\s?)?(\d(?:[\d,]*\d)?(?:\.\d+)?)(?:\s?(crores?|cr|lakhs?|lacs?|lac|thousand|million|mn|k|l|m)(?![\p{L}\p{N}]))?(?:\s?(?:rupees?|rs\.?|inr|bucks|usd|eur|gbp|dollars?|euros?|pounds?)(?![\p{L}]))?/giu;
+const MONEY_ITEM_RE = /(?:(₹|\brs\.?|\binr|\$|\b(?:usd|eur|gbp)|€|£)\s?)?(\d(?:[\d,]*\d)?(?:\.\d+)?)(?:\s?(crores?|cr|lakhs?|lacs?|lac|thousand|million|mn|k|l|m)(?![\p{L}\p{N}]))?(?:\s?(?:rupees?|rs\.?|inr|bucks|usd|eur|gbp|dollars?|euros?|pounds?)(?![\p{L}]))?/giu;
 const NOT_MONEY_AFTER_RE = /^\s*(?:visitors?|users?|customers?|orders?|products?|photos?|pictures?|people|members?|views?|items?|skus?|followers?|subscribers?|downloads?|requests?|sessions?|pages?|rows?|students?|riders?|employees?|staff|days?|weeks?|months?|years?|hours?|minutes?|mins?|secs?|seconds?|px|kb|mb|gb|km|kg|%|sq|x\b)/i;
 
 /** Amounts in a clause: "40k", "1.5L", "2.5 lakh", "₹60,000", "Rs. 50,000", "60000 rupees". */

@@ -1,15 +1,33 @@
-/** A rejected amount/date is evidence of what the client ruled out, never a proposed value. */
+const DIRECT_REJECTION = /\b(?:not|neither|nor|never|isn['’]?t|wasn['’]?t|won['’]?t|can['’]?t|cannot|don['’]?t|cancel(?:led|ed)?|drop(?:ped)?|skip(?:ped)?|avoid(?:ed)?|instead of|rather than)(?:\s+(?:be|set|spend|pay|launch|deliver|go live|budget|the|it|for|on|by|at|to|around|about|exactly|a)){0,4}[\s,:-]*$/i;
+const LIST_JOIN = /(?:,\s*|\b(?:or|nor|and)\s+)(?:(?:on|by|at|for)\s+)?$/i;
+const PRICE = /^(?:(?:rs\.?|inr|usd|eur|gbp|[₹$€£])\s*)?\d[\d,]*(?:\.\d+)?(?:\s*(?:k|l|lakhs?|lacs?|crores?|thousand|million|rupees?|dollars?))?$/i;
+const DATE = /^(?:on\s+|by\s+)?(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+\d{1,2}(?:st|nd|rd|th)?)?(?:,?\s+\d{4})?$/i;
+
+/** A rejection can span coordinated scalar values but cannot cross a new subject or a correction. */
 export function isRejectedScalar(text: string, start: number): boolean {
-  const lead = text.slice(Math.max(0, start - 90), start);
-  return /\b(?:not|never|isn['’]?t|wasn['’]?t|won['’]?t|can['’]?t|cannot|don['’]?t|cancel(?:led|ed)?|drop(?:ped)?|skip(?:ped)?|avoid(?:ed)?|instead of|rather than)(?:\s+(?:be|set|spend|pay|launch|deliver|go live|budget|the|it|for|on|by|at|to|around|about|exactly|a)){0,4}[\s,:-]*$/i.test(lead);
+  const lead = text.slice(Math.max(0, start - 160), start);
+  if (DIRECT_REJECTION.test(lead)) return true;
+  if (!LIST_JOIN.test(lead)) return false;
+  // Only carry the negative cue over a list of prices or dates. Do not treat thousands separators as list commas.
+  const parts = lead.split(/\s*(?:,\s+(?:(?:or|and|nor)\s+)?|\s+(?:or|and|nor)\s+)\s*/i);
+  parts.pop();
+  while (parts.length) {
+    const prior = parts.pop()!.trim();
+    for (const token of prior.matchAll(/\S+/g)) {
+      const value = prior.slice(token.index);
+      if ((PRICE.test(value) || DATE.test(value)) && DIRECT_REJECTION.test(prior.slice(0, token.index))) return true;
+    }
+    if (!PRICE.test(prior) && !DATE.test(prior)) return false;
+  }
+  return false;
 }
 
 /** Normalize currency aliases without converting between currencies or assuming a currency for bare figures. */
 export function currencyOf(text: string): string {
-  if (/₹|\b(?:rs|inr|rupees?)\b/i.test(text)) return 'INR';
-  if (/\$|\b(?:usd|dollars?)\b/i.test(text)) return 'USD';
-  if (/£|\b(?:gbp|pounds?)\b/i.test(text)) return 'GBP';
-  if (/€|\b(?:eur|euros?)\b/i.test(text)) return 'EUR';
+  if (/₹|\b(?:rs|inr|rupees?)(?=\b|\d)/i.test(text)) return 'INR';
+  if (/\$|\b(?:usd|dollars?)(?=\b|\d)/i.test(text)) return 'USD';
+  if (/£|\b(?:gbp|pounds?)(?=\b|\d)/i.test(text)) return 'GBP';
+  if (/€|\b(?:eur|euros?)(?=\b|\d)/i.test(text)) return 'EUR';
   return '';
 }
 

@@ -13,7 +13,7 @@ import {
   PAGE_COUNT_RE, PAGE_NAMES, PAGE_RANGE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
   REVISION_CUE_RE, SPEED_CONTEXT_RE, STATEMENT_PATTERNS, VAGUE_TERMS, toNumber,
 } from './lexicon';
-import { buildScopeIndex, hasRealHedge, isLaterTrap, scopedPieces, scopeFor, type ScopeIndex } from './scope';
+import { buildScopeIndex, excludedSectionLines, hasRealHedge, isExcludedSection, isLaterTrap, scopedPieces, scopeFor, type ScopeIndex } from './scope';
 import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, type Structure } from './segment';
 import { buildClauseContexts, finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
 import { dependencyTensions } from './dependencies';
@@ -95,6 +95,10 @@ function thirdPartyLead(st: Structure, clause: Range, c: Candidate): Range | nul
 const QUARTER_DEADLINE_RE = /\b(?:(?:end of |early |mid[- ]?|late )?Q[1-4](?:\s+\d{4})?)\b/gi;
 /** The verb of another event right before its date: "school reopens", "the board meets on". */
 const EVENT_DATE_LEAD_RE = /\b(?:we|i|they)\s+(?:have|'ve\s+got|have\s+got|got)\s+(?:a|an|the|our|my|one)\s+(?:[\w-]+\s+){0,3}?(?:(?:on|at)\s+)?$|\b(?:tender|submission|audit|inspection|exams?|interviews?|visit|demo\s+day|pitch|presentation|meeting|hearing|camp|drive|auction|admissions?|intake|trial|competition|contest|match|tournament|seminar|webinar|workshop|expo|exhibition|fair|ceremony|reception|inauguration)\s+(?:(?:on|at)\s+)?$|\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?|runs?|falls|go(?:es)?\s+on\s+sale|hits?\s+(?:the\s+)?shelves)\s+(?:on\s+)?$|\b(?:wedding|conference|festival|event|retreat|ceremony|party|concert|exhibition|expo|fair|show|summit|workshop|seminar|webinar|tournament|marathon|celebration|function|reception|anniversary|birthday|inauguration|convocation|graduation|induction|orientation|rathotsava|puja|pooja|mela|utsav)\s+(?:itself\s+)?(?:is|will be|falls|happens|takes place|is held|runs|starts|begins)\s+(?:on\s+)?$/i;
+const EVENT_LAUNCH_AMBIGUOUS_RE =
+  /\b(?:public\s+(?:showcase|opening|unveiling)|showcase\s+(?:opening|night|event|date)|opening\s+(?:night|day|evening|date|ceremony|reception)|grand\s+opening|exhibition\s+opens?|gallery\s+opens?)\b/i;
+const INDIRECT_CEILING_CUE_RE =
+  /\b(?:pocket\s+(?:ceiling|cap|limit)|spending\s+(?:cap|ceiling|limit)|ceiling\s+for\s+(?:this|the)\s+(?:build|site|project)|can\s+stretch\s+to)\b/i;
 /** Direct deliverable-subject launch date ("Our website opens on 15 May") is NOT an external event. */
 const DELIVERABLE_OPEN_LEAD_RE =
   /\b(?:our|my|the|new)\s+(?:[\w-]+\s+){0,2}?(?:web ?site|site|web ?app|mobile\s+app|app|storefront|online\s+(?:store|shop)|e-?commerce\s+(?:store|site)|portal|platform)\s+(?:opens?|goes?\s+live|starts?)\s+(?:on\s+)?$/i;
@@ -266,7 +270,8 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     // A clause right after it in the same sentence that only doubts it ("..., I am not sure about it") hedges it too.
     const hedge = hedgeFor(st, clause, phrase, c, hedges, c.kind === 'statement') ?? trailingDoubt(st, clause) ?? (c.decision !== 'exclusions' ? thirdPartyLead(st, clause, c) : null)
       ?? trailingHedge(request, clause, c, hedges, cands) ?? lineHedge(request, sentence) ?? conditionDoubt(st, clause, sentence);
-    const negated = EXCLUDABLE.has(c.decision) && isNegated(request, clause, phrase, c, negPre, negPost, negColonPost);
+    const negated = (c.kind === 'date' && isRejectedScalar(request, c.start)) ||
+      (EXCLUDABLE.has(c.decision) && (isExcludedSection(scopeIdx, c.start) || isNegated(request, clause, phrase, c, negPre, negPost, negColonPost)));
 
     if (negated) {
       // "not building a WordPress site" / "no Wix site": excluding a platform-qualified site excludes the platform, not having a website at all.
@@ -495,6 +500,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   out = resolveConflicts(request, st, out);
   out = addTensions(request, st, out, cands);
   out = [...out, ...dependencyTensions(request, st, pre, clauseContexts, out)];
+  out = [...out, ...synthesizeExcluded(request, scopeIdx, out)];
   out = [...out, ...synthesizeScoped(request, st, scopeIdx, out)];
   out = dedupe(out);
   return { findings: out, speakers, clauses: finalRoles(pre, cands), clauseContexts };
@@ -796,6 +802,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     // unless the same comma segment ties it to the launch ("Launch: before the admissions open on 1 Oct")
     // or the subject itself is the deliverable ("Our website opens on 15 May").
     let isDeliverableOpen = false;
+    const isOpeningEvent = EVENT_LAUNCH_AMBIGUOUS_RE.test(clauseText);
     {
       const beforeSeg = text.slice(clause.start, r.index);
       const segment = beforeSeg.slice(Math.max(beforeSeg.lastIndexOf(','), beforeSeg.lastIndexOf(';')) + 1);
@@ -803,11 +810,11 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       // "The launch party is on 9 April" names an event called a launch party, not the launch itself.
       const milestoneText = segment.replace(/\blaunch\s+(?:party|event|celebration|function|dinner|night|show)\b/gi, '');
       if ((EVENT_DATE_LEAD_RE.test(segment) || FESTIVAL_DATE_LEAD_RE.test(segment)) && !LAUNCH_MILESTONE_RE.test(milestoneText) && !isDeliverableOpen
-        && !isDoubtedDateChoice(st, r.index)) continue;
+        && !isOpeningEvent && !isDoubtedDateChoice(st, r.index)) continue;
     }
     const nearby = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 20));
     const isDuration = isRelativeOffset || /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate) || /^within\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:days?|weeks?|months?)\b/i.test(rawDate);
-    if (!isDuration && !isDeliverableOpen && !DEADLINE_CUE_RE.test(clauseText) && !DEADLINE_CUE_RE.test(nearby)) continue;
+    if (!isDuration && !isDeliverableOpen && !isOpeningEvent && !DEADLINE_CUE_RE.test(clauseText) && !DEADLINE_CUE_RE.test(nearby)) continue;
     if (isDuration && !LAUNCH_MILESTONE_RE.test(clauseText) && !/\b(?:deliver(?:ed|y)?|launch|live|ready|finish(?:ed)?|complete(?:d)?|turnaround|timeline|done)\b/i.test(clauseText)) {
       continue;
     }
@@ -927,9 +934,15 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       });
       continue;
     }
-    const milestoneRole: MilestoneRole = pronounUnknownMilestone
+    // A rejected launch date followed immediately by "but on …" or "Make it …" carries its role
+    // into the replacement. A handoff or a new subject must not supply that role.
+    const prior = out.at(-1);
+    const correctsLaunchDate = prior?.kind === 'date' && prior.relation?.milestoneRole === 'launch'
+      && isRejectedScalar(text, prior.start)
+      && /^[., \t]*(?:but|make it|instead|use|let['’]s do)\s+(?:on\s+|by\s+)?$/i.test(text.slice(prior.end, start));
+    const milestoneRole: MilestoneRole = pronounUnknownMilestone || isOpeningEvent
       ? 'unknown'
-      : (subject?.group === 'launch' || launchTiedToEvent || Boolean(pronounLaunchSubject) || LAUNCH_MILESTONE_RE.test(clauseText))
+      : (subject?.group === 'launch' || correctsLaunchDate || launchTiedToEvent || Boolean(pronounLaunchSubject) || LAUNCH_MILESTONE_RE.test(clauseText))
         ? 'launch'
         : 'unknown';
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -941,6 +954,8 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       label: unclearDate ? 'unclear' : 'confirmed',
       reason: isPastDate
         ? 'This date is in the past; confirm the intended launch year.'
+        : isOpeningEvent
+          ? 'An opening or showcase event date is stated; confirm whether the site must go live by then.'
         : milestoneRole !== 'launch'
           ? 'A date is stated, but it is unclear which deliverable or milestone it applies to.'
           : certainDay
@@ -1131,6 +1146,8 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       role = classifyMonetaryRole(text.slice(sentence.start, sentence.end), raw, after, clauseCtx?.fieldLabel);
     }
     if (role !== 'project_price') continue;
+    const colloquialGrand = /\bgrand\b/i.test(raw);
+    if (colloquialGrand && !INDIRECT_CEILING_CUE_RE.test(text.slice(clause.start, clause.end))) continue;
     moneyRanges.push({ start, end });
     out.push({
       decision: 'budget',
@@ -1139,7 +1156,15 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       end,
       kind: 'money',
       key: raw.toLowerCase().replace(/\s+/g, ' '),
-      relation: { polarity: 'include', phase: clauseCtx?.phaseCue && clauseCtx.phaseCue !== 'unknown' ? clauseCtx.phaseCue : 'current', monetaryRole: 'project_price' },
+      ...(colloquialGrand
+        ? { label: 'unclear' as Label, reason: 'Colloquial budget amount without an explicit currency; confirm the exact budget.' }
+        : {}),
+      relation: {
+        polarity: 'include',
+        phase: clauseCtx?.phaseCue && clauseCtx.phaseCue !== 'unknown' ? clauseCtx.phaseCue : 'current',
+        monetaryRole: 'project_price',
+        ...(colloquialGrand ? { ambiguous: true } : {}),
+      },
     });
   }
 
@@ -2205,7 +2230,7 @@ function make(request: string, decision: DecisionKey, kind: FindingKind, label: 
 
 /** Keeps the first finding for each decision, kind, label and value; drops "Website" when a redesign is named. */
 function dedupe(findings: Finding[]): Finding[] {
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   const hasRedesign = findings.some((f) => f.decision === 'deliverable' && f.value === 'Website redesign' && f.label === 'confirmed');
   const loginExclusions = new Set(
     findings
@@ -2223,9 +2248,28 @@ function dedupe(findings: Finding[]): Finding[] {
     const phaseKey = `${f.label}|${f.relation?.phase === 'later' ? 'later' : 'now'}`;
     if (f.kind === 'exclusion' && /^accounts?$/i.test(f.value) && loginExclusions.has(phaseKey)) continue;
     const k = `${f.decision}|${f.kind}|${f.label}|${f.relation?.phase === 'later' ? 'later' : 'now'}|${f.value.toLowerCase()}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
+    const existingIdx = seen.get(k);
+    if (existingIdx !== undefined) continue;
+    seen.set(k, out.length);
     out.push(f);
+  }
+  return out;
+}
+
+/** Synthesizes confirmed exclusions for unparsed bullet lines under "Not needed:" / "Out of scope:" headings. */
+function synthesizeExcluded(request: string, idx: ScopeIndex, findings: Finding[]): Finding[] {
+  const taken = findings.filter((f) => f.kind !== 'missing').flatMap((f) => f.spans);
+  const out: Finding[] = [];
+  for (const r of excludedSectionLines(idx)) {
+    if (taken.some((t) => t.start < r.end && t.end > r.start)) continue;
+    const raw = request.slice(r.start, r.end).trim();
+    if (!raw || raw.length > 80) continue;
+    const value = raw.charAt(0).toUpperCase() + raw.slice(1);
+    const f = make(request, 'exclusions', 'exclusion', 'confirmed', value, [r], 'Listed under an exclusion heading.');
+    f.isExclusion = true;
+    f.relation = { subject: value, polarity: 'exclude', phase: 'current' };
+    out.push(f);
+    taken.push(...f.spans);
   }
   return out;
 }

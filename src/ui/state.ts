@@ -64,6 +64,7 @@ export interface ReplyUndoSnapshot {
 }
 
 export interface AiEnhancedRecord {
+  projectId?: string;
   text: string;
   review: Review;
   totalMs: number;
@@ -1122,6 +1123,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'APPLY_AI_REVIEW': {
       if (!state.reviewed || !state.draft || state.reviewed.text !== action.record.text) {
+        return state;
+      }
+      if (action.record.projectId && action.record.projectId !== state.projectId) {
         return state;
       }
       // A client reply has already advanced the draft and review beyond the pre-reply text: keep AI metadata

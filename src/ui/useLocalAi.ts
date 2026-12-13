@@ -41,13 +41,14 @@ function localAiAllowed(): boolean {
 }
 
 interface Inputs {
+  projectId?: string;
   composerText: string;
   reviewed: ReviewedRecord | null;
   aiEnhanced: AiEnhancedRecord | null;
   dispatch: Dispatch<AppAction>;
 }
 
-export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inputs): LocalAiState {
+export function useLocalAi({ projectId, composerText, reviewed, aiEnhanced, dispatch }: Inputs): LocalAiState {
   const [phase, setPhase] = useState<LocalAiPhase>('idle');
   const [progress, setProgress] = useState<number | null>(null);
   const [settledFor, setSettledFor] = useState<string | null>(null);
@@ -108,7 +109,10 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
 
   // Run on every new review. Always feed a fresh rules review (the worker's safety invariant).
   const text = reviewed?.text ?? null;
-  const alreadyFor = aiEnhanced && aiEnhanced.text === text ? text : null;
+  const alreadyFor =
+    aiEnhanced && aiEnhanced.text === text && (!aiEnhanced.projectId || !projectId || aiEnhanced.projectId === projectId)
+      ? text
+      : null;
   useEffect(() => {
     if (check.running) return;
     if (text === null) {
@@ -136,6 +140,7 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
         dispatch({
           type: 'APPLY_AI_REVIEW',
           record: {
+            ...(projectId ? { projectId } : {}),
             text,
             review: res.review,
             totalMs: res.bundle.timingsMs.total,
@@ -155,7 +160,7 @@ export function useLocalAi({ composerText, reviewed, aiEnhanced, dispatch }: Inp
         setSettledFor(text);
       });
     return () => { current = false; };
-  }, [allowed, text, alreadyFor, check]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [allowed, text, projectId, alreadyFor, check]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { phase, progress, settledFor };
 }
