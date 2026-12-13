@@ -188,7 +188,7 @@ it('leaves a question about an exclusion open and quotes the question mark', () 
     const answers = live(text).filter(f => /blog|login/i.test(f.value));
     expect(answers.map(f => f.label), text).toEqual(['unclear']);
     expect(answers[0]?.spans[0]?.text, text).toContain('?');
-    expect(analyze(text, { now: NOW }).brief.some(f => /blog|login/i.test(f.value)), text).toBe(false);
+    expect(analyze(text, { now: NOW }).brief.some(f => /blog|login/i.test(f.value ?? '')), text).toBe(false);
     expect(verbatim(text)).toBe(true);
   }
 });
