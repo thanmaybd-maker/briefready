@@ -204,7 +204,9 @@ describe('App integration', () => {
   it('guided review: feature examples fit the question asked, not other parts of the request', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.type(screen.getByLabelText('Client request'), 'Build a website. Make the hero vase rotate as I scroll. Loyalty stamps for regulars please.');
+    // Paste the customer's message as a unit. This test checks the guide's choices.
+    await user.click(screen.getByLabelText('Client request'));
+    await user.paste('Build a website. Make the hero vase rotate as I scroll. Loyalty stamps for regulars please.');
     await user.click(screen.getByRole('button', { name: 'Review request' }));
     await user.click(screen.getByRole('button', { name: 'Answer one by one' }));
     let seen = false;
