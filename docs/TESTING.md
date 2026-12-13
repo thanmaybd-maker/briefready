@@ -36,7 +36,7 @@ The review limit is 50,000 characters. A longer request can still be recovered i
 | Type check (app and build config) | `npm run typecheck` | 0 errors |
 | Static safety check (CSP, no network calls from the engine, no stateful `/g` regex `.test()`, and more) | `npm run check:static` | 104 source files, 0 violations |
 | Release bundle & Worker check | `npm run verify` | 4/4 `scripts/preview-build.test.mjs` passed |
-| Unit, engine, AI and UI tests (Vitest) | `npm test` | 137 files, 2,131 tests passed (including `phase11-closure.test.ts`, `phase11-closure.test.tsx`, `phase10a-engine-integrity.test.ts`, `phase10b-ui-integrity.test.tsx`, `mutation-propagation.test.tsx`, `hostile-r3-engine.test.ts`, `hostile-r3-ai.test.ts`, `hostile-r3-ui.test.tsx`; with `BRIEFREADY_SKIP_REAL_MODELS=1` or no network, real-model tests skip) |
+| Unit, engine, AI and UI tests (Vitest) | `npm test` | 137 files, 2,134 tests passed (including `phase11-closure.test.ts`, `phase11-closure.test.tsx`, `phase10a-engine-integrity.test.ts`, `phase10b-ui-integrity.test.tsx`, `mutation-propagation.test.tsx`, `hostile-r3-engine.test.ts`, `hostile-r3-ai.test.ts`, `hostile-r3-ui.test.tsx`; with `BRIEFREADY_SKIP_REAL_MODELS=1` or no network, real-model tests skip) |
 | Browser tests (Playwright, desktop and mobile, served cross-origin isolated) | `npm run test:e2e` | 225 passed, 31 skipped, 0 failed (including `e2e/phase10-integrity.spec.ts` `page.pdf()` & `webglcontextlost`, plus `Esc skips` x25: 50 passed) |
 | Production build | `npm run build` | builds; CSP written into the page |
 | Docs check (every path, test and script the docs name exists) | `npm run check:docs` | `docs/REQUIREMENT_MATRIX.md` + 13 docs, 0 missing references |

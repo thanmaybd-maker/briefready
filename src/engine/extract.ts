@@ -296,11 +296,14 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
         && /\b(?:word ?press|wix|webflow|squarespace|shopify|framer|ghost|joomla|drupal)\s+$/i.test(request.slice(clause.start, c.start))) {
         continue;
       }
-      const evidence = labelDenial ? union(c, labelDenial) : { start: c.start, end: c.end };
+      // "Login: No?" asks for a decision. Keep the punctuation in the quoted evidence.
+      const question = labelDenial && /^[ \t*_]*[?？]/.exec(request.slice(labelDenial.end));
+      const uncertain = hedge || question;
+      const evidence = { start: c.start, end: labelDenial ? labelDenial.end + (question ? question[0].length : 0) : c.end };
       const sp = [hedge ? union(hedge, evidence) : evidence];
       findings.push({
-        ...make(request, 'exclusions', 'exclusion', hedge ? 'unclear' : 'confirmed', c.value, sp,
-          hedge ? 'An exclusion stated tentatively.' : 'The client explicitly does not want this.'),
+        ...make(request, 'exclusions', 'exclusion', uncertain ? 'unclear' : 'confirmed', c.value, sp,
+          uncertain ? 'An exclusion stated tentatively.' : 'The client explicitly does not want this.'),
         isExclusion: true,
         relation: {
           ...(clauseCtx?.speakerName ? { actor: clauseCtx.speakerName } : {}),
@@ -308,7 +311,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
           polarity: 'exclude',
           phase: candPhase,
           ...(c.relation?.milestoneRole ? { milestoneRole: c.relation.milestoneRole } : {}),
-          ...(hedge ? { ambiguous: true } : {}),
+          ...(uncertain ? { ambiguous: true } : {}),
         },
       });
       continue;
@@ -357,6 +360,18 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
       };
     }
 
+    // "Shop: later", "Blog: maybe" — an answer after a label colon qualifies the item before it.
+    const namedPart = c.kind === 'item' || (c.kind === 'statement' && c.facet === 'requirement' && c.decision === 'features');
+    const colonHedge = namedPart && colonAnswerAfter(request, c, clause, COLON_HEDGE_RE);
+    if (colonHedge) {
+      const deferred = DEFER_RE.test(request.slice(colonHedge.start, colonHedge.end));
+      const f = make(request, c.decision, 'hedge', 'unclear', c.value, [union(colonHedge, c)],
+        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.');
+      f.relation = { polarity: 'unclear', phase: deferred ? 'later' : 'unknown', ambiguous: true };
+      findings.push(f);
+      continue;
+    }
+
     if (c.kind === 'statement') {
       if (c.label !== 'unclear' && hedge) {
         const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
@@ -394,18 +409,6 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     if (c.kind === 'item' && (c.decision === 'deliverable' || c.decision === 'features')
       && INTEGRATE_VERB_RE.test(clauseText)
       && /\b(?:our|my|existing|current)\s+(?:\w+\s+)?$/i.test(request.slice(clause.start, c.start))) continue;
-
-    // "Shop: later", "Blog: maybe" — an answer after a label colon qualifies the item before it.
-    const colonHedge = colonAnswerAfter(request, c, clause, COLON_HEDGE_RE);
-    const colonDeferOnly = false;
-    if (c.kind === 'item' && colonHedge && !colonDeferOnly) {
-      const deferred = DEFER_RE.test(request.slice(colonHedge.start, colonHedge.end));
-      const f = make(request, c.decision, 'hedge', 'unclear', c.value, [union(colonHedge, c)],
-        deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : 'Stated tentatively, so it may not be needed at launch.');
-      f.relation = { polarity: 'unclear', phase: deferred ? 'later' : 'unknown', ambiguous: true };
-      findings.push(f);
-      continue;
-    }
 
     if (c.kind === 'pagerange') {
       findings.push(make(request, 'pages', 'alternative', 'unclear', c.value, [hedge ? union(hedge, c) : { start: c.start, end: c.end }],

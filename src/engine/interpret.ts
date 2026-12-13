@@ -30,7 +30,7 @@ import {
   ATTRIBUTED_RE, TRAILING_DOUBT_RE, CURRENT_STATE_RE, HEDGE_RE, NEGATION_POST_RE, NEGATION_PRE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
   REQUEST_VERB_RE,
 } from './lexicon';
-import { detectFieldLabel, trimRange, type Range, type Structure } from './segment';
+import { detectFieldLabel, formLabelRange, trimRange, type Range, type Structure } from './segment';
 import { buildScopeIndex, hasLaterCue, hasRealHedge, scopeFor } from './scope';
 
 export type CandKind = 'item' | 'pagecount' | 'pagerange' | 'pagename' | 'date' | 'money' | 'statement' | 'vague' | 'review';
@@ -1393,7 +1393,7 @@ function readParts(text: string, fullRange: Range, lex: Candidate[]): { add: Can
   }
   parts.push({ start: range.start + cursor, end: range.start + obj.length });
   for (const raw of parts) {
-    const r = trimRange(text, raw);
+    const r = trimRange(text, formLabelRange(text, raw));
     if (r.end <= r.start) continue;
     const art = /^(?:a|an|the|some)\s+/i.exec(text.slice(r.start, r.end));
     const start = r.start + (art?.[0].length ?? 0);

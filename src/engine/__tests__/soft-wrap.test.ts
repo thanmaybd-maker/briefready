@@ -182,3 +182,32 @@ it('keeps short form answers with the right row, while ordinary dash clauses sta
   expect(separate.some(f => f.kind === 'item' && /blog/i.test(f.value))).toBe(true);
   expect(separate.some(f => f.kind === 'exclusion' && /login/i.test(f.value))).toBe(true);
 });
+
+it('leaves a question about an exclusion open and quotes the question mark', () => {
+  for (const text of ['Blog — no?', 'We need a blog — no?', 'Blog: No?', 'Add login — No?']) {
+    const answers = live(text).filter(f => /blog|login/i.test(f.value));
+    expect(answers.map(f => f.label), text).toEqual(['unclear']);
+    expect(answers[0]?.spans[0]?.text, text).toContain('?');
+    expect(analyze(text, { now: NOW }).brief.some(f => /blog|login/i.test(f.value)), text).toBe(false);
+    expect(verbatim(text)).toBe(true);
+  }
+});
+
+it('keeps short answers out of named and custom feature names', () => {
+  for (const text of ['Add login — No', 'Include a blog: No', 'Add login — Maybe', 'Add a carousel — Maybe', 'Add login — NA']) {
+    const answers = live(text).filter(f => /blog|login|carousel/i.test(f.value));
+    expect(answers.map(f => f.kind), text).toEqual([text.endsWith('Maybe') ? 'hedge' : 'exclusion']);
+    expect(answers[0]?.spans[0]?.text, text).toContain(text.split(/[:—]/).at(-1)!.trim());
+    expect(answers[0]?.value, text).not.toMatch(/:|maybe|\bno\b/i);
+    expect(verbatim(text)).toBe(true);
+  }
+});
+
+it('keeps a wrapped negation with the feature but leaves a complete form row alone', () => {
+  for (const text of ['Please do not include\nGallery', 'No\r\nGallery', 'Without\nGallery', 'No\nlogin']) {
+    expect(live(text).map(f => f.kind), text).toEqual(['exclusion']);
+    expect(verbatim(text)).toBe(true);
+  }
+  const twoRows = live('Login: No\nGallery: Yes');
+  expect(twoRows.some(f => f.kind === 'item' && /gallery/i.test(f.value))).toBe(true);
+});

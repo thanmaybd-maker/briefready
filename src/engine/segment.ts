@@ -89,6 +89,14 @@ const NON_SPEAKER_LEAD = new Set([
 const LABEL_ANSWER_RE =
   /^\s*(?:no|nope|none|yes|n\/a|na|not\s+(?:needed|required|included|wanted|necessary|in scope)|out of scope|excluded|later|maybe(?:\s+later)?|not sure|perhaps|optional|tbd|tbc|required|needed|nice to have|phase\s*(?:2|two|ii|\d+)|skip)(?:\s+(?:for now|at launch|yet|please|pls))?\s*[.!]?\s*$/i;
 
+/** Keep an answer out of a requested object's name ("Add login: No"). */
+export function formLabelRange(text: string, row: Range): Range {
+  const value = text.slice(row.start, row.end);
+  const colon = value.lastIndexOf(':');
+  if (colon <= 0 || !LABEL_ANSWER_RE.test(value.slice(colon + 1).replace(/[*_]/g, '').trim())) return row;
+  return { start: row.start, end: row.start + colon };
+}
+
 /**
  * Keep a form answer with its label even when the writer used a dash.
  * Change one character in the reading copy only. Leave "Blog — no login"
@@ -392,12 +400,16 @@ function isSoftBreak(text: string, prevLine: string, nextStart: number, speakerS
   let p = nextStart;
   while (p < text.length && (text[p] === ' ' || text[p] === '\t')) p++;
   const first = text[p];
-  if (!first || !/\p{Ll}/u.test(first)) return false;
+  if (!first || !/\p{L}/u.test(first)) return false;
   if (speakerStarts.has(p) || speakerStarts.has(nextStart)) return false;
   const lineEnd = text.indexOf('\n', p);
   const nextLine = text.slice(p, lineEnd === -1 ? text.length : lineEnd).replace(/\r$/, '');
   if (BULLET_LEAD_RE.test(nextLine) || LABEL_LEAD_RE.test(nextLine)) return false;
   const content = prev.replace(BULLET_LEAD_RE, '');
+  // A standalone negation governs the next line, even a capitalised feature.
+  // "Login: No" is already a complete answer and must not negate its neighbour.
+  if (/^(?:please\s+)?(?:no|without|(?:do not|don't) (?:include|add|want))$/i.test(content.trim())) return true;
+  if (!/\p{Ll}/u.test(first)) return false;
   if (content.length >= PROSE_LINE_CHARS) return true;
   // One or two words on a line is a list item ("About", "home page"), whatever the word.
   const words = content.trim().split(/\s+/);
