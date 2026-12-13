@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { laterEntries, scopeOf, TO_BE_CONFIRMED, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review, type ScopeGroup } from '../engine';
+import { isSettledLaunchField, laterEntries, scopeOf, settledLaunchCount, splitLaunchField, TO_BE_CONFIRMED, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review, type ScopeGroup } from '../engine';
 import { splitInferredDate } from '../utils/formatters';
 import type { StoredAppliedReply } from '../utils/storage';
 import { decidedTag, excludedText } from './decide';
@@ -138,22 +138,19 @@ export function BriefPanel({
   const launchForField = (key: DecisionKey) =>
     launchChecklist.filter((c) => KEY_OF_KIND[c.kind] === key);
 
-  const activeFields = draft.fields.filter(
-    (f) =>
+  const splitByKey = new Map(draft.fields.map((f) => [f.key, splitLaunchField(draft, f, review)]));
+  const activeFields = draft.fields.filter((f) => {
+    const sp = splitByKey.get(f.key)!;
+    return (
       f.key === 'deliverable' ||
-      (f.value !== null && f.value.trim() !== '') ||
+      Boolean(sp.combined) ||
       f.edited ||
       expandedKeys.has(f.key) ||
-      laterForField(f.key).length > 0,
-  );
-  const openFields = draft.fields.filter(
-    (f) =>
-      f.key !== 'deliverable' &&
-      (f.value === null || f.value.trim() === '') &&
-      !f.edited &&
-      !expandedKeys.has(f.key) &&
-      laterForField(f.key).length === 0,
-  );
+      laterForField(f.key).length > 0 ||
+      launchForField(f.key).length > 0
+    );
+  });
+  const openFields = draft.fields.filter((f) => !activeFields.includes(f));
 
   const firstQuestion = nextQuestion ?? draft.questions.find((q) => q.included) ?? null;
   const firstQuote = firstQuestion
@@ -228,11 +225,13 @@ export function BriefPanel({
     setCustomInputs((prev) => ({ ...prev, [key]: '' }));
   };
 
-  const settledCount = draft.fields.filter((f) => f.value !== null && f.value.trim() !== '').length;
+  const settledCount = settledLaunchCount(draft, review);
   const statusOf = (key: DecisionKey): 'confirmed' | 'partial' | 'ai' | 'you' | 'open' => {
     const f = draft.fields.find((x) => x.key === key);
-    if (!f || f.value === null || f.value.trim() === '') return 'open';
-    if (f.decidedByAi) return 'ai';
+    if (!f) return 'open';
+    const sp = splitByKey.get(key) ?? splitLaunchField(draft, f, review);
+    if (!isSettledLaunchField(draft, f, review)) return sp.assumed ? 'ai' : 'open';
+    if (f.decidedByAi && !sp.confirmed) return 'ai';
     if (f.edited || f.customWording) return 'you';
     return partialByKey.get(key) ? 'partial' : 'confirmed';
   };
@@ -256,14 +255,16 @@ export function BriefPanel({
       <div className="brief-list">
         {activeFields.map((field) => {
           const isPartial = Boolean(partialByKey.get(field.key));
-          const isTbc = field.value === null || field.value.trim() === '';
+          const fieldSplit = splitByKey.get(field.key) ?? splitLaunchField(draft, field, review);
+          const displayValue = field.edited ? (field.value ?? '') : fieldSplit.combined;
+          const isTbc = displayValue.trim() === '';
           const backingId = briefByKey.get(field.key)?.findingIds[0];
           const srcBtnId = `source-btn-${field.key}`;
           const presets = fieldPresets(field.key, review.request, excluded);
           const customDraft = customInputs[field.key] ?? '';
           const dateMeta =
-            field.key === 'deadline' && field.value && !field.edited
-              ? splitInferredDate(field.value)
+            field.key === 'deadline' && displayValue && !field.edited
+              ? splitInferredDate(displayValue)
               : null;
           const changed = field.edited || field.decidedByAi || Boolean(field.customWording);
 
@@ -333,7 +334,7 @@ export function BriefPanel({
                 className={`field-textarea field-textarea--compact field-textarea--calm${
                   isTbc ? ' field-textarea--tbc' : ''
                 }`}
-                value={field.value ?? ''}
+                value={displayValue}
                 placeholder={TO_BE_CONFIRMED}
                 rows={1}
                 onChange={(e) => onEditField(field.key, e.target.value)}

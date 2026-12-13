@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { projectScope, sampleReply, SAMPLES, settledLaunchCount, recordSentQuestions, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
+import { projectScope, sampleReply, SAMPLES, scopeOf, settledLaunchCount, recordSentQuestions, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
 import {
@@ -218,7 +218,8 @@ function BriefReadyWorkspace({
   const [resume, setResume] = useState(() => fromClient ? loadSession().data : null);
   const [state, dispatch] = useReducer(appReducer, INITIAL_STATE, () => resume ? INITIAL_STATE : initialWorkspace());
   const [draftRecovery, setDraftRecovery] = useState<DraftRecovery | null>(() => {
-    if (fromClient) return null;
+    if (resume) return null;
+    if (fromClient) return loadDraftRecovery();
     const init = initialWorkspace();
     if (init.reviewed || init.composerText) return null;
     return loadDraftRecovery();
@@ -408,7 +409,7 @@ function BriefReadyWorkspace({
   const handleImportSavedBriefs = (entries: SavedBriefEntry[]) => {
     const merged = mergeSavedBriefs(entries);
     if (merged.ok) setSavedBriefs(merged.entries);
-    return { ok: merged.ok, addedCount: merged.addedCount, updatedCount: merged.updatedCount };
+    return { ok: merged.ok, addedCount: merged.addedCount, updatedCount: merged.updatedCount, skippedCount: merged.skippedCount };
   };
 
   const handleCloseSavedDrawer = useCallback(() => {
@@ -487,7 +488,7 @@ function BriefReadyWorkspace({
     if (!state.draft) return 0;
     const scope = projectScope(state.draft, review ?? undefined);
     const laterAndSides = state.draft.checklist.filter(
-      (c) => !c.open && c.kind !== 'exclusion' && (c.phase === 'later' || c.kind === 'responsibility' || c.kind === 'constraint'),
+      (c) => !c.open && c.kind !== 'exclusion' && (scopeOf(c) === 'later' || c.kind === 'responsibility' || c.kind === 'constraint'),
     ).length;
     return scope.launch.length + scope.exclusions.length + laterAndSides;
   }, [state.draft, review]);

@@ -513,7 +513,7 @@ export function AskPage({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (answering || leaving || !card) return;
+      if (answering || leaving) return;
       if (document.querySelector('[role="dialog"], .device-check, .saved-briefs')) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -531,7 +531,7 @@ export function AskPage({
         undo();
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!card || e.ctrlKey || e.metaKey || e.altKey) return;
       if (k === 'k') { e.preventDefault(); act('keep'); }
       else if (k === 'd') { e.preventDefault(); act('drop'); }
       else if (k === 'a') { e.preventDefault(); setAnswering(true); }
@@ -563,9 +563,10 @@ export function AskPage({
       if (q.text.trim()) byId.set(q.id, { id: q.id, text: q.text, answered: true });
     }
     for (const q of draft.questions) {
+      if (byId.has(q.id)) continue;
       if (answeredQuestionIds.includes(q.id) && q.text.trim()) {
         byId.set(q.id, { id: q.id, text: q.text, answered: true });
-      } else if (q.included && q.text.trim() && !byId.has(q.id)) {
+      } else if (q.included && q.text.trim()) {
         byId.set(q.id, { id: q.id, text: q.text, answered: false });
       }
     }

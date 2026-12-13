@@ -1,4 +1,5 @@
 import {
+  launchFieldValue,
   META,
   projectScope,
   type DecisionKey,
@@ -48,9 +49,9 @@ export function computeScopeId(draft: Draft, _review: Review): string {
 export function buildClientSharePayload(draft: Draft, review: Review): ClientSharePayload {
   // Use the single shared scope projection so Launch, Later, Exclusions and Questions match across every surface.
   const scope = projectScope(draft, review);
-  const launch = scope.launch.map((c) => cleanLine(c.text));
-  const later = scope.later.map((l) => cleanLine(l.value));
-  const excluded = scope.exclusions.map((c) => cleanLine(c.text.replace(/^Not included:\s*/i, '')));
+  const launch = scope.launch.map((c) => cleanLine(c.text)).filter(Boolean);
+  const later = scope.later.map((l) => cleanLine(l.value)).filter(Boolean);
+  const excluded = scope.exclusions.map((c) => cleanLine(c.text.replace(/^Not included:\s*/i, ''))).filter(Boolean);
 
   const snapshot = buildSentSnapshot(draft, q => clientOptions(q, draft));
   const byId = new Map(draft.questions.map(q => [q.id, q]));
@@ -61,10 +62,16 @@ export function buildClientSharePayload(draft: Draft, review: Review): ClientSha
     options: snapshot.sentOptions[q.id]!,
   }));
 
+  const deliverableField = draft.fields.find((f) => f.key === 'deliverable');
+  const editedDeliverable = deliverableField && (deliverableField.edited || deliverableField.answeredInReview || deliverableField.customWording)
+    ? cleanLine(launchFieldValue(draft, deliverableField, review))
+    : '';
+  const title = editedDeliverable ? `Project brief: ${editedDeliverable}` : cleanLine(draft.title || 'Project brief');
+
   return {
     v: 1,
     scopeId: snapshot.sentScopeId,
-    title: cleanLine(draft.title || 'Project brief'),
+    title,
     launch,
     later,
     excluded,
@@ -193,6 +200,7 @@ export function encodeClientShareHash(
   payload: ClientSharePayload,
   maxHashChars: number = MAX_HASH_CHARS,
 ): string {
+  if (!validSnapshot(payload)) return '';
   const bytes = new TextEncoder().encode(JSON.stringify(toCompactTuple(payload)));
   if (bytes.length > MAX_DECOMPRESSED_BYTES) return '';
   const hash = `${CLIENT_HASH_PREFIX}2_${toBase64UrlBytes(compressBytes(bytes))}_2`;

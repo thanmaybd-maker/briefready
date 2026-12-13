@@ -270,15 +270,6 @@ export function ReplyReview({
           </ul>
         ) : null}
         <footer className="reply-review__foot">
-          {analysis.scopeConfirmation ? (
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => onApply([], {})}
-            >
-              Record confirmation
-            </button>
-          ) : null}
           <button type="button" className="btn btn--quiet" onClick={onCancel}>
             Back to brief
           </button>
@@ -678,7 +669,13 @@ export function ReplyReview({
           <button
             type="button"
             className="btn btn--primary"
-            onClick={() => onApply([], {})}
+            disabled={applying}
+            onClick={() => {
+              if (applyingRef.current) return;
+              applyingRef.current = true;
+              setApplying(true);
+              onApply([], {});
+            }}
           >
             Record confirmation
           </button>

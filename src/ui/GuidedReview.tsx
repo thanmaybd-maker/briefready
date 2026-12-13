@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, settledLaunchCount, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition } from '../ai/cloud';
 import { proposalAllowed } from '../ai/proposal-audit';
 import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
@@ -505,7 +505,8 @@ function BriefPage({
     [review.findings],
   );
 
-  const stillOpenCount = open.length > 0 ? Math.max(0, Math.min(open.length, 12 - decided.length)) : 0;
+  const settledCount = settledLaunchCount(draft, review);
+  const stillOpenCount = open.length > 0 ? Math.max(0, Math.min(open.length, 12 - settledCount)) : 0;
 
   return (
     <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
@@ -514,7 +515,7 @@ function BriefPage({
         <div className="brief-page__title-group">
           <h2 id="guided-heading" ref={headingRef} tabIndex={-1} className="brief-page__title">Your brief</h2>
           <p className="brief-page__sub">
-            {decided.length} decided · {stillOpenCount ? `${stillOpenCount} still open` : 'nothing left open'}
+            {settledCount} decided · {stillOpenCount ? `${stillOpenCount} still open` : 'nothing left open'}
           </p>
         </div>
         <div className="brief-page__actions">
@@ -600,10 +601,10 @@ function BriefPage({
         </p>
       ) : null}
 
-      {open.length ? (
+      {stillOpenCount ? (
         <div className="brief-callout">
           <p className="brief-callout__text">
-            <strong>{open.length} {open.length === 1 ? 'thing is' : 'things are'} still open.</strong> Answer them, or let AI pick sensible defaults you can change later.
+            <strong>{stillOpenCount} {stillOpenCount === 1 ? 'thing is' : 'things are'} still open.</strong> Answer them, or let AI pick sensible defaults you can change later.
           </p>
           <div className="brief-callout__actions">
             <button type="button" className="btn btn--primary" onClick={() => dispatch({ type: 'OPEN_GUIDE' })}>

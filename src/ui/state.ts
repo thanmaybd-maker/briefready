@@ -1041,6 +1041,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         const storedApplied = action.session.appliedReplies ?? [];
         let conv: Conversation = { request: action.session.request, replies: [] };
         let rev: Review = effectiveReview;
+        let replyBaseRev: Review | undefined;
         let workingDraft = action.session.draft;
         const applyFn = action.runner?.applyReply ?? getReplyEngine().applyReply;
 
@@ -1050,8 +1051,13 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             conv = out.conversation;
             rev = out.review;
           }
+          replyBaseRev = rev;
+          if (rulesOnlyChanges.length > 0) {
+            rev = applyFindingChanges(rev, rulesOnlyChanges);
+          }
         } else if (action.session.conversation && action.session.conversation.replies.length > 0) {
           conv = action.session.conversation;
+          replyBaseRev = { ...baseReview, replies: conv.replies };
           rev = { ...effectiveReview, replies: conv.replies };
         }
 
@@ -1092,7 +1098,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             text: action.session.request,
             findingChanges: rulesOnlyChanges,
             ...(storedApplied.length > 0 || conv.replies.length > 0
-              ? { replyBaseReview: rev, replyReview: rev }
+              ? { replyBaseReview: replyBaseRev ?? rev, replyReview: rev }
               : {}),
           },
           draft: restoredDraft,
