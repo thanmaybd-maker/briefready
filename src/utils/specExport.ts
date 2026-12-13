@@ -149,12 +149,6 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   lines.push('');
   lines.push('## Original Client Request (Reference Only)');
   lines.push(safeFence(review.request.replace(/\r\n?/g, '\n').replace(/[<>]/g, (c) => `\\${c}`)));
-  if (review.replies?.length) {
-    for (const r of review.replies) {
-      lines.push('', `### Client Reply ${r.index} (Reference Only)`);
-      lines.push(safeFence(r.text.replace(/\r\n?/g, '\n').replace(/[<>]/g, (c) => `\\${c}`)));
-    }
-  }
 
   return `${lines.join('\n').trim()}\n`;
 }

@@ -267,6 +267,7 @@ function BriefReadyWorkspace({
   const draftHeadingRef = useRef<HTMLHeadingElement>(null);
   const savedBriefsBtnRef = useRef<HTMLButtonElement>(null);
   const deviceCheckReturnRef = useRef<HTMLElement | null>(null);
+  const revealLedgerFrameRef = useRef<number | null>(null);
   const prevViewRef = useRef(state.view);
   const updating = useRef(false);
   useEffect(() => {
@@ -529,7 +530,11 @@ function BriefReadyWorkspace({
       dispatch({ type: 'SET_ACTIVE_LEDGER_DOC', doc: matchingSpan.doc });
     }
     dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
-    window.requestAnimationFrame(() => revealLedgerSpan(offset));
+    if (revealLedgerFrameRef.current !== null) window.cancelAnimationFrame(revealLedgerFrameRef.current);
+    revealLedgerFrameRef.current = window.requestAnimationFrame(() => {
+      revealLedgerFrameRef.current = null;
+      revealLedgerSpan(offset);
+    });
   };
 
   const handleTraceFromBrief = (findingId: string, returnElId: string) => {
@@ -541,7 +546,11 @@ function BriefReadyWorkspace({
       dispatch({ type: 'SET_ACTIVE_LEDGER_DOC', doc: firstDoc });
     }
     dispatch({ type: 'SELECT_FINDING', id: findingId, fromLedger: false });
-    window.requestAnimationFrame(() => revealLedgerSpan());
+    if (revealLedgerFrameRef.current !== null) window.cancelAnimationFrame(revealLedgerFrameRef.current);
+    revealLedgerFrameRef.current = window.requestAnimationFrame(() => {
+      revealLedgerFrameRef.current = null;
+      revealLedgerSpan();
+    });
   };
 
   const exampleReply = useMemo(() => {
@@ -580,6 +589,10 @@ function BriefReadyWorkspace({
   };
 
   const handleBackFromLedger = (findingId: string) => {
+    if (revealLedgerFrameRef.current !== null) {
+      window.cancelAnimationFrame(revealLedgerFrameRef.current);
+      revealLedgerFrameRef.current = null;
+    }
     if (returnBriefFocusId) {
       const targetId = returnBriefFocusId;
       setReturnBriefFocusId(null);

@@ -107,11 +107,6 @@ export function briefMarkdown(draft: Draft, review: Review): string {
     lines.push(`_Client confirmed scope ${escapeMdInline(draft.confirmedScope.scopeId)} in Reply ${draft.confirmedScope.replyIndex}._`, '');
   }
   lines.push('## Original request', '', fence(review.request.replace(/\r\n?/g, '\n')), '');
-  if (review.replies?.length) {
-    for (const r of review.replies) {
-      lines.push(`### Client reply ${r.index}`, '', fence(r.text.replace(/\r\n?/g, '\n')), '');
-    }
-  }
   lines.push('## Brief', '');
   const scope = projectScope(draft, review);
   const later = scope.later;
@@ -183,11 +178,6 @@ export function briefPlainText(draft: Draft, review: Review): string {
   }
   const later = laterEntries(draft, review);
   lines.push('ORIGINAL REQUEST', review.request);
-  if (review.replies?.length) {
-    for (const r of review.replies) {
-      lines.push('', `CLIENT REPLY ${r.index}`, r.text);
-    }
-  }
   lines.push('', later.length ? 'BRIEF - LAUNCH SCOPE' : 'BRIEF');
   for (const f of draft.fields) lines.push(`${f.title}: ${taggedValue(draft, f, (s) => `(${s})`, singleLine, review)}`);
   const extraAnswers = Object.values(draft.questionAnswers ?? {}).filter(
@@ -292,8 +282,7 @@ export function briefPrompt(draft: Draft, review: Review): string {
     for (const q of qs) lines.push(`- ${singleLine(q.text)}`);
     for (const w of waiting) lines.push(`- ${singleLine(w)}`);
   }
-  const replyBlocks = (review.replies ?? []).flatMap((r) => ['', `Client reply ${r.index}:`, fence(r.text.replace(/\r\n?/g, '\n').trim())]);
-  lines.push('', 'Keep it simple, mobile-friendly and easy for me to edit later.', '', "The client's original message, for context:", fence(review.request.replace(/\r\n?/g, '\n').trim()), ...replyBlocks);
+  lines.push('', 'Keep it simple, mobile-friendly and easy for me to edit later.', '', "The client's original message, for context:", fence(review.request.replace(/\r\n?/g, '\n').trim()));
   return lines.join('\n') + '\n';
 }
 
