@@ -185,15 +185,106 @@ export function listItemCandidates(text: string, st: Structure, taken: Candidate
         if (FINITE_VERB_RE.test(text.slice(el.start, el.end))) break;
         continue;
       }
-      const value = text.slice(piece.start, piece.end).replace(/\s+/g, ' ');
-      out.push({
-        decision: decisionFor(value.split(PP_RE)[0] ?? value),
-        value: value.charAt(0).toUpperCase() + value.slice(1),
-        start: piece.start,
-        end: piece.end,
-        kind: 'item',
-      });
+      out.push(toCandidate(text, piece));
     }
   }
+  lineListCandidates(text, st, taken, out);
+  singleObjectCandidates(text, st, taken, out);
   return out;
+}
+
+function toCandidate(text: string, piece: Piece): Candidate {
+  const value = text.slice(piece.start, piece.end).replace(/\s+/g, ' ');
+  return {
+    decision: decisionFor(value.split(PP_RE)[0] ?? value),
+    value: value.charAt(0).toUpperCase() + value.slice(1),
+    start: piece.start,
+    end: piece.end,
+    kind: 'item',
+  };
+}
+
+/* ------------------------------------------------------------- line-led lists */
+
+/** A heading line that leads a bulleted or numbered list ("Requirements:", "**Must have**", "Phase 2", "Won't have"). */
+const LIST_HEADING_RE = /^[\s*_#>]*(?:must[\s-]*haves?|should[\s-]*haves?|could[\s-]*haves?|nice[\s-]*to[\s-]*haves?|won['’]?t[\s-]*haves?|out\s+of\s+scope|not\s+needed|exclusions?|launch(?:\s+(?:scope|list|features|requirements))?|phase[\s-]*(?:\d|one|two|three|i{1,3})|v\d|version\s*\d|mvp(?:\s+scope)?|later|future(?:\s+\w+)?|features?|pages?|requirements?|scope|wish[\s-]?list|extras|core\s+features|key\s+features|deliverables)(?:\s*\([^)\n]{1,40}\))?[\s*_]*:?[\s*_]*$/i;
+const LINE_BULLET_RE = /^[ \t]*(?:[-*•–·]|\d{1,2}[.)]|[a-z][.)](?=\s))[ \t]+/;
+const INTRO_ONE = nonGlobal(INTRO_RE);
+
+/**
+ * "Requirements:\n1. Home page\n2. Portfolio grid" — the heading sits on its own line and every bullet below it is one
+ * element. Elements pass the same checks as a comma list, so a bullet that is a sentence ("We will send photos") is skipped.
+ */
+function lineListCandidates(text: string, st: Structure, taken: Candidate[], out: Candidate[]): void {
+  const lines: Piece[] = [];
+  let pos = 0;
+  for (const raw of text.split('\n')) {
+    lines.push({ start: pos, end: pos + raw.replace(/\r$/, '').length });
+    pos += raw.length + 1;
+  }
+  for (let i = 0; i < lines.length - 1; i++) {
+    const head = text.slice(lines[i]!.start, lines[i]!.end);
+    if (LINE_BULLET_RE.test(head) && !/^\s*(?:\*\*|__)/.test(head)) continue;
+    const intro = INTRO_ONE.exec(head);
+    const introLine = intro && /:[\s*_]*$/.test(head) && !head.slice(intro.index + intro[0].length).replace(/[\s*_:]/g, '')
+      && !NEGATED_INTRO_RE.test(head.replace(/[\s*_:]+$/, ''));
+    if (!introLine && !LIST_HEADING_RE.test(head)) continue;
+    for (let j = i + 1; j < lines.length; j++) {
+      const ln = lines[j]!;
+      const body = text.slice(ln.start, ln.end);
+      const bullet = LINE_BULLET_RE.exec(body);
+      if (!bullet) break;
+      const piece = trimPiece(text, { start: ln.start + bullet[0].length, end: ln.end });
+      if (!piece) continue;
+      const ok = acceptElement(text, piece, [...taken, ...out], st.speakers, ln);
+      if (ok && !ABSTRACT_OBJECT_RE.test(text.slice(ok.start, ok.end))) out.push(toCandidate(text, ok));
+    }
+  }
+}
+
+/* ------------------------------------------------------------ single objects */
+
+/** Wanting something that is not a buildable feature: an outcome, a person, a price or an answer. */
+const ABSTRACT_OBJECT_RE = /^(?:(?:more|better|some|good|lots\s+of|a\s+lot\s+of|new|real|full|complete|total)\s+)?(?:sales|customers?|clients?|traffic|visibility|leads|growth|money|profits?|revenue|help|time|exposure|reach|followers|engagement|presence|trust|awareness|results|attention|advice|clarity|control|quotes?|estimates?|updates?|replies|reply|responses?|answers?|ideas?|feedback|discounts?|budget|deadline|support|someone|people|everything|anything|something|changes?|work|options?|suggestions?|recommendations?|price|cost|invoice|photos?|images?|pictures?|videos?|logos?|content|text|copy|domain|hosting|access|approval|permission|details|information|confirmation)$/i;
+/** "We need online delivery.", "Site needs product pages and an FAQ.", "Please add ticket sales." */
+const SINGLE_NEED_RE = /\b(?:(?:we|i)\s+(?:really\s+|also\s+|definitely\s+|just\s+|only\s+|still\s+)?(?:need|want|require)|(?:the\s+)?(?:site|website|app|store|shop|portal)\s+(?:needs|must\s+have|should\s+have|will\s+need)|please\s+add|(?:launch|go\s+live|open)(?:\s+(?:on|by|in)\s+[^.;,\n]{1,30}?)?\s+with|(?<=^\W*|\b(?:we|it|site|website|app)\s+)must\s+have)\s+(?!(?:to|it|this|that|them|you|us|me|him|her|someone|somebody|more\s+than|less\s+than)\b)/gi;
+const OBJECT_END_RE = /[.;!?\n]|\s(?:but|because|so|as|since|before|by|until|till|within|asap|which|who|where|when|if)\s/i;
+/** "online delivery baad mein karenge": a Hinglish line that names the thing first and its timing after. */
+const HINGLISH_LATER_RE = /(?:^|:\s+|\b(?:abhi|aur|bhi|and|also|phir)\s+)((?:[a-z][\w-]*\s+){0,3}[a-z][\w-]*)\s+(?:baad\s*(?:me|mein|mai)|agle\s+phase\s+(?:me|mein))\s+(?:karenge|karte\s+hain|denge|add\s+karenge|lagayenge|banayenge|dalenge|karna\s+hai|chahiye)\b/gim;
+
+/** A lone word after "we need" is a feature only when it names one ("we just need photos" asks for material, not a build). */
+const SINGLE_WORD_FEATURE_RE = /^(?:blog|faqs?|gallery|catalogue|catalog|calendar|chat|map|search|filters?|login|cart|checkout|bookings?|reviews|testimonials|newsletter|portfolio|events|offers|menu|pricing|careers|downloads|notices|courses|forum|wishlist|chatbot|dashboard|subscriptions?|memberships?|donations?)$/i;
+
+function singleObjectCandidates(text: string, st: Structure, taken: Candidate[], out: Candidate[]): void {
+  const accept = (p: Piece | null, sent: Piece) => {
+    if (!p) return;
+    const ok = acceptElement(text, p, [...taken, ...out], st.speakers, sent);
+    if (!ok) return;
+    const s = text.slice(ok.start, ok.end);
+    const head = (s.split(PP_RE)[0] ?? s).trim();
+    if (ABSTRACT_OBJECT_RE.test(s) || ABSTRACT_OBJECT_RE.test(head)) return;
+    if (!/\s/.test(s) && !/^[A-Z0-9]{2,}$/.test(s) && !SINGLE_WORD_FEATURE_RE.test(s)) return;
+    out.push(toCandidate(text, ok));
+  };
+  for (const s of st.sentences) {
+    const sentence = text.slice(s.start, s.end);
+    for (const m of sentence.matchAll(SINGLE_NEED_RE)) {
+      const from = s.start + m.index + m[0].length;
+      const rest = text.slice(from, s.end);
+      // A comma list after the verb is read by the list reader; here only one object, or "X and Y".
+      const endAt = OBJECT_END_RE.exec(rest);
+      const body = rest.slice(0, endAt ? endAt.index : rest.length);
+      if (!body.trim() || body.includes(',') || body.split(/\s+/).length > 12) continue;
+      let at = from;
+      for (const part of body.split(/(\s+(?:and|aur|&|plus)\s+)/i)) {
+        if (!/^\s+(?:and|aur|&|plus)\s+$/i.test(part)) accept(trimPiece(text, { start: at, end: at + part.length }), s);
+        at += part.length;
+      }
+    }
+  }
+  for (const m of text.matchAll(HINGLISH_LATER_RE)) {
+    const start = m.index + m[0].indexOf(m[1]!);
+    const sent = st.sentences.find((x) => x.start <= start && start < x.end) ?? { start, end: start + m[1]!.length };
+    accept(trimPiece(text, { start, end: start + m[1]!.length }), sent);
+  }
 }

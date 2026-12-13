@@ -91,3 +91,53 @@ describe('a quoted earlier email under a new message', () => {
     expect(launchConfirmed(r, 'blog')).toBe(true);
   });
 });
+
+describe('requirements no lexicon entry knows', () => {
+  it('reads every bullet under a heading line', () => {
+    const t = 'Scope:\n- Recipe swap board\n- Chef interview series\n- Contact form';
+    const r = run(t);
+    expect(launchConfirmed(r, 'Recipe swap board')).toBe(true);
+    expect(launchConfirmed(r, 'Chef interview series')).toBe(true);
+    grounded(t, r);
+  });
+
+  it.each([
+    ['We need volunteer rostering.', 'volunteer rostering'],
+    ['The app needs route planning and an FAQ.', 'route planning'],
+    ['Open on 3 March with seat selection and a menu page.', 'seat selection'],
+    ['MUST HAVE PARTS FINDER AND A CALL BUTTON.', 'PARTS FINDER'],
+  ])('reads the one thing asked for: %s', (t, item) => {
+    const r = run(t);
+    expect(launchConfirmed(r, item)).toBe(true);
+    grounded(t, r);
+  });
+
+  it.each([
+    'We need more customers.',
+    'I want a quote first.',
+    'We need it live before Diwali.',
+    'We want people to find us on Google.',
+  ])('does not turn an outcome into a feature: %s', (t) => {
+    const r = run(t);
+    expect(r.findings.some((f) => on(f) && f.decision === 'features' && f.label === 'confirmed' && /customers|quote|people/i.test(f.value))).toBe(false);
+  });
+
+  it('a Hinglish line that names the thing first and the timing after', () => {
+    const t = '[12/12/26, 9:10 am] Asha: website pe gallery chahiye\n[12/12/26, 9:11 am] Asha: home delivery baad mein karenge';
+    const r = run(t);
+    expect(launchConfirmed(r, 'home delivery')).toBe(false);
+    expect(quoting(r, 'home delivery').some((f) => laterIds(r).has(f.id) || f.relation?.phase === 'later')).toBe(true);
+    grounded(t, r);
+  });
+});
+
+describe('a dated addition after the launch date', () => {
+  it('is later scope and not a second deadline', () => {
+    const t = 'Go live on 5 February with the class timetable. In April we would like to add a video library.';
+    const r = run(t);
+    expect(launchConfirmed(r, 'video library')).toBe(false);
+    expect(r.findings.some((f) => on(f) && f.decision === 'deadline' && f.kind === 'conflict')).toBe(false);
+    expect(r.findings.some((f) => on(f) && f.decision === 'deadline' && f.label === 'confirmed' && /February/.test(f.value))).toBe(true);
+    grounded(t, r);
+  });
+});

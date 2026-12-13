@@ -13,7 +13,7 @@ import {
   PAGE_COUNT_RE, PAGE_NAMES, PAGE_RANGE_RE, PAST_OR_COMPETITOR_RE, POLITE_REQUEST_Q_RE, REMOVAL_RE,
   REVISION_CUE_RE, SPEED_CONTEXT_RE, STATEMENT_PATTERNS, VAGUE_TERMS, toNumber,
 } from './lexicon';
-import { buildScopeIndex, excludedSectionLines, hasRealHedge, isExcludedSection, isLaterTrap, scopedPieces, scopeFor, type ScopeIndex } from './scope';
+import { buildScopeIndex, excludedSectionLines, findCues, hasRealHedge, isExcludedSection, isLaterTrap, scopedPieces, scopeFor, type ScopeIndex } from './scope';
 import { overlapsAny, phraseAround, rangeAt, segment, trimRange, type Range, type Structure } from './segment';
 import { buildClauseContexts, finalRoles, interpret, isHandoff, preliminaryRoles, type Candidate } from './interpret';
 import { dependencyTensions } from './dependencies';
@@ -1962,7 +1962,19 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
   const keyed = new Map<DecisionKey, Finding[]>();
   const conflictable = new Set<DecisionKey>(['deadline', 'pages', 'budget']);
   const revConflictable = new Set<DecisionKey>(['deliverable', 'platform']);
+  // "Launch on 20 January ... In March we'd like to add a merch store": March dates a later addition, not the launch.
+  const phaseDate = (f: Finding) => {
+    const sp = f.spans[0];
+    if (f.decision !== 'deadline' || !sp) return false;
+    const s = rangeAt(st.sentences, sp.start);
+    return Boolean(s && findCues(request, s.start, s.end).cues.some((c) => c.side === 'later' && c.timing && c.start <= sp.start && c.end >= sp.end));
+  };
+  const hasOtherDeadline = findings.some((f) => f.decision === 'deadline' && f.kind === 'item' && f.label === 'confirmed' && !phaseDate(f));
   for (const f of findings) {
+    if (hasOtherDeadline && phaseDate(f)) {
+      out.push({ ...f, label: 'unclear', reason: 'A date for something added after launch, not the launch deadline.' });
+      continue;
+    }
     const hedgedComparable = f.kind === 'hedge' && conflictable.has(f.decision) && isComparable(f);
     const unclearCalendarDeadline =
       f.decision === 'deadline' && f.kind === 'item' && f.label === 'unclear' && /\(\d{4}-\d{2}(?:-\d{2})?\)$/.test(f.value);

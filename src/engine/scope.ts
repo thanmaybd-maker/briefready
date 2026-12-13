@@ -49,6 +49,8 @@ const LATER_CUES: { re: RegExp; conditional?: boolean; timing?: boolean }[] = [
   // "After we go live, add X", "once the site is live", "after we launch": the same after-launch cue in a clause.
   { re: g(String.raw`\b(?:after|once)\s+(?:we|it|the\s+(?:site|website|app|store|shop|portal))\s+(?:(?:have\s+|has\s+)?(?:gone|go(?:es)?)\s+live|(?:is|are|'s|'re|’s|’re)\s+(?:live|launched|up\s+and\s+running)|launch(?:es|ed)?)\b`) },
   { re: g(String.raw`\bdown\s+the\s+(?:line|road)\b|\beventually\b|\bin\s+(?:the\s+)?future\b|\bat\s+a\s+later\s+(?:date|stage|point|time)\b|\bsome\s*time\s+(?:later|in\s+the\s+future)\b|\bin\s+due\s+course\b|\bsomeday\b|\bone\s+day\b|\bfuture\s+(?:scope|phase|enhancement|release|iteration|version)s?\b`) },
+  // "In March we'd like to add a merch store": a dated addition after the first release.
+  { re: g(String.raw`\b(?:in|from|by|after|around)\s+(?:early\s+|mid[\s-]|late\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b(?:\s+20\d\d)?\s*,?\s*(?:we|i)\s*(?:'d|’d|\s+would|'ll|’ll|\s+will|\s+want\s+to|\s+plan\s+to|\s+hope\s+to|\s+can)\s+(?:like\s+to\s+|love\s+to\s+)?(?:also\s+)?(?:add|introduce|start\s+selling|bring\s+in)\b`), timing: true },
   { re: g(String.raw`\bnext\s+(?:year|quarter|month)\b|\bin\s+(?:a\s+(?:few|couple\s+of)|some|\d+(?:\s*(?:-|–|to)\s*\d+)?)\s+(?:more\s+)?(?:months?|quarters?|years?)\b|\bafter\s+\d+(?:\s*(?:-|–|to)\s*\d+)?\s+(?:months?|quarters?|years?)\b|\bin\s+20\d\d\b`), timing: true },
   { re: g(String.raw`\bnice[\s-]*to[\s-]*haves?\b|\bgood[\s-]to[\s-]have\b|\bwish[\s-]?list\b|\bstretch[\s-]goals?\b|\bif\s+(?:the\s+)?(?:budget|time|money|funds?)\s+(?:allows|permits)\b|\bif\s+there(?:'s|\s+is)\s+(?:an[y]\s+)?(?:budget|money|time)(?:\s+(?:left|remaining|to\s+spare))?\b|\b(?:budget|time)\s+permitting\b|\bif\s+we\s+(?:have|get)\s+(?:the\s+)?(?:budget|money|time)\b`), conditional: true },
   { re: g(String.raw`\bnot\s+(?:for\s+)?now\b|\bnot\s+(?:in|for|part\s+of|included\s+in)\s+(?:the\s+)?(?:first\s+(?:version|release|phase)|v1|mvp|launch|initial\s+(?:version|release|launch))\b|\b(?:can|could|will|may|should|must)\s+wait\b|\bhold(?:ing)?\s+off\b|\bpark(?:ed)?\s+(?:for|until)\b|\bpostpone(?:d)?\b|\bdefer(?:red)?\b|\bnot\s+a\s+priority\b|\bfor\s+later\b|\bonce\s+we\s+(?:grow|scale|expand|have\s+more|get\s+more|get\s+bigger|are\s+bigger)\b|\bwhen\s+we\s+(?:grow|scale|expand|have\s+more)\b`) },
@@ -65,6 +67,8 @@ const LATER_WORD_RE = g(String.raw`\blater\b`);
 
 const LAUNCH_CUES: { re: RegExp }[] = [
   { re: g(String.raw`\bfor\s+(?:the\s+)?(?:launch|first\s+(?:version|release|phase)|mvp|v1|initial\s+(?:launch|release|version)|phase[\s-]*(?:1|one))\b|\b(?:at|on)\s+launch\b|\bday[\s-]*(?:one|1)\b`) },
+  // "table booking chahiye abhi": needed now, even when the next chat line was joined to this one.
+  { re: g(String.raw`\b(?:chahiye|chahie|chaiye)\s+abhi\b|\babhi\s+(?:chahiye|chahie|chaiye)\b`) },
   { re: g(String.raw`\b(?:launch|launching|start|starting|begin|beginning)\s+(?:live\s+)?with\b|\bto\s+(?:start|begin)\s+with\b|\binitially\b|\bfirst\s+(?:version|release|phase)\b|\bv1\b|\bversion\s*(?:1|one)\b|\bmvp\b|\bphase[\s-]*(?:1|one)\b|\bmust[\s-]*haves?\b|\bfor\s+now\b|\babhi\s+ke\s+liye\b|\bright\s+now\b`) },
   // "basic search for classes now", "Android first": only as the last word of the piece (before a comma or stop).
   { re: g(String.raw`\b(?:now|first|right\s+away|straight\s+away|immediately)\b(?=\s*(?:na|yaar|please|pls)?\s*(?:$|[,;.]))`) },
