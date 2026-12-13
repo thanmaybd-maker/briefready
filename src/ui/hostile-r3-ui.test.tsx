@@ -187,7 +187,7 @@ describe('Phase 8B — Hostile UI state, scope parity, and client-link P1/P2 gat
       draft: state.draft!,
       findingChanges: state.reviewed!.findingChanges,
       view: state.view === 'guide' ? 'review' : state.view,
-      conversation: state.conversation,
+      conversation: state.conversation ?? undefined,
       appliedReplies: state.appliedReplies,
       replyChangedDecisions: state.replyChangedDecisions,
     };
@@ -214,7 +214,7 @@ describe('Phase 8B — Hostile UI state, scope parity, and client-link P1/P2 gat
         dispatch={vi.fn()}
         hasAppliedReplies
         answeredQuestionIds={['q-features']}
-        answeredQuestions={[{ id: 'q-features', text: oldSentText, answered: true }]}
+        answeredQuestions={[{ id: 'q-features', text: oldSentText, decision: 'features' }]}
       />,
     );
 
