@@ -87,7 +87,17 @@ const NON_SPEAKER_LEAD = new Set([
  * "Rohit: no online payment for now, cash/UPI on delivery only", "Meera: 5 pages total").
  */
 const LABEL_ANSWER_RE =
-  /^\s*(?:no|nope|none|yes|n\/a|na|not\s+(?:needed|required|included|wanted|necessary|in scope)|out of scope|excluded|later|maybe(?:\s+later)?|optional|tbd|tbc|required|needed|nice to have|phase\s*(?:2|two|ii|\d+)|skip)(?:\s+(?:for now|at launch|yet|please|pls))?\s*[.!]?\s*$/i;
+  /^\s*(?:no|nope|none|yes|n\/a|na|not\s+(?:needed|required|included|wanted|necessary|in scope)|out of scope|excluded|later|maybe(?:\s+later)?|not sure|perhaps|optional|tbd|tbc|required|needed|nice to have|phase\s*(?:2|two|ii|\d+)|skip)(?:\s+(?:for now|at launch|yet|please|pls))?\s*[.!]?\s*$/i;
+
+/**
+ * Keep a form answer with its label even when the writer used a dash.
+ * Change one character in the reading copy only. Leave "Blog — no login"
+ * as two clauses, and keep every original UTF-16 evidence offset.
+ */
+export function foldFormSeparators(text: string): string {
+  return text.replace(/(?:[–—]|(?<=[ \t])-)(?=([^;\n.!?–—]{1,64})(?:[;\n.!?]|$))/g,
+    (dash, tail: string) => LABEL_ANSWER_RE.test(tail.replace(/[*_]/g, '')) ? ':' : dash);
+}
 
 const SPEAKER_RE =
   /^([ \t]*)((?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?(?:,\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})?\]?[ \t]+|\[?\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?\]?[ \t]+(?:-[ \t]+)?)?((?:(?:Dr|Mr|Mrs|Ms|Prof)\.[ \t]+)?(?:[A-Z][\w'’.-]*|[a-z][\w'’.-]*)(?: [A-Z][\w'’.-]*){0,2}(?:[ \t]+\([^()\n:]{1,40}\))?))[ \t]*:[ \t]+(?=\S)/;

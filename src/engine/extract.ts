@@ -284,8 +284,11 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     // A clause right after it in the same sentence that only doubts it ("..., I am not sure about it") hedges it too.
     const hedge = hedgeFor(st, clause, phrase, c, hedges, c.kind === 'statement') ?? trailingDoubt(st, clause) ?? (c.decision !== 'exclusions' ? thirdPartyLead(st, clause, c) : null)
       ?? trailingHedge(request, clause, c, hedges, cands) ?? lineHedge(request, sentence) ?? conditionDoubt(st, clause, sentence);
-    const negated = (c.kind === 'date' && isRejectedScalar(request, c.start)) ||
-      (EXCLUDABLE.has(c.decision) && (isExcludedSection(scopeIdx, c.start) || isNegated(request, clause, phrase, c, negPre, negPost, negColonPost)));
+    // A client who wrote "Login — No" should see the answer in the source highlight too.
+    const labelDenial = EXCLUDABLE.has(c.decision) && negColonPost.find(n =>
+      n.start >= c.end && n.end <= clause.end && /^[\s*_)]*$/.test(request.slice(c.end, n.start)));
+    const negated = labelDenial || (c.kind === 'date' && isRejectedScalar(request, c.start)) ||
+      (EXCLUDABLE.has(c.decision) && (isExcludedSection(scopeIdx, c.start) || isNegated(request, clause, phrase, c, negPre, negPost)));
 
     if (negated) {
       // "not building a WordPress site" / "no Wix site": excluding a platform-qualified site excludes the platform, not having a website at all.
@@ -293,7 +296,8 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
         && /\b(?:word ?press|wix|webflow|squarespace|shopify|framer|ghost|joomla|drupal)\s+$/i.test(request.slice(clause.start, c.start))) {
         continue;
       }
-      const sp = hedge ? [union(hedge, c)] : [{ start: c.start, end: c.end }];
+      const evidence = labelDenial ? union(c, labelDenial) : { start: c.start, end: c.end };
+      const sp = [hedge ? union(hedge, evidence) : evidence];
       findings.push({
         ...make(request, 'exclusions', 'exclusion', hedge ? 'unclear' : 'confirmed', c.value, sp,
           hedge ? 'An exclusion stated tentatively.' : 'The client explicitly does not want this.'),
@@ -1284,7 +1288,9 @@ const SITE_WITH_PAGE_TOPICS: { value: string; re: RegExp }[] = [
   { value: 'Careers page', re: /^careers$/i },
 ];
 const INTEGRATE_VERB_RE = /\b(?:connect(?:ed|ing)?|integrat(?:e|ed|ion|ing)|sync(?:ed|ing)?|link(?:ed)? (?:to|with)|plug(?:ged)? into|hook(?:ed)? up)\b/i;
-const COLON_HEDGE_RE = /[*_]*\s*[:\-–—]\s*[*_]*(?:later|maybe|perhaps|optional|tbd|tbc|not sure|nice to have|undecided|if possible|phase (?:2|two|ii)|future|eventually)\b/gi;
+// The caller already checks the gap between the label and the separator. Starting at the
+// separator avoids rescanning long pasted columns for every possible starting space.
+const COLON_HEDGE_RE = /[:\-–—]\s*[*_]*(?:later|maybe|perhaps|optional|tbd|tbc|not sure|nice to have|undecided|if possible|phase (?:2|two|ii)|future|eventually)\b/gi;
 
 /** A label answer such as ": later" directly after the item, within its clause. */
 function colonAnswerAfter(text: string, c: Candidate, clause: Range, re: RegExp): Range | null {
@@ -1645,7 +1651,6 @@ function isNegated(
   c: Candidate,
   pre: Range[],
   post: Range[],
-  colonPost: Range[],
 ): boolean {
   const isLabelPostNegation = (n: Range) => /:\s*$/.test(text.slice(n.start, n.end));
   for (const n of pre) {
@@ -1700,11 +1705,6 @@ function isNegated(
       // Avoid negating an earlier phrase when post-negation is attached after a comma/and to a later phrase,
       // unless they belong to the same phrase or only join via "or" / "and".
       if (n.start <= phrase.end || !/[,;]/.test(text.slice(c.end, n.start))) return true;
-    }
-  }
-  for (const n of colonPost) {
-    if (n.start >= c.end && n.end <= clause.end && /^[\s*_)]*$/.test(text.slice(c.end, n.start))) {
-      return true;
     }
   }
   // Form-label negated answer ("Payments: we don't need payments", "Blog section: we don't need a blog"):

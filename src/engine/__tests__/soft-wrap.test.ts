@@ -145,3 +145,36 @@ describe('places and occasions (QA 6 Dec tester request)', () => {
     expect(live(text).some((f) => /named occasion/.test(f.reason) || /Priya/.test(f.value))).toBe(false);
   });
 });
+
+it('reads heavily padded form labels without losing exact source offsets', () => {
+  const padding = ' '.repeat(47_500);
+  const request = 'Build a website.' + padding + 'Budget Rs 40000.'
+    + '\r\n**Login** : **No**\r\n**Photo gallery** — **Maybe**';
+  const start = performance.now();
+  const review = analyze(request, { now: NOW });
+  expect(performance.now() - start).toBeLessThan(3000);
+  expect(review.brief.find(f => f.key === 'budget')?.value).toContain('40000');
+  expect(review.findings.some(f => f.kind === 'exclusion' && /login/i.test(f.value))).toBe(true);
+  expect(review.findings.some(f => f.label === 'unclear' && /gallery/i.test(f.value))).toBe(true);
+  for (const f of review.findings) {
+    for (const span of f.spans) expect(request.slice(span.start, span.end)).toBe(span.text);
+  }
+});
+
+it('keeps short form answers with the right row, while ordinary dash clauses stay independent', () => {
+  for (const separator of [':', ' — ', ' – ', ' - ']) {
+    const text = 'Login' + separator + 'No\r\nPhoto gallery' + separator + 'Maybe\r\nBlog' + separator + 'No';
+    const rows = live(text);
+    for (const item of [/login/i, /blog/i]) {
+      const exclusion = rows.find(f => f.kind === 'exclusion' && item.test(f.value));
+      expect(exclusion?.spans[0]?.text, text).toContain(separator + 'No');
+    }
+    expect(rows.some(f => f.kind === 'hedge' && /gallery/i.test(f.value)), text).toBe(true);
+    expect(rows.filter(f => f.kind === 'item' && f.label === 'confirmed')).toHaveLength(0);
+    expect(verbatim(text)).toBe(true);
+  }
+  expect(live('Blog — Not sure').some(f => f.label === 'unclear' && /blog/i.test(f.value))).toBe(true);
+  const separate = live('We need a blog — no login.');
+  expect(separate.some(f => f.kind === 'item' && /blog/i.test(f.value))).toBe(true);
+  expect(separate.some(f => f.kind === 'exclusion' && /login/i.test(f.value))).toBe(true);
+});

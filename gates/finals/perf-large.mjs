@@ -12,6 +12,7 @@ const inputs = {
 inputs['nested quotes 29KB'] = '"he said "she said "I want a website"" and "maybe a blog""'.repeat(500);
 inputs['no x15000'] = 'no '.repeat(15000);
 inputs['tabs 40KB'] = '\t'.repeat(40000) + 'website';
+inputs['form padding 48KB'] = 'Build a website.' + ' '.repeat(48_000) + 'Budget Rs 40000.';
 const runs = [];
 for (const [name, t] of Object.entries(inputs)) {
   const ms = [];

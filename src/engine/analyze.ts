@@ -5,7 +5,7 @@
 import { buildReview } from './build';
 import { extract, renumber } from './extract';
 import { blankChatNotices } from './chat-notices';
-import { foldPaste, unwrapForReading } from './segment';
+import { foldFormSeparators, foldPaste, unwrapForReading } from './segment';
 import type { Finding, Review } from './types';
 
 export interface AnalyzeOptions {
@@ -24,7 +24,7 @@ export function analyze(request: string, options: AnalyzeOptions = {}): Review {
   // Pasted text is folded too (curly quotes, odd spaces, invisible marks), so "don’t" and "If\u200b there"
   // read like typed text; the folding map is composed with the line-break map.
   const folded = foldPaste(unwrapped.text);
-  const reading = folded.text;
+  const reading = foldFormSeparators(folded.text);
   const result = extract(reading, options.now ?? new Date());
   if (reading !== text) restoreQuotes(result, text, readingToOriginal(unwrapped.map, folded.map, reading.length));
   if (reading !== text || text.includes('\r') || /[\u00A0\u200B\uFEFF]/.test(text)) {
