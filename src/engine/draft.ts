@@ -81,6 +81,7 @@ export function syncTitle(d: Draft): Draft {
 }
 
 const toDraftQuestion = (q: ClientQuestion): DraftQuestion => ({
+  ...(q.quotes?.[0] ? { sourceQuote: q.quotes[0] } : {}),
   id: q.id, decision: q.decision, tier: q.tier, text: q.text, original: q.text, included: true, edited: false, added: false,
 });
 
@@ -151,6 +152,10 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const next: DraftField = { ...f, value: v, edited: v !== f.original };
+      if (v !== f.value) {
+        delete next.clientAnswer;
+        delete next.decisionEvidence;
+      }
       if ((f.answeredInReview || f.decidedByAi) && v !== f.value) {
         // Editing one part is not consent to the AI assumptions still present in another part.
         const parts = splitParts(v);
@@ -218,7 +223,7 @@ export function resetField(d: Draft, key: DraftField['key']): Draft {
   );
   return syncTitle({
     ...d,
-    fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, manualAnswer: undefined, customWording: undefined } : f)),
+    fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, manualAnswer: undefined, customWording: undefined, clientAnswer: undefined, decisionEvidence: undefined } : f)),
     checklist,
     removedChecklist,
     ...(reopenQid
@@ -294,6 +299,9 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
       const base = baseParts.join('; ');
       const alreadyPresent = Boolean(base && hasPart(base, v));
       const value = !base ? v : alreadyPresent ? base : `${base}; ${v}`;
+      const decisionEvidence = by === 'ai' && !alreadyPresent
+        ? { source: source || 'AI (route unavailable)', value, ...(!askedQ?.edited && askedQ?.sourceQuote ? { quote: askedQ.sourceQuote } : {}) }
+        : undefined;
       const keptCustom = splitParts(f.customWording).filter((cw) => hasPart(value, cw)).join('; ') || undefined;
 
       // Case 1: Person answering a field that already carries an accepted AI cloud addition.
@@ -338,6 +346,8 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
           answeredInReview: true,
           decidedByAi: true,
           decidedBy: source ?? f.decidedBy,
+          decisionEvidence,
+          clientAnswer: undefined,
           answeredQuestionId: questionId,
           reviewAnswer,
           ...(keptManual ? { manualAnswer: keptManual } : { manualAnswer: undefined }),
@@ -367,6 +377,8 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
         answeredInReview: true,
         decidedByAi: by === 'ai',
         decidedBy: by === 'ai' ? source : undefined,
+        decisionEvidence,
+        clientAnswer: undefined,
         answeredQuestionId: questionId,
         reviewAnswer: v,
         manualAnswer: undefined,
@@ -787,7 +799,10 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     const flags = old.answeredInReview || old.decidedByAi
       ? { answeredInReview: Boolean(old.answeredInReview), decidedByAi: old.decidedByAi ?? false, ...(old.decidedBy ? { decidedBy: old.decidedBy } : {}), answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
       : {};
-    return { ...f, value: old.value, edited: old.value !== f.original, ...flags, ...(old.manualAnswer ? { manualAnswer: old.manualAnswer } : {}), ...(old.customWording ? { customWording: old.customWording } : {}) };
+    return { ...f, value: old.value, edited: old.value !== f.original, ...flags,
+      ...(old.clientAnswer?.value === old.value ? { clientAnswer: old.clientAnswer } : {}),
+      ...(old.decisionEvidence?.value === old.value ? { decisionEvidence: old.decisionEvidence } : {}),
+      ...(old.manualAnswer ? { manualAnswer: old.manualAnswer } : {}), ...(old.customWording ? { customWording: old.customWording } : {}) };
   });
   const removedList = prev.removedChecklist ?? [];
   const isRemoved = (c: DraftChecklistItem): boolean =>
@@ -852,7 +867,13 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
   const questionAnswers = prev.questionAnswers && Object.keys(prev.questionAnswers).length ? { questionAnswers: prev.questionAnswers } : {};
   const confirmedScope = prev.confirmedScope ? { confirmedScope: prev.confirmedScope } : {};
   const removedChecklist = removedList.length ? { removedChecklist: removedList } : {};
-  return syncTitle(topUpQuestions({ ...next, title: next.title, fields, checklist, questions: kept, ...sent, ...questionAnswers, ...confirmedScope, ...removedChecklist }));
+  return syncTitle(topUpQuestions({
+    ...next, title: next.title, fields, checklist, questions: kept, ...sent, ...questionAnswers, ...confirmedScope, ...removedChecklist,
+    ...(prev.finishedAgreement ? { finishedAgreement: prev.finishedAgreement } : {}),
+    ...(prev.pendingReplyConflicts?.length ? { pendingReplyConflicts: prev.pendingReplyConflicts } : {}),
+    ...(prev.liveHistory ? { liveHistory: prev.liveHistory } : {}),
+    ...(prev.liveCursor !== undefined ? { liveCursor: prev.liveCursor } : {}),
+  }));
 }
 
 /** Short version reference shared by the link and its saved answer key. Exclude local progress ticks. */

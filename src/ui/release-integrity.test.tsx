@@ -22,15 +22,14 @@ const input = () => screen.getByLabelText('Client request');
 const type = (value: string) => fireEvent.change(input(), { target: { value } });
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); sessionStorage.clear(); localStorage.clear(); window.history.replaceState(null, '', '/');});
 
-it('requires a fresh opt-in for each client and sample, including after a previous opt-in', async () => {
+it('defaults to cloud for new reviews and remembers local-only across clients and samples', async () => {
   render(<App />);
   type(request);
   fireEvent.click(btn('Review request'));
-  const box = () => screen.getByLabelText('Allow cloud AI checks for this brief');
-  expect(box()).toHaveProperty('checked', false);
-  expect(calls.additions).not.toHaveBeenCalled();
-  fireEvent.click(box());
+  const box = () => screen.getAllByLabelText('Cloud refinement')[0]!;
+  expect(box()).toHaveProperty('checked', true);
   await waitFor(() => expect(calls.additions).toHaveBeenCalledTimes(1));
+  fireEvent.click(box());
   fireEvent.click(screen.getAllByRole('button',{name:'Edit request'})[0]!);
   type(edited);
   fireEvent.click(btn('Review request'));
@@ -88,7 +87,7 @@ it('gives separate truncated projects separate ids and protects phase-only edits
   const clipped = (text:string) => appReducer({...INITIAL_STATE,cloudAllowed:true,composerText:text+'x'.repeat(MAX_REQUEST_CHARS)}, {type:'REVIEW_TRUNCATED'});
   const one=clipped(request),two=clipped(edited);
   expect(one.projectId).not.toBe(two.projectId);
-  expect(one.cloudAllowed).toBe(false);
+  expect(one.cloudAllowed).toBe(true);
   expect(hasManualChanges({...draft,checklist:draft.checklist.map(c=>({...c,movedByPerson:true}))},[])).toBe(true);
 });
 it('restores twelve Unicode projects even when the exported backup exceeds 2 MB', async () => {

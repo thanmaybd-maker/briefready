@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { isSettledLaunchField, laterEntries, NON_COMMITTING_ANSWER_RE, scopeOf, settledLaunchCount, splitLaunchField, TO_BE_CONFIRMED, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review, type ScopeGroup } from '../engine';
-import { splitInferredDate } from '../utils/formatters';
+import { splitInferredDate, DEFAULT_MISSING_QUESTIONS } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
 import type { StoredAppliedReply } from '../utils/storage';
 import { decidedTag, excludedText } from './decide';
@@ -31,6 +31,7 @@ interface BriefPanelProps {
   onMoveChecklistPhase?: (id: string, to: ScopeGroup) => void;
   onEditQuestionAnswer?: (id: string, answer: string) => void;
   onUndoDecision?: (key: DecisionKey | null, id?: string) => void;
+  onAddQuestion?: (text: string) => void;
 }
 
 const KEY_OF_KIND: Partial<Record<ChecklistKind, DecisionKey>> = {
@@ -63,6 +64,7 @@ export function BriefPanel({
   onMoveChecklistPhase,
   onEditQuestionAnswer,
   onUndoDecision,
+  onAddQuestion,
 }: BriefPanelProps) {
   const [expandedKeys, setExpandedKeys] = useState<Set<DecisionKey>>(() => new Set());
   const [optionsOpenKeys, setOptionsOpenKeys] = useState<Set<DecisionKey>>(() => new Set());
@@ -164,7 +166,47 @@ export function BriefPanel({
   });
   const openFields = draft.fields.filter((f) => !activeFields.includes(f));
 
-  const firstQuestion = nextQuestion ?? draft.questions.find((q) => q.included) ?? null;
+  const openReasonForField = (field: Draft['fields'][number]): string | null => {
+    if (isSettledLaunchField(draft, field, review)) return null;
+    const sp = splitByKey.get(field.key) ?? splitLaunchField(draft, field, review);
+    if (laterForField(field.key).length > 0 && !sp.combined) {
+      return 'Moved to Later — nothing confirmed for launch scope.';
+    }
+    if (hasRemovedForField(field.key) && !sp.combined) {
+      return 'Removed from launch scope — confirm what is needed for launch.';
+    }
+    if (field.edited && !sp.combined) {
+      return 'Cleared in your draft — confirm what is needed for launch.';
+    }
+    if (NON_COMMITTING_ANSWER_RE.test((field.value ?? '').trim())) {
+      return 'Marked undecided — confirm with the client.';
+    }
+    if (sp.assumed && !sp.confirmed) {
+      return 'AI assumption only — confirm with the client.';
+    }
+    return null;
+  };
+
+  const reopenedSuggestion = (() => {
+    const reopenedField = draft.fields.find((f) => Boolean(openReasonForField(f)));
+    if (!reopenedField) return null;
+    const existingQ =
+      draft.questions.find((q) => q.decision === reopenedField.key && q.text.trim()) ??
+      review.questions.find((rq) => rq.decision === reopenedField.key);
+    const text = existingQ?.text ?? DEFAULT_MISSING_QUESTIONS[reopenedField.key];
+    return {
+      id: existingQ?.id ?? `suggested-${reopenedField.key}`,
+      decision: reopenedField.key,
+      text,
+      included: true,
+      edited: false,
+      added: false,
+      tier: null,
+      original: text,
+    } as DraftQuestion;
+  })();
+
+  const firstQuestion = nextQuestion ?? draft.questions.find((q) => q.included && q.text.trim()) ?? reopenedSuggestion;
   const firstQuote = firstQuestion
     ? review.questions.find((rq) => rq.id === firstQuestion.id)?.quotes[0]
       ?? review.laterQuestions?.find((rq) => rq.id === firstQuestion.id)?.quotes[0]
@@ -360,6 +402,58 @@ export function BriefPanel({
                 rows={1}
                 onChange={(e) => onEditField(field.key, e.target.value)}
               />
+
+              {(() => {
+                const launchItems = launchForField(field.key);
+                if (launchItems.length === 0) return null;
+                return (
+                  <ul className="brief-launch-items" aria-label={`${field.title} launch items`}>
+                    {launchItems.map((item) => (
+                      <li
+                        key={item.id}
+                        data-checklist-id={item.id}
+                        className={`brief-launch-item${item.done ? ' brief-launch-item--done' : ''}`}
+                      >
+                        {item.done ? (
+                          <>
+                            <del className="brief-launch-item__text">{item.text}</del>
+                            <span className="tag-inline brief-launch-item__done-label">Completed</span>
+                          </>
+                        ) : (
+                          <span className="brief-launch-item__text">{item.text}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                );
+              })()}
+
+              {(() => {
+                const reason = openReasonForField(field);
+                if (!reason) return null;
+                const matchingQ =
+                  draft.questions.find((q) => q.decision === field.key && q.included && q.text.trim()) ??
+                  review.questions.find((rq) => rq.decision === field.key);
+                const suggestedQ = matchingQ?.text ?? DEFAULT_MISSING_QUESTIONS[field.key];
+                const hasQuestionInDraft = draft.questions.some(
+                  (q) => q.included && (q.decision === field.key || normText(q.text) === normText(suggestedQ)),
+                );
+                return (
+                  <div className="brief-open-note" role="status">
+                    <span className="brief-open-note__reason">{reason}</span>
+                    <span className="brief-open-note__question">Next question: {suggestedQ}</span>
+                    {!hasQuestionInDraft && onAddQuestion ? (
+                      <button
+                        type="button"
+                        className="btn btn--link btn--small"
+                        onClick={() => onAddQuestion(suggestedQ)}
+                      >
+                        + Add to questions
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })()}
 
               {field.customWording ? (
                 <p className="field-custom-note">

@@ -131,8 +131,10 @@ test.describe('Freelancer usability session T1–T6 (Crumbs & Co.)', () => {
     await expect(page.getByRole('button', { name: 'WhatsApp', exact: true })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Email', exact: true }).first()).toBeEnabled();
 
-    // T6 Hand over: switch to Brief tab, copy final brief, verify Launch + Later + Exclusions & zero corruption
+    // T6 Hand over: finish review, then copy final brief, verify Launch + Later + Exclusions & zero corruption
     await page.getByRole('tab', { name: /^Brief\b/ }).click();
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     const finalBrief = await page.evaluate(() => navigator.clipboard.readText());
     expect(finalBrief).toMatch(/Website/i);

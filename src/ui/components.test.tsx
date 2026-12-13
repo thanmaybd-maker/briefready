@@ -152,7 +152,7 @@ describe('ExportBar component', () => {
     const draft = createDraft(review);
 
     const { rerender } = render(
-      <ExportBar
+      <ExportBar finished
         draft={draft}
         review={review}
         isStale={true}
@@ -174,7 +174,7 @@ describe('ExportBar component', () => {
 
     const onFeedback = vi.fn();
     rerender(
-      <ExportBar
+      <ExportBar finished
         draft={draft}
         review={review}
         isStale={false}
@@ -239,9 +239,11 @@ describe('App integration', () => {
     await openEditor(user);
     expect(screen.getByText(/did not recognise project details/i)).toBeTruthy();
 
-    // Semantic decision list: <ul><li><button>, zero button[role="listitem"], Copy brief present, and no checkboxes on exclusions
+    // Semantic decision list: <ul><li><button>, zero button[role="listitem"], Finish review gates Copy brief, and no checkboxes on exclusions
     expect(document.querySelectorAll('button[role="listitem"]').length).toBe(0);
     expect(document.querySelectorAll('ul.decision-list > li > button.decision-row').length).toBe(12);
+    expect(screen.queryByRole('button', { name: 'Copy brief' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Finish review' }));
     expect(screen.getByRole('button', { name: 'Copy brief' })).toBeTruthy();
 
     // Open Request editor to enter next request (Verify exclusion rows have Excluded marker and zero checkboxes)
@@ -418,7 +420,7 @@ describe('App integration', () => {
     await user.click(useBtn);
 
     // Draft Budget field now holds "forty grand" and is marked Edited by you
-    const budgetInput = screen.getByLabelText('Budget', { exact: true }) as HTMLTextAreaElement;
+    const budgetInput = (await screen.findByLabelText('Budget', { exact: true })) as HTMLTextAreaElement;
     expect(budgetInput.value).toBe('forty grand');
     expect(screen.getByText('Edited by you')).toBeTruthy();
 

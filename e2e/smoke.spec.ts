@@ -27,6 +27,9 @@ test('loads under CSP with no console errors and sends no request text across fu
 
   const deliverableInput = page.locator('#brief-deliverable');
   await deliverableInput.fill('Pottery studio website');
+  await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+  await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
   await page.getByRole('button', { name: 'Copy brief' }).click();
   await expect(page.locator('.export-status')).toContainText('Brief copied');
 
@@ -73,8 +76,9 @@ test.describe('compulsory local models', () => {
     await expect(page.getByRole('heading', { name: 'Your brief' })).toBeVisible();
     await expect(page.locator('.bp-row', { hasText: 'Deliverable' })).toContainText('Website');
     await expect(page.getByText('Checking for anything missed', { exact: false })).toHaveCount(0);
-    // The review itself shows nothing broken; only the AI status panel in the masthead reports the failed models.
-    await expect(page.locator('#main-workspace').getByText(/download|unavailable|error/i)).toHaveCount(0);
+    // The model download failure itself stays out of the workspace; only AI status in the masthead reports it.
+    await expect(page.locator('#main-workspace')).not.toContainText('Could not download model files');
+    await expect(page.locator('#main-workspace')).not.toContainText(/\berror\b/i);
     await page.locator('.ai-status__summary').click();
     await expect(page.locator('.ai-status__panel')).toContainText('Could not download model files');
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();

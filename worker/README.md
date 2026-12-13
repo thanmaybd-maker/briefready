@@ -52,6 +52,7 @@ The chain runs Gemini primary and fallback (`gemini-flash-lite-latest`) across p
 - `POST /api/refine` with `{ mode: "decide", request, context, questions }` answers up to 16 open points in one call.
 - `POST /api/refine` with `{ request, question, decision, currentValue }` returns up to three `suggestions`.
 - `POST /api/refine` with `{ mode: "review", request, context }` returns `{ additions, conflicts? }`, keeping only `additions` and non-overlapping conflict quote pairs (`quoteA`, `quoteB`) that match `request` verbatim.
+- `POST /api/share` manages live cross-device `#live=` client links via the `PublishedLink` SQLite Durable Object (`[[durable_objects.bindings]]` + `v1-published-links` migration in `worker/wrangler.toml`): `create`, `read`, `publish`, `submit`, `replies`, and `revoke`. Links are isolated by request `Origin`, separate `ownerKey` and `clientKey` tokens, expire via Durable Object `alarm()` 14 days after the latest publication (or delete immediately on `revoke`, returning `410`), and store only the published scope, questions, choices, and client replies — never the original request text, private notes, or draft history.
 
 Unknown fields, non-JSON bodies, bodies over 512 KB and oversized text are refused before any AI call.
 The Worker never logs request text or keys. When every provider quota is exhausted, visitors see `"Every AI provider is busy. Try again in a minute."` and the rules review keeps working.

@@ -1,8 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch } from 'react';
+import { CloudControl, IntelligentEdits, useRefinement, type Refinement } from './IntelligentEdits';
+import type { AiEditState } from './aiEdits';
+import type { LiveSession } from './useLiveOwner';
+import { unresolvedIssues } from './reviewCompletion';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode } from 'react';
 import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, isSettledLaunchField, launchFieldValue, NON_COMMITTING_ANSWER_RE, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, settledLaunchCount, splitLaunchField, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
-import { cloudAvailable, fetchAdditions, fetchSuggestions, type CloudAddition, type CloudConflict } from '../ai/cloud';
+import { cloudAvailable, fetchSuggestions } from '../ai/cloud';
 import { proposalAllowed } from '../ai/proposal-audit';
-import { aiEvidenceVerdict, quoteVerdict } from '../engine/policy';
+import { aiEvidenceVerdict } from '../engine/policy';
 import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
 import { prefersReducedMotion } from '../utils/motion';
@@ -48,7 +52,11 @@ interface Props {
   appliedReplies?: StoredAppliedReply[];
   onPrintScope?: () => void;
   onPreviewClientReply?: (replyText: string) => void;
-  onDismissFinished?: () => void;
+  onFinishReview?: () => void;
+  edits?: AiEditState;
+  refinement?: Refinement;
+  live?: LiveSession;
+  issueSummary?: ReactNode;
   dispatch: Dispatch<AppAction>;
   localAi: LocalAiState;
   readiness?: Readiness;
@@ -106,13 +114,14 @@ function useDecisionTask(_review: Review, draft: Draft, reviewSeq: number, cloud
   return { pending, run };
 }
 
-function useCloudEnabled(): boolean {
+function useCloudEnabled(active = true): boolean {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
+    if (!active) return;
     let live = true;
     void cloudAvailable().then((ok) => { if (live) setEnabled(ok); });
     return () => { live = false; };
-  }, []);
+  }, [active]);
   return enabled;
 }
 
@@ -185,20 +194,22 @@ export function GuidedReview(props: Props) {
   if (props.view === 'guide' && props.guide) return <GuideStep {...props} guide={props.guide} />;
   if (props.view === 'changes') {
     return (
-      <ChangesPage
+      <ChangesPage finished={props.finishedReview}
         draft={props.draft}
         review={props.review}
         appliedReplies={props.appliedReplies}
+        issueSummary={props.issueSummary}
         dispatch={props.dispatch}
       />
     );
   }
   if (props.view === 'ask') {
     return (
-      <AskPage
+      <AskPage live={props.live} finished={props.finishedReview}
         draft={props.draft}
         review={props.review}
         projectId={props.projectId}
+        issueSummary={props.issueSummary}
         dispatch={props.dispatch}
         answeredQuestionIds={props.answeredQuestionIds}
         answeredQuestions={props.answeredQuestions}
@@ -234,7 +245,7 @@ function BriefPage({
   replyChangedDecisions = [],
   appliedReplies = [],
   onPrintScope,
-  onDismissFinished,
+  onFinishReview, edits, refinement, issueSummary,
   dispatch,
   localAi,
   readiness,
@@ -245,11 +256,13 @@ function BriefPage({
 }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const finishHeadingRef = useRef<HTMLHeadingElement>(null);
-  const cloud = useCloudEnabled();
+  const refinementResolved = Boolean(refinement && (refinement.unavailable || refinement.additions || refinement.cloudConflicts));
+  const probedCloud = useCloudEnabled(settled && !refinementResolved);
+  const cloud = refinementResolved ? Boolean(!refinement?.unavailable && (refinement?.additions || refinement?.cloudConflicts)) : probedCloud;
   const cloudPermitted = cloud && cloudAllowed;
-  const [additions, setAdditions] = useState<{ seq: number; items: CloudAddition[] } | null>(null);
-  const [cloudConflicts, setCloudConflicts] = useState<{ seq: number; items: CloudConflict[] } | null>(null);
-  const [additionsBusy, setAdditionsBusy] = useState(false);
+  const fallbackRefinement = useRefinement(review,draft,reviewSeq,!refinement && cloudAllowed,settled);
+  const actualRefinement = refinement ?? fallbackRefinement;
+  const {cloudConflicts,additionsBusy}=actualRefinement;
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<{ key: DecisionKey; text: string } | null>(null);
   const [editingQa, setEditingQa] = useState<{ id: string; text: string } | null>(null);
@@ -267,31 +280,6 @@ function BriefPage({
     if (finishedReview) finishHeadingRef.current?.focus({ preventScroll: false });
     else headingRef.current?.focus({ preventScroll: false });
   }, [reviewSeq, finishedReview]);
-
-  // Refinement on top of the rules and the local models: runs once per review, after the local check.
-  const reviewRef = useRef(review);
-  reviewRef.current = review;
-  useEffect(() => {
-    if (!cloudPermitted || !settled) {
-      setAdditionsBusy(false);
-      setAdditions(null);
-      setCloudConflicts(null);
-      return;
-    }
-    const r = reviewRef.current;
-    const controller = new AbortController();
-    const found = r.findings.filter((f) => !f.dismissed && f.kind !== 'missing').map((f) => `${f.decision}: ${f.value}`).join('\n').slice(0, 4_000);
-    setAdditionsBusy(true);
-    fetchAdditions(r.request, found, controller.signal, undefined, { review: r, draft }, (foundConflicts) => {
-      if (!controller.signal.aborted) setCloudConflicts({ seq: reviewSeq, items: foundConflicts });
-    })
-      .then((items) => { if (!controller.signal.aborted) setAdditions({ seq: reviewSeq, items }); })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!controller.signal.aborted) setAdditionsBusy(false);
-      });
-    return () => controller.abort();
-  }, [cloudPermitted, settled, reviewSeq]);
 
   const excluded = useMemo(() => excludedText(review, draft), [review, draft]);
   const reviewChecklistById = useMemo(
@@ -538,14 +526,6 @@ function BriefPage({
   const visibleCloudConflicts = cloudPermitted && cloudConflicts && cloudConflicts.seq === reviewSeq
     ? cloudConflicts.items.filter((c) => !hidden[`conflict:${c.quoteA}|${c.quoteB}`])
     : [];
-  const cloudFound = cloudPermitted && additions && additions.seq === reviewSeq
-    ? additions.items.filter((a) => {
-      if (hidden[a.quote] || !allowed({ text: a.item, decision: a.decision })) return false;
-      if (a.decision !== 'exclusions' && !respectsExclusions(a.item, review, '', draft)) return false;
-      const at = review.request.indexOf(a.quote);
-      return at >= 0 && !covered(at, at + a.quote.length) && quoteVerdict(review, a.quote, a.decision) === 'ok';
-    })
-    : [];
   const checking = localAi.phase === 'loading' || localAi.phase === 'checking' || additionsBusy;
 
   const decideOne = (q: DraftQuestion) => run(q.id, async (signal) => {
@@ -555,9 +535,7 @@ function BriefPage({
     if (item && !signal.aborted) {
       dispatch({ type: 'DECIDE_QUESTION', id: q.id, key: item.key, answer: item.answer, source: item.source });
       const by = item.source === 'Rules' ? 'BriefReady’s rules' : item.source;
-      const guardNote = item.source === 'On-device AI'
-        ? 'Scored by MiniLM / DeBERTa-v3 / RoBERTa-SQuAD2 and checked against the client’s words and exclusions by BriefReady’s rules.'
-        : 'Checked against the client’s words and exclusions by BriefReady’s rules.';
+      const guardNote = 'Checked against the client’s words and exclusions by BriefReady’s rules.';
       setDecidedNote(`${pointTitle(q)} decided by ${by}. ${guardNote} Check it, then proceed.`);
     }
   });
@@ -586,19 +564,11 @@ function BriefPage({
       if (!signal.aborted) setStage(null);
     }
     const sources = [...new Set(all.map((i) => i.source))];
-    const guardNote = sources.includes('On-device AI')
-      ? 'Scored with the 3 on-device models (MiniLM · DeBERTa-v3 · RoBERTa-SQuAD2) and checked against the client’s words and exclusions by BriefReady’s rules.'
-      : 'Checked against the client’s words and exclusions by BriefReady’s rules.';
+    const guardNote = 'Checked against the client’s words and exclusions by BriefReady’s rules.';
     if (all.length) setDecidedNote(`${all.length} ${all.length === 1 ? 'point' : 'points'} decided by ${sources.join(', ').replace('Rules', 'BriefReady’s rules')}. ${guardNote} Check them, then proceed.`);
   });
 
-  const addCloud = (a: CloudAddition) => {
-    dispatch({ type: 'ADD_CLOUD_ITEM', key: a.decision, item: a.item, source: a.provider ?? 'Gemini' });
-    setHidden((m) => ({ ...m, [a.quote]: true }));
-  };
-
   const engineStack = useMemo(() => summarizeEngineStack(review, readiness), [review, readiness]);
-  const localChecked = readiness?.local.state === 'done' || localAi.phase === 'done' || review.findings.some((f) => f.source === 'ai');
   const conflicts = useMemo(
     () =>
       review.findings.filter((f) => {
@@ -625,7 +595,7 @@ function BriefPage({
   );
 
   const settledCount = settledLaunchCount(draft, review);
-  const stillOpenCount = open.length > 0 ? Math.max(0, Math.min(open.length, 12 - settledCount)) : 0;
+  const stillOpenCount = unresolvedIssues(draft,review).length;
 
   return (
     <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
@@ -638,9 +608,12 @@ function BriefPage({
           </p>
         </div>
         <div className="brief-page__actions">
+          <button type="button" className="btn btn--secondary" onClick={()=>dispatch({type:'GO_STEP',step:'ask'})}>Ask client</button>
+          {!finishedReview && <button type="button" className="btn btn--primary" disabled={isStale} onClick={onFinishReview}>Finish review</button>}
+          {finishedReview && <>
           <CopyButton primary label="Copy brief" iconKind="brief" disabled={isStale} text={() => briefPlainText(draft, review)} />
           <CopyButton label="Copy as AI prompt" iconKind="prompt" disabled={isStale} text={() => briefPrompt(draft, review)} />
-          <AiHandoffMenu draft={draft} review={review} disabled={isStale} onStatus={setHandoffStatus} onManualCopy={setHandoffManual} />
+          <AiHandoffMenu finished={finishedReview} draft={draft} review={review} disabled={isStale} onStatus={setHandoffStatus} onManualCopy={setHandoffManual} />
           <button
             type="button"
             className="btn btn--secondary"
@@ -652,24 +625,13 @@ function BriefPage({
           >
             Print / Save PDF
           </button>
+          </>}
         </div>
       </header>
-      {onSetCloudConsent ? (
-        <div className="brief-consent">
-          <label className="check-target-inline">
-            <input
-              type="checkbox"
-              aria-describedby="brief-cloud-details"
-              checked={cloudAllowed}
-              onChange={(e) => onSetCloudConsent(e.target.checked)}
-            />
-            <span>Allow cloud AI checks for this brief</span>
-          </label>
-          <small id="brief-cloud-details">Shares the request, relevant brief details and questions with AI providers (free-tier providers may log or retain prompts under their terms — avoid confidential secrets). Leave off to work on this device.</small>
-        </div>
-      ) : null}
-      {handoffStatus ? <p className="export-status" role="status">{handoffStatus}</p> : null}
-      {handoffManual ? (
+      {issueSummary}
+      {onSetCloudConsent && <CloudControl enabled={cloudAllowed} onChange={onSetCloudConsent} readiness={readiness}/>}
+      {finishedReview && handoffStatus ? <p className="export-status" role="status">{handoffStatus}</p> : null}
+      {finishedReview && handoffManual ? (
         <div className="manual-copy-box" role="region" aria-label="Manual copy fallback">
           <div className="manual-copy-box__head">
             <label htmlFor="brief-handoff-manual" className="composer__label">
@@ -694,7 +656,6 @@ function BriefPage({
               type="button"
               className="btn btn--primary"
               onClick={() => {
-                onDismissFinished?.();
                 dispatch({ type: 'GO_STEP', step: 'changes' });
               }}
             >
@@ -906,7 +867,7 @@ function BriefPage({
                         {!field.decidedByAi && !field.answeredInReview && !field.customWording && field.edited ? <span className="brief-tag">Edited</span> : null}
                         <details className="why-chosen">
                           <summary className="why-chosen__summary">Why chosen</summary>
-                          <p className="why-chosen__text">{explainDecisionChoice(key, field, review, excluded, localChecked)}</p>
+                          <p className="why-chosen__text">{explainDecisionChoice(key, field, review, excluded)}</p>
                         </details>
                         <button type="button" className="btn btn--link" onClick={() => { setCustomDraft(''); setEditing({ key, text: launchFieldValue(draft, field, review) || '' }); }}>
                           Edit<span className="visually-hidden"> {TITLE[key]}</span>
@@ -1016,9 +977,10 @@ function BriefPage({
         )}
       </section>
 
-      {aiFound.length || cloudFound.length ? (
+      <IntelligentEdits area="spotted" review={review} draft={draft} dispatch={dispatch} edits={edits} refinement={actualRefinement}/>
+      {aiFound.length ? (
         <section className="brief-block" aria-labelledby="spotted-heading">
-          <h3 id="spotted-heading" className="brief-block__title">Also spotted</h3>
+          <h3 id="spotted-heading" className="brief-block__title">On-device findings</h3>
           <p className="brief-block__hint">These look like requirements too. Add the ones that are right.</p>
           <ul className="spotted-list">
             {aiFound.map((f) => (
@@ -1032,21 +994,6 @@ function BriefPage({
                   </button>
                   <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'DISMISS_FINDING', id: f.id })}>
                     Not needed<span className="visually-hidden"> {f.value}</span>
-                  </button>
-                </span>
-              </li>
-            ))}
-            {cloudFound.map((a, idx) => (
-              <li key={`${a.decision}-${a.quote}-${idx}`} className="spotted">
-                <span className="spotted__text">{a.item}</span>
-                <q className="bp-row__quote">{a.quote}</q>
-                <span className="spotted__field">{TITLE[a.decision]}</span>
-                <span className="spotted__actions">
-                  <button type="button" className="btn btn--secondary" onClick={() => addCloud(a)}>
-                    Add<span className="visually-hidden"> {a.item}</span>
-                  </button>
-                  <button type="button" className="btn btn--quiet" onClick={() => setHidden((m) => ({ ...m, [a.quote]: true }))}>
-                    Not needed<span className="visually-hidden"> {a.item}</span>
                   </button>
                 </span>
               </li>
@@ -1222,9 +1169,9 @@ function BriefPage({
       </details>
 
       <footer className="brief-page__foot">
-        <button type="button" className="btn btn--primary brief-page__proceed" disabled={decidingAll} onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}>
+        {!finishedReview && <button type="button" className="btn btn--primary brief-page__proceed" disabled={decidingAll} onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}>
           Proceed: see what changed <span aria-hidden="true">→</span>
-        </button>
+        </button>}
         {open.length === 0 ? (
           <button
             type="button"
@@ -1253,7 +1200,7 @@ type CloudState =
   | { status: 'ready'; items: string[] }
   | { status: 'error' };
 
-function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = false }: Props & { guide: GuideState }) {
+function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = false, issueSummary }: Props & { guide: GuideState }) {
   const id = guide.order[guide.index]!;
   const question = draft.questions.find((q) => q.id === id);
   const answer = guide.answers[id] ?? '';
@@ -1322,6 +1269,7 @@ function GuideStep({ review, draft, guide, reviewSeq, dispatch, cloudAllowed = f
       </div>
       <p className="guided__field">{isClarification(question) ? 'To clarify' : TITLE[question.decision ?? asked] ?? 'Open point'}</p>
       <h2 id="guide-question" ref={headingRef} tabIndex={-1} className="guided__question">{question.text}</h2>
+      {issueSummary}
 
       <label className="guided__label" htmlFor="guide-answer">Your answer</label>
       <textarea

@@ -207,6 +207,15 @@ function isValidSentSnapshot(val: unknown): boolean {
 function isValidDraft(val: unknown): val is Draft {
   if (!isRecord(val)) return false;
   return (
+    (val.finishedAgreement === undefined || typeof val.finishedAgreement === 'string') &&
+    (val.liveCursor === undefined || (typeof val.liveCursor === 'number' && Number.isSafeInteger(val.liveCursor) && val.liveCursor>=0)) &&
+    (val.liveHistory === undefined || (Array.isArray(val.liveHistory) && val.liveHistory.every(h=>
+      isRecord(h) && typeof h.id==='string' && typeof h.questionId==='string' && typeof h.text==='string' &&
+      typeof h.answer==='string' && (h.reason===undefined||typeof h.reason==='string') &&
+      (h.decision===null||isDecisionKey(h.decision)) && (h.prior===undefined||isValidDraftField(h.prior)) &&
+      typeof h.status==='string' && ['pending','applied','dismissed','undone','acknowledged'].includes(h.status)))) &&
+    (val.pendingReplyConflicts===undefined || (Array.isArray(val.pendingReplyConflicts) && val.pendingReplyConflicts.every(c=>
+      isRecord(c) && typeof c.text==='string' && (c.decision===null||isDecisionKey(c.decision))))) &&
     typeof val.title === 'string' &&
     Array.isArray(val.fields) &&
     val.fields.every(isValidDraftField) &&
@@ -362,6 +371,7 @@ export function shouldPersistSession(
   if (conversation && conversation.replies.length > 0) return true;
   // Returning from WhatsApp or Gmail may reload a backgrounded mobile tab before
   // the first reply. Keep the exact question order, letters and scope reference (including 0-question scope confirmations).
+  if (draft?.finishedAgreement || draft?.liveHistory?.length) return true;
   if (draft?.sentScopeId && Array.isArray(draft.sentQuestionIds) && draft.sentOptions) return true;
   if (draft && draft.checklist.some((c) => Boolean(c.movedByPerson))) return true;
   return false;

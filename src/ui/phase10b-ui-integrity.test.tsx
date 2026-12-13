@@ -195,8 +195,8 @@ describe('Phase 10B RED regression tests: UI State, Views, Print, Handoff & Inte
     expect(screen.queryByRole('heading', { name: /Conflicts to resolve/i })).toBeNull();
     unmount();
 
-    render(<PrintScopeSheet draft={settledDraft} review={review} appliedReplies={[]} />);
-    expect(screen.queryByRole('heading', { name: /Unresolved Conflicts/i })).toBeNull();
+    render(<PrintScopeSheet finished draft={settledDraft} review={review} appliedReplies={[]} />);
+    expect(screen.queryByText(/How should we reconcile/i)).toBeNull();
   });
 
   it('P1-01: UNDO_FINDING reverts a finding confirmed before APPLY_REPLY and after RESTORE_SESSION with replies', () => {
@@ -704,7 +704,7 @@ describe('Phase 10B RED regression tests: UI State, Views, Print, Handoff & Inte
       return true;
     });
 
-    render(<AiHandoffMenu draft={draft} review={review} />);
+    render(<AiHandoffMenu finished draft={draft} review={review} />);
     const trigger = screen.getByRole('button', { name: /Open in AI/i });
     await user.click(trigger);
     fireEvent.keyDown(window, { key: 'Escape' });

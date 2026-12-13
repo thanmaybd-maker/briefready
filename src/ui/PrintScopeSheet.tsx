@@ -1,20 +1,22 @@
 import {
-  isSettledLaunchField,
   NON_COMMITTING_ANSWER_RE,
   projectScope,
   scopeOf,
   TO_BE_CONFIRMED,
-  type DecisionKey,
   type Draft,
   type Review,
   META,
 } from '../engine';
+import { approvalHistory } from '../engine/export';
+import { ISSUE_HEADING, unresolvedIssues } from '../engine/reviewIssues';
 import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
 import { computeScopeId } from './clientLink';
+import './reviewCompletion.css';
 
 interface PrintScopeSheetProps {
   draft: Draft;
   review: Review;
+  finished?: boolean;
   appliedReplies: StoredAppliedReply[];
   answeredQuestions?: StoredAnsweredQuestion[];
 }
@@ -22,6 +24,7 @@ interface PrintScopeSheetProps {
 export function PrintScopeSheet({
   draft,
   review,
+  finished = false,
   appliedReplies,
   answeredQuestions = [],
 }: PrintScopeSheetProps) {
@@ -36,59 +39,38 @@ export function PrintScopeSheet({
     ([, qa]) => qa.by === 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
   );
   const later = scope.later;
-  const laterByKey = new Map<DecisionKey, string[]>();
-  for (const entry of later) {
-    const existing = laterByKey.get(entry.key) ?? [];
-    existing.push(entry.value);
-    laterByKey.set(entry.key, existing);
-  }
-  const openFields = splits.filter((s) => !s.settled).map((s) => s.field);
+  const issues = unresolvedIssues(draft, review);
   const launchItems = scope.launch;
   const excludedItems = scope.exclusions;
   const responsibilityItems = draft.checklist.filter((c) => !c.open && c.kind === 'responsibility' && c.text.trim());
   const constraintItems = draft.checklist.filter((c) => !c.open && c.kind === 'constraint' && c.text.trim());
   const movedItems = draft.checklist.filter((c) => c.movedByPerson && !c.open && c.kind !== 'exclusion');
-  const openQuestions = draft.questions.filter((q) => q.included && q.text.trim());
   const scopeId = computeScopeId(draft, review);
-  const conflicts = review.findings.filter((f) => {
-    if (
-      f.dismissed ||
-      f.userConfirmed ||
-      f.supersededBy ||
-      f.label !== 'unclear' ||
-      (f.kind !== 'tension' && f.kind !== 'conflict')
-    ) {
-      return false;
-    }
-    const field = draft.fields.find((x) => x.key === f.decision);
-    if (
-      field &&
-      (field.edited || field.answeredInReview || Boolean(field.customWording)) &&
-      isSettledLaunchField(draft, field, review)
-    ) {
-      return false;
-    }
-    return true;
-  });
 
   return (
-    <section className="print-sheet" aria-label="Printable scope sign-off sheet">
+    <section className="print-sheet" aria-label={finished ? 'Printable scope sign-off sheet' : 'Printable working draft'}>
+      {!finished && <p className="print-sheet__notice"><strong>Working draft</strong> · Review is still in progress. Finish review before requesting approval.</p>}
       <header className="print-sheet__head">
         <div>
-          <p className="print-sheet__kicker">BRIEFREADY · EVIDENCE-FIRST SCOPE SIGN-OFF</p>
+          <p className="print-sheet__kicker">BRIEFREADY · {finished ? 'SCOPE SIGN-OFF' : 'DRAFT'}</p>
           <h1 className="print-sheet__title">{draft.title || 'Project brief'}</h1>
         </div>
         <div className="print-sheet__meta">
           <span>Scope ID: {scopeId}</span>
           <span>Readiness: {confirmedFields.length} / 12 confirmed</span>
-          <span>Still open: {openFields.length}</span>
-          {draft.confirmedScope ? (
-            <span>
-              Client confirmed {draft.confirmedScope.scopeId} (Reply {draft.confirmedScope.replyIndex})
-            </span>
-          ) : null}
+          {issues.length > 0 && <span>Still open: {issues.length}</span>}
+          {approvalHistory(draft).map(approval => <span key={approval}>{approval}</span>)}
         </div>
       </header>
+
+      {issues.length > 0 && (
+        <section className="print-sheet__section">
+          <h2>{ISSUE_HEADING} ({issues.length})</h2>
+          <ol className="print-sheet__list">
+            {issues.map((text, index) => <li key={index}>{text}</li>)}
+          </ol>
+        </section>
+      )}
 
       <div className="print-sheet__grid">
         <section className="print-sheet__section">
@@ -102,6 +84,8 @@ export function PrintScopeSheet({
                   <dt>{s.field.title}</dt>
                   <dd>
                     <span>{s.confirmed}</span>
+                    {s.field.clientAnswer && s.field.clientAnswer.value === s.field.reviewAnswer &&
+                      <span> (client reply “{s.field.clientAnswer.quote}”)</span>}
                   </dd>
                 </div>
               ))}
@@ -185,20 +169,6 @@ export function PrintScopeSheet({
         </section>
       ) : null}
 
-      {conflicts.length > 0 ? (
-        <section className="print-sheet__section print-sheet__conflicts">
-          <h2>Unresolved Conflicts ({conflicts.length})</h2>
-          <ul className="print-sheet__list">
-            {conflicts.map((f) => (
-              <li key={f.id}>
-                <strong>{META[f.decision].title}:</strong> {f.value}
-                {f.spans.length > 0 ? ` (${f.spans.map((sp) => `“${sp.text}”`).join(' vs ')})` : ''}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       {answeredQuestions.length > 0 ? (
         <section className="print-sheet__section">
           <h2>Answered Client Questions ({answeredQuestions.length})</h2>
@@ -213,16 +183,7 @@ export function PrintScopeSheet({
         </section>
       ) : null}
 
-      {openQuestions.length > 0 ? (
-        <section className="print-sheet__section">
-          <h2>Open Questions Before Approval ({openQuestions.length})</h2>
-          <ol className="print-sheet__list">
-            {openQuestions.map((q) => <li key={q.id}>{q.text}</li>)}
-          </ol>
-        </section>
-      ) : null}
-
-      {appliedReplies.length > 0 || movedItems.length > 0 || Boolean(draft.confirmedScope) ? (
+      {appliedReplies.length > 0 || movedItems.length > 0 ? (
         <section className="print-sheet__section">
           <h2>Scope Change Trail</h2>
           <ul className="print-sheet__list">
@@ -259,10 +220,17 @@ export function PrintScopeSheet({
         </section>
       ) : null}
 
-      <footer className="print-sheet__signoff">
-        <div className="print-sheet__sigline">Client approval &amp; date</div>
-        <div className="print-sheet__sigline">Builder sign-off &amp; date</div>
-      </footer>
+      <section className="print-sheet__section">
+        <h2>Original client request</h2>
+        <p className="print-sheet__request">{review.request}</p>
+      </section>
+
+      {finished && (
+        <footer className="print-sheet__signoff">
+          <div className="print-sheet__sigline">Client approval &amp; date</div>
+          <div className="print-sheet__sigline">Builder sign-off &amp; date</div>
+        </footer>
+      )}
     </section>
   );
 }

@@ -49,6 +49,7 @@ it('does not record a failed clipboard attempt as sent', async () => {
   vi.spyOn(clipboard, 'copyText').mockResolvedValue('manual');
   const dispatch = vi.fn();
   render(<AskPage draft={createDraft(review)} review={review} dispatch={dispatch}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Interactive link' }));
   fireEvent.click(screen.getByRole('button', { name: 'Copy client link' }));
   await screen.findByRole('region', { name: /Manual copy fallback/ });
   expect(dispatch).not.toHaveBeenCalled();

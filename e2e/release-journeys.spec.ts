@@ -66,8 +66,10 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await includedRows.nth(2).locator('input[type="checkbox"]').uncheck();
 
     // 6. Copy the client link
-    await page.getByRole('button', { name: 'Copy client link' }).click();
-    await expect(page.getByRole('button', { name: 'Copied link' })).toBeVisible();
+    await page.getByRole('button', { name: 'Interactive link' }).click();
+    await page.getByText('Share a fixed copy instead').click();
+    await page.getByRole('button', { name: 'Copy offline link' }).click();
+    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
     const clientUrl = await page.evaluate(() => navigator.clipboard.readText());
     expect(clientUrl).toContain('#client=');
 
@@ -127,7 +129,9 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await expect(page.locator('.brief-page')).toContainText('₹45,000 fixed budget');
     await expect(page.locator('.brief-page')).toContainText('15 February 2027');
 
-    // 15. Export brief and confirm clipboard includes updated launch/later/exclusions
+    // 15. Finish review, export brief and confirm clipboard includes updated launch/later/exclusions
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
     const exportedBrief = await page.evaluate(() => navigator.clipboard.readText());
@@ -149,10 +153,13 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
     await openStepAndQueueAll(page);
 
-    // Send Version A
-    await page.getByRole('button', { name: 'Copy client link' }).click();
-    const headingA = (await page.locator('#client-share-heading').textContent()) ?? '';
-    const scopeA = /#([0-9A-F]{4})/i.exec(headingA)?.[1];
+    // Send Version A (read Scope ID from offline client link preview)
+    await page.getByRole('button', { name: 'Interactive link' }).click();
+    await page.getByText('Share a fixed copy instead').click();
+    await page.getByRole('button', { name: 'Copy offline link' }).click();
+    await page.getByRole('button', { name: 'Preview as client' }).click();
+    const previewA = (await page.locator('.client-check__head').textContent()) ?? '';
+    const scopeA = /#([0-9A-F]{4})/i.exec(previewA)?.[1];
     expect(scopeA).toBeTruthy();
 
     // Reorder questions in Full Editor and Send Version B
@@ -161,9 +168,12 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await page.locator('#questions-section button[aria-label$="question down"]').first().click();
     await page.getByRole('button', { name: 'Simple view', exact: true }).click();
     await openStepAndQueueAll(page);
-    await page.getByRole('button', { name: 'Copy client link' }).click();
-    const headingB = (await page.locator('#client-share-heading').textContent()) ?? '';
-    const scopeB = /#([0-9A-F]{4})/i.exec(headingB)?.[1];
+    await page.getByRole('button', { name: 'Interactive link' }).click();
+    await page.getByText('Share a fixed copy instead').click();
+    await page.getByRole('button', { name: 'Copy offline link' }).click();
+    await page.getByRole('button', { name: 'Preview as client' }).click();
+    const previewB = (await page.locator('.client-check__head').textContent()) ?? '';
+    const scopeB = /#([0-9A-F]{4})/i.exec(previewB)?.[1];
     expect(scopeB).toBeTruthy();
 
     // Reply referencing Version B first, then older Version A
@@ -216,6 +226,8 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await expect(page.locator('.brief-page')).toContainText('Home, Studio Gallery, Booking, Contact');
     await expect(page.locator('.brief-page')).not.toContainText('single scrolling page');
 
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     const exported = await page.evaluate(() => navigator.clipboard.readText());
     expect(exported).toContain('Pages or screens: Home, Studio Gallery, Booking, Contact');
@@ -251,6 +263,8 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
       await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
       await expect(page.getByRole('status').filter({ hasText: /session storage is unavailable/i })).toBeVisible();
 
+      await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Finish review', exact: true }).click();
       await page.getByRole('button', { name: 'Copy brief' }).click();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       expect(copied).toContain('Budget: ₹40,000');
@@ -278,11 +292,13 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await expect(page.getByLabel('Client request')).toHaveValue(editedText);
     await expect(page.getByLabel('Deliverable', { exact: true })).toHaveValue('Handcrafted Woodworking Showcase Website');
     await expect(page.getByRole('button', { name: 'Simple view' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Copy brief' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Finish review' })).toBeDisabled();
 
     // Explicitly choose "Review and keep edits" — preserves Deliverable right in the active editor view
     await page.getByRole('button', { name: 'Review and keep edits', exact: true }).click();
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Copy brief' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await expect(page.getByLabel('Deliverable', { exact: true })).toHaveValue('Handcrafted Woodworking Showcase Website');
   });
 
@@ -300,9 +316,11 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
       await page.waitForTimeout(260);
     }
 
-    const scopeHeading = (await page.locator('#client-share-heading').textContent()) ?? '';
+    await page.getByRole('button', { name: 'Preview as client' }).click();
+    const scopeHeading = (await page.locator('.client-check__head').textContent()) ?? '';
     const scopeId = /#([0-9A-F]{4})/i.exec(scopeHeading)?.[0];
     expect(scopeId).toBeTruthy();
+    await page.getByRole('button', { name: 'Hide client preview' }).click();
 
     await page.getByRole('button', { name: 'Paste client reply' }).click();
     await page.getByLabel(/Paste the client's reply/i).fill(`[Scope ${scopeId}]\nScope confirmed.`);
@@ -396,8 +414,12 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
-    // Check Markdown download contains zero \r characters and preserves normalized \n
-    await page.locator('#more-exports-disclosure > summary').click();
+    // Finish review unlocks Markdown download; check zero \r characters and normalized \n
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+    if (!(await page.locator('#more-exports-disclosure').evaluate((el: HTMLDetailsElement) => el.open))) {
+      await page.locator('#more-exports-disclosure > summary').click();
+    }
     const dlPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: /Download \.md/i }).click();
     const mdDownload = await dlPromise;

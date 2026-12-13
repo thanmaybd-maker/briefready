@@ -207,13 +207,31 @@ describe('Batch 3 UI & Accessibility Audit Closures', () => {
     vi.stubGlobal('navigator', {});
     const review = analyze('Build a website. Blog maybe.');
     const draft = createDraft(review);
-    const { container } = render(
+    const { container, rerender } = render(
       <GuidedReview
         view="review"
         review={review}
         draft={draft}
         guide={null}
         reviewSeq={1}
+        dispatch={vi.fn()}
+        localAi={DONE}
+        settled
+        onEditRequest={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Finish review' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Copy as AI prompt' })).toBeNull();
+
+    rerender(
+      <GuidedReview
+        view="review"
+        review={review}
+        draft={draft}
+        guide={null}
+        reviewSeq={1}
+        finishedReview
         dispatch={vi.fn()}
         localAi={DONE}
         settled

@@ -1,4 +1,5 @@
-import { escapeMd, exportQuestions } from '../engine/export';
+import { approvalHistory, escapeMd, exportQuestions, issueSection } from '../engine/export';
+import { ASK_FIRST } from '../engine/reviewIssues';
 import {
   NON_COMMITTING_ANSWER_RE,
   projectScope,
@@ -34,10 +35,10 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   lines.push(
     `> Prepared with BriefReady · ${confirmedCount} of 12 scoping decisions confirmed · Build only Confirmed Launch scope and ask before assuming any "To be confirmed" item.`,
   );
-  if (draft.confirmedScope) {
-    lines.push(`> Client confirmed scope ${cleanMd(draft.confirmedScope.scopeId)} in Reply ${draft.confirmedScope.replyIndex}.`);
-  }
+  for (const approval of approvalHistory(draft)) lines.push('> ' + cleanMd(approval));
   lines.push('');
+  const issues = issueSection(draft, review, true);
+  if (issues) lines.push(issues, '', ASK_FIRST, '');
 
   const later = scope.later;
   const laterByKey = new Map<DecisionKey, string[]>();
@@ -136,15 +137,7 @@ export function buildAgentSpecMarkdown(draft: Draft, review: Review): string {
   }
   lines.push('');
 
-  const openFields = splits.filter((s) => !s.settled).map((s) => s.field);
-  lines.push('## Still Open (Ask Before Implementing)');
-  if (openFields.length === 0) {
-    lines.push('- All 12 scoping fields have an answer.');
-  } else {
-    lines.push(`- Open fields: ${openFields.map((f) => cleanMd(f.title)).join(', ')}`);
-  }
-  const { sent, pending } = exportQuestions(draft, true);
-  if (pending.length) lines.push('', '### Client Questions Still Pending', ...pending);
+  const { sent } = exportQuestions(draft, true);
   if (sent.length) lines.push('', '## Last Client Questions', '', ...sent);
   lines.push('');
   lines.push('## Original Client Request (Reference Only)');

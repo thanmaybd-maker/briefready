@@ -123,7 +123,7 @@ function renderAllViews(state: AppState, review: Review) {
         <ReadinessStrip review={review} draft={state.draft!} reviewSeq={state.reviewSeq} onJumpToDecision={vi.fn()} />
       </div>
       <div data-testid="view-print">
-        <PrintScopeSheet
+        <PrintScopeSheet finished
           draft={state.draft!}
           review={review}
           appliedReplies={state.appliedReplies}

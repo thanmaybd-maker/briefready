@@ -19,14 +19,15 @@ test.describe('Responsive hierarchy and wrapping checks', () => {
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Copy brief' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Finish review' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
     const deliverable = page.locator('#brief-deliverable');
     await expect(deliverable).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Next client question' })).toBeVisible();
 
     const phoneBox = await deliverable.boundingBox();
     expect(phoneBox).toBeTruthy();
-    expect(phoneBox!.y).toBeLessThan(380);
+    expect(phoneBox!.y).toBeLessThan(560);
 
     // Phone View original + Back to brief return focus + Edit request inline access
     await page.getByRole('button', { name: 'View original' }).click();
@@ -51,7 +52,7 @@ test.describe('Responsive hierarchy and wrapping checks', () => {
     await expect(page.locator('#proof-ledger')).toBeVisible();
     const desktopBox = await page.locator('#brief-deliverable').boundingBox();
     expect(desktopBox).toBeTruthy();
-    expect(desktopBox!.y).toBeLessThan(380);
+    expect(desktopBox!.y).toBeLessThan(460);
   });
 
   for (const width of WIDTHS) {

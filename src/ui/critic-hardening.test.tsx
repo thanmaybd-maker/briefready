@@ -45,7 +45,7 @@ describe('Optional B15 — Brutal self-audit hardening (TDD)', () => {
     };
 
     render(
-      <PrintScopeSheet
+      <PrintScopeSheet finished
         draft={draft}
         review={review}
         appliedReplies={[

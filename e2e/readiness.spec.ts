@@ -47,7 +47,7 @@ test.describe('AI readiness on entry', () => {
     await routeCheck(page, JSON.stringify({ available: true, providers: ['gemini', 'groq'] }));
     await page.goto('/');
     const panel = await open(page);
-    await expect(panel.locator('.ai-status__row', { hasText: 'Gemini' })).toContainText('not yet proven', { timeout: 10_000 });
+    await expect(panel.locator('.ai-status__row', { hasText: /^GeminiKey set/ })).toContainText('not yet proven', { timeout: 10_000 });
     await expect(panel.locator('.ai-status__row', { hasText: 'OpenRouter' })).toContainText('Not set up');
   });
 
@@ -62,7 +62,7 @@ test.describe('AI readiness on entry', () => {
     await page.getByRole('button', { name: 'Review request' }).click();
     await expect(page.getByRole('heading', { name: 'Your brief' })).toBeVisible();
     await expect(page.locator('.ai-status__label')).toHaveText('Checking AI…');
-    await expect(page.locator('.ai-status__label')).toHaveText('AI ready', { timeout: 15_000 });
+    await expect(page.locator('.ai-status__label')).toHaveText('AI: check status', { timeout: 15_000 });
     expect(seen.length).toBe(1);
     for (const u of seen) expect(u).not.toContain('bakery');
   });

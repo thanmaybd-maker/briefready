@@ -28,10 +28,13 @@ test.describe('Improvement 2 — Launch scope vs Later (phase 2)', () => {
     await expect(laterList).toBeVisible();
     await expect(laterList.getByRole('textbox', { name: /Booking and appointments/ })).toHaveValue('Booking and appointments');
 
-    // Brief shows Later (phase 2) item under Core features
+    // Before Finish review, exports are gated; Finish review unlocks all export paths
     await page.getByRole('tab', { name: /^Brief\b/ }).click();
     await expect(page.locator('#brief-section').getByText('Later (phase 2):')).toBeVisible();
     await expect(page.locator('#brief-section .brief-later-row').getByText('Booking and appointments', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
     // Export path 1: Copy brief
     await page.getByRole('button', { name: 'Copy brief' }).click();
@@ -40,7 +43,10 @@ test.describe('Improvement 2 — Launch scope vs Later (phase 2)', () => {
     expect(copiedBrief).toContain('Booking and appointments');
 
     // Export path 2: Copy as AI prompt
-    await page.locator('#more-exports-disclosure > summary').click();
+    const moreSummary = page.locator('#more-exports-disclosure > summary');
+    if (!(await page.locator('#more-exports-disclosure').evaluate((el: HTMLDetailsElement) => el.open))) {
+      await moreSummary.click();
+    }
     await page.getByRole('button', { name: 'Copy as AI prompt' }).click();
     const copiedPrompt = await page.evaluate(() => navigator.clipboard.readText());
     expect(copiedPrompt).toContain('Contact form');

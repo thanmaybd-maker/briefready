@@ -77,6 +77,7 @@ export interface CloudReadiness {
   unverified: boolean;
   /** True when the gateway asked us to back off briefly (HTTP 429). */
   rateLimited?: boolean;
+  retryAfterMs?: number;
   checkedAt?: string;
 }
 
@@ -111,7 +112,10 @@ export async function checkCloudReadiness(endpoint = refineEndpoint(), signal?: 
     const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}check=1`;
     const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal });
     if (r.status === 429) {
-      return { gateway: true, unverified: false, rateLimited: true, providers: [] };
+      const hint = r.headers?.get('Retry-After')?.trim();
+      const wait = hint ? (/^\d+$/.test(hint) ? Number(hint) * 1000 : Date.parse(hint) - Date.now()) : NaN;
+      return { gateway: true, unverified: false, rateLimited: true, providers: [],
+        ...(Number.isFinite(wait) && wait > 0 ? { retryAfterMs: Math.min(wait, 2_147_483_647) } : {}) };
     }
     if (!r.ok) throw new Error(String(r.status));
     const data = await r.json() as { available?: boolean; providers?: unknown; checks?: unknown; checkedAt?: unknown };
@@ -173,10 +177,16 @@ export interface SuggestRequest {
   currentValue: string;
 }
 
-export async function fetchSuggestions(input: SuggestRequest, signal: AbortSignal, endpoint = refineEndpoint(), scope?: ProposalContext): Promise<string[]> {
+function providerName(provider: unknown): string {
+  return typeof provider === 'string' && Object.hasOwn(PROVIDER_NAMES, provider)
+    ? PROVIDER_NAMES[provider]! : 'Cloud AI (route unavailable)';
+}
+
+export async function fetchSuggestions(input: SuggestRequest, signal: AbortSignal, endpoint = refineEndpoint(), scope?: ProposalContext, onSource?: (name: string) => void): Promise<string[]> {
   if (!endpoint) throw new Error('Gemini is not set up for this site.');
-  const data = await post<{ suggestions?: unknown }>(endpoint, input, signal);
+  const data = await post<{ suggestions?: unknown; provider?: unknown }>(endpoint, input, signal);
   if (!Array.isArray(data.suggestions)) throw new Error('Gemini did not return suggestions.');
+  onSource?.(providerName(data.provider));
   const suggestions = data.suggestions.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3);
   return auditCloud(suggestions, text => ({ text, question: input.question, decision: input.decision }), input.request, signal, scope);
 }
@@ -196,7 +206,7 @@ export async function fetchAdditions(
   if (!endpoint) throw new Error('Gemini is not set up for this site.');
   const data = await post<{ additions?: unknown; conflicts?: unknown; provider?: unknown }>(endpoint, { mode: 'review', request, context }, signal);
   if (!Array.isArray(data.additions)) throw new Error('Gemini did not return review items.');
-  const provider = typeof data.provider === 'string' ? PROVIDER_NAMES[data.provider] ?? 'AI' : 'Gemini';
+  const provider = providerName(data.provider);
   const review = scope?.review.request === request ? scope.review : analyze(request);
   if (onConflicts && Array.isArray(data.conflicts)) {
     onConflicts(verifiedConflicts(data.conflicts, request, review).map((c) => ({ ...c, provider })));
@@ -215,7 +225,7 @@ export interface CloudDecision {
 /** The deployed gateway predates "decide" mode; the caller should ask point by point instead. */
 export class DecideUnsupported extends Error {}
 
-const PROVIDER_NAMES: Record<string, string> = { gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter', cloudflare: 'Cloudflare AI' };
+const PROVIDER_NAMES: Record<string, string> = { gemini: 'Gemini', 'gemini-fallback': 'Gemini, second model', groq: 'Groq', openrouter: 'OpenRouter', cloudflare: 'Cloudflare AI' };
 
 /**
  * "Let AI decide all" in one request: every open point goes to the gateway together, which tries Gemini
@@ -249,7 +259,7 @@ export async function fetchDecisions(
     .filter((a): a is CloudDecision => typeof a === 'object' && a !== null && typeof (a as CloudDecision).id === 'string' && typeof (a as CloudDecision).answer === 'string')
     .map((a) => ({ id: a.id, answer: a.answer.trim() }))
     .filter((a) => a.answer);
-  const provider = typeof data.provider === 'string' ? PROVIDER_NAMES[data.provider] ?? 'AI' : 'Gemini';
+  const provider = providerName(data.provider);
   const asked = new Map(input.questions.map(q => [q.id, q]));
   const seen = new Set<string>();
   const duplicates = new Set<string>();

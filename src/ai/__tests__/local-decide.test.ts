@@ -51,9 +51,13 @@ describe.skipIf(!REAL_MODELS)('real on-device ONNX inference for "Let AI decide"
 
     expect(decided).toHaveLength(qs.length);
     // The models are credited only where they chose among two or more checked options; the rest are the rules'.
-    expect(decided.some((item) => item.source === 'On-device AI')).toBe(true);
+    expect(decided.some((item) => item.source.startsWith('On-device AI'))).toBe(true);
     for (const item of decided) {
-      expect(['On-device AI', 'Rules']).toContain(item.source);
+      expect([
+        'On-device AI (MiniLM, DeBERTa-v3)',
+        'On-device AI (MiniLM, DeBERTa-v3, RoBERTa-SQuAD2)',
+        'Rules',
+      ]).toContain(item.source);
       expect(item.answer).not.toMatch(/\bblog\b/i);
       expect(item.answer).not.toMatch(/\b(?:stripe|razorpay|paypal|online payments?)\b/i);
     }

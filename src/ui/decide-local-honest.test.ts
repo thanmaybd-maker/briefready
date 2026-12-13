@@ -29,8 +29,12 @@ describe('on-device decide credits only real choices', () => {
     expect(offered.every((q) => q.candidates.length >= 2)).toBe(true);
     const offeredIds = new Set(offered.map((q) => q.id));
     for (const item of items) {
-      if (item.source === 'On-device AI') expect(offeredIds.has(item.id)).toBe(true);
-      else expect(item.source).toBe('Rules');
+      if (item.source.startsWith('On-device AI')) {
+        expect(offeredIds.has(item.id)).toBe(true);
+        expect(item.source).toBe('On-device AI (MiniLM, DeBERTa-v3)');
+      } else {
+        expect(item.source).toBe('Rules');
+      }
     }
   });
 

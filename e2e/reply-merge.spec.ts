@@ -230,7 +230,9 @@ test.describe('Improvement 1 — Client reply merge end-to-end', () => {
     await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
-    // Export contains reply's resolved deadline AND preserved manual edit
+    // Export contains reply's resolved deadline AND preserved manual edit (unlocked after Finish review)
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     const clip = await page.evaluate(() => navigator.clipboard.readText());
     expect(clip).toContain('19 December 2026');

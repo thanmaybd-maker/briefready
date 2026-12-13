@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { refinePlugin } from './server/refine';
+import { sharePlugin } from './server/liveShare';
 
 /**
  * The commit this build comes from (12 hex digits), with "-dirty" when tracked files had uncommitted
@@ -85,6 +86,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     cspInBuild(buildCsp(refineOrigin(loadEnv(mode, process.cwd(), 'VITE_').VITE_REFINE_URL))),
     refinePlugin(loadServerEnv(mode)),
+    sharePlugin(),
   ],
   server: { host: '127.0.0.1', headers: ISOLATION_HEADERS },
   preview: { host: '127.0.0.1', headers: ISOLATION_HEADERS },

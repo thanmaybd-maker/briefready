@@ -12,7 +12,7 @@ const review = analyze('Build a bakery website with a contact form and online bo
 const base = createDraft(review);
 const contact = base.checklist.find(c => c.text === 'Contact form')!;
 const sheet = (draft: Draft, r: Review = review) =>
-  renderToStaticMarkup(<PrintScopeSheet draft={draft} review={r} appliedReplies={[]} />);
+  renderToStaticMarkup(<PrintScopeSheet finished draft={draft} review={r} appliedReplies={[]} />);
 const launchSection = (d: Draft, r: Review) => [
   briefPlainText(d, r).split('BRIEF - LAUNCH SCOPE')[1]!.split('LATER (PHASE 2)')[0],
   briefMarkdown(d, r).split('### Launch scope')[1]!.split('### Later (phase 2)')[0],
@@ -61,7 +61,7 @@ describe('launch scope and sign-off fidelity', () => {
     const d = addCloudItem(picked, 'features', 'SMS receipts', 'Groq');
     const html = sheet(d);
     expect(html).toContain('Readiness: 3 / 12 confirmed');
-    expect(html).toContain('Still open: 9');
+    expect(html).toContain('Still open: 10'); // Nine open decisions and an unconfirmed AI addition to a settled field.
     const confirmed = html.split('Confirmed Launch Scope')[1]!.split('</section>')[0]!;
     expect(confirmed).toContain('Contact form');
     expect(confirmed).not.toMatch(/SMS receipts|Within three weeks/);

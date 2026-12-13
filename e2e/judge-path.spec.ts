@@ -50,12 +50,8 @@ test.describe('B7 — Complete unaided judge path at 1440px and 375px', () => {
     await page.getByLabel('Client request').fill(HOMESTAY_REQUEST);
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
-    if (testInfo.project.name === 'mobile') {
-      const copyBriefBox = await page.getByRole('button', { name: 'Copy brief' }).boundingBox();
-      const openAiBox = await page.getByRole('button', { name: 'Open in AI' }).boundingBox();
-      expect(copyBriefBox && openAiBox).toBeTruthy();
-      expect(Math.abs(openAiBox!.width - copyBriefBox!.width)).toBeLessThanOrEqual(2);
-    }
+    await expect(page.getByRole('button', { name: 'Copy brief', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Open in AI', exact: true })).toHaveCount(0);
     await auditScreen(page, testInfo, '01-brief', true);
 
     // 2. Answer one open point via Answer one by one, then skip remaining points and proceed through Changes -> Ready to send
@@ -86,12 +82,7 @@ test.describe('B7 — Complete unaided judge path at 1440px and 375px', () => {
     await expect(page.getByRole('heading', { name: 'Ready to send', exact: true })).toBeVisible();
     await expect(page.locator('.ask__foot').getByRole('button', { name: 'Paste client reply' })).toBeVisible();
     await expect(page.locator('#ask-add-question')).toHaveAttribute('placeholder', 'Add a custom question…');
-    if (testInfo.project.name === 'mobile') {
-      const copyClientBox = await page.getByRole('button', { name: 'Copy message for the client' }).boundingBox();
-      const openAiBox = await page.getByRole('button', { name: 'Open in AI' }).boundingBox();
-      expect(copyClientBox && openAiBox).toBeTruthy();
-      expect(Math.abs(openAiBox!.width - copyClientBox!.width)).toBeLessThanOrEqual(2);
-    }
+    await expect(page.getByRole('button', { name: 'Open in AI' })).toHaveCount(0);
     await auditScreen(page, testInfo, '04-ready-to-send', true);
 
     // 3. Copy message -> Paste client reply -> Try an example reply -> Check reply -> Apply
@@ -131,9 +122,16 @@ test.describe('B7 — Complete unaided judge path at 1440px and 375px', () => {
       await expect(page.getByRole('heading', { name: 'Ready to send', exact: true })).toBeVisible();
     }
 
-    // 4. Return to Brief and copy brief
+    // 4. Return to Brief, finish review, verify equal mobile button widths, and copy brief
     await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    if (testInfo.project.name === 'mobile') {
+      const copyBriefBox = await page.getByRole('button', { name: 'Copy brief' }).boundingBox();
+      const openAiBox = await page.getByRole('button', { name: 'Open in AI' }).boundingBox();
+      expect(copyBriefBox && openAiBox).toBeTruthy();
+      expect(Math.abs(openAiBox!.width - copyBriefBox!.width)).toBeLessThanOrEqual(2);
+    }
     await page.getByRole('button', { name: 'Copy brief' }).click();
     const briefClip = await page.evaluate(() => navigator.clipboard.readText());
     expect(briefClip).toContain('Only the essentials at launch; extras in a second phase');

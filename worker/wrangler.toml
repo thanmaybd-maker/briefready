@@ -15,3 +15,11 @@ PER_IP_PER_MINUTE = "30"
 #   npx wrangler secret put GEMINI_API_KEY
 #   npx wrangler secret put GROQ_API_KEY        (optional fallback)
 #   npx wrangler secret put OPENROUTER_API_KEY  (optional fallback)
+
+[[durable_objects.bindings]]
+name = "PUBLISHED_LINKS"
+class_name = "PublishedLink"
+
+[[migrations]]
+tag = "v1-published-links"
+new_sqlite_classes = ["PublishedLink"]

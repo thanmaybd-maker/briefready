@@ -16,7 +16,12 @@
  */
 import { DEFAULT_MODEL, GatewayError, Limiter, MAX_BODY_BYTES, MODEL_RE, ReadinessCache, callAi, checkProviders, extraProviders, parseInput } from '../../server/gemini-core';
 
+import { SHARE_BYTES } from './share';
+import { routeShare, type LinkNamespace } from './shareObject';
+export { PublishedLink } from './shareObject';
+
 interface Env {
+  PUBLISHED_LINKS?: LinkNamespace;
   GEMINI_API_KEY?: string;
   GEMINI_API_KEY_BACKUP?: string;
   GEMINI_MODEL?: string;
@@ -123,13 +128,31 @@ function json(status: number, body: unknown, origin: string | null): Response {
 export default {
   async fetch(request: Request, env: Env, ctx?: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname !== '/api/refine') return json(404, { error: 'Not found.' }, null);
+    const sharing = url.pathname === '/api/share';
+    if (!sharing && url.pathname !== '/api/refine') return json(404, { error: 'Not found.' }, null);
 
     const allowed = (env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
     const origin = request.headers.get('Origin');
     if (!origin || !allowedOrigin(origin, allowed)) return json(403, { error: 'This origin may not use the BriefReady gateway.' }, null);
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
+
+    if (sharing) {
+      if (request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
+      if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
+        return json(415, { error: 'Send a JSON request.' }, origin);
+      }
+      try {
+        const raw = await readJsonBodyBounded(request, SHARE_BYTES);
+        let input: unknown;
+        try { input = JSON.parse(raw); } catch { return json(400, { error: 'Invalid JSON.' }, origin); }
+        const result = await routeShare(env.PUBLISHED_LINKS, input, origin, request.headers.get('CF-Connecting-IP') ?? 'unknown');
+        return json(result.status, result.body, origin);
+      } catch (error) {
+        if (error instanceof GatewayError) return json(error.status, { error: error.message }, origin);
+        return json(503, { error: 'Live sharing is temporarily unavailable.' }, origin);
+      }
+    }
 
     const primaryGemini = env.GEMINI_API_KEY?.trim();
     const backupGemini = env.GEMINI_API_KEY_BACKUP?.trim();

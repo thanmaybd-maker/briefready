@@ -30,6 +30,8 @@ test('fresh judge request traces both dates and copies the last edit', async ({ 
   await expect(filter).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('tab', { name: /^Brief\b/ }).click();
   await page.getByLabel('Deliverable', { exact: true }).fill('Pottery studio site with wheel reservations');
+  await expect(page.getByRole('button', { name: 'Copy brief', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Finish review', exact: true }).click();
   await page.getByRole('button', { name: 'Copy brief', exact: true }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Pottery studio site with wheel reservations');
 });

@@ -24,6 +24,8 @@ export interface ClientShareQuestion {
   decision: DecisionKey | null;
   text: string;
   options: string[];
+  /** Public field context on live links. Legacy snapshots omit it. */
+  context?: string;
 }
 
 export interface ClientSharePayload {

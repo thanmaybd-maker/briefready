@@ -337,7 +337,10 @@ test.describe('Reliability Gates R1, R3, R4 — Hostile journeys, accessibility 
       await checkAxe('editor-findings');
       await checkWidthAndTargets('editor-findings');
 
-      // Even with AI off / cloud 429, Copy brief still succeeds
+      // Even with AI off / cloud 429, Finish review unlocks Copy brief cleanly
+      await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+      await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
       await page.getByRole('button', { name: 'Copy brief' }).click();
       await expect(page.getByText('Brief copied')).toBeVisible();
     });

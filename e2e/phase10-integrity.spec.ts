@@ -101,8 +101,10 @@ test.describe('Phase 10C — Browser End-to-End Causality, Undo, Reload & Print 
     // 3. Standalone #client= link in print mode must stay visible (non-blank!)
     await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
     await page.getByRole('button', { name: /^Proceed: \d+ client question/ }).click();
-    await page.getByRole('button', { name: 'Copy client link' }).click();
-    await expect(page.getByRole('button', { name: 'Copied link' })).toBeVisible();
+    await page.getByRole('button', { name: 'Interactive link' }).click();
+    await page.getByText('Share a fixed copy instead').click();
+    await page.getByRole('button', { name: 'Copy offline link' }).click();
+    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
     const clientUrl = await page.evaluate(() => navigator.clipboard.readText());
     expect(clientUrl).toContain('#client=');
 

@@ -268,7 +268,7 @@ describe('B18 — Final Brutal Critic Audit Hardening (TDD)', () => {
     const onRecord = vi.fn();
 
     render(
-      <ExportBar
+      <ExportBar finished
         mode="full"
         draft={draft}
         review={review}
@@ -290,9 +290,10 @@ describe('B18 — Final Brutal Critic Audit Hardening (TDD)', () => {
     const draft = createDraft(review);
     const expectedId = computeScopeId(draft, review);
 
-    render(<PrintScopeSheet draft={draft} review={review} appliedReplies={[]} />);
+    render(<PrintScopeSheet finished draft={draft} review={review} appliedReplies={[]} />);
     expect(screen.getByText(new RegExp(expectedId))).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Unresolved Conflicts/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /These issues are not resolved/i })).toBeTruthy();
+    expect(screen.getByText(/How should we reconcile/i)).toBeTruthy();
   });
 
   it('10. Questions Add button is disabled when empty, and ReplyPanel ignores Escape while DeviceCheck overlay is open', () => {

@@ -9,8 +9,9 @@ vi.mock('../ai/localClient', async importOriginal => ({
 vi.mock('../ai/cloud', () => ({ checkCloudReadiness: mocks.cloud }));
 vi.mock('../ai/browserAi', () => ({ browserAiReady: async () => false }));
 
-import { CLOUD_RETRY_MS, LOCAL_RETRY_MS, READINESS_DELAY_MS, useReadiness } from './useReadiness';
+import { RETRY_MS, READINESS_DELAY_MS, useReadiness } from './useReadiness';
 
+const fourReady = ['gemini', 'gemini-fallback', 'groq', 'openrouter'].map(name => ({ name, state: 'ready' }));
 const good = { profile: 'warm', checks: [{ stage: 'router', state: 'ready' }, { stage: 'nli', state: 'ready' }, { stage: 'qa', state: 'ready' }] };
 
 beforeEach(() => {
@@ -19,7 +20,7 @@ beforeEach(() => {
   mocks.warmup.mockReset();
   mocks.onProgress.mockReset();
   mocks.dispose.mockReset();
-  mocks.cloud.mockReset().mockResolvedValue({ gateway: true, unverified: false, providers: [{ name: 'gemini', state: 'ready' }] });
+  mocks.cloud.mockReset().mockResolvedValue({ gateway: true, unverified: false, providers: fourReady });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -49,7 +50,7 @@ describe('readiness on entry keeps trying until everything is ready', () => {
     await flush(READINESS_DELAY_MS + 10);
     expect(mocks.dispose).toHaveBeenCalledOnce();
     mocks.dispose.mockClear();
-    await flush(LOCAL_RETRY_MS[0]! + 10);
+    await flush(RETRY_MS + 10);
     expect(mocks.dispose).not.toHaveBeenCalled();
   });
 
@@ -58,11 +59,11 @@ describe('readiness on entry keeps trying until everything is ready', () => {
     const { result } = renderHook(() => useReadiness());
     await flush(READINESS_DELAY_MS + 10);
     expect(result.current.local.state).toBe('failed');
-    await flush(LOCAL_RETRY_MS[0]! + 10);
+    await flush(RETRY_MS + 10);
     expect(result.current.local.state).toBe('done');
     act(() => { mocks.onProgress.mock.lastCall?.[0]({ stage: 'error', status: 'Worker crashed' }); });
     expect(result.current.local).toMatchObject({ state: 'failed', report: null, retrying: true });
-    await flush(LOCAL_RETRY_MS[0]! + 10);
+    await flush(RETRY_MS + 10);
     expect(result.current.local.state).toBe('done');
   });
 
@@ -91,7 +92,7 @@ describe('readiness on entry keeps trying until everything is ready', () => {
     await flush(READINESS_DELAY_MS + 10);
     expect(result.current.local).toMatchObject({ state: 'failed', detail: 'download dropped', retrying: true, retryingNow: false });
     expect(typeof result.current.local.nextRetryAt).toBe('number');
-    await flush(LOCAL_RETRY_MS[0]! + 10);
+    await flush(RETRY_MS + 10);
     expect(result.current.local.state).toBe('done');
     expect(result.current.local.retryingNow).toBe(false);
     expect(result.current.local.nextRetryAt).toBeNull();
@@ -107,7 +108,7 @@ describe('readiness on entry keeps trying until everything is ready', () => {
   });
 
   it('replaces stale provider proof after a network outage and retries until the gateway answers again', async () => {
-    const names = ['gemini', 'groq', 'openrouter'];
+    const names = fourReady.map(p => p.name);
     const response = (state: string) => ({
       gateway: true, unverified: false, providers: names.map(name => ({ name, state })),
     });
@@ -119,7 +120,7 @@ describe('readiness on entry keeps trying until everything is ready', () => {
     await act(async () => result.current.refresh?.());
     expect(result.current.cloud.result?.providers.every(p => p.state === 'error')).toBe(true);
     expect(result.current.cloud.retrying).toBe(true);
-    await flush(CLOUD_RETRY_MS[0]! + 10);
+    await flush(RETRY_MS + 10);
     expect(mocks.cloud).toHaveBeenCalledTimes(3);
     expect(result.current.cloud.result?.providers.every(p => p.state === 'ready')).toBe(true);
     expect(result.current.cloud.retrying).toBe(false);
@@ -137,12 +138,12 @@ describe('readiness on entry keeps trying until everything is ready', () => {
       .mockResolvedValue({
         gateway: true,
         unverified: false,
-        providers: [{ name: 'gemini', state: 'ready' }, { name: 'openrouter', state: 'ready' }],
+        providers: fourReady,
       });
     const { result } = renderHook(() => useReadiness());
     await flush(READINESS_DELAY_MS + 10);
     expect(result.current.cloud.retrying).toBe(true);
-    await flush(CLOUD_RETRY_MS[0]! + 10);
+    await flush(RETRY_MS + 10);
     // Rate-limited attempt preserves prior proven Gemini row without wiping to Unreachable.
     expect(result.current.cloud.result?.providers[0]!.state).toBe('ready');
     expect(result.current.cloud.retrying).toBe(true);
@@ -172,6 +173,6 @@ describe('readiness on entry keeps trying until everything is ready', () => {
     await flush(15_010);
     expect(result.current.cloud.result?.providers).toHaveLength(3);
     expect(result.current.cloud.result?.providers.every((p) => p.state === 'ready')).toBe(true);
-    expect(result.current.cloud.retrying).toBe(false);
+    expect(result.current.cloud.retrying).toBe(true); // three routes are still below the new threshold
   });
 });

@@ -85,8 +85,10 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
     }
     await expect(page.getByRole('heading', { name: 'Ready to send', exact: true })).toBeVisible();
 
-    // The brief now carries the answers.
+    // The brief now carries the answers. Finish review unlocks Copy brief.
     await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     const brief = await page.evaluate(() => navigator.clipboard.readText());
     expect(brief).toContain('20 Dec');
@@ -162,6 +164,7 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
     await page.getByRole('button', { name: 'Cancel' }).first().click();
     await expect(page.getByText('Brief updated from reply 1')).toHaveCount(0);
     await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     const beforeBrief = await page.evaluate(() => navigator.clipboard.readText());
     expect(beforeBrief).not.toContain('20 Dec');
@@ -175,6 +178,8 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
     await page.getByRole('button', { name: 'Apply 1 change', exact: true }).click();
     await expect(page.getByText('Brief updated from reply 1')).toBeVisible();
 
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     const afterBrief = await page.evaluate(() => navigator.clipboard.readText());
     expect(afterBrief).toContain('20 Dec');

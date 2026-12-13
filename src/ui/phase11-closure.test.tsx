@@ -145,7 +145,7 @@ describe('Phase 11B RED regression tests: BriefPage, BriefPanel, CLEAR_AI_REVIEW
     state = appReducer(state, { type: 'ADD_QUESTION', text: 'Should GST invoice PDFs auto-email?' });
 
     const review = deriveReview(state.reviewed, state.aiEnhanced)!;
-    render(
+    const view = render(
       <GuidedReview
         view="review"
         review={review}
@@ -162,8 +162,28 @@ describe('Phase 11B RED regression tests: BriefPage, BriefPanel, CLEAR_AI_REVIEW
     );
 
     expect(document.querySelector('.brief-page__sub')?.textContent).toContain('12 decided');
-    expect(document.querySelector('.brief-page__sub')?.textContent).toContain('nothing left open');
+    expect(document.querySelector('.brief-page__sub')?.textContent).toContain('1 still open');
     expect(screen.getByRole('button', { name: 'Answer one by one' })).toBeTruthy();
+
+    const customQ = state.draft!.questions.find((q) => q.added)!;
+    state = appReducer(state, { type: 'ANSWER_QUESTION', id: customQ.id, key: 'features', answer: 'Yes, auto-email PDFs' });
+    view.rerender(
+      <GuidedReview
+        view="review"
+        review={review}
+        draft={state.draft!}
+        guide={null}
+        reviewSeq={state.reviewSeq}
+        replyChangedDecisions={state.replyChangedDecisions}
+        appliedReplies={state.appliedReplies}
+        dispatch={vi.fn()}
+        localAi={DONE_LOCAL_AI}
+        settled={true}
+        onEditRequest={vi.fn()}
+      />,
+    );
+    expect(document.querySelector('.brief-page__sub')?.textContent).toContain('12 decided');
+    expect(document.querySelector('.brief-page__sub')?.textContent).toContain('nothing left open');
   });
 
   it('P11-07d: editing an engine checklist item reflects in BriefPage launch rows', () => {

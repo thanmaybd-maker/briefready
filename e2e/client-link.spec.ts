@@ -56,7 +56,9 @@ test.describe('Unified Round 3 — Client Scope-Check Link & What Changed Summar
     await page.getByRole('button', { name: /^Proceed: see what changed/i }).click();
     await page.getByRole('button', { name: /^Proceed:/i }).click();
 
-    await page.getByRole('button', { name: 'Copy client link' }).click();
+    await page.getByRole('button', { name: 'Interactive link' }).click();
+    await page.getByText('Share a fixed copy instead').click();
+    await page.getByRole('button', { name: 'Copy offline link' }).click();
     const copiedUrl = await page.evaluate(() => navigator.clipboard.readText());
     expect(copiedUrl).toContain('#client=');
 
@@ -82,7 +84,9 @@ test.describe('Unified Round 3 — Client Scope-Check Link & What Changed Summar
     await page.getByRole('button', { name: /^Proceed: see what changed/i }).click();
     await page.getByRole('button', { name: /^Proceed:/i }).click();
 
-    await page.getByRole('button', { name: 'Copy client link' }).click();
+    await page.getByRole('button', { name: 'Interactive link' }).click();
+    await page.getByText('Share a fixed copy instead').click();
+    await page.getByRole('button', { name: 'Copy offline link' }).click();
     const copiedUrl = await page.evaluate(() => navigator.clipboard.readText());
 
     await page.setViewportSize({ width: 320, height: 640 });

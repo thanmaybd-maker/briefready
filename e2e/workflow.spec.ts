@@ -27,6 +27,9 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const deliverableBox = page.getByLabel('Deliverable', { exact: true });
     await deliverableBox.fill('Website (5 core pages)');
 
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     await expect(page.getByText('Brief copied')).toBeVisible();
 
@@ -95,13 +98,13 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await expect(page.getByRole('button', { name: 'Edit Deadline' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Next client question' })).toBeVisible();
 
-    // Semantic <ul><li><button> decision rows inside Review details, 1-Tab from #brief-heading to Copy brief
+    // Semantic <ul><li><button> decision rows inside Review details, 1-Tab from #brief-heading to Finish review before finishing
     await page.locator('#review-details > summary').click();
     await expect(page.locator('button[role="listitem"]')).toHaveCount(0);
     await expect(page.locator('ul.decision-list > li > button.decision-row')).toHaveCount(12);
     await page.locator('#brief-heading').focus();
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: 'Copy brief' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Finish review' })).toBeFocused();
 
     // Step 2: the checklist, with zero checkboxes on exclusions
     await checklistTab.click();
@@ -132,6 +135,8 @@ test.describe('BriefReady end-to-end judge workflow', () => {
 
     const calendarInput = checklistSection.getByRole('textbox', { name: /Workshop calendar/ });
     await calendarInput.fill('Workshop calendar with Saturday classes');
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     await expect(page.getByText('Brief copied')).toBeVisible();
 
@@ -149,7 +154,9 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     expect(await deliverableField.inputValue()).toBe('Website');
 
     // Download Markdown inside More exports disclosure and verify contents
-    await page.locator('#more-exports-disclosure > summary').click();
+    if (!(await page.locator('#more-exports-disclosure').evaluate((el: HTMLDetailsElement) => el.open))) {
+      await page.locator('#more-exports-disclosure > summary').click();
+    }
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download .md' }).click();
     const download = await downloadPromise;
@@ -165,14 +172,17 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       fullPage: false,
     });
 
-    // Ordinary browser refresh asks confirmation when active work exists, then resets to blank
-    // without replaying the intro while the downloaded .md file on disk remains intact.
+    // Ordinary browser refresh asks confirmation when active work exists; because review was finished,
+    // the finished brief restores without replaying the intro while the downloaded .md file stays intact.
     trackInteraction = false;
     page.once('dialog', (dialog) => dialog.accept());
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Turn a client request into a brief' })).toBeVisible();
-    await expect(page.getByLabel('Client request')).toHaveValue('');
+    await expect(page.getByRole('heading', { name: 'Draft brief' })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'BriefReady introduction' })).toHaveCount(0);
+    await page.getByRole('tab', { name: /Checklist/i }).click();
+    await expect(page.locator('#checklist-section').getByRole('textbox', { name: /Workshop calendar/ })).toHaveValue(
+      'Workshop calendar with Saturday classes',
+    );
     expect(readFileSync(dlPath!, 'utf8')).toContain('Workshop calendar with Saturday classes');
 
     expect(consoleErrors).toEqual([]);
@@ -198,6 +208,9 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await page.getByRole('button', { name: 'Try this request' }).click();
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByLabel('Deliverable', { exact: true }).fill('Edited studio site');
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
 
     await expect(page.getByText('Brief copied')).toHaveCount(0);
@@ -227,7 +240,8 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await page.getByRole('button', { name: 'Edit request' }).click();
     await page.getByLabel('Client request').fill(`${POTTERY_REQUEST} Also add a gallery.`);
     await expect(page.getByText(/request changed since this review/i)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Copy brief' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Finish review' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
     await page.getByRole('button', { name: 'Yes, clear all' }).click();
@@ -236,6 +250,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await page.getByLabel('Client request').fill(PHOTOGRAPHER_REQUEST);
     await page.getByRole('button', { name: 'Review request' }).click();
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
 
     const clip = await page.evaluate(() => navigator.clipboard.readText());
@@ -342,6 +357,9 @@ test.describe('BriefReady end-to-end judge workflow', () => {
 
     await page.getByRole('tab', { name: /^Brief\b/ }).click();
     await page.getByLabel('Budget', { exact: true }).fill('₹35,000 fixed (50% advance)');
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     await expect(page.getByText('Brief copied')).toBeVisible();
 
@@ -498,7 +516,10 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     await expect(page.locator('#decision-review')).toContainText('Needs your review');
     await expect(page.locator('#decision-budget')).toContainText('No budget found in the request');
 
-    // Copy brief includes Responsibilities, Limits and checks, and the clarified item
+    // Finish review unlocks Copy brief, which includes Responsibilities, Limits and checks, and the clarified item
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     await expect(page.getByText('Brief copied')).toBeVisible();
     const clip = await page.evaluate(() => navigator.clipboard.readText());
@@ -528,6 +549,9 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       }) as typeof window.open;
     });
 
+    await page.getByRole('button', { name: 'Interactive link' }).click();
+    await page.getByRole('button', { name: 'Create live link' }).click();
+    await expect(page.getByRole('button', { name: 'WhatsApp link', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'WhatsApp link', exact: true }).click();
     const waUrl = await page.evaluate(() => (window as unknown as { __openedWaUrl?: string }).__openedWaUrl ?? '');
     expect(waUrl).toContain('https://wa.me/?text=');
@@ -540,6 +564,7 @@ test.describe('BriefReady end-to-end judge workflow', () => {
     const clientCtx = await browser.newContext();
     await clientCtx.addInitScript(() => {
       Object.defineProperty(navigator, 'webdriver', { get: () => false });
+      (window as Window & { __BRIEFREADY_TEST_NO_LOCAL_AI__?: boolean }).__BRIEFREADY_TEST_NO_LOCAL_AI__ = true;
     });
     const clientPage = await clientCtx.newPage();
     try {
@@ -547,8 +572,10 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       await expect(clientPage.locator('#intro-root')).toHaveCount(0);
       await expect(clientPage.getByRole('region', { name: 'Client scope confirmation view' })).toBeVisible();
       const firstGroup = clientPage.getByRole('group', { name: 'Choices for question 1' });
-      await firstGroup.getByRole('button').first().click();
-      await expect(clientPage.locator('.client-check__reply-preview')).toContainText('1A');
+      const firstBtn = firstGroup.getByRole('button').first();
+      await firstBtn.click();
+      await expect(firstBtn).toHaveAttribute('aria-pressed', 'true');
+      await expect(clientPage.locator('.client-check__count')).toContainText('1 of');
     } finally {
       await clientCtx.close();
     }

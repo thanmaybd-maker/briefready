@@ -208,7 +208,9 @@ test.describe('Intro timing and replay', () => {
     await expect(page.locator('.bp-row', { hasText: 'Deliverable' }).locator('.why-chosen__text')).toContainText(/deterministic grounding rules/i);
     await expect(page.locator('.bp-row', { hasText: 'Deliverable' }).locator('.why-chosen__text')).toContainText(/chars \d+–\d+/);
 
-    // Copy brief + Copy as AI prompt carry decorative destination icons without breaking accessible names
+    // Export buttons are hidden before Finish review, then display destination icons after Finish review
+    await expect(page.getByRole('button', { name: 'Copy brief', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Copy brief', exact: true }).locator('.btn-dest-icons')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy as AI prompt', exact: true }).locator('.btn-dest-icons')).toBeVisible();
 
@@ -217,7 +219,7 @@ test.describe('Intro timing and replay', () => {
     await expect(page.locator('.brief-page__status--done')).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
     await page.getByRole('button', { name: /^Proceed:/ }).click();
-    await expect(page.getByRole('button', { name: 'Copy message for the client', exact: true }).locator('.btn-dest-icons svg')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Copy message for the client', exact: true }).locator('svg')).toHaveCount(1);
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);

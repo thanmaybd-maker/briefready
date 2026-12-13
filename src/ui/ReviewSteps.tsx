@@ -1,11 +1,14 @@
-import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
+import type { LiveSession } from './useLiveOwner';
+import { liveSnapshot } from './liveMerge';
+import { ShareDesk } from './ShareDesk';
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject } from 'react';
 import { briefPlainText, briefPrompt, MAX_QUESTION_OPTIONS, NON_COMMITTING_ANSWER_RE, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { buildEmailUrl, buildGmailComposeUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { prefersReducedMotion } from '../utils/motion';
 import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
 import { AiHandoffMenu } from './AiHandoffMenu';
-import { clientMessage, clientOptions, decisionChanges, openQuestions, settledCount, updatedRequestLines, updatedRequestText } from './changes';
+import { clientMessage, clientOptions, decisionChanges, openQuestions, scopeChangeEntries, settledCount, updatedRequestLines, updatedRequestText } from './changes';
 import { ClientCheckView } from './ClientCheckView';
 import {
   buildClientSharePayload,
@@ -157,14 +160,18 @@ const NOW_TAG: Record<string, string> = { client: 'tag--client', ai: 'tag--ai', 
 /* ---------- Step 2: what changed ---------- */
 
 export function ChangesPage({
+  finished = false,
   draft,
   review,
   appliedReplies = [],
+  issueSummary,
   dispatch,
 }: {
   draft: Draft;
   review: Review;
   appliedReplies?: StoredAppliedReply[];
+  finished?: boolean;
+  issueSummary?: ReactNode;
   dispatch: Dispatch<AppAction>;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -219,6 +226,7 @@ export function ChangesPage({
         <h2 id="changes-heading" ref={headingRef} tabIndex={-1} className="step-page__title">What changed</h2>
         <p className="step-page__sub">Every answer, yours or the AI’s, is applied here, in the brief, the findings and the client questions.</p>
       </header>
+      {issueSummary}
 
       <div className="settle-meter" role="img" aria-label={`Settled: ${before} of ${total} before, ${now} of ${total} now`}>
         <div className="settle-meter__row">
@@ -243,9 +251,9 @@ export function ChangesPage({
         <section className="compare__col compare__col--now" aria-labelledby="upd-heading">
           <div className="compare__head">
             <h3 id="upd-heading" className="compare__title">Updated request</h3>
-            <button type="button" className="btn btn--secondary btn--small" data-done={copied === 'upd' ? 'true' : undefined} onClick={() => copy('upd', 'updated request', updatedRequestText(draft, review))}>
+            {finished && <button type="button" className="btn btn--secondary btn--small" data-done={copied === 'upd' ? 'true' : undefined} onClick={() => copy('upd', 'updated request', updatedRequestText(draft, review))}>
               {copied === 'upd' ? 'Copied' : 'Copy'}
-            </button>
+            </button>}
           </div>
           <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
           <ul className="upd-list">
@@ -282,18 +290,37 @@ export function ChangesPage({
 
       <section className="changes-table" aria-labelledby="findings-upd-heading">
         <h3 id="findings-upd-heading" className="compare__title">Findings, updated</h3>
+        <p className="change-intro">Compare the original findings with the current brief.</p>
+        {(() => {
+          const scopeEntries = scopeChangeEntries(draft, review);
+          return scopeEntries.length > 0 ? (
+            <ul className="change-scope-list">
+              {scopeEntries.map((entry) => (
+                <li key={entry.id} className={`change-scope-item change-scope-item--${entry.kind}`}>
+                  <span className={`change-badge change-badge--${entry.kind}`}>{entry.badge}</span>
+                  <span className="change-scope-item__text">
+                    {entry.kind === 'removed' ? <del>{entry.text}</del> : entry.text}
+                  </span>
+                  <span className="tag tag--you">{entry.source}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null;
+        })()}
         <ol className="ctable">
           {changes.map((c) => (
             <li key={c.key} className={`ctable__row ctable__row--${c.now.status}`}>
               <span className="ctable__title">{c.title}</span>
               <span className="ctable__before">
+                <strong className="comparison-caption">Original finding</strong>
                 <span className={`vchip vchip--${c.before.label}`}>{c.before.label === 'confirmed' ? 'Confirmed' : c.before.label === 'unclear' ? 'Unclear' : 'Missing'}</span>
                 <span className="ctable__btext">{c.before.text}</span>
               </span>
               <span className="ctable__arrow" aria-hidden="true">→</span>
               <span className="ctable__now">
+                <span className={`change-badge change-badge--${c.statusLabel.toLowerCase().replace(/\s+/g, '-')}`}>{c.statusLabel}</span>
                 <span className="ctable__ntext">{c.now.text}</span>
-                <span className={`tag ${NOW_TAG[c.now.status]}`}>{c.now.status === 'open' ? 'Ask the client' : c.now.by}</span>
+                <span className={`tag ${NOW_TAG[c.now.status]}`}>{c.sourceLabel}</span>
               </span>
             </li>
           ))}
@@ -395,9 +422,11 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 type CardAction = 'keep' | 'drop' | 'answer';
 
 export function AskPage({
+  live, finished = false,
   draft,
   review,
   projectId,
+  issueSummary,
   dispatch,
   answeredQuestionIds = [],
   answeredQuestions = [],
@@ -408,12 +437,15 @@ export function AskPage({
   draft: Draft;
   review: Review;
   projectId?: string;
+  issueSummary?: ReactNode;
   dispatch: Dispatch<AppAction>;
   answeredQuestionIds?: string[];
   answeredQuestions?: StoredAnsweredQuestion[];
   hasAppliedReplies?: boolean;
   onPrintScope?: () => void;
   onPreviewClientReply?: (replyText: string) => void;
+  live?: LiveSession;
+  finished?:boolean;
 }) {
   // The deck starts with the open questions when the step opens, and also appends custom
   // questions added manually on this page so the person can answer/review or send them immediately.
@@ -583,12 +615,13 @@ export function AskPage({
   const message = clientMessage(draft, review);
   const [copiedClientOnce, setCopiedClientOnce] = useState(false);
   const [clientPreviewOpen, setClientPreviewOpen] = useState(false);
-  const sharePayload = useMemo(() => buildClientSharePayload(draft, review), [draft, review]);
-  const clientShareUrl = useMemo(() => {
+  const sharePayload = useMemo(() => liveSnapshot(draft,review).payload, [draft,review]);
+  const staticUrl = useMemo(() => {
     const hash = encodeClientShareHash(sharePayload);
     if (!hash || typeof window === 'undefined') return hash;
     return `${window.location.origin}${window.location.pathname}${hash}`;
   }, [sharePayload]);
+  const clientShareUrl=live?.url||staticUrl;
   const showReplyPromptCard =
     copiedClientOnce ||
     Boolean(draft.sentQuestionIds && draft.sentQuestionIds.length > 0) ||
@@ -650,6 +683,7 @@ export function AskPage({
   };
 
   const handleCopyClientLink = () => {
+    if(live?.url){ copy('link','interactive client link',live.url);return; }
     const sourceDraft = draft;
     copy('link', 'client scope link', clientShareUrl, undefined, () => {
       dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId });
@@ -659,8 +693,8 @@ export function AskPage({
 
   const handleShareLinkVia = (channel: 'whatsapp' | 'gmail' | 'email') => {
     const sourceDraft = draft;
-    const invite = buildClientWhatsAppShareText(clientShareUrl, sharePayload);
-    const subject = `Scope check: ${sharePayload.title} (${sharePayload.scopeId})`;
+    const invite = live?.url ? 'Please review the project and submit your answers here.\n'+live.url : buildClientWhatsAppShareText(clientShareUrl, sharePayload);
+    const subject = `Scope check: ${live?.published?.title ?? sharePayload.title}`;
     const target =
       channel === 'whatsapp'
         ? buildWhatsAppUrl(invite)
@@ -672,7 +706,7 @@ export function AskPage({
       channel === 'whatsapp' ? 'WhatsApp client link invite' : channel === 'gmail' ? 'Gmail client link invite' : 'Email client link invite',
       invite,
       target,
-      () => {
+      live?.url ? undefined : () => {
         dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId });
         setCopiedClientOnce(true);
       },
@@ -708,6 +742,47 @@ export function AskPage({
           {streak >= 2 && card ? <span key={streak} className="ask__streak">{streak} in a row</span> : null}
         </div>
       </header>
+      {issueSummary}
+      <ShareDesk live={live} draft={sharePayload} copied={copied} copyLink={handleCopyClientLink} copyText={handleCopyForClient}
+        sendLink={handleShareLinkVia} sendText={handleSendVia} hasOffline={!!staticUrl} open={clientPreviewOpen} toggle={()=>setClientPreviewOpen(v=>!v)}
+        preview={<ClientCheckView
+            mode="preview"
+            payload={sharePayload}
+            onUseReplyInApp={(replyText) => {
+              setClientPreviewOpen(false);
+              onPreviewClientReply?.(replyText);
+            }}
+          />}>
+        {handoffNote && <p role="status">{handoffNote}</p>}
+        <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
+        {finished && <div className="live-actions final-outputs">
+          <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', 'brief', briefPlainText(draft, review))}>
+            <span>{copied === 'brief' ? 'Copied' : 'Copy brief'}</span>
+            <ExportIconCluster kind="brief" />
+          </button>
+          <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}>
+            <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
+            <ExportIconCluster kind="prompt" />
+          </button>
+          <AiHandoffMenu finished={finished}
+            draft={draft}
+            review={review}
+            onStatus={setHandoffNote}
+            onManualCopy={(text) => showManual('AI prompt', text)}
+          />
+          <button
+            type="button"
+            className="btn btn--quiet"
+            onClick={() => {
+              if (onPrintScope) onPrintScope();
+              else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+            }}
+          >
+            Print / Save PDF
+          </button>
+
+        </div>}
+      </ShareDesk>
       {uncertainNotice ? <p className="ask__notice" role="status">{uncertainNotice}</p> : null}
 
       {card ? (
@@ -871,45 +946,6 @@ export function AskPage({
         <p className="send__label" id={previewLabelId}>The message, ready for WhatsApp or email</p>
         {/* The preview scrolls, so keyboard users must be able to reach it (axe scrollable-region-focusable). */}
         <pre className="send__preview" tabIndex={0} role="region" aria-labelledby={previewLabelId}>{message}</pre>
-        <div className="send__actions">
-          <button type="button" className="btn btn--primary btn--with-icons" data-done={copied === 'msg' ? 'true' : undefined} onClick={handleCopyForClient}>
-            <span>{copied === 'msg' ? 'Copied' : 'Copy message for the client'}</span>
-            <ExportIconCluster kind="client" />
-          </button>
-          <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('whatsapp')}>
-            WhatsApp
-          </button>
-          <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('gmail')}>
-            Gmail
-          </button>
-          <button type="button" className="btn btn--quiet" onClick={() => handleSendVia('email')}>
-            Email
-          </button>
-          <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', 'brief', briefPlainText(draft, review))}>
-            <span>{copied === 'brief' ? 'Copied' : 'Copy brief'}</span>
-            <ExportIconCluster kind="brief" />
-          </button>
-          <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}>
-            <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
-            <ExportIconCluster kind="prompt" />
-          </button>
-          <AiHandoffMenu
-            draft={draft}
-            review={review}
-            onStatus={setHandoffNote}
-            onManualCopy={(text) => showManual('AI prompt', text)}
-          />
-          <button
-            type="button"
-            className="btn btn--quiet"
-            onClick={() => {
-              if (onPrintScope) onPrintScope();
-              else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
-            }}
-          >
-            Print / Save PDF
-          </button>
-        </div>
         {!card ? (
           <>
             {draft.confirmedScope ? (
@@ -927,7 +963,7 @@ export function AskPage({
                   <div className="ask-complete-banner__body">
                     <strong>Scope updated since {draft.confirmedScope.scopeId} — awaiting confirmation</strong>
                     <p className="ask-complete-banner__sub">
-                      You changed scope after Reply {draft.confirmedScope.replyIndex}. Share link {sharePayload.scopeId} below for updated confirmation.
+                      You changed scope after Reply {draft.confirmedScope.replyIndex}. Publish the revised brief for updated confirmation.
                     </p>
                   </div>
                 </div>
@@ -1024,81 +1060,7 @@ export function AskPage({
           </>
         ) : null}
       </div>
-      {handoffNote ? <p role="status">{handoffNote}</p> : null}
-      <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
-      <section className="client-share-card" aria-labelledby="client-share-heading">
-        <div className="client-share-card__head">
-          <div>
-            <p id="client-share-heading" className="client-share-card__title">
-              Let your client answer via link ({sharePayload.scopeId})
-            </p>
-            <p className="client-share-card__sub">
-              Anyone with the link can read this scope and the questions. Preview before sharing.
-              The messaging service you choose receives the link.
-            </p>
-          </div>
-          <div className="client-share-card__actions">
-            {!clientShareUrl ? (
-              <>
-                <p role="status">The complete scope is too long for a link. Copy the questions and share the brief separately.</p>
-                <button type="button" className="btn btn--secondary btn--small" onClick={handleCopyForClient}>
-                  {copied === 'msg' ? 'Copied' : 'Copy questions instead'}
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--small"
-                  data-done={copied === 'link' ? 'true' : undefined}
-                  onClick={handleCopyClientLink}
-                >
-                  {copied === 'link' ? 'Copied link' : 'Copy client link'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--quiet btn--small"
-                  onClick={() => handleShareLinkVia('whatsapp')}
-                >
-                  WhatsApp link
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--quiet btn--small"
-                  onClick={() => handleShareLinkVia('gmail')}
-                >
-                  Gmail link
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--quiet btn--small"
-                  onClick={() => handleShareLinkVia('email')}
-                >
-                  Email link
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="btn btn--quiet btn--small"
-              aria-expanded={clientPreviewOpen}
-              onClick={() => setClientPreviewOpen((prev) => !prev)}
-            >
-              {clientPreviewOpen ? 'Hide client preview' : 'Preview as client'}
-            </button>
-          </div>
-        </div>
-        {clientPreviewOpen ? (
-          <ClientCheckView
-            mode="preview"
-            payload={sharePayload}
-            onUseReplyInApp={(replyText) => {
-              setClientPreviewOpen(false);
-              onPreviewClientReply?.(replyText);
-            }}
-          />
-        ) : null}
-      </section>
+
     </section>
   );
 }

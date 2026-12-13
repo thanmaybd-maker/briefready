@@ -40,7 +40,8 @@ describe('Review the outgoing questions before sharing', () => {
     const copy = vi.spyOn(clipboard, 'copyText').mockResolvedValue('copied');
     render(<Workspace record={record} />);
     const outgoing = () => screen.getByRole('region', { name: /Outgoing questions/i });
-    expect(outgoing().compareDocumentPosition(button('Copy client link')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const shareDesk = screen.getByRole('region', { name: 'Share with your client' });
+    expect(shareDesk.compareDocumentPosition(outgoing()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(button(/Preview all/i));
     const choices = within(outgoing()).getAllByRole('checkbox') as HTMLInputElement[];
     expect(choices).toHaveLength(7);
@@ -52,20 +53,21 @@ describe('Review the outgoing questions before sharing', () => {
     const preview = screen.getByRole('region', { name: /message, ready/i });
     expect(preview.textContent).toContain('1. ' + updated);
     expect(preview.textContent).not.toContain(payload.questions[0]!.text);
-    expect(preview.compareDocumentPosition(button('Copy message for the client')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(button('Preview as client'));
     const client = screen.getByRole('region', { name: 'Client scope confirmation view' });
     expect(client.textContent).toContain(updated);
     expect(client.textContent).toContain('0 of 6 answered');
     expect(record.mock.calls.map(([a]) => a.type)).toEqual(['EDIT_QUESTION', 'TOGGLE_QUESTION']);
     expect(copy).not.toHaveBeenCalled();
-    fireEvent.click(button('Copy client link'));
-    await screen.findByRole('button', { name: 'Copied link' });
-    const sent = decodeClientShareHash(new URL(copy.mock.calls[0]![0]).hash)!;
-    expect(sent.questions.map(q => q.text)).toEqual([updated, ...payload.questions.slice(2).map(q => q.text)]);
     fireEvent.click(button('Copy message for the client'));
     await screen.findByRole('button', { name: 'Copied' });
     expect(copy).toHaveBeenLastCalledWith(preview.textContent);
+    fireEvent.click(button('Interactive link'));
+    expect(button('Copy client link').compareDocumentPosition(outgoing()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(button('Copy client link'));
+    await screen.findByRole('button', { name: 'Copied link' });
+    const sent = decodeClientShareHash(new URL(copy.mock.calls[1]![0]).hash)!;
+    expect(sent.questions.map(q => q.text)).toEqual([updated, ...payload.questions.slice(2).map(q => q.text)]);
     expect(record.mock.calls.filter(([a]) => a.type === 'RECORD_SENT_QUESTIONS')).toHaveLength(2);
   });
 

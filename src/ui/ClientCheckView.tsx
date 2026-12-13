@@ -4,6 +4,7 @@ import { buildEmailUrl, buildGmailComposeUrl, buildWhatsAppUrl, openExternalHand
 import {
   buildClientReplyText,
   type ClientSharePayload,
+  type ClientShareQuestion,
 } from './clientLink';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -121,38 +122,7 @@ function ClientCheckForm({
         ) : null}
       </header>
 
-      <div className="client-check__buckets">
-        <div className="client-check__bucket client-check__bucket--launch">
-          <p className="client-check__bucket-title">Launch scope ({payload.launch.length})</p>
-          {payload.launch.length > 0 ? (
-            <ul>
-              {payload.launch.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>)}
-            </ul>
-          ) : (
-            <p className="client-check__empty">To be confirmed</p>
-          )}
-        </div>
-        <div className="client-check__bucket client-check__bucket--later">
-          <p className="client-check__bucket-title">Later · Phase 2 ({payload.later.length})</p>
-          {payload.later.length > 0 ? (
-            <ul>
-              {payload.later.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>)}
-            </ul>
-          ) : (
-            <p className="client-check__empty">None deferred</p>
-          )}
-        </div>
-        <div className="client-check__bucket client-check__bucket--excluded">
-          <p className="client-check__bucket-title">Not included ({payload.excluded.length})</p>
-          {payload.excluded.length > 0 ? (
-            <ul>
-              {payload.excluded.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>)}
-            </ul>
-          ) : (
-            <p className="client-check__empty">None listed</p>
-          )}
-        </div>
-      </div>
+      <ScopeBuckets payload={payload} />
 
       {payload.questions.length > 0 ? (
         <ol className="client-check__questions">
@@ -163,38 +133,8 @@ function ClientCheckForm({
                 <p className="client-check__q-text">
                   <strong>{idx + 1}.</strong> {q.text}
                 </p>
-                {q.options.length > 0 ? (
-                  <div className="client-check__opts" role="group" aria-label={`Choices for question ${idx + 1}`}>
-                    {q.options.map((opt, optIdx) => {
-                      const pressed = !typed[q.id] && current === opt;
-                      return (
-                        <button
-                          key={`${optIdx}-${opt}`}
-                          type="button"
-                          className={`client-check__opt${pressed ? ' is-selected' : ''}`}
-                          aria-pressed={pressed}
-                          onClick={() => setAnswer(q.id, pressed ? '' : opt)}
-                        >
-                          <span className="qopt__letter" aria-hidden="true">
-                            {LETTERS[optIdx] ?? String(optIdx + 1)}
-                          </span>
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-                <label htmlFor={`client-custom-${q.id}`} className="visually-hidden">
-                  Custom answer for {q.text}
-                </label>
-                <input
-                  id={`client-custom-${q.id}`}
-                  type="text"
-                  className="field-input client-check__custom"
-                  placeholder={q.options.length > 0 ? 'Or type your own answer…' : 'Type your answer…'}
-                  value={typed[q.id] ? current : ''}
-                  onChange={(e) => setAnswer(q.id, e.target.value, true)}
-                />
+                <ClientAnswerInput q={q} idx={idx} current={current} typed={!!typed[q.id]}
+                  setAnswer={(value, custom) => setAnswer(q.id, value, custom)} />
               </li>
             );
           })}
@@ -299,5 +239,88 @@ function ClientCheckForm({
         </div>
       ) : null}
     </section>
+  );
+}
+
+export function ScopeBuckets({ payload }: { payload: ClientSharePayload }) {
+  return (
+    <div className="client-check__buckets">
+      <div className="client-check__bucket client-check__bucket--launch">
+        <p className="client-check__bucket-title">Launch scope ({payload.launch.length})</p>
+        {payload.launch.length > 0 ? (
+          <ul>
+            {payload.launch.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>)}
+          </ul>
+        ) : (
+          <p className="client-check__empty">To be confirmed</p>
+        )}
+      </div>
+      <div className="client-check__bucket client-check__bucket--later">
+        <p className="client-check__bucket-title">Later · Phase 2 ({payload.later.length})</p>
+        {payload.later.length > 0 ? (
+          <ul>
+            {payload.later.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>)}
+          </ul>
+        ) : (
+          <p className="client-check__empty">None deferred</p>
+        )}
+      </div>
+      <div className="client-check__bucket client-check__bucket--excluded">
+        <p className="client-check__bucket-title">Not included ({payload.excluded.length})</p>
+        {payload.excluded.length > 0 ? (
+          <ul>
+            {payload.excluded.map((item, idx) => <li key={`${idx}-${item}`}>{item}</li>)}
+          </ul>
+        ) : (
+          <p className="client-check__empty">None listed</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ClientAnswerInput({ q, idx, current, typed, setAnswer }: {
+  q: ClientShareQuestion;
+  idx: number;
+  current: string;
+  typed: boolean;
+  setAnswer: (value: string, custom?: boolean) => void;
+}) {
+  return (
+    <>
+      {q.options.length > 0 ? (
+        <div className="client-check__opts" role="group" aria-label={`Choices for question ${idx + 1}`}>
+          {q.options.map((opt, optIdx) => {
+            const pressed = !typed && current === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                className={`client-check__opt${pressed ? ' is-selected' : ''}`}
+                aria-pressed={pressed}
+                onClick={() => setAnswer(pressed ? '' : opt)}
+              >
+                <span className="qopt__letter" aria-hidden="true">
+                  {LETTERS[optIdx] ?? String(optIdx + 1)}
+                </span>
+                <span>{opt}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      <label htmlFor={`client-custom-${q.id}`} className="visually-hidden">
+        Custom answer for {q.text}
+      </label>
+      <input
+        id={`client-custom-${q.id}`}
+        type="text"
+        maxLength={8000}
+        className="field-input client-check__custom"
+        placeholder={q.options.length > 0 ? 'Or type your own answer…' : 'Type your answer…'}
+        value={typed ? current : ''}
+        onChange={(e) => setAnswer(e.target.value, true)}
+      />
+    </>
   );
 }

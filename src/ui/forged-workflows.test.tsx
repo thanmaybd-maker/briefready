@@ -74,7 +74,7 @@ describe('Phase B — Forged Weapon workflows', () => {
     });
     const onStatus = vi.fn();
 
-    render(<AiHandoffMenu draft={draft} review={review} onStatus={onStatus} />);
+    render(<AiHandoffMenu finished draft={draft} review={review} onStatus={onStatus} />);
     expect(screen.queryByText(/Gemini/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /Open in AI/i }));
@@ -234,7 +234,7 @@ describe('Phase B — Forged Weapon workflows', () => {
     const review = analyze('Build a studio website. Budget around 40k. Launch soon.');
     const draft = createDraft(review);
     render(
-      <PrintScopeSheet
+      <PrintScopeSheet finished
         draft={draft}
         review={review}
         answeredQuestions={[

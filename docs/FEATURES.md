@@ -46,10 +46,11 @@ Tests: `src/ui/custom-wording-and-editor.test.tsx`, `checklist-one-line.test.tsx
 
 - Up to seven client questions, ranked by priority, each citing the client's own wording.
 - A message ready for WhatsApp, Gmail or email: numbered questions with lettered quick replies that fit each question, preselected for open items with a live outgoing preview so the client can answer "1A, 2C" **(R3: replies matched to the question's form)**.
-- Send the questions straight to WhatsApp, Gmail or email, or share a compressed **Client Scope Link** (`#client=`) that opens a zero-login client view even from WhatsApp **(R3)**.
+- Send the questions straight to WhatsApp, Gmail (web compose), or Email (default mail app), or share a live `#live=` link (`PublishedLink` Durable Object, 14-day TTL, controlled **Update shared link**, explicit **Stop sharing**, offline fixed-link `#client=` / manual copy fallback) **(R3)**.
+- Unified `ShareDesk` controls near the top (`Questions as text` vs. `Interactive link`) with verified official logos and honest non-delivery notes **(25-check update)**.
 - The message records a versioned sent snapshot (`sentScopeId` and prior sends), asks which message was answered when an unmarked `1A` could match multiple sends, and supports 0-question Launch vs Phase 2 scope confirmation without inventing features **(R3)**.
 
-Tests: `src/ui/changes.test.ts`, `src/ui/client-roundtrip.test.tsx`, `src/ui/final-critic-hardening.test.tsx`, `src/engine/__tests__/reply-letters.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `reply-letters.spec.ts`, `forged-workflows.spec.ts`, `client-link.spec.ts`, `send-a11y.spec.ts`.
+Tests: `src/ui/changes.test.ts`, `src/ui/client-roundtrip.test.tsx`, `src/ui/liveMerge.test.ts`, `src/ui/december-editor.test.tsx`, `src/ui/final-critic-hardening.test.tsx`, `src/engine/__tests__/reply-letters.test.ts`, `src/ui/forged-workflows.test.tsx`; e2e `reply-letters.spec.ts`, `forged-workflows.spec.ts`, `client-link.spec.ts`, `live-replies.spec.ts`, `send-a11y.spec.ts`.
 
 ## 6. Merge the client's reply (Improvement 1, R3)
 
@@ -95,22 +96,24 @@ Tests: `src/engine/__tests__/dependencies.test.ts`, `r3-l7-patterns.test.ts`, `a
 
 Tests: `src/ai/__tests__/bench-contract.test.ts`, `src/ai/__tests__/bench-threads.test.ts`, `src/ui/device-check.test.tsx`; e2e `device-check.spec.ts`, `isolation.spec.ts`.
 
-## 10. Cloud AI gateway (optional)
+## 10. Cloud AI gateway & live client links (optional)
 
-- **Let AI decide** and suggestions use a stateless Cloudflare Worker that holds the keys; the browser never sees one.
-- Failover across Gemini, Groq, OpenRouter and Cloudflare Workers AI, with backup keys, origin allowlist and request coalescing.
+- **Let AI decide**, default-on cloud refinement (`"Cloud refinement on · What gets shared"`, keeping restored drafts & incoming replies local by default), and intelligent edit suggestions (`IntelligentEdits`) use the `briefready-gateway` Cloudflare Worker (`POST /api/refine`); the browser never sees an API key.
+- `POST /api/share` stores only published client-facing scope, questions, choices, and client replies in the `PublishedLink` SQLite Durable Object (`14`-day alarm TTL, origin-isolated, revocable via `Stop sharing`). Private request text, notes, and draft history never leave the browser.
+- Failover across Gemini (primary + fallback), Groq, OpenRouter and Cloudflare Workers AI, with backup keys, origin allowlist and request coalescing.
 - Any quote or conflict pair (`quoteA`, `quoteB`, dismissed individually) in an AI suggestion must match the request exactly, checked on the server and in the browser; nothing is confirmed without the person.
-- Without a gateway the app makes no API calls at all.
+- Without a gateway the app works locally with rules + on-device AI + copy/paste fallback.
 
-Tests: `server/gemini-core.test.ts`, `ai-chain.test.ts`, `policy-chain.test.ts`, `readiness.test.ts`, `refine.test.ts`, `worker-gateway.test.ts`, `src/ai/cloud.test.ts`, `src/ai/__tests__/browserAi.test.ts`, `src/ai/__tests__/cloud-readiness-timeout.test.ts`; e2e `hostile.spec.ts` (cloud 429 and offline).
+Tests: `server/gemini-core.test.ts`, `ai-chain.test.ts`, `policy-chain.test.ts`, `readiness.test.ts`, `refine.test.ts`, `liveShare.test.ts`, `worker-gateway.test.ts`, `src/ai/cloud.test.ts`, `src/ui/december-ai.test.tsx`, `src/ai/__tests__/browserAi.test.ts`, `src/ai/__tests__/cloud-readiness-timeout.test.ts`; e2e `live-replies.spec.ts`, `hostile.spec.ts` (cloud 429 and offline).
 
 ## 11. Hand it over
 
+- Final exports (`Copy brief`, `Copy as AI prompt`, `Open in AI`, `Print / Save PDF`) unlock on explicit **Finish review** and carry `These issues are not resolved` into every output; significant agreement edits reopen review while wording fixes keep finished exports unlocked (`src/ui/december-finish.test.tsx`).
 - Copy brief, Copy as AI prompt (build only the launch scope), Copy message for the client, Markdown download, with a manual-copy box when the clipboard is blocked.
-- Open the brief in ChatGPT, Claude, Gemini or Grok, or download SPEC.md for a coding agent **(R3)**.
-- Print or save a Scope Sign-Off Sheet **(R3)**.
+- Open the brief in ChatGPT, Claude, Gemini or Grok (with verified brand icons), or download SPEC.md for a coding agent **(R3)**.
+- Print or save a Scope Sign-Off Sheet (marking pre-finish browser prints as drafts) **(R3)**.
 
-Tests: `src/engine/__tests__/export-phase.test.ts`, `src/ui/forged-workflows.test.tsx`, `src/utils/utils.test.ts`; e2e `workflow.spec.ts`, `forged-workflows.spec.ts`, `launch-later.spec.ts`.
+Tests: `src/engine/__tests__/export-phase.test.ts`, `src/ui/december-finish.test.tsx`, `src/ui/forged-workflows.test.tsx`, `src/utils/utils.test.ts`; e2e `workflow.spec.ts`, `forged-workflows.spec.ts`, `launch-later.spec.ts`, `live-replies.spec.ts`.
 
 ## 12. Holds up without you
 

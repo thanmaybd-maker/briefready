@@ -29,7 +29,7 @@ export interface DecidedItem {
 export type DecideStage = 'cloud' | 'cloud-each' | 'local' | 'browser' | 'rules';
 
 export const STAGE_LABEL: Record<DecideStage, string> = {
-  cloud: 'Asking Gemini',
+  cloud: 'Checking with cloud AI',
   'cloud-each': 'Asking the AI point by point',
   local: 'Deciding with the on-device models',
   browser: 'Using Chrome’s built-in AI',
@@ -205,8 +205,9 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
       const worker = async () => {
         for (let q = queue.shift(); q && !budget.aborted; q = queue.shift()) {
           try {
-            const options = await each({ request: review.request, question: q.text, decision: keyOf(q), currentValue: '' }, withTimeout(budget, 10_000), undefined, { review, draft: opts.draft });
-            for (const o of options) take(q, o, 'AI'); // suggest mode does not say which model answered
+            let source = 'AI';
+            const options = await each({ request: review.request, question: q.text, decision: keyOf(q), currentValue: '' }, withTimeout(budget, 10_000), undefined, { review, draft: opts.draft }, name => { source = name; });
+            for (const o of options) take(q, o, source);
           } catch {
             // The next tier answers it.
           }
@@ -238,8 +239,10 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
         const ans = localRes.answers.find((a) => a.id === q.id);
         const pick = ans?.answer;
         const target = left().find((x) => x.id === q.id);
-        const validQa = Boolean(ans?.fromQa && ans.qaSpan && review.request.includes(ans.qaSpan));
-        if (target && pick && (q.candidates.includes(pick) || validQa)) take(target, pick, 'On-device AI');
+        const validQa = Boolean(localRes.modelsUsed.includes('qa') && ans?.fromQa && ans.qaSpan && review.request.includes(ans.qaSpan));
+        if (target && pick && (q.candidates.includes(pick) || validQa)) {
+          take(target, pick, validQa ? 'On-device AI (MiniLM, DeBERTa-v3, RoBERTa-SQuAD2)' : 'On-device AI (MiniLM, DeBERTa-v3)');
+        }
       }
     }
   }

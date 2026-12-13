@@ -6,7 +6,8 @@
 import type { Draft, DraftField, Review } from './types';
 import { TO_BE_CONFIRMED } from './types';
 import { NON_COMMITTING_ANSWER_RE, sentQuestionRows } from './draft';
-import { isSettledLaunchField, laterEntries, launchFieldValue, openChecklistItems, projectScope, settledLaunchCount, splitLaunchField, type LaterEntry } from './phase';
+import { laterEntries, launchFieldValue, openChecklistItems, projectScope, settledLaunchCount, splitLaunchField, type LaterEntry } from './phase';
+import { ASK_FIRST, ISSUE_HEADING, unresolvedIssues } from './reviewIssues';
 
 const LABEL: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclear', missing: 'Missing' };
 
@@ -50,6 +51,7 @@ function taggedValue(draft: Draft, f: DraftField, wrap: (s: string) => string, c
   // freelancer's own wording. Neighbouring parts from the same place share one tag.
   const tagOf = (part: string): string => {
     const k = part.trim().toLowerCase();
+    if (f.clientAnswer?.value.trim().toLowerCase() === k) return 'from client reply';
     if (custom.has(k)) return 'custom wording';
     if (manualAns.has(k)) return 'added during review';
     if (answered.has(k)) return f.decidedByAi ? `chosen by ${pickedBy(f)}, check it` : 'added during review';
@@ -66,6 +68,27 @@ function taggedValue(draft: Draft, f: DraftField, wrap: (s: string) => string, c
   return groups.map((g) => `${clean(g.parts.join('; '))} ${wrap(g.tag)}`).join('; ');
 }
 const singleLine = (s: string) => s.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Shared by both brief formats, standalone checklists, updated request and both AI formats. */
+export function issueSection(draft: Draft, review?: Review, markdown = false): string {
+  const issues = unresolvedIssues(draft, review);
+  if (!issues.length) return '';
+  const clean = markdown ? escapeMdInline : singleLine;
+  const heading = (markdown ? '## ' : '') + ISSUE_HEADING + ' (' + issues.length + ')';
+  return [heading, ...(markdown ? [''] : []), ...issues.map(issue => '- ' + clean(issue))].join('\n');
+}
+
+/** A past approval is evidence for one specific publication, never the current working draft by default. */
+export function approvalHistory(draft: Draft): string[] {
+  const lines: string[] = [];
+  if (draft.confirmedScope) {
+    lines.push(`Client confirmed scope ${singleLine(draft.confirmedScope.scopeId)} in Reply ${draft.confirmedScope.replyIndex}. Approval applies only to that version.`);
+  }
+  for (const record of draft.liveHistory ?? []) {
+    if (record.status === 'acknowledged') lines.push(singleLine(record.answer) + '. Approval applies only to that version.');
+  }
+  return [...new Set(lines)];
+}
 
 /** Later entries grouped by the decision they belong to, in the order the decisions appear in the draft. */
 function laterGroups(draft: Draft, entries: LaterEntry[]): { title: string; values: string[] }[] {
@@ -103,9 +126,9 @@ export function briefMarkdown(draft: Draft, review: Review): string {
   const lines: string[] = [];
   lines.push(`# ${escapeMdInline(draft.title)}`, '');
   lines.push(`_Draft made with BriefReady. Readiness: ${settledLaunchCount(draft, review)} of 12 decisions confirmed. Check before sending._`, '');
-  if (draft.confirmedScope) {
-    lines.push(`_Client confirmed scope ${escapeMdInline(draft.confirmedScope.scopeId)} in Reply ${draft.confirmedScope.replyIndex}._`, '');
-  }
+  for (const approval of approvalHistory(draft)) lines.push('_' + escapeMdInline(approval) + '_', '');
+  const issues = issueSection(draft, review, true);
+  if (issues) lines.push(issues, '');
   lines.push('## Original request', '', fence(review.request.replace(/\r\n?/g, '\n')), '');
   lines.push('## Brief', '');
   const scope = projectScope(draft, review);
@@ -137,7 +160,7 @@ const SIDE_SECTIONS: [string, string, string][] = [
 ];
 
 export function checklistMarkdown(draft: Draft, review?: Review): string {
-  return checklistBody(draft, laterEntries(draft, review), true, review);
+  return [checklistBody(draft, laterEntries(draft, review), true, review), issueSection(draft, review, true)].filter(Boolean).join('\n\n');
 }
 
 /** The checklist section. Launch items never include later ones; the later group is printed only when asked. */
@@ -173,9 +196,9 @@ function checklistBody(draft: Draft, later: LaterEntry[], withLater: boolean, re
 
 export function briefPlainText(draft: Draft, review: Review): string {
   const lines: string[] = [draft.title.toUpperCase(), '', `Readiness: ${settledLaunchCount(draft, review)} of 12 decisions confirmed. Draft - check before sending.`, ''];
-  if (draft.confirmedScope) {
-    lines.push(`Client confirmed scope ${draft.confirmedScope.scopeId} in Reply ${draft.confirmedScope.replyIndex}.`, '');
-  }
+  for (const approval of approvalHistory(draft)) lines.push(approval, '');
+  const issues = issueSection(draft, review);
+  if (issues) lines.push(issues, '');
   const later = laterEntries(draft, review);
   lines.push('ORIGINAL REQUEST', review.request);
   lines.push('', later.length ? 'BRIEF - LAUNCH SCOPE' : 'BRIEF');
@@ -200,7 +223,7 @@ export function briefPlainText(draft: Draft, review: Review): string {
 }
 
 export function checklistPlainText(draft: Draft, review?: Review): string {
-  return plainChecklist(draft, laterEntries(draft, review), true, review);
+  return [plainChecklist(draft, laterEntries(draft, review), true, review), issueSection(draft, review)].filter(Boolean).join('\n\n');
 }
 
 function plainChecklist(draft: Draft, later: LaterEntry[], withLater: boolean, review?: Review): string {
@@ -227,8 +250,7 @@ function plainChecklist(draft: Draft, later: LaterEntry[], withLater: boolean, r
 
 /**
  * A build prompt for an AI app builder (Lovable, Cursor, Bolt...), for people who know what the client
- * wants but not how to ask a coding tool for it. Settled points are instructions; open points become
- * choices the tool must make simply and report back, so nothing open is passed off as decided.
+ * wants but not how to ask a coding tool for it. Only confirmed points become instructions.
  */
 const NOTHING_EXCLUDED_RE = /^nothing(?: is)? (?:ruled out|excluded)\b/i;
 
@@ -236,22 +258,22 @@ export function briefPrompt(draft: Draft, review: Review): string {
   const has = (v: string | null | undefined): v is string => Boolean(v && v.trim());
   const field = (key: string) => draft.fields.find((f) => f.key === key);
   const what = field('deliverable');
-  const whatVal = what ? launchFieldValue(draft, what, review) : '';
+  const whatVal = what ? splitLaunchField(draft, what, review).confirmed : '';
   const lines: string[] = [];
   const whatText = has(whatVal) ? singleLine(whatVal).toLowerCase() : '';
   const whatPhrase = whatText ? (/^(?:a|an|the)\s+/i.test(whatText) ? whatText : `a ${whatText}`) : 'this project';
   lines.push(`Build ${whatPhrase} for my client. Follow the requirements below exactly.`, '');
+  for (const approval of approvalHistory(draft)) lines.push(approval, '');
   const later = laterEntries(draft, review);
   const reqLines: string[] = [];
   for (const f of draft.fields) {
     if (f.key === 'deliverable' || f.key === 'exclusions') continue;
-    const { confirmed, assumed } = splitLaunchField(draft, f, review);
+    const { confirmed } = splitLaunchField(draft, f, review);
     if (has(confirmed)) reqLines.push(`- ${f.title}: ${singleLine(confirmed)}`);
-    if (has(assumed)) reqLines.push(`- ${f.title}: ${singleLine(assumed)} (my best guess; keep it easy to change)`);
   }
   for (const qa of Object.values(draft.questionAnswers ?? {})) {
-    if (!has(qa.answer) || NON_COMMITTING_ANSWER_RE.test(qa.answer.trim())) continue;
-    reqLines.push(`- ${singleLine(qa.text)}: ${singleLine(qa.answer)}${qa.by === 'ai' ? ' (my best guess; keep it easy to change)' : ''}`);
+    if (qa.by === 'ai' || !has(qa.answer) || NON_COMMITTING_ANSWER_RE.test(qa.answer.trim())) continue;
+    reqLines.push(`- ${singleLine(qa.text)}: ${singleLine(qa.answer)}`);
   }
   if (reqLines.length) {
     lines.push(later.length ? 'Launch scope:' : 'Requirements:', ...reqLines);
@@ -275,22 +297,8 @@ export function briefPrompt(draft: Draft, review: Review): string {
     for (const g of laterGroups(draft, later)) lines.push(`- ${g.title}: ${g.values.map(singleLine).join('; ')}`);
     lines.push('', 'Build only the launch scope. Do not build the Later (phase 2) items yet; keep the structure easy to extend for them.');
   }
-  const qs = draft.questions.filter((q) => q.included && q.text.trim());
-  const asked = new Set(qs.map((q) => q.decision));
-  const fieldSettledOrAssumed = (f: DraftField | undefined): boolean => {
-    if (!f) return false;
-    return isSettledLaunchField(draft, f, review) || Boolean(splitLaunchField(draft, f, review).assumed);
-  };
-  // Open points: the client questions, then the ranked points still waiting past the message cap. A draft
-  // from before the reserve existed lists its empty fields instead.
-  const waiting = draft.reserve
-    ? draft.reserve.filter((q) => q.decision && !asked.has(q.decision) && !fieldSettledOrAssumed(field(q.decision)) && (asked.add(q.decision), true)).map((q) => q.text)
-    : draft.fields.filter((f) => f.key !== 'exclusions' && f.key !== 'deliverable' && !fieldSettledOrAssumed(f) && !asked.has(f.key)).map((f) => f.title);
-  if (qs.length || waiting.length) {
-    lines.push('', 'Not decided yet. Choose the simplest sensible option for each, and list what you chose at the end so I can check it with the client:');
-    for (const q of qs) lines.push(`- ${singleLine(q.text)}`);
-    for (const w of waiting) lines.push(`- ${singleLine(w)}`);
-  }
+  const issues = issueSection(draft, review);
+  if (issues) lines.push('', issues, '', ASK_FIRST);
   lines.push('', 'Keep it simple, mobile-friendly and easy for me to edit later.', '', "The client's original message, for context:", fence(review.request.replace(/\r\n?/g, '\n').trim()));
   return lines.join('\n') + '\n';
 }

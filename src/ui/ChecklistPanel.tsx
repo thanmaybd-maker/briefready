@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { openChecklistItems, projectScope, scopeOf, splitByScope, TO_BE_CONFIRMED, type Draft, type DraftChecklistItem, type Review, type ScopeGroup } from '../engine';
-import { formatConstraintWords } from '../utils/formatters';
+import { isSettledLaunchField, openChecklistItems, projectScope, scopeOf, splitByScope, TO_BE_CONFIRMED, type ChecklistKind, type DecisionKey, type Draft, type DraftChecklistItem, type Review, type ScopeGroup } from '../engine';
+import { DEFAULT_MISSING_QUESTIONS, formatConstraintWords } from '../utils/formatters';
 import { EditorStepNav } from './EditorStepNav';
 
 interface ChecklistPanelProps {
@@ -21,6 +21,13 @@ interface ChecklistPanelProps {
 }
 
 const GROUPED_KINDS = new Set(['exclusion', 'responsibility', 'constraint']);
+const KEY_OF_KIND: Partial<Record<ChecklistKind, DecisionKey>> = {
+  deliverable: 'deliverable',
+  page: 'pages',
+  feature: 'features',
+  integration: 'integrations',
+  exclusion: 'exclusions',
+};
 
 /** A quiet remove control: one small cross per row instead of a bordered "Remove" button on every line. */
 function RemoveIcon() {
@@ -73,6 +80,38 @@ export function ChecklistPanel({
       ? [...scope.exclusions, editingRow]
       : scope.exclusions;
   const openItems = openChecklistItems(draft, review);
+  const openDecisionKeys = new Set(
+    openItems
+      .filter((c) => c.id.startsWith('check-open-'))
+      .map((c) => c.id.slice('check-open-'.length)),
+  );
+  const reopenedOpenNotes = draft.fields
+    .filter((f) => {
+      if (openDecisionKeys.has(f.key)) return false;
+      if (isSettledLaunchField(draft, f, review)) return false;
+      const movedLater = draft.checklist.some(
+        (c) => !c.open && c.movedByPerson && scopeOf(c) === 'later' && KEY_OF_KIND[c.kind] === f.key,
+      );
+      const removedItem = draft.removedChecklist?.some((r) => KEY_OF_KIND[r.kind] === f.key);
+      return Boolean(movedLater || removedItem || f.edited);
+    })
+    .map((f) => {
+      const movedLater = draft.checklist.some(
+        (c) => !c.open && c.movedByPerson && scopeOf(c) === 'later' && KEY_OF_KIND[c.kind] === f.key,
+      );
+      const removedItem = draft.removedChecklist?.some((r) => KEY_OF_KIND[r.kind] === f.key);
+      const reason = movedLater
+        ? 'Moved to Later — nothing confirmed for launch'
+        : removedItem
+          ? 'Removed from launch scope'
+          : 'Cleared in draft';
+      return {
+        key: f.key,
+        title: f.title,
+        reason,
+        question: DEFAULT_MISSING_QUESTIONS[f.key],
+      };
+    });
   const reviewById = new Map((review?.checklist ?? []).map((item) => [item.id, item]));
   const findingsById = new Map((review?.findings ?? []).map((f) => [f.id, f]));
   const summary = [
@@ -185,6 +224,7 @@ export function ChecklistPanel({
               onEditChecklist(item.id, oneLine(e.target.value));
             }}
           />
+          {item.done ? <span className="tag-inline checklist-row__done-label">Completed</span> : null}
           {constraintNote ? <span className="checklist-row__note">{constraintNote}</span> : null}
         </div>
         {rowActions(item, item.text, item.original, `source-chk-${item.id}`, `Source for ${item.text}`, moveTarget)}
@@ -305,13 +345,20 @@ export function ChecklistPanel({
         </div>
       ) : null}
 
-      {openItems.length > 0 ? (
+      {openItems.length > 0 || reopenedOpenNotes.length > 0 ? (
         <div id="open-checklist-group" className="checklist-group">
-          <h4 className="checklist-group-title">Still to confirm ({openItems.length})</h4>
+          <h4 className="checklist-group-title">
+            Still to confirm ({openItems.length + reopenedOpenNotes.length})
+          </h4>
           <ul className="open-checklist-list">
             {openItems.map((item) => (
               <li key={item.id} className="open-checklist-tag">
                 {item.text}
+              </li>
+            ))}
+            {reopenedOpenNotes.map((note) => (
+              <li key={`reopened-${note.key}`} className="open-checklist-tag open-checklist-tag--reopened">
+                <strong>{note.title}:</strong> {note.reason}. Next question: {note.question}
               </li>
             ))}
           </ul>

@@ -1,0 +1,14 @@
+# BriefReady implementation contract
+
+Use the 25 checks in the implementation handoff and docs/QUESTIONS_AND_ANSWERS.md. The target is a working local review including real replies across browser sessions. No deployment or sealed evaluation. Commands run from the repository root. The driver integrates the owner side and shared application paths. Use React, TypeScript, Vite and the existing Worker.
+
+## Independent tasks
+
+- [Link transport](gates/december-links.md) owns worker/src new share modules, index.ts routing only, wrangler, Vite plugin, server share tests, src/ui/liveApi.ts, ClientCheckView and LiveClientView. Existing ClientSharePayload with optional question context property. Expose createShare(payload), publishShare(owner,payload), getReplies(owner,after), revokeShare(owner), liveURL(owner), client entry LiveClientView with no props for #live=, errors throw Error. Owner = {id:string,ownerKey:string,clientKey:string,version:number,expiresAt:number}. getReplies returns LiveReply[] with id:string, seq:number, version:number, answers:{questionId:string,text:string,kind:'choice'|'text'}[], optional note and approved. Create and publish return Owner. Expire after 14 days from latest publication. No cloud AI calls here.
+- [Intelligence](gates/december-ai.md) owns readiness, cloud AI client and server refinement, attribution, smart suggestion components and AI reducer module. No changes to App, state, GuidedReview, BriefPanel, ChecklistPanel or shared CSS. Supply exact integration snippets to driver. Expose IntelligentEdits, use current draft and review and typed reducer callback. No auto-send of recovered material. 
+- [Completion](gates/december-finish.md) owns engine outputs, spec, print, ExportBar, AiHandoffMenu and reviewCompletion module. Expose agreementKey(draft,review), unresolvedIssues(draft,review) returning string[], IssueSummary. Driver wires Finish, changes and visibility in App, ReviewSteps, GuidedReview and state.
+- [Editor](gates/december-editor.md) owns Findings, FindingItem, ProofLedger, BriefPanel, ChecklistPanel, editor-specific style module and editor tests. Driver wires in App and ReviewSteps.
+- [Integration](GATES.md) owns owner publication, reconciliation, saved recovery, cross-view wiring, sharing surface, finishing, comparison UI, global state, integration tests and final checks.
+
+## Status
+- 14 December 2026. Checks 01–25 implemented and independently verified across Node 24 (`npm run verify` 149 files / 2270 tests passed, `check-all.mjs` 8/8 floors), Node 22 CI parity (`BRIEFREADY_SKIP_REAL_MODELS=1`), `npm run test:e2e` (231 passed, 33 skipped), `npm run check:docs` (12 docs, 424 refs, 0 missing), and `node graphify-out/refresh.mjs` (3566 nodes, 10146 edges). `PublishedLink` Durable Object Worker deployed & verified live (`539b1a9d`); pushing & deploying Cloudflare Pages + GitHub Pages next (handheld physical phone check remains for owner verification).

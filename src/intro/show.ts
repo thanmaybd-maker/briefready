@@ -20,7 +20,7 @@ export interface IntroEnv {
 /** Shared client confirmation links (#client=... or ?client=...) must land straight on the scope view, never the new-user intro. */
 export function isClientShareLocation(hash?: string, search?: string): boolean {
   const cleanHash = (hash ?? '').trim();
-  if (cleanHash.startsWith('#client=')) return true;
+  if (cleanHash.startsWith('#client=') || cleanHash.startsWith('#live=')) return true;
   return /(?:^|[?&])client=/.test(search ?? '');
 }
 

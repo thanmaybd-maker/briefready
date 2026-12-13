@@ -5,16 +5,20 @@
  */
 import { contradictsExclusion } from './guide';
 import { buildSentSnapshot } from '../engine/draft';
+import { approvalHistory, issueSection } from '../engine/export';
 import {
   DECISIONS,
   DISPLAY_ORDER,
   isSettledLaunchField,
   laterEntries,
+  launchFieldValue,
   MAX_QUESTION_OPTIONS,
   NON_COMMITTING_ANSWER_RE,
   presetReplies,
+  scopeOf,
   settledLaunchCount,
   splitLaunchField,
+  type ChecklistKind,
   type DecisionKey,
   type Draft,
   type DraftField,
@@ -24,17 +28,54 @@ import {
 
 const TITLE: Record<string, string> = Object.fromEntries(DECISIONS.map((d) => [d.key, d.title]));
 
+const KEY_OF_KIND: Partial<Record<ChecklistKind, DecisionKey>> = {
+  deliverable: 'deliverable',
+  page: 'pages',
+  feature: 'features',
+  integration: 'integrations',
+  exclusion: 'exclusions',
+};
+
+const normPart = (s: string) => s.trim().toLowerCase();
+const stripExclusionPrefix = (s: string) => s.replace(/^Not included:\s*/i, '').trim();
+const splitParts = (s?: string | null) => (s ?? '').split(/;\s*/).map((p) => p.trim()).filter(Boolean);
+
 export type NowStatus = 'client' | 'ai' | 'you' | 'open';
+
+export type ChangeStatusLabel =
+  | 'Added'
+  | 'Removed'
+  | 'Edited'
+  | 'Moved to later'
+  | 'Excluded'
+  | 'Still open'
+  | 'Unchanged';
 
 export interface DecisionChange {
   key: DecisionKey;
   title: string;
   before: { label: 'confirmed' | 'unclear' | 'missing'; text: string };
   now: { status: NowStatus; text: string; by: string };
+  statusLabel: ChangeStatusLabel;
+  sourceLabel: string;
+}
+
+export interface ScopeChangeEntry {
+  id: string;
+  kind: 'added' | 'removed' | 'edited' | 'moved-later' | 'moved-launch' | 'excluded';
+  badge: 'Added' | 'Removed' | 'Edited' | 'Moved to later' | 'Moved to launch' | 'Excluded';
+  decision: DecisionKey;
+  decisionTitle: string;
+  text: string;
+  beforeText?: string;
+  source: string;
 }
 
 /** Who settled a field, in words for a tag. */
 export function settledBy(field: DraftField): { status: NowStatus; by: string } {
+  if (field.clientAnswer && field.reviewAnswer === field.clientAnswer.value && !field.decidedByAi) {
+    return { status: 'client', by: 'From client reply' };
+  }
   if (!field.decidedByAi && NON_COMMITTING_ANSWER_RE.test((field.value ?? '').trim())) {
     return { status: 'open', by: 'Still open' };
   }
@@ -69,13 +110,196 @@ export function decisionChanges(draft: Draft, review: Review): DecisionChange[] 
       : settled && !(field.value?.trim())
         ? { status: 'you' as const, by: 'Moved to launch' }
         : settledBy(field);
-    const text = !field || isNonCommitting
+    const rawNowText = !field || isNonCommitting
       ? ''
       : hasAssumedOnly
         ? split.assumed
         : split.combined;
-    return { key, title: TITLE[key] ?? key, before, now: { ...s, text: text.trim() || 'To be confirmed with the client' } };
+    const trimmedNow = rawNowText.trim();
+
+    const movedLaterForKey = draft.checklist.filter(
+      (c) => !c.open && c.movedByPerson && scopeOf(c) === 'later' && KEY_OF_KIND[c.kind] === key,
+    );
+    const removedForKey = (draft.removedChecklist ?? []).filter(
+      (r) => KEY_OF_KIND[r.kind] === key,
+    );
+    const checklistEditedForKey = draft.checklist.some(
+      (c) => !c.open && (c.edited || c.added || c.movedByPerson) && KEY_OF_KIND[c.kind] === key,
+    );
+
+    let statusLabel: ChangeStatusLabel;
+    if (key === 'exclusions' && s.status !== 'open' && (label !== 'confirmed' || before.text !== trimmedNow || field?.edited)) {
+      statusLabel = 'Excluded';
+    } else if (s.status === 'open') {
+      if (movedLaterForKey.length > 0 && label === 'confirmed' && !trimmedNow) {
+        statusLabel = 'Moved to later';
+      } else if ((removedForKey.length > 0 || field?.edited) && label === 'confirmed' && !trimmedNow) {
+        statusLabel = 'Removed';
+      } else {
+        statusLabel = 'Still open';
+      }
+    } else if (label === 'missing') {
+      statusLabel = 'Added';
+    } else if (movedLaterForKey.length > 0 && before.text !== trimmedNow) {
+      statusLabel = 'Moved to later';
+    } else if (before.text !== trimmedNow || field?.edited || field?.customWording || field?.answeredInReview || checklistEditedForKey) {
+      statusLabel = 'Edited';
+    } else {
+      statusLabel = 'Unchanged';
+    }
+
+    const sourceLabel = field?.clientAnswer && field.reviewAnswer === field.clientAnswer.value && !field.decidedByAi
+      ? 'Client reply'
+      : s.status === 'open'
+        ? (statusLabel === 'Moved to later' || statusLabel === 'Removed' ? 'Your edit' : 'Ask the client')
+        : s.by;
+
+    return {
+      key,
+      title: TITLE[key] ?? key,
+      before,
+      now: { ...s, text: trimmedNow || 'To be confirmed with the client' },
+      statusLabel,
+      sourceLabel,
+    };
   });
+}
+
+function fieldSourceLabel(field: DraftField): string {
+  if (field.clientAnswer && field.reviewAnswer === field.clientAnswer.value && !field.decidedByAi) {
+    return 'Client reply';
+  }
+  if (field.decidedByAi) {
+    return field.decidedBy && field.decidedBy !== 'Rules'
+      ? `Chosen by ${field.decidedBy}`
+      : field.decidedBy === 'Rules'
+        ? 'Chosen by BriefReady’s rules'
+        : 'Chosen by AI';
+  }
+  if (field.customWording) return 'Custom wording';
+  if (field.answeredInReview) return 'Your answer';
+  if (field.edited) return 'Your edit';
+  return 'From client request';
+}
+
+/** Explicit item-level scope changes (additions, removals, edits, phase moves, exclusions) with source attribution. */
+export function scopeChangeEntries(draft: Draft, review: Review): ScopeChangeEntry[] {
+  const entries: ScopeChangeEntry[] = [];
+  const handledAdded = new Set<string>();
+  const handledRemoved = new Set<string>();
+  const handledEdited = new Set<string>();
+
+  for (const r of draft.removedChecklist ?? []) {
+    const key = KEY_OF_KIND[r.kind] ?? 'features';
+    const cleanText = stripExclusionPrefix(r.text);
+    const cleanOrig = stripExclusionPrefix(r.original);
+    handledRemoved.add(`${key}|${normPart(cleanText)}`);
+    handledRemoved.add(`${key}|${normPart(cleanOrig)}`);
+    entries.push({
+      id: `removed-${r.id}`,
+      kind: 'removed',
+      badge: 'Removed',
+      decision: key,
+      decisionTitle: TITLE[key] ?? key,
+      text: cleanText,
+      source: 'Your edit',
+    });
+  }
+
+  for (const c of draft.checklist) {
+    if (c.open) continue;
+    const key = KEY_OF_KIND[c.kind] ?? 'features';
+    const cleanText = stripExclusionPrefix(c.text);
+    const cleanOrig = stripExclusionPrefix(c.original);
+    if (c.movedByPerson) {
+      const toLater = scopeOf(c) === 'later';
+      if (toLater) {
+        handledRemoved.add(`${key}|${normPart(cleanText)}`);
+        handledRemoved.add(`${key}|${normPart(cleanOrig)}`);
+      } else {
+        handledAdded.add(`${key}|${normPart(cleanText)}`);
+      }
+      entries.push({
+        id: `moved-${c.id}`,
+        kind: toLater ? 'moved-later' : 'moved-launch',
+        badge: toLater ? 'Moved to later' : 'Moved to launch',
+        decision: key,
+        decisionTitle: TITLE[key] ?? key,
+        text: cleanText,
+        source: 'Your edit',
+      });
+    } else if (c.added && cleanText) {
+      handledAdded.add(`${key}|${normPart(cleanText)}`);
+      entries.push({
+        id: `added-${c.id}`,
+        kind: c.kind === 'exclusion' ? 'excluded' : 'added',
+        badge: c.kind === 'exclusion' ? 'Excluded' : 'Added',
+        decision: key,
+        decisionTitle: TITLE[key] ?? key,
+        text: cleanText,
+        source: 'Your edit',
+      });
+    } else if (c.edited && normPart(cleanText) !== normPart(cleanOrig)) {
+      handledEdited.add(`${key}|${normPart(cleanText)}`);
+      handledEdited.add(`${key}|${normPart(cleanOrig)}`);
+      entries.push({
+        id: `edited-${c.id}`,
+        kind: 'edited',
+        badge: 'Edited',
+        decision: key,
+        decisionTitle: TITLE[key] ?? key,
+        text: cleanText,
+        beforeText: cleanOrig,
+        source: 'Your edit',
+      });
+    }
+  }
+
+  const scopeKeys: DecisionKey[] = ['deliverable', 'pages', 'features', 'integrations', 'exclusions'];
+  for (const key of scopeKeys) {
+    const field = draft.fields.find((f) => f.key === key);
+    if (!field) continue;
+    const origParts = splitParts(field.original).map(stripExclusionPrefix);
+    const nowValue = launchFieldValue(draft, field, review);
+    const nowParts = splitParts(nowValue).map(stripExclusionPrefix);
+    const origNorms = new Set(origParts.map(normPart));
+    const nowNorms = new Set(nowParts.map(normPart));
+    const src = fieldSourceLabel(field);
+
+    for (const part of nowParts) {
+      const pn = normPart(part);
+      if (!pn || origNorms.has(pn)) continue;
+      if (handledAdded.has(`${key}|${pn}`) || handledEdited.has(`${key}|${pn}`)) continue;
+      handledAdded.add(`${key}|${pn}`);
+      entries.push({
+        id: `field-add-${key}-${pn}`,
+        kind: key === 'exclusions' ? 'excluded' : 'added',
+        badge: key === 'exclusions' ? 'Excluded' : 'Added',
+        decision: key,
+        decisionTitle: TITLE[key] ?? key,
+        text: part,
+        source: src,
+      });
+    }
+
+    for (const part of origParts) {
+      const pn = normPart(part);
+      if (!pn || nowNorms.has(pn)) continue;
+      if (handledRemoved.has(`${key}|${pn}`) || handledEdited.has(`${key}|${pn}`)) continue;
+      handledRemoved.add(`${key}|${pn}`);
+      entries.push({
+        id: `field-rem-${key}-${pn}`,
+        kind: 'removed',
+        badge: 'Removed',
+        decision: key,
+        decisionTitle: TITLE[key] ?? key,
+        text: part,
+        source: src,
+      });
+    }
+  }
+
+  return entries;
 }
 
 export function settledCount(draft: Draft, review?: Review): number {
@@ -99,10 +323,11 @@ export function updatedRequestLines(draft: Draft, review: Review): { title: stri
 
 export function updatedRequestText(draft: Draft, review: Review): string {
   const lines = updatedRequestLines(draft, review);
-  const open = decisionChanges(draft, review).filter((c) => c.now.status === 'open').map((c) => c.title.toLowerCase());
+  const issues = issueSection(draft, review);
   const out = [`Original request: “${review.request.trim()}”`, '', 'Updated request:'];
   lines.forEach((l) => out.push(`- ${l.title}: ${l.text}${l.status === 'ai' ? ' (AI pick, to confirm)' : ''}`));
-  if (open.length) out.push('', `Still to confirm with the client: ${open.join(', ')}.`);
+  for (const approval of approvalHistory(draft)) out.push('', approval);
+  if (issues) out.push('', issues);
   return out.join('\n') + '\n';
 }
 

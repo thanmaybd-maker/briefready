@@ -185,6 +185,10 @@ describe('Client answer round trip', () => {
     const user = userEvent.setup();
     const long = editQuestion(draft, first.id, 'Which items? ' + 'ಬೆಂಗಳೂರು '.repeat(1400) + 'Include the menu?');
     render(<AskPage draft={long} review={review} dispatch={vi.fn()} />);
+    const shareDesk = screen.getByRole('region', { name: 'Share with your client' });
+    expect(shareDesk.textContent).not.toMatch(/#[A-Z0-9]{4}\b/);
+    expect(shareDesk.textContent).toMatch(/Gmail opens web compose; Email opens your device.?s default email app/i);
+    await user.click(screen.getByRole('button', { name: 'Interactive link' }));
     expect(screen.queryByRole('button', { name: 'Copy client link' })).toBeNull();
     await user.click(screen.getByRole('button', { name: /Copy questions instead/ }));
     const backup = screen.getByRole('textbox', { name: /Clipboard access was blocked/i }) as HTMLTextAreaElement;

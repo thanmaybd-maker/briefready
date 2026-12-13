@@ -29,8 +29,11 @@ describe('sent questions in handoffs', () => {
     expect(accepted).toHaveLength(1);
     expect(first.draft.questions.some(q => q.id === 'q-budget')).toBe(false);
     for (const out of exportsOf(first.draft, first.review)) {
+      expect(out).toContain('These issues are not resolved');
       expect(out).toContain(`1. Still open — ${date}\n2. Answered — ${budget}`);
-      expect(out.split(date)).toHaveLength(2);
+      const [, afterSent] = out.split(/last client questions/i);
+      expect(afterSent?.split(date)).toHaveLength(2);
+      expect(out.split(date)).toHaveLength(3);
     }
     expect(questionsMessage(first.draft)).not.toContain(budget);
   });

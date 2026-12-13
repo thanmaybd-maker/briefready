@@ -36,6 +36,8 @@ test('a pasted request becomes one plain brief; answers, skips and copies behave
   await expect(deadlineRow).toContainText('Your answer');
   await expect(page.locator('.open-item', { hasText: 'Pages or screens' })).toBeVisible();
 
+  await expect(page.getByRole('button', { name: 'Copy brief', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Finish review', exact: true }).click();
   await page.getByRole('button', { name: 'Copy brief', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
   const recipient = await context.newPage();
@@ -123,15 +125,15 @@ test('refinement runs on its own: verified extras and suggested answers appear, 
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Client request' }).fill(requestText);
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
-  await page.getByLabel('Allow cloud AI checks for this brief').check();
+  await expect(page.getByLabel('Cloud refinement')).toBeChecked();
 
   await expect(page.getByRole('heading', { name: 'Also spotted', exact: true })).toBeVisible();
-  await expect(page.locator('.spotted__text', { hasText: 'Browsable print archive' })).toBeVisible();
-  await expect(page.locator('.spotted__text', { hasText: 'Online shop' })).toHaveCount(0);
+  await expect(page.getByRole('definition').filter({ hasText: 'Browsable print archive' })).toBeVisible();
+  await expect(page.getByText('Online shop')).toHaveCount(0);
   expect(reviewPosts).toEqual([{ mode: 'review', request: requestText, context: expect.any(String) }]);
   await page.getByRole('button', { name: 'Add Browsable print archive', exact: true }).click();
   await expect(page.locator('.bp-row', { hasText: 'Core features' })).toContainText('Browsable print archive');
-  await expect(page.locator('.bp-row', { hasText: 'Core features' })).toContainText('Chosen by Gemini · check it');
+  await expect(page.locator('.bp-row', { hasText: 'Core features' })).toContainText(/Chosen by (?:Gemini|Cloud AI)/);
 
   await page.getByRole('button', { name: 'Answer one by one', exact: true }).click();
   const answer = page.getByLabel('Your answer', { exact: true });
@@ -150,7 +152,7 @@ test('refinement runs on its own: verified extras and suggested answers appear, 
   await expect(row('Deadline')).toContainText('Agree the print deadline once the design is approved.');
   await expect(row('Deadline')).toContainText('Your answer');
   await expect(row('Pages or screens')).toContainText('Home, Archive, About and Contact.');
-  await expect(row('Pages or screens')).toContainText('Chosen by AI · check it');
+  await expect(row('Pages or screens')).toContainText(/Chosen by (?:AI|Cloud AI[^·]*) · check it/);
   await expect(page.locator('#guided-heading')).toBeVisible();
   expect(leaked).toEqual([]);
 });
@@ -164,10 +166,13 @@ test('"Let AI decide all" settles every open point and the AI prompt copy lists 
   await expect(page.locator('.open-item')).toHaveCount(0);
   // No gateway in this build, so the built-in rules choose, and the label says so.
   await expect(page.getByText('Chosen by BriefReady’s rules · check it').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy as AI prompt', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Finish review', exact: true }).click();
   await page.getByRole('button', { name: 'Copy as AI prompt', exact: true }).click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toMatch(/^Build a website for my client\./);
-  expect(prompt).toContain('(my best guess; keep it easy to change)');
+  expect(prompt).toContain('These issues are not resolved');
+  expect(prompt).toContain('Ask me about each unresolved issue before implementing it.');
   expect(prompt).toContain(requestText);
 });
 
@@ -181,7 +186,14 @@ test.describe('compulsory local models', () => {
       class FakeWorker extends EventTarget {
         postMessage(msg: { type: string; requestId?: number; review?: { request: string; findings: unknown[] } }) {
           w.__messages!.push(msg.type);
-          if (msg.type === 'warmup') setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { type: 'ready' } })), 20);
+          if (msg.type === 'warmup') {
+            const report = {
+              profile: 'warm',
+              totalMs: 60,
+              checks: ['router', 'nli', 'qa'].map((stage) => ({ stage, model: stage, state: 'ready', ms: 20 })),
+            };
+            setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { type: 'ready', report } })), 20);
+          }
           if (msg.type === 'enhance') setTimeout(() => {
             const r = msg.review!;
             const q = 'the Pine Quay print archive';

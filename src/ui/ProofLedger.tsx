@@ -18,7 +18,7 @@ interface ProofLedgerProps {
   focusSeq?: number;
   activeDoc?: SpanDoc;
   onSelectDoc?: (doc: SpanDoc) => void;
-  onApplyPointedText?: (decision: DecisionKey, text: string) => void;
+  onApplyPointedText?: (decision: DecisionKey, text: string, span?: SourceSpan) => void;
   onCancelPointing?: () => void;
   onCloseMobile?: () => void;
   onSelectFinding: (id: string) => void;
@@ -68,25 +68,96 @@ function accessibleQuoteLabel(
   return parts.length > 0 ? parts.join('; ') : 'Highlighted request wording';
 }
 
-function readSelectionInside(container: HTMLElement | null): string {
-  if (typeof window === 'undefined' || !container) return '';
+interface CapturedSelectionDetail {
+  display: string;
+  span: SourceSpan | null;
+}
+
+/** Computes the UTF-16 character offset inside `container` for a DOM (node, offset) boundary. */
+function offsetAtBoundary(container: Node, targetNode: Node | null, targetOffset: number): number | null {
+  if (!targetNode) return null;
+  let count = 0;
+  let found: number | null = null;
+  const walk = (node: Node): boolean => {
+    if (node === targetNode) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        count += Math.max(0, Math.min(targetOffset, (node.textContent ?? '').length));
+        found = count;
+        return true;
+      }
+      const children = node.childNodes;
+      const limit = Math.max(0, Math.min(targetOffset, children.length));
+      for (let i = 0; i < limit; i++) {
+        count += (children[i]?.textContent ?? '').length;
+      }
+      found = count;
+      return true;
+    }
+    if (node.nodeType === Node.TEXT_NODE) {
+      count += (node.textContent ?? '').length;
+      return false;
+    }
+    for (let i = 0; i < node.childNodes.length; i++) {
+      if (walk(node.childNodes[i]!)) return true;
+    }
+    return false;
+  };
+  walk(container);
+  return found;
+}
+
+function readSelectionInside(
+  container: HTMLElement | null,
+  activeText: string,
+  doc: SpanDoc,
+): CapturedSelectionDetail | null {
+  if (typeof window === 'undefined' || !container) return null;
   const sel = window.getSelection();
-  if (!sel || sel.isCollapsed) return '';
-  const text = sel.toString().replace(/\s+/g, ' ').trim();
-  if (!text) return '';
+  if (!sel || sel.isCollapsed) return null;
+  const rawText = sel.toString().replace(/\s+/g, ' ').trim();
+  if (!rawText) return null;
   const anchor = sel.anchorNode;
   const focus = sel.focusNode;
-  if (anchor && container.contains(anchor) && focus && container.contains(focus)) {
-    return text.slice(0, 400);
-  }
-  // If user dragged slightly past the paragraph edge, allow range intersection inside container.
+  const strictlyInside = Boolean(anchor && container.contains(anchor) && focus && container.contains(focus));
+  let intersectsInside = false;
+  let range: Range | null = null;
   if (sel.rangeCount > 0) {
-    const range = sel.getRangeAt(0);
-    if (typeof range.intersectsNode === 'function' && range.intersectsNode(container) && (container.contains(anchor) || container.contains(focus))) {
-      return text.slice(0, 400);
+    range = sel.getRangeAt(0);
+    if (
+      !strictlyInside &&
+      typeof range.intersectsNode === 'function' &&
+      range.intersectsNode(container) &&
+      ((anchor && container.contains(anchor)) || (focus && container.contains(focus)))
+    ) {
+      intersectsInside = true;
     }
   }
-  return '';
+  if (!strictlyInside && !intersectsInside) return null;
+
+  if (range) {
+    const rawStart = container.contains(range.startContainer)
+      ? offsetAtBoundary(container, range.startContainer, range.startOffset)
+      : 0;
+    const rawEnd = container.contains(range.endContainer)
+      ? offsetAtBoundary(container, range.endContainer, range.endOffset)
+      : activeText.length;
+    if (rawStart !== null && rawEnd !== null) {
+      const start = Math.max(0, Math.min(rawStart, rawEnd));
+      const end = Math.min(activeText.length, Math.max(rawStart, rawEnd));
+      if (end > start) {
+        const exact = activeText.slice(start, end);
+        const display = exact.replace(/\s+/g, ' ').trim().slice(0, 400);
+        if (display) {
+          return {
+            display,
+            span: { doc, start, end, text: exact },
+          };
+        }
+      }
+    }
+  }
+
+  return { display: rawText.slice(0, 400), span: null };
 }
 
 export function ProofLedger({
@@ -129,10 +200,25 @@ export function ProofLedger({
   const onCancelRef = useRef(onCancelPointing);
   onCancelRef.current = onCancelPointing;
   const [capturedSelection, setCapturedSelection] = useState('');
+  const [capturedSpan, setCapturedSpan] = useState<SourceSpan | null>(null);
+
+  const replies = conversation?.replies ?? review.replies ?? [];
+  const activeReply = activeDoc !== 'request'
+    ? replies.find((r) => `reply-${r.index}` === activeDoc) ?? null
+    : null;
+  const activeText = activeReply ? activeReply.text : review.request;
+
+  const clearSelectionState = () => {
+    if (typeof window !== 'undefined') {
+      window.getSelection()?.removeAllRanges();
+    }
+    setCapturedSelection('');
+    setCapturedSpan(null);
+    applyingRef.current = false;
+  };
 
   useEffect(() => {
-    setCapturedSelection(pointingDecision ? readSelectionInside(textRef.current) : '');
-    applyingRef.current = false;
+    clearSelectionState();
   }, [pointingDecision, review.request, activeDoc]);
 
   useEffect(() => {
@@ -140,12 +226,14 @@ export function ProofLedger({
     const syncSelection = () => {
       if (applyingRef.current) return;
       if (document.activeElement instanceof Element && document.activeElement.closest('.pointing-banner')) return;
-      const text = readSelectionInside(textRef.current);
-      setCapturedSelection(text);
+      const detail = readSelectionInside(textRef.current, activeText, activeDoc);
+      setCapturedSelection(detail?.display ?? '');
+      setCapturedSpan(detail?.span ?? null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        clearSelectionState();
         onCancelRef.current?.();
       }
     };
@@ -155,12 +243,7 @@ export function ProofLedger({
       document.removeEventListener('selectionchange', syncSelection);
       document.removeEventListener('keydown', onKey);
     };
-  }, [pointingDecision]);
-
-  const replies = conversation?.replies ?? review.replies ?? [];
-  const activeReply = activeDoc !== 'request'
-    ? replies.find((r) => `reply-${r.index}` === activeDoc) ?? null
-    : null;
+  }, [pointingDecision, activeText, activeDoc]);
 
   const runs = useMemo(
     () => buildLedgerRuns(review.request, review.findings, review.speakers, review.clauses),
@@ -198,17 +281,26 @@ export function ProofLedger({
 
   const handleCapture = () => {
     if (!pointingDecision) return;
-    setCapturedSelection(readSelectionInside(textRef.current));
+    applyingRef.current = false;
+    const detail = readSelectionInside(textRef.current, activeText, activeDoc);
+    setCapturedSelection(detail?.display ?? '');
+    setCapturedSpan(detail?.span ?? null);
+  };
+
+  const handleCancelPointing = () => {
+    clearSelectionState();
+    onCancelRef.current?.();
   };
 
   const handleApplyPointed = () => {
     if (!pointingDecision || !onApplyPointedText) return;
-    const live = readSelectionInside(textRef.current);
-    const chosen = live || capturedSelection;
+    const live = readSelectionInside(textRef.current, activeText, activeDoc);
+    const chosen = live?.display || capturedSelection;
+    const chosenSpan = live?.span ?? capturedSpan ?? undefined;
     applyingRef.current = false;
     if (!chosen) return;
-    onApplyPointedText(pointingDecision, chosen);
-    setCapturedSelection('');
+    clearSelectionState();
+    onApplyPointedText(pointingDecision, chosen, chosenSpan);
   };
 
   const selectedSpans = selectedFindingId ? findingsById.get(selectedFindingId)?.spans ?? [] : [];
@@ -309,7 +401,14 @@ export function ProofLedger({
         </div>
 
         {pointingDecision ? (
-          <div className="pointing-banner" role="region" aria-label="Point to text in original request">
+          <div
+            className="pointing-banner"
+            role="region"
+            aria-label="Point to text in original request"
+            data-pointing-decision={pointingDecision}
+            data-selection-start={capturedSpan?.start}
+            data-selection-end={capturedSpan?.end}
+          >
             <p className="pointing-banner__text">
               Select text below to fill <strong>{META[pointingDecision].title}</strong> in your draft
               {capturedSelection ? `: “${capturedSelection}”` : '.'}
@@ -321,12 +420,14 @@ export function ProofLedger({
                 disabled={!capturedSelection}
                 onPointerDown={() => { applyingRef.current = true; }}
                 onMouseDown={(e) => { applyingRef.current = true; e.preventDefault(); }}
+                onPointerLeave={() => { applyingRef.current = false; }}
+                onBlur={() => { applyingRef.current = false; }}
                 onClick={handleApplyPointed}
               >
                 Use selected text
               </button>
               {onCancelPointing ? (
-                <button type="button" className="btn btn--quiet" onClick={onCancelPointing}>
+                <button type="button" className="btn btn--quiet" onClick={handleCancelPointing}>
                   Cancel
                 </button>
               ) : null}
@@ -368,7 +469,10 @@ export function ProofLedger({
                     aria-pressed={isSelected}
                     data-quote-start={run.start}
                     data-quote-end={run.end}
-                    onClick={() => onSelectFinding(targetId)}
+                    onClick={() => {
+                      if (typeof window !== 'undefined' && !window.getSelection()?.isCollapsed) return;
+                      onSelectFinding(targetId);
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
@@ -437,7 +541,10 @@ export function ProofLedger({
                 aria-pressed={isSelected}
                 data-quote-start={run.start}
                 data-quote-end={run.end}
-                onClick={() => onSelectFinding(targetId)}
+                onClick={() => {
+                      if (typeof window !== 'undefined' && !window.getSelection()?.isCollapsed) return;
+                      onSelectFinding(targetId);
+                    }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();

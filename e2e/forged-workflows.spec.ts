@@ -18,10 +18,14 @@ test.describe('Phase B — Forged Weapon workflows, PWA share target & Accessibi
     await expect(composer).toHaveValue(sharedText);
     expect(new URL(page.url()).searchParams.has('text')).toBe(false);
 
-    // 2. Submit -> Your brief: check closed Open in AI never leaks Gemini text, then open & copy Coding-agent SPEC.md
+    // 2. Submit -> Your brief: before Finish review, exports stay hidden and print marks Working draft
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
     await expect(page.locator('#main-workspace').getByText(/Gemini/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Open in AI/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Copy brief', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Print / Save PDF', exact: true })).toHaveCount(0);
 
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: /Open in AI/i }).click();
     await page.getByRole('button', { name: 'Coding-agent SPEC.md' }).click();
     await page.getByRole('button', { name: /Open in ChatGPT/i }).click();
@@ -59,6 +63,10 @@ test.describe('Phase B — Forged Weapon workflows, PWA share target & Accessibi
     await expect(page.getByText('Scope change history')).toBeVisible();
     await page.locator('.scope-history__summary').click();
     await expect(page.locator('.scope-history')).toContainText('Booking and appointments');
+
+    // Moving a scope item reopens review; re-finish review cleanly before final exports
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
 
     // 6. Direct WhatsApp & Email handoff in Client questions tab
     await page.getByRole('tab', { name: /Client questions/i }).click();

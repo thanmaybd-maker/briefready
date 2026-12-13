@@ -13,7 +13,7 @@ import { PrintScopeSheet } from './PrintScopeSheet';
 const review = analyze('I need a bakery website. No login. Add a blog in phase 2.');
 const draft = createDraft(review);
 const shared = (d: Draft) => buildClientSharePayload(d, review);
-const sheet = (d: Draft) => renderToStaticMarkup(<PrintScopeSheet draft={d} review={review} appliedReplies={[]} />);
+const sheet = (d: Draft) => renderToStaticMarkup(<PrintScopeSheet finished draft={d} review={review} appliedReplies={[]} />);
 const features = (d: Draft) => splitLaunchField(d, d.fields.find(f => f.key === 'features')!, review);
 
 it('counts the first promoted feature across launch, questions and sign-off after re-check', () => {

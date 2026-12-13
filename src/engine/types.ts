@@ -135,6 +135,8 @@ export interface Finding {
   /** Plain-language reason for the label. */
   reason: string;
   source: FindingSource;
+  /** Model that produced this finding, if recorded by the local merge. */
+  aiContributor?: string;
   isExclusion?: boolean;
   /** Set when the finding was read from a whole clause: an actor's ability, an owner, a sign-off or a limit. */
   facet?: FindingFacet;
@@ -255,6 +257,10 @@ export interface Review {
 /* ---------------- Editable draft (the UI edits this, never the Review) ---------------- */
 
 export interface DraftField {
+  /** The original words behind a live answer. Valid only while its value still matches. */
+  clientAnswer?: { value: string; quote: string };
+  /** Evidence recorded when a suggestion is accepted, independent of later service health. */
+  decisionEvidence?: { value: string; quote?: string; source: string };
   key: DecisionKey;
   title: string;
   /** Current text. null renders as "To be confirmed". */
@@ -295,6 +301,8 @@ export interface DraftChecklistItem {
 }
 
 export interface DraftQuestion {
+  /** An original quote carried into a decision before the question is hidden. */
+  sourceQuote?: string;
   id: string;
   decision: DecisionKey | null;
   tier: QuestionTier | null;
@@ -325,6 +333,10 @@ export interface RemovedChecklistEntry {
 }
 
 export interface Draft {
+  /** Local comparison point from the owner's explicit Finish review action. */
+  finishedAgreement?: string;
+  /** Incoming answers awaiting an owner decision, separate from accepted answers. */
+  pendingReplyConflicts?: { decision: DecisionKey | null; questionId?: string; text: string }[];
   /** Independent answers for custom questions without a decision field. */
   questionAnswers?: Record<string,
     | { text: string; answer: string; key: DecisionKey; by: 'person' | 'ai' }

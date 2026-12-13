@@ -1,3 +1,10 @@
+import { LiveClientView } from './LiveClientView';
+import { LiveInbox } from './LiveInbox';
+import { useLiveOwner } from './useLiveOwner';
+import { CloudControl, IntelligentEdits, useRefinement } from './IntelligentEdits';
+import { saveCloudPreference } from './aiEdits';
+import { agreementKey, agreementChanges, canConfirmWording, IssueSummary } from './reviewCompletion';
+import './reviewUpdates.css';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { projectScope, sampleReply, SAMPLES, scopeOf, settledLaunchCount, recordSentQuestions, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
@@ -143,6 +150,9 @@ export function App() {
     setClientShare({ payload: null, invalid: false });
   };
 
+  if (typeof window !== 'undefined' && window.location.hash.startsWith('#live=')) {
+    return <LiveClientView key={window.location.hash}/>;
+  }
   if (clientShare.payload) {
     return (
       <div className="app-shell">
@@ -248,7 +258,7 @@ function BriefReadyWorkspace({
   const [pointingDecision, setPointingDecision] = useState<DecisionKey | null>(null);
   const [reviewClarifications, setReviewClarifications] = useState<Record<string, string>>({});
   const [showAllReviewItems, setShowAllReviewItems] = useState(false);
-  const [finishedReview, setFinishedReview] = useState(false);
+
   const [finishOpenSeq, setFinishOpenSeq] = useState(0);
   const [printSheetActive, setPrintSheetActive] = useState(false);
   const [pendingReplyIsExample, setPendingReplyIsExample] = useState(false);
@@ -314,6 +324,15 @@ function BriefReadyWorkspace({
     [state.reviewed, state.aiEnhanced],
   );
   const stale = isResultStale(state);
+  const refinement = useRefinement(review,state.draft,state.reviewSeq,state.cloudAllowed && !stale,localSettled);
+  const changeCloud=(enabled:boolean)=>{
+    saveCloudPreference(enabled);
+    dispatch({type:'SET_CLOUD_CONSENT',enabled});
+  };
+  const currentAgreement=useMemo(()=>review && state.draft ? agreementKey(state.draft,review) : '',[review,state.draft]);
+  const previous=state.draft?.finishedAgreement;
+  const changedAfterFinish=Boolean(previous && previous !== currentAgreement);
+  const finishedReview=Boolean(previous && previous===currentAgreement && !stale);
   const editsExist = useMemo(
     () => hasManualChanges(state.draft, state.reviewed?.findingChanges ?? [], review, state.appliedReplies.length),
     [state.draft, state.reviewed, review, state.appliedReplies.length],
@@ -395,7 +414,7 @@ function BriefReadyWorkspace({
   }, []);
 
   const handlePrintScope = () => {
-    if (!canPrintSheet) return;
+    if (!canPrintSheet || !finishedReview) return;
     flushSync(() => setPrintSheetActive(true));
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       window.print();
@@ -409,6 +428,16 @@ function BriefReadyWorkspace({
     if (saved.ok) setSavedBriefs(saved.entries);
     return saved.ok;
   };
+
+  const live=useLiveOwner(state.projectId,state.draft,review,Boolean(!stale&&review&&state.draft&&!state.replyPanelOpen&&!state.pendingReplyAnalysis),dispatch,handleSaveCurrentBrief);
+  const savedCursor = useRef('');
+  useEffect(()=>{
+    if (!state.draft || !live.url || stale) return;
+    const key=state.projectId+':'+live.version+':'+state.draft.liveCursor+':'+JSON.stringify(state.draft.liveHistory?.map(h=>h.status));
+    if(key===savedCursor.current)return;
+    savedCursor.current=key;
+    if(!handleSaveCurrentBrief()) dispatch({type:'SET_STORAGE_OK',ok:false});
+  },[state.projectId,live.version,live.url,state.draft?.liveCursor,state.draft?.liveHistory,stale]);
 
   const handleLoadSavedBrief = (entry: SavedBriefEntry) => {
     setSavedDrawerOpen(false);
@@ -445,7 +474,6 @@ function BriefReadyWorkspace({
     setReviewClarifications({});
     setShowAllReviewItems(false);
     setReviewBoxOpen(false);
-    setFinishedReview(false);
     draftHeadingRef.current?.focus();
   }, [state.reviewSeq]);
 
@@ -458,7 +486,6 @@ function BriefReadyWorkspace({
     setReviewClarifications({});
     setShowAllReviewItems(false);
     setReviewBoxOpen(false);
-    setFinishedReview(false);
   }, [hasReviewed]);
 
   useEffect(() => {
@@ -674,7 +701,8 @@ function BriefReadyWorkspace({
   };
 
   const handleFinishReview = () => {
-    setFinishedReview(true);
+    if(!currentAgreement || stale)return;
+    dispatch({type:'FINISH_REVIEW',key:currentAgreement});
     setFinishOpenSeq((seq) => seq + 1);
     dispatch({ type: 'SHOW_SUMMARY' });
     window.requestAnimationFrame(() => {
@@ -715,14 +743,10 @@ function BriefReadyWorkspace({
   };
 
   const handlePointToIt = (key: DecisionKey) => {
+    window.getSelection()?.removeAllRanges();
     setPointingDecision(key);
     setMobileOriginalOpen(true);
     window.requestAnimationFrame(() => {
-      const sel = window.getSelection();
-      const proofText = document.querySelector('#proof-ledger .proof-text');
-      if (sel && !sel.isCollapsed && proofText && sel.anchorNode && proofText.contains(sel.anchorNode)) {
-        return;
-      }
       const heading = document.getElementById('ledger-heading');
       if (heading) {
         if (typeof heading.scrollIntoView === 'function') {
@@ -963,6 +987,15 @@ function BriefReadyWorkspace({
           </div>
         ) : null}
 
+        {review && state.draft && !stale && !state.replyPanelOpen && !state.pendingReplyAnalysis && <>
+          <LiveInbox draft={state.draft} dispatch={dispatch}/>
+          {changedAfterFinish && previous && <section className="agreement-update" role="status">
+            <strong>The brief changed after review</strong>
+            <ul>{agreementChanges(previous,state.draft,review).map(line=><li key={line}>{line}</li>)}</ul>
+            <p>Finish review again to export the updated agreement.</p>
+            {canConfirmWording(previous,state.draft,review) && <button type="button" className="btn btn--secondary" onClick={handleFinishReview}>Only the wording changed</button>}
+          </section>}
+        </>}
         {!review || !state.draft ? (
           <div className="workspace-grid workspace-grid--empty">
             <div className="opening">
@@ -1009,7 +1042,7 @@ function BriefReadyWorkspace({
                   </div>
                 </div>
               ) : null}
-              <div className="opening__composer">{composerNode}</div>
+              <div className="opening__composer"><CloudControl enabled={state.cloudAllowed} onChange={changeCloud} readiness={readiness}/>{composerNode}</div>
             </div>
 
             <aside className="opening-example" aria-labelledby="opening-example-label">
@@ -1087,15 +1120,27 @@ function BriefReadyWorkspace({
               appliedReplies={state.appliedReplies}
               onPrintScope={handlePrintScope}
               onPreviewClientReply={handlePreviewClientReply}
-              onDismissFinished={() => setFinishedReview(false)}
+              onFinishReview={handleFinishReview}
+              live={live}
+              issueSummary={finishedReview ? (
+                <IssueSummary
+                  draft={state.draft}
+                  review={review}
+                  onJump={(decision) => {
+                    if (decision) { dispatch({ type: 'OPEN_EDITOR' }); dispatch({ type: 'JUMP_TO_DECISION', key: decision }); }
+                    else dispatch({ type: 'GO_STEP', step: 'ask' });
+                  }}
+                />
+              ) : null}
+              edits={state.aiEdits}
+              refinement={refinement}
               dispatch={dispatch}
               localAi={localAi}
               readiness={readiness}
               settled={localSettled}
               cloudAllowed={state.cloudAllowed}
-              onSetCloudConsent={(enabled) => dispatch({ type: 'SET_CLOUD_CONSENT', enabled })}
+              onSetCloudConsent={changeCloud}
               onEditRequest={() => {
-                setFinishedReview(false);
                 dispatch({ type: 'OPEN_EDITOR' });
                 handleOpenEditRequest();
               }}
@@ -1117,7 +1162,9 @@ function BriefReadyWorkspace({
                   <p className="draft-sheet-sub">Editable working sheet</p>
                 </div>
                 <div className="draft-sheet-head__actions">
-                  <ExportBar
+                  {!finishedReview && state.activeTab!=='findings' && <button type="button" disabled={stale} className="btn btn--primary" onClick={handleFinishReview}>Finish review</button>}
+                  <button type="button" className="btn btn--secondary" disabled={stale} onClick={()=>dispatch({type:'GO_STEP',step:'ask'})}>Ask client</button>
+                  <ExportBar finished={finishedReview}
                     mode="primary"
                     draft={state.draft}
                     review={review}
@@ -1138,7 +1185,7 @@ function BriefReadyWorkspace({
                 </div>
               </div>
 
-              <ExportBar
+              <ExportBar finished={finishedReview}
                 mode="feedback"
                 draft={state.draft}
                 review={review}
@@ -1147,6 +1194,16 @@ function BriefReadyWorkspace({
                 onCopyFeedback={(feedback) => dispatch({ type: 'SET_COPY_FEEDBACK', feedback })}
                 onDismissFeedback={() => dispatch({ type: 'DISMISS_COPY_FEEDBACK' })}
               />
+              {finishedReview ? (
+                <IssueSummary
+                  draft={state.draft}
+                  review={review}
+                  onJump={(decision) => {
+                    if (decision) { dispatch({ type: 'OPEN_EDITOR' }); dispatch({ type: 'JUMP_TO_DECISION', key: decision }); }
+                    else dispatch({ type: 'GO_STEP', step: 'ask' });
+                  }}
+                />
+              ) : null}
 
               {stale ? (
                 <div className="notice-well notice-well--warn" role="status">
@@ -1238,7 +1295,14 @@ function BriefReadyWorkspace({
                             }}
                           />
                           <div className="needs-review-actions">
-                            {isAdded ? <span className="tag-inline tag-inline--edited">Added to checklist</span> : null}
+                            {isAdded ? <span className="tag-inline tag-inline--edited">Your answer · Added to checklist</span> : null}
+                            <button
+                              type="button"
+                              className="btn btn--quiet"
+                              onClick={() => dispatch({ type: 'SET_TAB', tab: 'questions' })}
+                            >
+                              Ask client
+                            </button>
                             <button
                               type="button"
                               className="btn btn--quiet"
@@ -1287,6 +1351,7 @@ function BriefReadyWorkspace({
               />
 
               <div id="panel-brief" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-brief" hidden={state.activeTab !== 'brief'}>
+                <IntelligentEdits area="brief" review={review} draft={state.draft} dispatch={dispatch} edits={state.aiEdits} refinement={refinement}/>
                 <BriefPanel
                   draft={state.draft}
                   review={review}
@@ -1302,7 +1367,7 @@ function BriefReadyWorkspace({
                   onTraceFinding={handleTraceFromBrief}
                   mobileUtilitySlot={state.activeTab === 'brief' ? mobileUtilityBar : null}
                   moreExportsSlot={(
-                    <ExportBar
+                    <ExportBar finished={finishedReview}
                       mode="secondary"
                       draft={state.draft}
                       review={review}
@@ -1331,10 +1396,12 @@ function BriefReadyWorkspace({
                   onMoveChecklistPhase={(id, to) => dispatch({ type: 'MOVE_CHECKLIST_PHASE', id, to })}
                   onEditQuestionAnswer={(id, answer) => dispatch({ type: 'EDIT_QUESTION_ANSWER', id, answer })}
                   onUndoDecision={(key, id) => dispatch({ type: 'UNDO_DECISION', key, id })}
+                  onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
                 />
               </div>
 
               <div id="panel-checklist" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-checklist" hidden={state.activeTab !== 'checklist'}>
+                <IntelligentEdits area="checklist" review={review} draft={state.draft} dispatch={dispatch} edits={state.aiEdits} refinement={refinement}/>
                 <ChecklistPanel
                   draft={state.draft}
                   review={review}
@@ -1377,6 +1444,8 @@ function BriefReadyWorkspace({
               <div id="panel-findings" className="results-panel" data-enter={tabMotion.dir} role="tabpanel" aria-labelledby="tab-findings" hidden={state.activeTab !== 'findings'}>
                 <Findings
                   review={review}
+                  draft={state.draft}
+                  reviewChecklistIds={state.reviewChecklistIds}
                   resolutions={Object.fromEntries(
                     decisionChanges(state.draft, review)
                       .filter((c) => c.now.status === 'ai' || c.now.status === 'you')
@@ -1396,6 +1465,17 @@ function BriefReadyWorkspace({
                   onEditInBrief={handleEditInBrief}
                   onPointToIt={handlePointToIt}
                   onAddQuestion={(text) => dispatch({ type: 'ADD_QUESTION', text })}
+                  onSaveAnswer={(decision, answer, meta) => {
+                    if (meta?.questionId) dispatch({ type: 'ANSWER_QUESTION', id: meta.questionId, key: decision, answer });
+                    else dispatch({ type: 'EDIT_FIELD', key: decision, value: answer });
+                  }}
+                  onClarifyReview={(findingId, text) => dispatch({ type: 'CLARIFY_REVIEW_ITEM', findingId, text })}
+                  onAskClient={(_decision, suggestedText) => {
+                    if (suggestedText && !state.draft!.questions.some((q) => q.text.trim().toLowerCase() === suggestedText.trim().toLowerCase())) {
+                      dispatch({ type: 'ADD_QUESTION', text: suggestedText });
+                    }
+                    dispatch({ type: 'SET_TAB', tab: 'questions' });
+                  }}
                   onBackToQuestions={() => handleEditorStep('questions')}
                   onFinishReview={handleFinishReview}
                 />
@@ -1444,14 +1524,7 @@ function BriefReadyWorkspace({
                 >
                   Merge reply
                 </button>
-                <button
-                  type="button"
-                  className="btn btn--quiet"
-                  disabled={stale}
-                  onClick={handlePrintScope}
-                >
-                  Print / Save PDF
-                </button>
+                {finishedReview && <button type="button" className="btn btn--quiet" onClick={handlePrintScope}>Print / Save PDF</button>}
               </div>
 
               {showComposer ? composerNode : null}
@@ -1461,7 +1534,7 @@ function BriefReadyWorkspace({
       </main>
 
       {printSheetActive && !stale && review && state.draft ? (
-        <PrintScopeSheet
+        <PrintScopeSheet finished={finishedReview}
           draft={state.draft}
           review={review}
           appliedReplies={state.appliedReplies}

@@ -1,3 +1,6 @@
+import { reduceAiEdits, readCloudPreference, type AiEditAction, type AiEditState } from './aiEdits';
+import { receiveLive, resolveLive, type Publication } from './liveMerge';
+import type { LiveReply } from './liveApi';
 import {
   addChecklistItem,
   addCloudItem,
@@ -12,6 +15,8 @@ import {
   editField,
   editQuestion,
   editQuestionAnswer,
+  isSettledLaunchField,
+  META,
   moveChecklistItem,
   moveQuestion,
   NON_COMMITTING_ANSWER_RE,
@@ -38,6 +43,7 @@ import { clientOptions } from './changes';
 import type { NeuralMemoryProfile } from '../ai/types';
 import { respectsExclusions } from './decide';
 import { getReplyEngine, type ReplyEngineApi } from './replyRunner';
+import { DEFAULT_MISSING_QUESTIONS } from '../utils/formatters';
 import type { FindingChange, StoredAnsweredQuestion, StoredAppliedReply, StoredSession } from '../utils/storage';
 
 export const MAX_REQUEST_CHARS = 50_000;
@@ -137,9 +143,15 @@ export interface AppState {
   answeredQuestions: StoredAnsweredQuestion[];
   deviceCheckOpen: boolean;
   cloudAllowed: boolean;
+  aiEdits?: AiEditState;
 }
 
 export type AppAction =
+  | AiEditAction
+  | { type:'FINISH_REVIEW'; key:string }
+  | { type:'PUBLISHED'; projectId:string; source:Draft; newLink:boolean }
+  | { type:'LIVE_REPLY'; project:string; reply:LiveReply; snapshot?:Publication }
+  | { type:'RESOLVE_LIVE'; id:string; operation:'accept'|'keep'|'undo'; value:string }
   | { type: 'SET_CLOUD_CONSENT'; enabled: boolean }
   | { type: 'SET_COMPOSER'; text: string }
   | { type: 'LOAD_SAMPLE'; text: string }
@@ -260,7 +272,7 @@ export const INITIAL_STATE: AppState = {
   answeredQuestionIds: [],
   answeredQuestions: [],
   deviceCheckOpen: false,
-  cloudAllowed: false,
+  cloudAllowed: readCloudPreference(),
 };
 
 /** Questions the guide walks through: every included client question, in the draft's priority order. */
@@ -360,19 +372,93 @@ function updateDraft(state: AppState, fn: (d: Draft) => Draft): AppState {
   };
 }
 
+const CHECKLIST_KIND_TO_DECISION: Partial<Record<Draft['checklist'][number]['kind'], DecisionKey>> = {
+  deliverable: 'deliverable',
+  page: 'pages',
+  feature: 'features',
+  integration: 'integrations',
+  exclusion: 'exclusions',
+};
+
+/** Reopens a decision's client question when an edit/move/removal drops its last launch value. */
+function reopenQuestionIfUnsettled(
+  prevDraft: Draft,
+  nextDraft: Draft,
+  key: DecisionKey | undefined,
+  review: Review | null,
+): Draft {
+  if (!key) return nextDraft;
+  const prevField = prevDraft.fields.find((f) => f.key === key);
+  const nextField = nextDraft.fields.find((f) => f.key === key);
+  if (!prevField || !nextField) return nextDraft;
+  const wasSettled = isSettledLaunchField(prevDraft, prevField, review ?? undefined);
+  const stillSettled = isSettledLaunchField(nextDraft, nextField, review ?? undefined);
+  if (!wasSettled || stillSettled) return nextDraft;
+  const hasIncluded = nextDraft.questions.some((q) => q.decision === key && q.included && q.text.trim());
+  if (hasIncluded) return nextDraft;
+  const qId = `q-${key}`;
+  const existingIdx = nextDraft.questions.findIndex((q) => q.id === qId || (!q.added && q.decision === key));
+  if (existingIdx >= 0) {
+    return {
+      ...nextDraft,
+      questions: nextDraft.questions.map((q, idx) =>
+        idx === existingIdx ? { ...q, included: true, hiddenByPromotion: false } : q,
+      ),
+    };
+  }
+  const text = DEFAULT_MISSING_QUESTIONS[key];
+  return {
+    ...nextDraft,
+    questions: [
+      ...nextDraft.questions,
+      {
+        id: qId,
+        decision: key,
+        tier: META[key].tier,
+        text,
+        original: text,
+        included: true,
+        edited: false,
+        added: false,
+      },
+    ],
+  };
+}
+
 export function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
+    case 'APPLY_AI_EDITS':
+    case 'UNDO_AI_EDITS':
+      return reduceAiEdits(state,action,deriveReview(state.reviewed,state.aiEnhanced));
+    case 'FINISH_REVIEW':
+      return isResultStale(state)?state:updateDraft(state,d=>({...d,finishedAgreement:action.key}));
+    case 'PUBLISHED':
+      if(state.projectId!==action.projectId||!state.draft)return state;
+      return updateDraft(state,d=>{
+        const sent=recordSentQuestions(d,q=>clientOptions(q,action.source),action.source);
+        return action.newLink?{...sent,liveCursor:0}:sent;
+      });
+    case 'LIVE_REPLY': {
+      if(action.project!==state.projectId||!state.draft||isResultStale(state)||state.pendingReplyAnalysis)return state;
+      const review=deriveReview(state.reviewed,state.aiEnhanced);
+      if(!review)return state;
+      const next=receiveLive(state.draft,review,action.snapshot,action.reply);
+      if(next===state.draft)return state;
+      return {...updateDraft(state,()=>next),cloudAllowed:false,replyUndoSnapshot:null,replyToast:null};
+    }
+    case 'RESOLVE_LIVE':
+      return updateDraft(state,d=>resolveLive(d,action.id,action.operation,action.value));
     case 'SET_CLOUD_CONSENT':
       return {
         ...state,
-        cloudAllowed: Boolean(state.reviewed) && !isResultStale(state) && action.enabled,
+        cloudAllowed: action.enabled,
       };
 
     case 'SET_COMPOSER':
       return {
         ...state,
         composerText: action.text,
-        cloudAllowed: false,
+        cloudAllowed: state.reviewed ? false : state.cloudAllowed,
         copyFeedback: IDLE_COPY,
         ...(state.reviewed && action.text !== state.reviewed.text ? {
           view: 'editor' as const, guide: null, replyPanelOpen: false, pendingReplyAnalysis: null,
@@ -410,7 +496,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           composerText: action.text,
           reviewed: { text: action.text, findingChanges: [] },
           draft,
-          cloudAllowed: false,
+          cloudAllowed: readCloudPreference(),
+          aiEdits: undefined,
           selectedFindingId: null,
           returnToFindingId: null,
           blankError: null,
@@ -495,7 +582,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           projectId: keepEdits ? state.projectId : nextProjectId(),
           reviewed: { text: state.composerText, findingChanges: [] },
           draft: nextDraft,
-          cloudAllowed: false,
+          cloudAllowed: keepEdits ? state.cloudAllowed : readCloudPreference(),
+          aiEdits: undefined,
           selectedFindingId: null,
           returnToFindingId: null,
           blankError: null,
@@ -626,7 +714,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         return {
           ...state,
           projectId: nextProjectId(),
-          cloudAllowed: false,
+          cloudAllowed: readCloudPreference(),
+          aiEdits: undefined,
           composerText: sliced,
           reviewed: { text: sliced, findingChanges: [] },
           draft,
@@ -718,7 +807,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return applyChangeAndRebase(state, { id: action.id });
 
     case 'EDIT_FIELD':
-      return updateDraft(state, (d) => editField(d, action.key, action.value));
+      return updateDraft(state, (d) =>
+        reopenQuestionIfUnsettled(d, editField(d, action.key, action.value), action.key, deriveReview(state.reviewed, state.aiEnhanced)),
+      );
 
     case 'ADD_CLOUD_ITEM': {
       // A cloud addition never brings back something the client ruled out: with "No blog", a blog is not added.
@@ -745,8 +836,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ? updateDraft(state, (d) => addChecklistItem(d, action.text.trim()))
         : state;
 
-    case 'MOVE_CHECKLIST_PHASE':
-      return updateDraft(state, (d) => moveChecklistItem(d, action.id, action.to));
+    case 'MOVE_CHECKLIST_PHASE': {
+      const review = deriveReview(state.reviewed, state.aiEnhanced);
+      return updateDraft(state, (d) => {
+        const item = d.checklist.find((c) => c.id === action.id);
+        const key = item ? CHECKLIST_KIND_TO_DECISION[item.kind] : undefined;
+        return reopenQuestionIfUnsettled(d, moveChecklistItem(d, action.id, action.to), key, review);
+      });
+    }
 
     case 'CLARIFY_REVIEW_ITEM': {
       if (!state.draft) return state;
@@ -783,7 +880,12 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case 'REMOVE_CHECKLIST': {
-      const next = updateDraft(state, (d) => removeChecklistItem(d, action.id));
+      const review = deriveReview(state.reviewed, state.aiEnhanced);
+      const next = updateDraft(state, (d) => {
+        const item = d.checklist.find((c) => c.id === action.id);
+        const key = item ? CHECKLIST_KIND_TO_DECISION[item.kind] : undefined;
+        return reopenQuestionIfUnsettled(d, removeChecklistItem(d, action.id), key, review);
+      });
       const linkedEntries = Object.entries(next.reviewChecklistIds);
       if (!linkedEntries.some(([, cid]) => cid === action.id)) return next;
       return {
@@ -900,6 +1002,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             replyBaseReview: cleanBase,
             replyReview: effectiveRev,
           },
+          cloudAllowed: false,
           draft: { ...state.draft, confirmedScope },
           conversation: {
             ...currentConv,
@@ -1013,6 +1116,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
       return {
         ...state,
+        cloudAllowed: false,
         conversation: result.conversation,
         reviewed: {
           ...state.reviewed,
@@ -1086,6 +1190,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'CONFIRM_CLEAR':
       return {
         ...INITIAL_STATE,
+        cloudAllowed: readCloudPreference(),
         projectId: nextProjectId(),
         storageOk: state.storageOk,
         deviceCheckOpen: state.deviceCheckOpen,

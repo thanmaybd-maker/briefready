@@ -1,8 +1,10 @@
+import type { AiAssistantId } from '../utils/handoff';
+
 /**
  * Compact, realistic destination brand icons so users see at a glance where each export goes:
  * - client: WhatsApp + Gmail
  * - brief: Structured Markdown / Brief Document
- * - prompt: ChatGPT, Claude, Gemini (+ more AI chats)
+ * - prompt: ChatGPT, Claude, Gemini, Grok (+ more AI chats)
  */
 export type ExportIconKind = 'client' | 'brief' | 'prompt';
 
@@ -34,7 +36,7 @@ export function GmailGlyph() {
   );
 }
 
-function BriefDocGlyph() {
+export function BriefDocGlyph() {
   return (
     <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="Brief" aria-hidden="true" focusable="false">
       <path
@@ -49,7 +51,48 @@ function BriefDocGlyph() {
   );
 }
 
-function ChatGptGlyph() {
+export function CopyGlyph() {
+  return (
+    <svg className="btn-dest-svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <rect x="5" y="4.5" width="8.5" height="9.5" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M11 4.5V3.1A1.1 1.1 0 0 0 9.9 2H3.6A1.1 1.1 0 0 0 2.5 3.1v7.3A1.1 1.1 0 0 0 3.6 11.5H5"
+      />
+    </svg>
+  );
+}
+
+export function EmailGlyph() {
+  return (
+    <svg className="btn-dest-svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <rect x="1.6" y="3" width="12.8" height="10" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" d="m2.2 4 5.8 4.4L13.8 4" />
+    </svg>
+  );
+}
+
+export function PrintGlyph() {
+  return (
+    <svg className="btn-dest-svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M4.5 5.5V2.3h7v3.2M4.5 11.5H2.8a1 1 0 0 1-1-1V6.8a1 1 0 0 1 1-1h10.4a1 1 0 0 1 1 1v3.7a1 1 0 0 1-1 1h-1.7"
+      />
+      <rect x="4.5" y="9.2" width="7" height="4.5" rx=".6" fill="none" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+export function ChatGptGlyph() {
   return (
     <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="ChatGPT" aria-hidden="true" focusable="false">
       <path
@@ -64,7 +107,7 @@ function ChatGptGlyph() {
   );
 }
 
-function ClaudeGlyph() {
+export function ClaudeGlyph() {
   return (
     <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="Claude" aria-hidden="true" focusable="false">
       <path
@@ -78,7 +121,7 @@ function ClaudeGlyph() {
   );
 }
 
-function GeminiGlyph() {
+export function GeminiGlyph() {
   return (
     <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="Gemini" aria-hidden="true" focusable="false">
       <path
@@ -87,6 +130,27 @@ function GeminiGlyph() {
       />
     </svg>
   );
+}
+
+export function GrokGlyph() {
+  return (
+    <svg className="btn-dest-svg" viewBox="0 0 16 16" data-brand="Grok" aria-hidden="true" focusable="false">
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+        d="M12.7 4.7A5.6 5.6 0 1 0 13.2 10M3.2 12.8 13.3 2.7"
+      />
+    </svg>
+  );
+}
+
+export function AiAssistantGlyph({ id }: { id: AiAssistantId }) {
+  if (id === 'chatgpt') return <ChatGptGlyph />;
+  if (id === 'claude') return <ClaudeGlyph />;
+  if (id === 'gemini') return <GeminiGlyph />;
+  return <GrokGlyph />;
 }
 
 /** Decorative destination icon cluster placed on the right side of export buttons. */
@@ -111,6 +175,7 @@ export function ExportIconCluster({ kind }: { kind: ExportIconKind }) {
       <ChatGptGlyph />
       <ClaudeGlyph />
       <GeminiGlyph />
+      <GrokGlyph />
       <span className="btn-dest-plus">+</span>
     </span>
   );

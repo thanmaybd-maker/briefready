@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { briefPrompt, type Draft, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
 import { AI_ASSISTANTS, buildAiAssistantUrl, openExternalHandoff, type AiAssistantId } from '../utils/handoff';
 import { buildAgentSpecMarkdown } from '../utils/specExport';
-import { ExportIconCluster } from './ExportIcons';
+import { AiAssistantGlyph, ExportIconCluster } from './ExportIcons';
 
 interface AiHandoffMenuProps {
   draft: Draft;
   review: Review;
+  finished?: boolean;
   disabled?: boolean;
   onStatus?: (message: string) => void;
   onManualCopy?: (text: string) => void;
@@ -16,6 +17,7 @@ interface AiHandoffMenuProps {
 export function AiHandoffMenu({
   draft,
   review,
+  finished = false,
   disabled = false,
   onStatus,
   onManualCopy,
@@ -24,6 +26,12 @@ export function AiHandoffMenu({
   const [format, setFormat] = useState<'prompt' | 'spec'>('prompt');
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const revision = useRef(0);
+
+  useLayoutEffect(() => {
+    if (!finished || disabled) setOpen(false);
+    return () => { revision.current++; };
+  }, [draft, review, finished, disabled]);
 
   useEffect(() => {
     if (!open) return;
@@ -45,12 +53,14 @@ export function AiHandoffMenu({
   }, [open]);
 
   const handleLaunch = async (id: AiAssistantId, label: string) => {
+    if (!finished || disabled || !open || !wrapRef.current?.isConnected) return;
+    const action = ++revision.current;
     const payload =
       format === 'spec' ? buildAgentSpecMarkdown(draft, review) : briefPrompt(draft, review);
     const { url, prefilled } = buildAiAssistantUrl(id, payload);
     openExternalHandoff(url);
     const copied = (await copyText(payload)) === 'copied';
-    if (!copied) onManualCopy?.(payload);
+    if (action !== revision.current) return;
     const formatNote = format === 'spec' ? 'SPEC.md prompt' : 'AI prompt';
     const message = copied
       ? prefilled
@@ -58,8 +68,11 @@ export function AiHandoffMenu({
         : `Full ${formatNote} copied — paste it into ${label}`
       : `Opened ${label} — copy manually from the box below`;
     onStatus?.(message);
+    if (!copied) onManualCopy?.(payload);
     setOpen(false);
   };
+
+  if (!finished) return null;
 
   return (
     <div ref={wrapRef} className="ai-handoff">
@@ -76,7 +89,7 @@ export function AiHandoffMenu({
         <ExportIconCluster kind="prompt" />
       </button>
 
-      {open ? (
+      {open && !disabled ? (
         <div className="ai-handoff__popover" role="region" aria-label="Choose an AI assistant">
           <div className="ai-handoff__modes" role="group" aria-label="Prompt format">
             <button
@@ -105,7 +118,10 @@ export function AiHandoffMenu({
                 className="btn btn--quiet ai-handoff__choice"
                 onClick={() => void handleLaunch(assistant.id, assistant.label)}
               >
-                <span>Open in {assistant.label}</span>
+                <span className="btn-swap-wrap">
+                  <AiAssistantGlyph id={assistant.id} />
+                  <span>Open in {assistant.label}</span>
+                </span>
                 <span className="ai-handoff__hint">
                   {assistant.supportsQueryPrefill ? 'Copies + prefills' : 'Copies + opens'}
                 </span>

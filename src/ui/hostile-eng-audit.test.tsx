@@ -84,7 +84,9 @@ describe('Hostile Engineering & UX Audit (ENG-01..ENG-13, UX-01..UX-06)', () => 
     const draft = createDraft(rev);
     const copySpy = vi.spyOn(clipboard, 'copyText').mockResolvedValue('copied');
     vi.spyOn(window, 'open').mockImplementation(() => null);
-    render(<AskPage draft={draft} review={rev} dispatch={vi.fn()} />);
+    const view = render(<AskPage draft={draft} review={rev} dispatch={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Open in AI/i })).toBeNull();
+    view.rerender(<AskPage draft={draft} review={rev} dispatch={vi.fn()} finished />);
     fireEvent.click(screen.getByRole('button', { name: /Open in AI/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Coding-agent SPEC.md' }));
     fireEvent.click(screen.getByRole('button', { name: /Open in ChatGPT/i }));

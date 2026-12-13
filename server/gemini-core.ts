@@ -103,6 +103,7 @@ export const REVIEW_INSTRUCTIONS = [
   'Return only things the client clearly asked for or clearly ruled out in additions, and only genuine contradictions or impossible combinations in conflicts.',
   ...policyLines('review'),
   `For each item give: quote, copied character for character from the request (8 to 200 characters, no paraphrase, no added punctuation); decision, one of ${DECISION_KEYS.join(', ')}; item, a short brief line of at most 120 characters.`,
+  'Payment terms belong under budget, separate from the project price. Copy the clause exactly as the item. A missing deposit amount must remain unspecified. Never add an amount, date, scope or percentage.',
   'For conflicts (at most four), return only pairs where two separate non-overlapping parts of the request directly contradict or clash (including calendar/timeline arithmetic or incompatible technical demands): quoteA and quoteB (each copied verbatim, 4 to 200 characters), decision, reason (at most 180 characters), and question (at most 180 characters). Always return an empty conflicts array when none exist.',
   'The context lists what the rules already found. Do not repeat those. Return at most six additions and at most four conflicts, or empty arrays when nothing is missing.',
   'Example: request "I want the vase to turn as visitors scroll. I have photos but no 3D model." → {"additions":[{"quote":"I want the vase to turn as visitors scroll","decision":"features","item":"Scroll-driven rotation of the vase"},{"quote":"I have photos but no 3D model","decision":"assets","item":"Client has photos; no 3D model yet"}],"conflicts":[]}.',
@@ -621,16 +622,16 @@ export async function callAi(input: CloudInput, options: AiChainOptions): Promis
   const attempts: { name: string; lane: string; run: (signal: AbortSignal) => Promise<CloudResult> }[] = [];
   if (options.gemini) {
     const g = options.gemini;
-    attempts.push({ name: 'gemini', lane: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: g.model, fetcher: options.fetcher, signal }) });
+    attempts.push({ name: 'gemini', lane: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: g.model, fetcher: options.fetcher, signal, noModelFallback: true }) });
     // Free-tier quotas are per model, so a busy or failing primary model gets one try on the second model.
     if (g.model !== FALLBACK_MODEL) {
-      attempts.push({ name: 'gemini', lane: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal }) });
+      attempts.push({ name: 'gemini-fallback', lane: 'gemini', run: (signal) => callGemini(input, { apiKey: g.apiKey, model: FALLBACK_MODEL, fetcher: options.fetcher, signal, noModelFallback: true }) });
     }
     if (g.backupApiKey && g.backupApiKey !== g.apiKey) {
       const bk = g.backupApiKey;
-      attempts.push({ name: 'gemini', lane: 'gemini-backup', run: (signal) => callGemini(input, { apiKey: bk, model: g.model, fetcher: options.fetcher, signal }) });
+      attempts.push({ name: 'gemini', lane: 'gemini-backup', run: (signal) => callGemini(input, { apiKey: bk, model: g.model, fetcher: options.fetcher, signal, noModelFallback: true }) });
       if (g.model !== FALLBACK_MODEL) {
-        attempts.push({ name: 'gemini', lane: 'gemini-backup', run: (signal) => callGemini(input, { apiKey: bk, model: FALLBACK_MODEL, fetcher: options.fetcher, signal }) });
+        attempts.push({ name: 'gemini-fallback', lane: 'gemini-backup', run: (signal) => callGemini(input, { apiKey: bk, model: FALLBACK_MODEL, fetcher: options.fetcher, signal, noModelFallback: true }) });
       }
     }
   }

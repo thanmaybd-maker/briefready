@@ -74,6 +74,8 @@ test.describe('Sunday Audit Baseline — Responsive FTUX, Resilience & Keyboard 
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
+    await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible();
   });
@@ -94,6 +96,8 @@ test.describe('Sunday Audit Baseline — Responsive FTUX, Resilience & Keyboard 
       await page.getByRole('button', { name: 'Review request', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
+      await expect(page.getByRole('button', { name: 'Copy brief' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Finish review', exact: true }).click();
       await page.getByRole('button', { name: 'Copy brief' }).click();
       await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible();
     });
@@ -141,20 +145,18 @@ test.describe('Sunday Audit Baseline — Responsive FTUX, Resilience & Keyboard 
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
-    const consentCheckbox = page.getByLabel('Allow cloud AI checks for this brief');
-    await expect(consentCheckbox).not.toBeChecked();
-    expect(postCount).toBe(0);
-    await consentCheckbox.check();
+    const consentCheckbox = page.getByLabel('Cloud refinement');
+    await expect(consentCheckbox).toBeChecked();
     await expect.poll(() => postCount).toBe(1);
 
-    // Switch request before the first delayed cloud response resolves.
+    // Switch request before the first delayed cloud response resolves, turning Cloud refinement off first.
+    await consentCheckbox.uncheck();
     await page.getByRole('button', { name: 'Edit request', exact: true }).click();
     await page.getByLabel('Client request').fill('Build a physiotherapy clinic website. No blog. Budget ₹30,000.');
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
-    // Verify per-brief consent toggle can also be disabled and stale response never appears.
-    // A new client starts private, even after opting in on the previous brief.
+    // Stale response from first brief never leaks into the second brief.
     await expect(consentCheckbox).not.toBeChecked();
     releaseFirst();
     await expect(page.locator('.brief-page')).toContainText('₹30,000');

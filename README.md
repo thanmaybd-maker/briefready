@@ -66,11 +66,11 @@ The complete list, with the tests that cover each feature: [docs/FEATURES.md](do
 | --- | --- | --- | --- |
 | **1. Rules** | Your browser, instantly, no network | TypeScript pipeline (segment → interpret → extract → build → verify): hedges, negations, exclusions, conflicts, dates, budgets, launch vs later, 58 requires/excludes rules, and the reply reader. | Confirm anything that is not an exact quote at verified `[start, end]` offsets. |
 | **2. On-device AI** | A Web Worker on your device | Quantized ONNX models: MiniLM routes clauses, DeBERTa-v3 checks meaning and implied conflicts, RoBERTa-SQuAD2 finds missing answers (phones and devices with 4 GB of memory or less load the first two). | Send client text off the device, or confirm a finding. |
-| **3. Cloud AI gateway (optional)** | A stateless Cloudflare Worker | **Let AI decide** and suggestions through Gemini, Groq, OpenRouter and Cloudflare Workers AI, with backup keys and failover. | Expose a key to the browser, or show a quote that does not match the request. |
+| **3. Cloud AI gateway & live links (optional)** | A Cloudflare Worker (`briefready-gateway`) | **Let AI decide**, default-on cloud refinement, and live `#live=` client links via `PublishedLink` Durable Objects with 14-day alarm cleanup and explicit revoke. | Expose a key to the browser, leak private request text onto client links, or confirm a finding without a quote. |
 
-If the cloud is busy, the rules and the on-device models still finish the review. While the models download, the rules answer immediately. Without a gateway (no `VITE_REFINE_URL` at build time) the app makes no API calls at all.
+If the cloud is busy, the rules and the on-device models still finish the review, and manual `Copy` / `Paste client reply` always work as fallbacks. While the models download, the rules answer immediately. Without a gateway (no `VITE_REFINE_URL` at build time) the app makes no external API calls at all.
 
-**What is sent:** with a gateway configured, only the current request and the open decisions go to BriefReady's Worker over HTTPS when cloud AI runs. Free-tier providers may log prompts under their own terms, so do not paste secrets. The rules and the on-device models keep text in the browser.
+**What is sent:** with a gateway configured, `"Cloud refinement on · What gets shared"` is enabled by default (and can be switched off at any time), sending only the current request and open decisions to BriefReady's Worker over HTTPS; restored drafts and incoming replies stay local by default. Free-tier providers may log prompts under their own terms, so do not paste secrets. When you explicitly create a **live `#live=` link**, only the published client-facing scope, questions, choices, and client answers are held in the `PublishedLink` Durable Object for up to 14 days (or deleted immediately on **Stop sharing**). Rules and on-device models keep all request text in the browser.
 
 Design and decisions: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -86,8 +86,8 @@ What is not met yet is listed on that page, as measured.
 
 ## Tests
 
-- `npm run verify`: 0 type errors (app, node, and worker); static check over 104 source files, 0 violations; 4 preview-build release tests passed; 144 Vitest test files with 2,225 tests passed (2,218 passed and 7 skipped with `BRIEFREADY_SKIP_REAL_MODELS=1` or without Hugging Face access); production build.
-- `npm run test:e2e`: 227 passed, 31 skipped, 0 failed across desktop (1440x900) and mobile (375x812) (including `e2e/user-testing-session.spec.ts` automating the 6-task Crumbs & Co. usability script; repeatability check: `e2e/intro.spec.ts` `Esc skips` x25 -> 50 passed). The 31 skips are viewport-specific desktop/mobile tests that run on their matching project or explicit viewport matrix.
+- `npm run verify`: 0 type errors (app, node, and worker); static check over 116 source files, 0 violations; 4 preview-build release tests passed; 149 Vitest test files with 2,270 tests passed (2,263 passed and 7 skipped with `BRIEFREADY_SKIP_REAL_MODELS=1` or without Hugging Face access); production build.
+- `npm run test:e2e`: 231 passed, 33 skipped, 0 failed across desktop (1440x900) and mobile (375x812) (including `e2e/live-replies.spec.ts` two-context cross-device live reply checks and `e2e/user-testing-session.spec.ts` automating T1–T6; repeatability check: `e2e/intro.spec.ts` `Esc skips` x25 -> 50 passed). The 33 skips are project- or viewport-scoped tests that run on their matching target.
 - Blind sets sealed before any Round 3 change, random-merge fuzzing (`node gates/finals/fuzz-merge.mjs`: 10,000 merges per seed, 0 faults), large-paste timing and the axe accessibility scan: [FINISHED_WORK.md](FINISHED_WORK.md).
 
 ## Known limitations

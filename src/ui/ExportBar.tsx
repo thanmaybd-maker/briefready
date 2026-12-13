@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   briefPlainText,
   briefPrompt,
@@ -37,6 +37,7 @@ function SwapLabel({ idle, done, active, iconKind }: { idle: string; done: strin
 interface ExportBarProps {
   draft: Draft;
   review: Review;
+  finished?: boolean;
   isStale: boolean;
   copyFeedback: CopyFeedback;
   onCopyFeedback: (feedback: CopyFeedback) => void;
@@ -49,6 +50,7 @@ interface ExportBarProps {
 export function ExportBar({
   draft,
   review,
+  finished = false,
   isStale,
   copyFeedback,
   onCopyFeedback,
@@ -62,23 +64,26 @@ export function ExportBar({
   const [flash, setFlash] = useState<{ key: ExportKey; seq: number } | null>(null);
   const staleRef = useRef(isStale);
   staleRef.current = isStale;
+  const revision = useRef(0);
+  const allowFeedback = !isStale && (finished || /^(?:Client questions|Typed request|Your pasted request)/.test(copyFeedback.targetLabel));
   const flashKey = flash?.key ?? null;
+
+  useLayoutEffect(() => {
+    if (isStale || !finished) setFlash(null);
+    return () => { revision.current++; };
+  }, [draft, review, finished, isStale]);
 
   useEffect(() => {
     if (forceOpenSeq > 0 && detailsRef.current) {
       detailsRef.current.open = true;
     }
-  }, [forceOpenSeq]);
+  }, [forceOpenSeq, finished]);
 
   useEffect(() => {
     if (!flash) return;
     const timer = window.setTimeout(() => setFlash(null), FLASH_MS);
     return () => window.clearTimeout(timer);
   }, [flash]);
-
-  useEffect(() => {
-    if (isStale) setFlash(null);
-  }, [isStale]);
 
   useEffect(() => {
     if (copyFeedback.kind === 'manual' && manualRef.current) {
@@ -88,8 +93,10 @@ export function ExportBar({
   }, [copyFeedback.kind, copyFeedback.manualText]);
 
   const handleCopy = async (key: ExportKey, label: string, text: string): Promise<boolean> => {
+    if (staleRef.current || (!finished && key !== 'questions')) return false;
+    const action = ++revision.current;
     const res = await copyText(text);
-    if (staleRef.current) return false;
+    if (staleRef.current || (key !== 'questions' && action !== revision.current)) return false;
     if (res === 'copied') {
       setFlash((prev) => ({ key, seq: (prev?.seq ?? 0) + 1 }));
       onCopyFeedback({ kind: 'copied', targetLabel: label, manualText: '' });
@@ -102,6 +109,7 @@ export function ExportBar({
   };
 
   const handleDownload = () => {
+    if (!finished || staleRef.current) return;
     const md = reviewPackMarkdown(draft, review);
     const ok = downloadTextFile(fileName(draft), md);
     if (ok) {
@@ -126,17 +134,7 @@ export function ExportBar({
     </button>
   );
 
-  const secondaryButtons = (
-    <div className="export-bar__buttons">
-      <button
-        type="button"
-        className="btn btn--quiet"
-        disabled={isStale}
-        onClick={() => handleCopy('checklist', 'Checklist copied', checklistPlainText(draft, review))}
-      >
-        <SwapLabel idle="Copy checklist" done="✓ Copied" active={flashKey === 'checklist'} />
-      </button>
-
+  const questionsButton = (
       <button
         type="button"
         className="btn btn--quiet btn--with-icons"
@@ -150,6 +148,20 @@ export function ExportBar({
       >
         <SwapLabel idle="Copy questions" done="✓ Copied" active={flashKey === 'questions'} iconKind="client" />
       </button>
+  );
+
+  const secondaryButtons = (
+    <div className="export-bar__buttons">
+      <button
+        type="button"
+        className="btn btn--quiet"
+        disabled={isStale}
+        onClick={() => handleCopy('checklist', 'Checklist copied', checklistPlainText(draft, review))}
+      >
+        <SwapLabel idle="Copy checklist" done="✓ Copied" active={flashKey === 'checklist'} />
+      </button>
+
+      {questionsButton}
 
       <button
         type="button"
@@ -179,6 +191,7 @@ export function ExportBar({
       </button>
 
       <AiHandoffMenu
+        finished={finished}
         draft={draft}
         review={review}
         disabled={isStale}
@@ -193,12 +206,12 @@ export function ExportBar({
       <p className="export-status" aria-live="polite" role="status">
         {isStale
           ? 'Exports are paused because the client request changed. Select Review request to update.'
-          : copyFeedback.kind === 'copied'
+          : allowFeedback && copyFeedback.kind === 'copied'
             ? copyFeedback.targetLabel
             : ''}
       </p>
 
-      {copyFeedback.kind === 'manual' ? (
+      {allowFeedback && copyFeedback.kind === 'manual' ? (
         <div className="manual-copy-box" role="region" aria-label="Manual copy fallback">
           <div className="manual-copy-box__head">
             <label htmlFor="manual-copy-textarea" className="composer__label">
@@ -219,6 +232,10 @@ export function ExportBar({
       ) : null}
     </>
   );
+
+  if (!finished && mode !== 'feedback') {
+    return mode === 'full' ? <div>{questionsButton}{feedbackBlock}</div> : null;
+  }
 
   if (mode === 'primary') {
     return <div className="export-primary-wrap">{primaryButton}</div>;

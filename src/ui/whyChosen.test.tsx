@@ -5,12 +5,12 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { addQuestion, addQuestionOption, analyze, briefPlainText, createDraft } from '../engine';
 import { clientOptions } from './changes';
-import { ExportIconCluster } from './ExportIcons';
+import { CopyGlyph, EmailGlyph, ExportIconCluster, PrintGlyph } from './ExportIcons';
 import { GuidedReview } from './GuidedReview';
 import { AskPage } from './ReviewSteps';
 import { explainDecisionChoice, summarizeEngineStack } from './whyChosen';
 
-function ReviewStepsApp() {
+function ReviewStepsApp({ finishedReview = false }: { finishedReview?: boolean }) {
   const review = analyze('Build a modern website quickly');
   const draft = createDraft(review);
   return (
@@ -20,6 +20,7 @@ function ReviewStepsApp() {
       draft={draft}
       guide={null}
       reviewSeq={1}
+      finishedReview={finishedReview}
       dispatch={() => {}}
       localAi={{ phase: 'idle', progress: null, settledFor: null }}
       settled={true}
@@ -70,7 +71,7 @@ describe('whyChosen rationale and 3-model stack proof', () => {
       ...draft,
       fields: draft.fields.map((f) =>
         f.key === 'deadline'
-          ? { ...f, value: 'Within 2–3 weeks of design approval', decidedByAi: true, decidedBy: 'On-device AI' }
+          ? { ...f, value: 'Within 2–3 weeks of design approval', decidedByAi: true, decidedBy: 'On-device AI (MiniLM, DeBERTa-v3, RoBERTa-SQuAD2)' }
           : f,
       ),
     };
@@ -78,6 +79,18 @@ describe('whyChosen rationale and 3-model stack proof', () => {
     expect(localWhy).toContain('MiniLM');
     expect(localWhy).toContain('DeBERTa-v3');
     expect(localWhy).toContain('RoBERTa-SQuAD2');
+
+    const unrecordedLocalDraft = {
+      ...draft,
+      fields: draft.fields.map((f) =>
+        f.key === 'deadline'
+          ? { ...f, value: 'Within 2–3 weeks of design approval', decidedByAi: true, decidedBy: 'On-device AI' }
+          : f,
+      ),
+    };
+    const unrecordedWhy = explainDecisionChoice('deadline', unrecordedLocalDraft.fields.find((f) => f.key === 'deadline')!, review);
+    expect(unrecordedWhy).toContain('exact model names not recorded');
+    expect(unrecordedWhy).not.toContain('MiniLM');
 
     const stackChecking = summarizeEngineStack(review, {
       local: { state: 'checking', report: null, progress: { stage: 'nli', pct: 48, status: 'Loading' } },
@@ -130,7 +143,7 @@ describe('whyChosen rationale and 3-model stack proof', () => {
   });
 
   it('renders decorative destination icons cleanly without altering button accessible names and has zero undefined CSS tokens', async () => {
-    render(
+    const view = render(
       <div>
         <button type="button">
           <span>Copy message for the client</span>
@@ -148,10 +161,39 @@ describe('whyChosen rationale and 3-model stack proof', () => {
       </div>,
     );
 
+    expect(screen.getByRole('button', { name: 'Finish review' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Copy brief' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Copy as AI prompt' })).toHaveLength(1);
+
+    view.rerender(
+      <div>
+        <button type="button">
+          <span>Copy message for the client</span>
+          <ExportIconCluster kind="client" />
+        </button>
+        <button type="button">
+          <span>Copy brief</span>
+          <ExportIconCluster kind="brief" />
+        </button>
+        <button type="button">
+          <span>Copy as AI prompt</span>
+          <ExportIconCluster kind="prompt" />
+        </button>
+        <ReviewStepsApp finishedReview />
+      </div>,
+    );
+
     expect(screen.getByRole('button', { name: 'Copy message for the client' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Copy brief' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Copy as AI prompt' })).toHaveLength(2);
     expect(document.querySelectorAll('.btn-dest-icons[aria-hidden="true"]').length).toBeGreaterThanOrEqual(5);
+    const brands = Array.from(document.querySelectorAll('svg[data-brand]')).map((el) => el.getAttribute('data-brand'));
+    expect(brands).toEqual(expect.arrayContaining(['WhatsApp', 'Gmail', 'Brief', 'ChatGPT', 'Claude', 'Gemini', 'Grok']));
+    fireEvent.click(screen.getByRole('button', { name: 'Open in AI' }));
+    const grokChoice = screen.getByRole('button', { name: /Open in Grok/i });
+    expect(grokChoice.querySelector('svg[data-brand="Grok"][aria-hidden="true"]')).toBeTruthy();
+    const { container: genericContainer } = render(<><CopyGlyph /><EmailGlyph /><PrintGlyph /></>);
+    expect(genericContainer.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(3);
 
     const proofSummary = screen.getByText(/Built by BriefReady’s/i);
     expect(proofSummary).toBeTruthy();
@@ -170,7 +212,9 @@ describe('whyChosen rationale and 3-model stack proof', () => {
     try {
       const rev = analyze('Build a modern website quickly');
       const dft = { ...createDraft(rev), questions: [] };
-      render(<AskPage draft={dft} review={rev} dispatch={() => {}} />);
+      const ask = render(<AskPage draft={dft} review={rev} dispatch={() => {}} />);
+      expect(screen.queryByRole('button', { name: 'Copy brief' })).toBeNull();
+      ask.rerender(<AskPage draft={dft} review={rev} dispatch={() => {}} finished />);
       fireEvent.click(screen.getByRole('button', { name: 'Copy brief' }));
       const backupBox = await screen.findByLabelText(/Clipboard access was blocked for brief/i);
       expect((backupBox as HTMLTextAreaElement).value).toBe(briefPlainText(dft, rev));

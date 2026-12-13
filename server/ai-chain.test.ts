@@ -76,7 +76,7 @@ describe('callAi: the provider chain', () => {
       return url.includes('gemini-x:') ? new Response('{}', { status: 429 }) : geminiReply(answers);
     }) as unknown as typeof fetch;
     const out = await callAi(decide, { gemini: { apiKey: 'k', model: 'gemini-x' }, extras, fetcher, signal: new AbortController().signal });
-    expect(out.provider).toBe('gemini');
+    expect(out.provider).toBe('gemini-fallback');
     expect(urls).toHaveLength(2);
     expect(urls[1]).toContain(`/models/${FALLBACK_MODEL}:generateContent`);
   });

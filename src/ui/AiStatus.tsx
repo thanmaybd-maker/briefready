@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ProviderStatus } from '../ai/cloud';
 import type { LocalModelCheck } from '../ai/types';
+import { readinessProof, routeRows } from './readinessProof';
 import type { Readiness } from './useReadiness';
 
 const MODEL_NAME: Record<LocalModelCheck['stage'], string> = { router: 'Topic model (MiniLM)', nli: 'Wording model (DeBERTa)', qa: 'Answer model (RoBERTa)' };
@@ -20,7 +21,7 @@ const PROVIDER_STATE: Record<ProviderStatus['state'], string> = {
 
 function modelLine(c: LocalModelCheck): string {
   if (c.state === 'ready') return 'Ready';
-  if (c.state === 'verified-unloaded') return 'Checked, then released to save memory on this device';
+  if (c.state === 'verified-unloaded') return 'Verified, released to save memory';
   return `Failed${c.detail ? `: ${c.detail}` : ''}`;
 }
 
@@ -34,18 +35,15 @@ export function AiStatus({
 }) {
   const { local, cloud, chrome, refresh } = readiness;
   const checks = local.report?.checks ?? [];
-  const localReady = checks.filter((c) => c.state !== 'failed').length;
-  const providers = cloud.result?.providers ?? [];
-  const usable = providers.filter((p) => p.state === 'ready');
-  const checking = local.state === 'checking' || cloud.state === 'checking' || Boolean(cloud.result?.rateLimited && providers.length === 0 && cloud.retrying);
+  const { localReady, cloudReady, ready } = readinessProof(readiness);
+  const providers = routeRows(cloud.result);
+  const checking = local.state === 'checking' || cloud.state === 'checking';
   const rateLimitedPending = Boolean(cloud.result?.rateLimited && providers.length === 0);
-  const problems = local.state === 'failed' || Boolean(cloud.result?.rateLimited)
-    || providers.some(p => p.state !== 'ready' && p.state !== 'not-configured');
-
-  const localSummary = local.state === 'off' ? 'on-device AI off' : local.state === 'checking' ? 'on-device models loading' : `${localReady} of 3 on-device models`;
-  const cloudSummary = cloud.state === 'checking' ? 'checking cloud AI' : !cloud.result?.gateway ? 'no cloud AI' : `${usable.length} cloud AI ${usable.length === 1 ? 'provider' : 'providers'}`;
-  const rulesOnly = !checking && localReady === 0 && usable.length === 0;
-  const tone = checking ? 'checking' : problems ? 'warn' : rulesOnly ? 'idle' : 'ok';
+  const localSummary = local.state === 'off' ? 'On-device AI off' : `${localReady}/3 local`;
+  const cloudSummary = readiness.offline ? 'Offline' : cloud.state === 'checking' ? 'Checking cloud AI'
+    : !cloud.result?.gateway ? 'No cloud gateway' : `${cloudReady}/5 cloud`;
+  const rulesOnly = !checking && localReady === 0 && cloudReady === 0;
+  const tone = checking ? 'checking' : ready ? 'ok' : rulesOnly ? 'idle' : 'warn';
   const retryingAny = Boolean(local.retrying || cloud.retrying || local.retryingNow || cloud.retryingNow);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const nextLocalAt = local.nextRetryAt ?? null;
@@ -69,13 +67,15 @@ export function AiStatus({
     <details className={`ai-status ai-status--${tone}`}>
       <summary className="ai-status__summary">
         <span className="ai-status__dot" aria-hidden="true" />
-        <span className="ai-status__label">{checking ? 'Checking AI…' : problems ? 'AI: check status' : rulesOnly ? 'Rules only' : 'AI ready'}</span>
+        <span className="ai-status__label">{checking ? 'Checking AI…' : ready ? 'AI ready' : rulesOnly ? 'Rules only' : !cloud.result?.gateway && localReady === 3 ? 'Local AI ready' : 'AI: check status'}</span>
         <span className="visually-hidden">. Rules ready, {localSummary}, {cloudSummary}.</span>
       </summary>
       <div className="ai-status__panel" role="group" aria-label="AI readiness">
+        <p className="ai-status__note"><strong>{localSummary} · {cloudSummary}</strong></p>
         <p className="ai-status__note">
           BriefReady checks these when it opens, with its own sample text, never yours. The rules always work, with or without them.
-          {retryingAny ? ' Missing models retry automatically.' : ''}
+          {' '}Green requires all three local models and four cloud routes.
+          {readiness.offline ? ' Checks resume when you reconnect.' : retryingAny ? ' Missing checks retry automatically.' : ''}
         </p>
         {cloud.result?.rateLimited && providers.length > 0 && (
           <p className="ai-status__note">Cloud status is from the last check. The service is busy{countdownSuffix(cloud.retryingNow, cloud.retrying, nextCloudAt, 15)}</p>
@@ -113,11 +113,11 @@ export function AiStatus({
           {cloud.state === 'checking' ? (
             <li className="ai-status__row"><span>Cloud AI</span><span>Checking…</span></li>
           ) : !cloud.result?.gateway ? (
-            <li className="ai-status__row"><span>Cloud AI</span><span>Not set up for this site</span></li>
+            <li className="ai-status__row"><span>Cloud AI</span><span>{readiness.offline ? 'Waiting for a connection' : 'Not set up for this site'}</span></li>
           ) : rateLimitedPending ? (
             <li className="ai-status__row"><span>Cloud AI</span><span>Status check busy{countdownSuffix(cloud.retryingNow, cloud.retrying, nextCloudAt, 15)}</span></li>
           ) : providers.map((p) => {
-            const bad = p.state !== 'ready' && p.state !== 'not-configured' && p.state !== 'unverified';
+            const bad = p.state !== 'ready';
             return (
               <li key={p.name} className={`ai-status__row ai-status__row--${p.state === 'ready' ? 'ok' : p.state === 'not-configured' || p.state === 'unverified' ? 'idle' : 'bad'}`}>
                 <span>{PROVIDER_NAME[p.name] ?? p.name}{p.model ? <span className="ai-status__model"> {p.model}</span> : null}</span>

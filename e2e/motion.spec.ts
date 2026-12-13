@@ -29,6 +29,8 @@ test.describe('Motion layer', () => {
     await page.goto('/');
     await review(page, POTTERY_REQUEST);
 
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     const copy = page.getByRole('button', { name: 'Copy brief' });
     await expect(copy.locator('.btn-swap')).toHaveAttribute('data-done', 'false');
     await copy.click();
@@ -49,6 +51,8 @@ test.describe('Motion layer', () => {
     await page.goto('/');
     await review(page, POTTERY_REQUEST);
 
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     const copy = page.getByRole('button', { name: 'Copy brief' });
     await copy.click();
     await expect(page.locator('#manual-copy-textarea')).toBeVisible();
@@ -152,6 +156,7 @@ test.describe('Motion layer with reduced motion', () => {
     await expect(rows.nth(0)).toHaveText(second ?? '');
     expect(await longestAnimationMs(page)).toBeLessThanOrEqual(1);
 
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief' }).click();
     expect(await longestAnimationMs(page)).toBeLessThanOrEqual(1);
   });

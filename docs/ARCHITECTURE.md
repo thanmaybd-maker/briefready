@@ -36,8 +36,8 @@ flowchart LR
 | Exports | `src/engine/export.ts`, `src/utils/specExport.ts` | Brief, checklist and message in Markdown, plain text and AI-prompt form; SPEC.md. |
 | On-device AI | `src/ai/client.ts` → `worker.ts` → `pipeline.ts` → `merge.ts` | Transformers.js with ONNX Runtime Web in a Web Worker. Compact profile (phones, 4 GB or less) loads two models, warm profile three. Up to four threads where the page is cross-origin isolated (`src/ai/threads.ts`), otherwise one. |
 | Device check | `src/ai/bench.ts`, `src/ui/DeviceCheckPanel.tsx` | Fixed-workload benchmark; result JSON carries download bytes, load and request times, memory, output hash and build commit. |
-| Cloud gateway | `server/gemini-core.ts`, `server/refine.ts`, `worker/` | Stateless Cloudflare Worker with provider failover; holds every key as an encrypted secret. |
-| Interface | `src/ui/`, `src/styles/` | React 19 and plain CSS; guided Your brief, full editor, reply review, device check. Session state in `sessionStorage`. |
+| Cloud gateway & live sharing | `server/gemini-core.ts`, `server/refine.ts`, `server/liveShare.ts`, `worker/` | Cloudflare Worker with provider failover and secrets (`POST /api/refine`), plus the `PublishedLink` SQLite Durable Object (`worker/src/shareObject.ts`, `worker/src/share.ts`) serving `#live=` cross-device client links (`POST /api/share`) with 14-day alarm expiry, origin isolation, separate owner/client tokens, and explicit revocation. |
+| Interface | `src/ui/`, `src/styles/` | React 19 and plain CSS; guided Your brief, full editor (`ProofLedger`, `Findings`, `BriefPanel`, `ChecklistPanel`), `ShareDesk` text/link sharing, `LiveClientView`, `IntelligentEdits`, `Finish review` gate with `IssueSummary`, reply review, device check. Session state in `sessionStorage` and saved projects in `localStorage`. |
 
 ## Decisions
 
@@ -58,7 +58,8 @@ flowchart LR
 ## Privacy and security
 
 - Rules and on-device models keep client text in the browser. Model files are public ONNX files downloaded from Hugging Face; the ONNX Runtime WebAssembly file is served from the site.
-- With a gateway configured, only the current request and open-decision context go to BriefReady's Worker over HTTPS. Free-tier upstream providers may log prompts under their terms, which the app says.
+- With a gateway configured, cloud refinement defaults on (`"Cloud refinement on · What gets shared"`, toggleable off for local-only review) and sends only the current request and open-decision context to BriefReady's Worker over HTTPS; restored drafts and incoming replies stay local by default. Free-tier upstream providers may log prompts under their terms, which the app says.
+- Live sharing (`Create live link` / `Update shared link`) stores only the client-facing published scope, questions, choices, and client replies in the `PublishedLink` Durable Object for up to 14 days from the latest publication (or until `Stop sharing` revokes and deletes the record); original pasted request text, private notes, and draft history never leave the owner's browser via `/api/share`.
 - A strict Content Security Policy is written into the built page; the only extra origin allowed is the configured gateway.
 - No accounts, no cookies, no analytics. The browser never holds an API key.
 

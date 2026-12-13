@@ -124,7 +124,7 @@ it('disables Simple view and GuidedReview export actions when the request is sta
   expect((btn('Simple view') as HTMLButtonElement).disabled).toBe(true);
   cleanup();
 
-  render(
+  const view = render(
     <GuidedReview
       view="review"
       review={review}
@@ -132,6 +132,24 @@ it('disables Simple view and GuidedReview export actions when the request is sta
       guide={null}
       reviewSeq={1}
       isStale
+      dispatch={vi.fn()}
+      localAi={{ phase: 'done', progress: null, settledFor: request }}
+      settled
+      onEditRequest={vi.fn()}
+    />,
+  );
+  expect((btn('Finish review') as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Copy brief' })).toBeNull();
+
+  view.rerender(
+    <GuidedReview
+      view="review"
+      review={review}
+      draft={draft}
+      guide={null}
+      reviewSeq={1}
+      isStale
+      finishedReview
       dispatch={vi.fn()}
       localAi={{ phase: 'done', progress: null, settledFor: request }}
       settled

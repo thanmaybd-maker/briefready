@@ -23,9 +23,9 @@ const FORBIDDEN = [
 
 const INLINE_STYLE_RE = /\bstyle=\{\{/;
 
-// The Gemini layer is the one deliberate network path: it talks only to BriefReady's own gateway
-// (same-origin /api/refine or the Worker in VITE_REFINE_URL). Every other file stays network-free.
-const NETWORK_FILES = new Set(['src/ai/cloud.ts']);
+// Only the audited AI and client-link adapters call the BriefReady gateway.
+// Publish and reply use /api/share independently of cloud refinement.
+const NETWORK_FILES = new Set(['src/ai/cloud.ts', 'src/ui/liveApi.ts']);
 const NETWORK_RULES = new Set(['fetch()']);
 
 // Outbound user-triggered handoff tabs (never fetch/XHR) are isolated in src/utils/handoff.ts.
