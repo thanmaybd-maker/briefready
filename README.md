@@ -4,11 +4,11 @@
 
 *CodeAstra India 2026 · Round 3 final submission · Thanmay BD*
 
-| Round 3 submission | Public link | What to check |
-| --- | --- | --- |
-| **Live application** | [briefready-finals.pages.dev](https://briefready-finals.pages.dev/) | Start a brief without signing in. [Try the two-minute walkthrough](#two-minute-walkthrough) with a sample request. |
-| **Public repository** | [github.com/thanmaybd-maker/briefready](https://github.com/thanmaybd-maker/briefready) | Inspect the [submitted source code](https://github.com/thanmaybd-maker/briefready/tree/67234636c54910553c8b7f0273658c6b3830ecfd) or [run it locally](#run-locally). |
-| **Final product PDF** | [Open the five-page PDF](https://drive.google.com/file/d/1Uq612XKFfRQ8aOc_yvHSL8TaP3afPgvf/view?usp=drive_link) | Compare the [three Round 2 commitments](#three-promises-we-made-in-round-2) with the [release test results](FINISHED_WORK.md). |
+| Round 3 public links | What to check |
+| --- | --- |
+| [**Open the live app**](https://briefready-finals.pages.dev/) | Start a brief without signing in. [Try the two-minute walkthrough](#two-minute-walkthrough) with a sample request. |
+| [**Public GitHub repository**](https://github.com/thanmaybd-maker/briefready) | Inspect the [submitted source code](https://github.com/thanmaybd-maker/briefready/tree/67234636c54910553c8b7f0273658c6b3830ecfd) or [run it locally](#run-locally). |
+| [**Final product PDF**](https://drive.google.com/file/d/1Uq612XKFfRQ8aOc_yvHSL8TaP3afPgvf/view?usp=drive_link) | Compare the [three Round 2 commitments](#three-promises-we-made-in-round-2) with the [release test results](FINISHED_WORK.md). |
 
 [See a client reply arrive](#after-sending) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [The story behind the build](docs/JOURNEY.md)
 
