@@ -8,6 +8,8 @@ import {
 } from './liveApi';
 import './liveClient.css';
 
+const FOLLOW_UP_MS = 5_000;
+
 interface Previous { question: ClientShareQuestion; answer?: LiveAnswer }
 interface Progress {
   view: Published;
@@ -26,19 +28,21 @@ function sameOptions(a: ClientShareQuestion, b: ClientShareQuestion) {
 
 /** A choice's identity is its unique published label, never its display index or a matching text entry. */
 export function revise(work: Progress | null, view: Published): Progress {
-  if (!work || (work.receipt && work.view.version < view.version)) {
+  if (!work) {
     return { view, answers: {}, changes: {}, removed: [], note: '', approved: false };
   }
   if (work.view.version >= view.version || work.pending) return work;
-  const answers = { ...work.answers };
+  // A receipt closes the previous submission. Never silently send those answers
+  // again, but let the client reconfirm an answer when its question changed.
+  const answers: Progress['answers'] = work.receipt ? {} : { ...work.answers };
   const changes: Progress['changes'] = {};
-  const removed = [...work.removed];
+  const removed = work.receipt ? [] : [...work.removed];
   for (const old of work.view.payload.questions) {
     const next = view.payload.questions.find(q => q.id === old.id);
-    const answer = answers[old.id];
+    const answer = work.answers[old.id];
     const prior = work.changes[old.id] ?? { question: old, answer };
     if (!next) {
-      if (prior.answer) removed.push(prior);
+      if (prior.answer && !work.receipt) removed.push(prior);
       delete answers[old.id];
       continue;
     }
@@ -46,7 +50,34 @@ export function revise(work: Progress | null, view: Published): Progress {
     if (before.text !== next.text || before.decision !== next.decision ||
         before.context !== next.context || !sameOptions(before, next)) changes[next.id] = prior;
   }
-  return { ...work, view, changes, answers, removed, approved: false };
+  return { view, changes, answers, removed, note: work.receipt ? '' : work.note, approved: false };
+}
+
+function FollowUpCheck({ nextCheck, checked, onCheck }: {
+  nextCheck: number;
+  checked: boolean;
+  onCheck: () => void;
+}) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!nextCheck || checked) return;
+    setNow(Date.now());
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [nextCheck, checked]);
+  const seconds = Math.max(0, Math.ceil(Math.min(FOLLOW_UP_MS, nextCheck - now) / 1000));
+  return (
+    <div className="live-client__check">
+      <strong role="status">{checked ? 'No new questions yet' : 'Please stay for a moment'}</strong>
+      <p>{checked
+        ? 'We’ll keep checking every 5 seconds while this page is open. You can also return using the same link.'
+        : 'We’re checking for more questions. They’ll appear here automatically.'}</p>
+      <div className="live-client__check-actions">
+        {!checked && <span aria-hidden="true">{seconds ? `Next check in ${seconds}s` : 'Checking…'}</span>}
+        <button type="button" className="btn btn--secondary" disabled={!nextCheck} onClick={onCheck}>Check now</button>
+      </div>
+    </div>
+  );
 }
 
 function restore(id: string): Progress | null {
@@ -69,12 +100,25 @@ function LiveForm({ client }: { client: ClientLink }) {
   const [notice, setNotice] = useState('');
   const [problem, setProblem] = useState('');
   const [sending, setSending] = useState(false);
-  const [refresh, setRefresh] = useState(0);
+  const [nextCheck, setNextCheck] = useState(0);
+  const [checkedReply, setCheckedReply] = useState('');
+  const checkNow = useRef<() => void>(() => {});
+  const updateRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFieldSetElement>(null);
+  const showUpdate = useRef(false);
   const locked = useRef(false);
   const workRef = useRef<Progress | null>(null);
   workRef.current = work;
   const version = work?.view.version;
   const waiting = !!work?.pending;
+  const receiptId = work?.receipt?.id;
+
+  useEffect(() => {
+    if (!showUpdate.current || !updateRef.current) return;
+    showUpdate.current = false;
+    updateRef.current.focus({ preventScroll: true });
+    updateRef.current.scrollIntoView?.({ block: 'start' });
+  }, [version, receiptId]);
 
   useEffect(() => {
     if (!closed && work) cache(client.id, work);
@@ -85,22 +129,33 @@ function LiveForm({ client }: { client: ClientLink }) {
     let active = true;
     let loading = false;
     let timer: number;
+    const schedule = () => {
+      const delay = receiptId ? FOLLOW_UP_MS : 4000;
+      if (receiptId) setNextCheck(Date.now() + delay);
+      timer = window.setTimeout(poll, delay);
+    };
     const poll = async () => {
       if (loading || !active || locked.current || document.hidden) return;
       window.clearTimeout(timer);
+      if (receiptId) setNextCheck(0);
       loading = true;
       try {
         const update = await readPublished(client, version);
         if (!active || locked.current) return;
         setProblem('');
+        if (receiptId && !update) setCheckedReply(receiptId);
         if (update) {
           // Wait for a verified read before restoring this tab's saved answers.
           const saved = version ? null : restore(client.id);
           const prior = workRef.current ?? saved;
           setWork(prev => revise(prev ?? saved, update));
           if (prior && prior.view.version < update.version) {
-            if (prior.receipt) {
-              setNotice(`New follow-up questions (Version ${update.version}) are ready based on updated requirements.`);
+            const count = update.payload.questions.length;
+            if (prior.receipt) showUpdate.current = true;
+            if (!count) {
+              setNotice(`Version ${update.version} · No more questions`);
+            } else if (prior.receipt) {
+              setNotice(`Version ${update.version} · ${count} ${count === 1 ? 'question' : 'questions'} to answer`);
             } else {
               setNotice(`Updated to Version ${update.version} based on new requirements. Check any highlighted changes below.`);
             }
@@ -116,25 +171,27 @@ function LiveForm({ client }: { client: ClientLink }) {
         setProblem('Unable to check for changes. Check your connection and try again.');
       } finally {
         loading = false;
-        if (active) timer = window.setTimeout(poll, 4000);
+        if (active) schedule();
       }
     };
     // The first read already returned this version. Resume immediately on focus or reconnect.
-    if (version && !refresh) timer = window.setTimeout(poll, 4000);
+    checkNow.current = poll;
+    if (version) schedule();
     else void poll();
     document.addEventListener('visibilitychange', poll);
     window.addEventListener('online', poll);
     return () => {
       active = false;
+      checkNow.current = () => {};
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', poll);
       window.removeEventListener('online', poll);
     };
-  }, [client.id, client.clientKey, closed, version, waiting, refresh]);
+  }, [client.id, client.clientKey, closed, version, waiting, receiptId]);
 
   const retry = problem && !waiting ? (
     <div role="alert" className="live-client__notice">
-      {problem} <button className="btn btn--quiet" type="button" onClick={() => setRefresh(n => n + 1)}>Retry</button>
+      {problem} <button className="btn btn--quiet" type="button" onClick={() => checkNow.current()}>Retry</button>
     </div>
   ) : null;
   if (closed) return <p className="live-client__notice" role="alert">{closed} Ask the owner for a new link.</p>;
@@ -171,7 +228,8 @@ function LiveForm({ client }: { client: ClientLink }) {
     cache(client.id, queued);
     try {
       const received = await submitAnswers(client, reply);
-      setWork({ ...revise(null, view), receipt: received });
+      showUpdate.current = true;
+      setWork({ ...revise(null, view), answers, approved, receipt: received });
       setNotice('');
     } catch (error) {
       if (error instanceof LiveError && error.status === 409 && error.published) {
@@ -198,29 +256,41 @@ function LiveForm({ client }: { client: ClientLink }) {
         <div>
           <span className="tag tag--you">Version {view.version} · No login needed</span>
           <h2 className="client-check__title">{payload.title}</h2>
-          <p className="client-check__sub">
-            {receipt ? 'You can close this page.' : 'Review the scope and send your answers directly to the project owner.'}
-          </p>
+          {!receipt && <p className="client-check__sub">
+            {payload.questions.length ? 'Review the scope and send your answers directly to the project owner.'
+              : 'Review the scope below and confirm it if everything looks right.'}
+          </p>}
         </div>
       </header>
       {retry}
       {receipt ? (
-        <div role="status" className="live-client__receipt">
-          <strong>Answers received</strong>
-          <p>Reply {receipt.seq} for version {receipt.version} reached this project.</p>
+        <div ref={updateRef} tabIndex={-1} className="live-client__result">
+          <div role="status" className="live-client__receipt">
+            <strong>{approved ? 'Scope confirmed' : 'Answers received'}</strong>
+            <p>Reply {receipt.seq} for version {receipt.version} reached this project.</p>
+            {approved && <p>You’re all done. You can close this page.</p>}
+          </div>
+          {!approved && !problem && <FollowUpCheck nextCheck={nextCheck}
+            checked={checkedReply === receipt.id} onCheck={() => checkNow.current()} />}
         </div>
       ) : (
         <>
-          {notice && <p className="live-client__notice" role="status">{notice}</p>}
+          {notice && <div ref={updateRef} tabIndex={-1} className="live-client__notice">
+            <strong role="status">{notice}</strong>
+            {payload.questions.length > 0 && <button className="btn btn--secondary" type="button" onClick={() => {
+              formRef.current?.focus({ preventScroll: true });
+              formRef.current?.scrollIntoView({ block: 'start' });
+            }}>Go to questions</button>}
+          </div>}
           <ScopeBuckets payload={payload} />
-          <fieldset className="live-client__fields" disabled={!!pending}>
+          <fieldset ref={formRef} tabIndex={-1} className="live-client__fields" disabled={!!pending}>
             <legend className="visually-hidden">Your answers</legend>
             {payload.questions.length ? (
               <ol className="client-check__questions">
                 {payload.questions.map((q, idx) => {
                   const answer = answers[q.id];
                   const prior = changes[q.id];
-                  const unavailable = answer?.kind === 'choice' && !q.options.includes(answer.text);
+                  const unavailable = prior?.answer?.kind === 'choice' && !q.options.includes(prior.answer.text);
                   return (
                     <li key={q.id} className={'client-check__q' + (prior ? ' live-client__changed' : '')}>
                       <p className="client-check__q-text"><strong>{idx + 1}.</strong> {q.text}</p>

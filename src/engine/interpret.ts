@@ -1399,6 +1399,7 @@ function readParts(text: string, fullRange: Range, lex: Candidate[]): { add: Can
     const start = r.start + (art?.[0].length ?? 0);
     const part = text.slice(start, r.end);
     if (!part || PRONOUN_OBJ_RE.test(part)) continue;
+    if (/\b(?:rounds?\s+of\s+)?(?:free\s+)?revisions?\b|\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+rounds?\s+of\s+(?:changes|edits)\b/i.test(part)) continue;
     const inside = lex.filter((c) => c.start < r.end && c.end > r.start);
     if (inside.length) {
       const words = leftover(text, start, r.end, inside, true);
@@ -1459,6 +1460,7 @@ function readCommission(text: string, p: Preliminary, lexHere: Candidate[]): Can
   const r = trimRange(text, { start, end: start + obj.length });
   obj = text.slice(r.start, r.end);
   if (!obj || PRONOUN_OBJ_RE.test(obj)) return null;
+  if (/^(?:actually[,\s]+)?(?:make|change|update|set)\s+(?:that|it|the\s+(?:budget|price|fee|cost|total|deadline|date|pages?))\b/i.test(p.text)) return null;
   // A print size inside the object ("an A3 poster") describes the work; it does not replace it.
   if (lexHere.some((c) => c.start < r.end && c.end > r.start && !/^A[0-6]\b/.test(c.value))) return null;
   const head = headOf(obj);

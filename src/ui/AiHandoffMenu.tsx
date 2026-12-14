@@ -9,6 +9,7 @@ interface AiHandoffMenuProps {
   draft: Draft;
   review: Review;
   finished?: boolean;
+  initiallyOpen?: boolean;
   disabled?: boolean;
   onStatus?: (message: string) => void;
   onManualCopy?: (text: string) => void;
@@ -18,11 +19,12 @@ export function AiHandoffMenu({
   draft,
   review,
   finished = false,
+  initiallyOpen = false,
   disabled = false,
   onStatus,
   onManualCopy,
 }: AiHandoffMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen && finished && !disabled);
   const [format, setFormat] = useState<'prompt' | 'spec'>('prompt');
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -52,11 +54,13 @@ export function AiHandoffMenu({
     };
   }, [open]);
 
+  const payload = open && finished && !disabled
+    ? (format === 'spec' ? buildAgentSpecMarkdown(draft, review) : briefPrompt(draft, review))
+    : '';
+
   const handleLaunch = async (id: AiAssistantId, label: string) => {
     if (!finished || disabled || !open || !wrapRef.current?.isConnected) return;
     const action = ++revision.current;
-    const payload =
-      format === 'spec' ? buildAgentSpecMarkdown(draft, review) : briefPrompt(draft, review);
     const { url, prefilled } = buildAiAssistantUrl(id, payload);
     openExternalHandoff(url);
     const copied = (await copyText(payload)) === 'copied';
@@ -123,7 +127,7 @@ export function AiHandoffMenu({
                   <span>Open in {assistant.label}</span>
                 </span>
                 <span className="ai-handoff__hint">
-                  {assistant.supportsQueryPrefill ? 'Copies + prefills' : 'Copies + opens'}
+                  {buildAiAssistantUrl(assistant.id, payload).prefilled ? 'Copies + prefills' : 'Paste after opening'}
                 </span>
               </button>
             ))}

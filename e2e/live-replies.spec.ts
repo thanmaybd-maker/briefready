@@ -734,4 +734,159 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
       expect(body).not.toMatch(/yoga|12\.5%|19 March/i);
     }
   });
+
+  test('Browser Walkthrough 14 Dec (Findings 01–04, 06–08, 10): mobile 375x812 order (Your brief above Also spotted), clean B/C/A/D extraction, and responsive platform guard', async ({
+    browser,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Creates its own 375x812 reducedMotion mobile context');
+    test.setTimeout(60_000);
+
+    const mob = await createIsolatedContext(browser, {
+      viewport: { width: 375, height: 812 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: 'reduce',
+    });
+    try {
+      const page = await mob.context.newPage();
+
+      // Input C on mobile with reduced motion: check Finding 10 (Your brief heading before Also spotted) + Findings 03 & 04
+      const inputC =
+        'We need a WordPress website for a wedding photographer. Show a gallery of 70 photos and a contact form. No e-commerce. We already have the domain and hosting. We can pay 50% upfront and 50% on delivery. The total fee is ₹50,000. Include two rounds of revisions.';
+      await page.goto('/');
+      await page.getByLabel('Client request').fill(inputC);
+      await page.getByRole('button', { name: 'Review request', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+      const headingBox = await page.getByRole('heading', { name: 'Your brief', exact: true }).boundingBox();
+      const spottedBox = await page.locator('.intelligent-edits').boundingBox();
+      const scrollY = await page.evaluate(() => window.scrollY);
+      expect(scrollY).toBe(0);
+      expect(headingBox).toBeTruthy();
+      expect(spottedBox).toBeTruthy();
+      expect(headingBox!.y).toBeLessThan(spottedBox!.y);
+      expect(headingBox!.y).toBeLessThan(350);
+
+      // Finding 03: payment schedule in Also spotted -> Add -> shows in Budget & Markdown export
+      await expect(page.locator('.intelligent-edits dd', { hasText: 'We can pay 50% upfront and 50% on delivery.' })).toBeVisible();
+      await page.getByRole('button', { name: /Add\s*We can pay 50% upfront and 50% on delivery\./i }).click();
+      await expect(page.locator('.bp-row', { hasText: 'Budget' })).toContainText('50% upfront and 50% on delivery');
+
+      // Finding 04 on Input C: revision limit is in Acceptance, not Core features
+      await expect(page.locator('.bp-row', { hasText: 'Acceptance and sign-off' })).toContainText('Include two rounds of revisions');
+      await expect(page.locator('.bp-row', { hasText: 'Core features' })).not.toContainText(/revision/i);
+
+      // Input B on a fresh 375x812 mobile page: Findings 02, 04, 07, 08
+      const pageB = await mob.context.newPage();
+      const inputB =
+        'Hi, we need a website for Clay Room, a pottery studio in Pune. We need Home, Classes, Gallery and Contact pages. Visitors should book a wheel for two hours and pay a deposit. Use Razorpay. No online store. We will supply photos and copy. Budget ₹25,000. Launch by 19 March 2027. Priya signs off. Two rounds of revisions are included.';
+      await pageB.goto('/');
+      await pageB.getByLabel('Client request').fill(inputB);
+      await pageB.getByRole('button', { name: 'Review request', exact: true }).click();
+      await expect(pageB.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+      await expect(pageB.locator('.bp-row', { hasText: 'Core features' })).not.toContainText(/Pottery studio in Pune/i);
+      await expect(pageB.locator('.bp-row', { hasText: 'Acceptance and sign-off' })).toContainText('Priya signs off');
+      await expect(pageB.locator('.bp-row', { hasText: 'Acceptance and sign-off' })).toContainText('Two rounds of revisions are included');
+      await expect(pageB.locator('.intelligent-edits')).not.toContainText(/book a wheel/i);
+
+      // Finding 08: Answer one by one -> Platform offers real platform options, never "works well on phones and desktops"
+      await pageB.getByRole('button', { name: 'Answer one by one', exact: true }).click();
+      await expect(pageB.getByRole('heading', { name: /Do you prefer a platform/i })).toBeVisible();
+      await expect(pageB.getByRole('group', { name: 'Tap one to use it' })).not.toContainText(/works well on phones and desktops/i);
+
+      expect(mob.errors).toEqual([]);
+    } finally {
+      await mob.context.close();
+    }
+  });
+
+  test('Browser Walkthrough 14 Dec (Findings 05, 09 & Check 06 browser recheck): Brief-row Undo syncs Client replies, From client reply attribution stays consistent, and invalid live answers stay pending', async ({
+    browser,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Runs two isolated contexts against the live share server');
+    test.setTimeout(90_000);
+
+    const ownerEnv = await createIsolatedContext(browser, { viewport: { width: 1366, height: 830 } });
+    const clientEnv = await createIsolatedContext(browser, { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+    const badClientEnv = await createIsolatedContext(browser, { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+    try {
+      const inputE = 'Build a website for a yoga instructor.';
+      // 1. Valid two-profile session: 19 March 2027, ₹35,000, WordPress
+      const ownerPage = await ownerEnv.context.newPage();
+      await ownerPage.goto('/');
+      await ownerPage.getByLabel('Client request').fill(inputE);
+      await ownerPage.getByRole('button', { name: 'Review request', exact: true }).click();
+      await ownerPage.getByRole('button', { name: 'Ask client', exact: true }).click();
+      const shareDesk1 = ownerPage.getByRole('region', { name: 'Share with your client' });
+      await shareDesk1.getByRole('button', { name: 'Copy interactive link', exact: true }).click();
+      await expect(shareDesk1.getByRole('status').first()).toContainText(/Synced live · v1/);
+      const liveUrl1 = await ownerPage.evaluate(() => navigator.clipboard.readText());
+      expect(liveUrl1).toContain('#live=');
+
+      const clientPage = await clientEnv.context.newPage();
+      await clientPage.goto(liveUrl1);
+      const clientView1 = clientPage.getByRole('region', { name: 'Client scope confirmation view' });
+      await expect(clientView1).toBeVisible();
+      await clientView1.locator('#client-custom-q-deadline').fill('19 March 2027');
+      await clientView1.locator('#client-custom-q-budget').fill('₹35,000');
+      await clientView1.locator('#client-custom-q-platform').fill('WordPress');
+      await clientView1.getByRole('button', { name: 'Submit answers' }).click();
+      await expect(clientView1.locator('.live-client__receipt')).toContainText('Answers received');
+
+      await expect(ownerPage.locator('#live-reply-review')).toBeVisible({ timeout: 10_000 });
+      await ownerPage.locator('.stepper__btn', { hasText: 'Brief' }).click();
+      await expect(ownerPage.locator('.bp-row', { hasText: 'Budget' })).toContainText('₹35,000');
+
+      // Finding 09: Budget, Deadline, and Platform all show "From client reply" (not "Your answer")
+      for (const label of ['Budget', 'Deadline', 'Platform or technology']) {
+        const row = ownerPage.locator('.bp-row', { hasText: label });
+        await expect(row).toContainText('From client reply');
+        await expect(row.locator('.brief-tag', { hasText: 'Your answer' })).toHaveCount(0);
+      }
+
+      // Finding 05: Undo on Budget row updates Client replies ("2 applied", Budget "undone") while keeping Deadline & WordPress
+      await ownerPage.locator('.bp-row', { hasText: 'Budget' }).getByRole('button', { name: /Undo/i }).click();
+      await expect(ownerPage.locator('.bp-row', { hasText: 'Deadline' })).toContainText('19 March 2027');
+      await expect(ownerPage.locator('.bp-row', { hasText: 'Platform or technology' })).toContainText('WordPress');
+      await expect(ownerPage.locator('.live-inbox')).toContainText('2 applied');
+      await expect(ownerPage.locator('.live-inbox li', { hasText: '₹35,000' })).toContainText(/undone/i);
+      await expect(ownerPage.locator('.live-inbox li', { hasText: '₹35,000' }).getByRole('button', { name: 'Undo answer' })).toHaveCount(0);
+
+      // 2. Check 06 recheck: fresh E -> submit "31 February", ",,,", "WordPress" -> only WordPress applies (1 applied · 2 to review)
+      const ownerPage2 = await ownerEnv.context.newPage();
+      await ownerPage2.goto('/');
+      await ownerPage2.getByLabel('Client request').fill(inputE);
+      await ownerPage2.getByRole('button', { name: 'Review request', exact: true }).click();
+      await ownerPage2.getByRole('button', { name: 'Ask client', exact: true }).click();
+      const shareDesk2 = ownerPage2.getByRole('region', { name: 'Share with your client' });
+      await shareDesk2.getByRole('button', { name: 'Copy interactive link', exact: true }).click();
+      await expect(shareDesk2.getByRole('status').first()).toContainText(/Synced live · v1/);
+      const liveUrl2 = await ownerPage2.evaluate(() => navigator.clipboard.readText());
+
+      const clientPage2 = await badClientEnv.context.newPage();
+      await clientPage2.goto(liveUrl2);
+      const clientView2 = clientPage2.getByRole('region', { name: 'Client scope confirmation view' });
+      await expect(clientView2).toBeVisible();
+      await clientView2.locator('#client-custom-q-deadline').fill('31 February');
+      await clientView2.locator('#client-custom-q-budget').fill(',,,');
+      await clientView2.locator('#client-custom-q-platform').fill('WordPress');
+      await clientView2.getByRole('button', { name: 'Submit answers' }).click();
+      await expect(clientView2.locator('.live-client__receipt')).toContainText('Answers received');
+
+      await expect(ownerPage2.locator('.live-inbox')).toContainText(/1 applied\s*·\s*2 to review/i, { timeout: 10_000 });
+      await ownerPage2.locator('.stepper__btn', { hasText: 'Brief' }).click();
+      await expect(ownerPage2.locator('.bp-row', { hasText: 'Platform or technology' })).toContainText('WordPress');
+      await expect(ownerPage2.locator('.bp-row', { hasText: 'Deadline' })).toHaveCount(0);
+      await expect(ownerPage2.locator('.bp-row', { hasText: 'Budget' })).toHaveCount(0);
+
+      expect(ownerEnv.errors).toEqual([]);
+      expect(clientEnv.errors).toEqual([]);
+      expect(badClientEnv.errors).toEqual([]);
+    } finally {
+      await ownerEnv.context.close();
+      await clientEnv.context.close();
+      await badClientEnv.context.close();
+    }
+  });
 });

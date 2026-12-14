@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LiveSession } from './useLiveOwner';
 import type { ClientSharePayload } from './clientLink';
-import { CopyGlyph, EmailGlyph, GmailGlyph, WhatsAppGlyph } from './ExportIcons';
+import { CopyGlyph, EmailGlyph, ExportIconCluster, GmailGlyph, WhatsAppGlyph } from './ExportIcons';
 
 type Channel = 'whatsapp' | 'gmail' | 'email';
 
@@ -26,6 +26,7 @@ interface Props {
   toggle: () => void;
   finished?: boolean;
   onFinishReview?: () => void;
+  onFinishWithAI?: () => void;
   children: ReactNode;
 }
 
@@ -43,6 +44,7 @@ export function ShareDesk({
   toggle,
   finished = false,
   onFinishReview,
+  onFinishWithAI,
   children,
 }: Props) {
   const [openMenu, setOpenMenu] = useState<Channel | null>(null);
@@ -167,6 +169,23 @@ export function ShareDesk({
         </div>
       </div>
 
+      {!finished && onFinishReview && (
+        <div className="live-actions share-finish">
+          <button type="button" className="btn btn--primary" onClick={onFinishReview}>
+            Finish review
+          </button>
+          {onFinishWithAI && (
+            <button type="button" className="btn btn--secondary btn--with-icons" onClick={onFinishWithAI}>
+              <span>Finish review &amp; choose AI</span>
+              <ExportIconCluster kind="prompt" />
+            </button>
+          )}
+          <p className="share-note">Finishing unlocks the brief, AI prompt and PDF. Unresolved issues stay listed.</p>
+        </div>
+      )}
+
+      {children}
+
       <div className="live-actions">
         <button type="button" className="btn btn--link" aria-expanded={open} onClick={toggle}>
           {open ? 'Hide client preview' : 'Preview as client'}
@@ -227,24 +246,6 @@ export function ShareDesk({
         <p className="share-note">
           Fixed offline links are unavailable for very long briefs. Copy the questions as text or use the live gateway instead.
         </p>
-      ) : null}
-
-      {children}
-
-      {!finished && onFinishReview ? (
-        <div className="ask-exports ask-exports--locked">
-          <div className="ask-exports__lock">
-            <div>
-              <strong>Ready for your final brief &amp; AI prompt?</strong>
-              <p className="share-note">
-                Finish review to unlock Copy brief, Copy as AI prompt, Open in AI, and PDF export right here.
-              </p>
-            </div>
-            <button type="button" className="btn btn--primary" onClick={onFinishReview}>
-              Finish review
-            </button>
-          </div>
-        </div>
       ) : null}
 
       {open && preview}

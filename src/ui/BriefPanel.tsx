@@ -350,12 +350,22 @@ export function BriefPanel({
                     {field.customWording ? (
                       <span className="tag-inline tag-inline--custom">Custom wording</span>
                     ) : null}
-                    {replyChangedDecisions.includes(field.key) ? (
-                      <span className="tag-inline tag-inline--reply">From client reply</span>
-                    ) : null}
-                    {field.edited && !field.decidedByAi && !field.customWording ? (
-                      <span className="tag-inline tag-inline--edited">Edited by you</span>
-                    ) : null}
+                    {(() => {
+                      const fromClientReply =
+                        !field.decidedByAi &&
+                        (Boolean(field.clientAnswer && field.value === field.clientAnswer.value) ||
+                          (replyChangedDecisions.includes(field.key) && !field.edited));
+                      return (
+                        <>
+                          {fromClientReply ? (
+                            <span className="tag-inline tag-inline--reply">From client reply</span>
+                          ) : null}
+                          {field.edited && !field.decidedByAi && !field.customWording && !fromClientReply ? (
+                            <span className="tag-inline tag-inline--edited">Edited by you</span>
+                          ) : null}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
                 <div className="brief-field__actions">

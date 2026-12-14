@@ -30,7 +30,7 @@ Run at the repository root. See PLAN.md for ownership. Check each outcome with t
 - [x] 06 · Apply only clear, current answers (including strict calendar, numeric, and noncommittal validation).
   CHECK: npx playwright test e2e/live-replies.spec.ts
   EXPECT: exit 0 and behavior demonstrated
-  EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/independent-qa-fixes.test.tsx`: 6/6, `src/ui/liveMerge.test.ts`: 2/2, `e2e/live-replies.spec.ts`: 10 passed, 2 mobile skips).
+  EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/independent-qa-fixes.test.tsx`: 6/6, `src/ui/browser-walkthrough-fixes.test.tsx`: 9/9, `src/ui/liveMerge.test.ts`: 2/2, `e2e/live-replies.spec.ts`: 12 passed, 4 mobile skips).
 
 - [x] 07 · Make review and Undo precise.
   CHECK: npx playwright test e2e/live-replies.spec.ts
@@ -130,7 +130,7 @@ Run at the repository root. See PLAN.md for ownership. Check each outcome with t
 - [x] Integrated build, automated tests, responsive browser review and Graphify refresh.
   CHECK: npm run verify, npm run check:docs, npm run test:e2e, node graphify-out/refresh.mjs
   EXPECT: successful commands with no failed checks
-  EVIDENCE: 14 Dec 2026 — all exited 0: Node 24 `npm run verify` (`typecheck` 0 errors, `check:static` 116 files/0 violations, `preview-build.test.mjs` 4/4, `vitest run` 151 files/2284 tests passed, `vite build` 401 modules/698ms); `node gates/finals/check-all.mjs` (8/8 floors pass); Node v22.24.0 CI parity (`BRIEFREADY_SKIP_REAL_MODELS=1`: `typecheck`, `check:static`, `preview-build` 4/4, `vitest run` 150 passed/1 skipped of 151 & 2277 passed/7 skipped of 2284, `check-all.mjs` 8/8 floors pass, gateway `vite build` 765ms); `npm run check:docs` (0 missing refs); `npm run test:e2e` (237 passed, 33 skipped across desktop & mobile, 0 failed); `node graphify-out/refresh.mjs` (3598 nodes, 10352 edges, 147 communities).
+  EVIDENCE: 14 Dec 2026 — all exited 0: Node 24 `npm run verify` (`typecheck` 0 errors, `check:static` 116 files/0 violations, `preview-build.test.mjs` 4/4, `vitest run` 152 files/2293 tests passed, `vite build` 401 modules/771ms); `node gates/finals/check-all.mjs` (8/8 floors pass); Node v22.24.0 CI parity (`BRIEFREADY_SKIP_REAL_MODELS=1`: `typecheck`, `check:static`, `preview-build` 4/4, `vitest run` 151 passed/1 skipped of 152 & 2286 passed/7 skipped of 2293, `check-all.mjs` 8/8 floors pass, gateway `vite build` 871ms); `npm run check:docs` (0 missing refs); `npm run test:e2e` (239 passed, 35 skipped across desktop & mobile, 0 failed); `node graphify-out/refresh.mjs` (3601 nodes, 10395 edges, 147 communities).
 
 - [ ] Physical phone to laptop proof and live service test.
   EVIDENCE: 14 Dec 2026 — Worker DO (`briefready-gateway`, `PublishedLink` v `539b1a9d-a621-4fea-951a-d3f63e3ae2bb`) deployed & `/api/refine?check=1` (`5/5` ready) + `/api/share` (`create`->`read`->`publish`->`submit`->`replies`->`revoke`->`410`) verified live; deploying Cloudflare Pages + GitHub Pages & running live two-context Playwright check next. Physical handheld phone check ready for owner verification on `https://briefready-finals.pages.dev/`.

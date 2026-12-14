@@ -277,7 +277,12 @@ function BriefPage({
 
   useEffect(() => {
     if (finishedReview) finishHeadingRef.current?.focus({ preventScroll: false });
-    else headingRef.current?.focus({ preventScroll: false });
+    else {
+      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function' && !/jsdom/i.test(navigator.userAgent)) {
+        window.scrollTo(0, 0);
+      }
+      headingRef.current?.focus({ preventScroll: true });
+    }
   }, [reviewSeq, finishedReview]);
 
   const excluded = useMemo(() => excludedText(review, draft), [review, draft]);
@@ -858,25 +863,33 @@ function BriefPage({
                           </ul>
                         </div>
                       ) : null}
-                      <span className="bp-row__meta">
-                        {field.decidedByAi ? <span className="brief-tag brief-tag--ai">{decidedTag(field.decidedBy)}</span> : null}
-                        {field.customWording && !rows.some((r) => r.custom) ? <span className="brief-tag brief-tag--custom">Custom wording</span> : null}
-                        {replyChangedDecisions.includes(key) ? <span className="brief-tag brief-tag--reply">From client reply</span> : null}
-                        {!field.decidedByAi && field.answeredInReview ? <span className="brief-tag">Your answer</span> : null}
-                        {!field.decidedByAi && !field.answeredInReview && !field.customWording && field.edited ? <span className="brief-tag">Edited</span> : null}
-                        <details className="why-chosen">
-                          <summary className="why-chosen__summary">Why chosen</summary>
-                          <p className="why-chosen__text">{explainDecisionChoice(key, field, review, excluded)}</p>
-                        </details>
-                        <button type="button" className="btn btn--link" onClick={() => { setCustomDraft(''); setEditing({ key, text: launchFieldValue(draft, field, review) || '' }); }}>
-                          Edit<span className="visually-hidden"> {TITLE[key]}</span>
-                        </button>
-                        {field.answeredInReview ? (
-                          <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'UNDO_DECISION', key })}>
-                            Undo<span className="visually-hidden"> {TITLE[key]}</span>
-                          </button>
-                        ) : null}
-                      </span>
+                      {(() => {
+                        const fromClientReply =
+                          !field.decidedByAi &&
+                          (Boolean(field.clientAnswer && field.value === field.clientAnswer.value) ||
+                            (replyChangedDecisions.includes(key) && !field.edited));
+                        return (
+                          <span className="bp-row__meta">
+                            {field.decidedByAi ? <span className="brief-tag brief-tag--ai">{decidedTag(field.decidedBy)}</span> : null}
+                            {field.customWording && !rows.some((r) => r.custom) ? <span className="brief-tag brief-tag--custom">Custom wording</span> : null}
+                            {fromClientReply ? <span className="brief-tag brief-tag--reply">From client reply</span> : null}
+                            {!field.decidedByAi && field.answeredInReview && !fromClientReply ? <span className="brief-tag">Your answer</span> : null}
+                            {!field.decidedByAi && !field.answeredInReview && !field.customWording && !fromClientReply && field.edited ? <span className="brief-tag">Edited</span> : null}
+                            <details className="why-chosen">
+                              <summary className="why-chosen__summary">Why chosen</summary>
+                              <p className="why-chosen__text">{explainDecisionChoice(key, field, review, excluded)}</p>
+                            </details>
+                            <button type="button" className="btn btn--link" onClick={() => { setCustomDraft(''); setEditing({ key, text: launchFieldValue(draft, field, review) || '' }); }}>
+                              Edit<span className="visually-hidden"> {TITLE[key]}</span>
+                            </button>
+                            {field.answeredInReview ? (
+                              <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'UNDO_DECISION', key })}>
+                                Undo<span className="visually-hidden"> {TITLE[key]}</span>
+                              </button>
+                            ) : null}
+                          </span>
+                        );
+                      })()}
                     </>
                   )}
                 </dd>

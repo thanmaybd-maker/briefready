@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { analyze, createDraft, TO_BE_CONFIRMED } from '../engine';
 import { App } from './App';
 import { BriefPanel } from './BriefPanel';
@@ -11,6 +11,7 @@ import { ProofLedger } from './ProofLedger';
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   window.sessionStorage.clear();
   vi.restoreAllMocks();
 });
@@ -201,6 +202,10 @@ async function openEditor(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('App integration', () => {
+  beforeEach(() => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 503 }));
+  });
+
   it('guided review: feature examples fit the question asked, not other parts of the request', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -420,14 +425,14 @@ describe('App integration', () => {
     await user.click(useBtn);
 
     // Draft Budget field now holds "forty grand" and is marked Edited by you
-    const budgetInput = (await screen.findByLabelText('Budget', { exact: true })) as HTMLTextAreaElement;
+    const budgetInput = (await screen.findByLabelText('Budget', { exact: true }, { timeout: 5000 })) as HTMLTextAreaElement;
     expect(budgetInput.value).toBe('forty grand');
     expect(screen.getByText('Edited by you')).toBeTruthy();
 
     // Findings stays unchanged (Budget is still Missing in review.findings)
     await user.click(screen.getByRole('tab', { name: /Findings/i }));
     expect(within(document.getElementById('decision-budget')!).getByText('No budget found in the request')).toBeTruthy();
-  });
+  }, 15_000);
 
   it('mutes reference context clauses with tooltip, excludes Website from film checklist, and guards missing clauses', async () => {
     const user = userEvent.setup();

@@ -75,21 +75,24 @@ export function explainDecisionChoice(
     return `${trigger} Confirmable default picked by ${by} and checked locally against the client’s words by BriefReady’s rules.${exclNote}`;
   }
 
-  if (field.clientAnswer && field.reviewAnswer === field.clientAnswer.value) {
+  if (field.clientAnswer && (field.value === field.clientAnswer.value || (!field.edited && field.reviewAnswer === field.clientAnswer.value))) {
     const q = field.clientAnswer.quote?.trim();
     const quoteNote = q ? ` (“${shortQuote(q, 52)}”)` : '';
     return `From client reply${quoteNote}, applied to this open ${title} item without guessing.${exclNote}`;
   }
 
-  if (field.answeredInReview) {
-    return `Your answer: you settled this open ${title} item directly during review while keeping the client’s original wording intact.${exclNote}`;
-  }
-
-  if (field.edited || field.customWording) {
+  if (field.edited || field.answeredInReview || field.customWording) {
+    if (field.clientAnswer?.quote?.trim()) {
+      const q = shortQuote(field.clientAnswer.quote.trim(), 52);
+      return `Your answer: edited from the client reply (“${q}”) while keeping the client’s original quote on record.${exclNote}`;
+    }
     if (field.decisionEvidence && field.decisionEvidence.value === field.value) {
       const q = field.decisionEvidence.quote?.trim();
       const quoteNote = q ? `, backed by “${shortQuote(q, 52)}”` : '';
       return `Your answer: applied suggestion from ${formatContributor(field.decisionEvidence.source)}${quoteNote} on top of BriefReady’s extracted structure.${exclNote}`;
+    }
+    if (field.answeredInReview) {
+      return `Your answer: you settled this open ${title} item directly during review while keeping the client’s original wording intact.${exclNote}`;
     }
     return `Your answer: refined with your own brief wording or preset choice on top of BriefReady’s extracted structure.${exclNote}`;
   }

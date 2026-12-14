@@ -70,7 +70,8 @@ export type AiEditAction =
 const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const rules = 'BriefReady rules';
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const payment = /\b(?:deposit|down[ -]?payment|upfront payment|advance payment|payment terms?|balance due|instalments?|installments?)\b/i;
+const payment = /\b(?:deposit|down[ -]?payment|upfront(?:\s+payment)?|advance\s+payment|payment\s+(?:terms?|schedule|milestones?|split)|balance\s+(?:due|on\s+(?:delivery|completion|launch))|instalments?|installments?|milestones?\s+payments?|\d+(?:\.\d+)?%\s+(?:upfront|advance|on\s+(?:signing|booking|start|kickoff|delivery|completion|launch|approval)))\b/i;
+const visitorPayment = /\b(?:visitors?|customers?|guests?|users?|students?|patients?|members?|buyers?|shoppers?|clients?['’]s?\s+customers?)\b[^.;!?]{0,70}\b(?:pay|paying|deposit|book(?:ing)?|checkout|fee|upfront)\b|\b(?:booking|table|seat|ticket|wheel|appointment|class|rental|security)\s+deposit\b/i;
 const deposit = /\b(?:deposit|down[ -]?payment|upfront payment|advance payment)\b/i;
 const negative = /\b(?:no|never|without|exclude[ds]?|skip|omit|not|don['’]t|won['’]t|instead of|out of scope)\b/i;
 const uncertain = /\b(?:maybe|might|could|possibly|optional|unsure|consider|perhaps|if|example)\b|\?/i;
@@ -190,7 +191,7 @@ export function suggestEdits(review: Review, draft: Draft, cloud: CloudAddition[
     if (t.length <= 160 && !negative.test(t) && !uncertain.test(t)) return [t];
     return t.split(',').map(part => part.trim()).filter(Boolean);
   });
-  const terms = clauses.filter(s => s.length <= 160 && payment.test(s) && !negative.test(s) && !uncertain.test(s));
+  const terms = clauses.filter(s => s.length <= 160 && payment.test(s) && !visitorPayment.test(s) && !negative.test(s) && !uncertain.test(s));
   const budget = field('budget');
   const questions = [...draft.questions, ...(draft.reserve ?? [])];
   const alreadyAsked = (test: RegExp) => questions.some(q => test.test(q.text)) ||

@@ -1,5 +1,5 @@
 import { reduceAiEdits, readCloudPreference, type AiEditAction, type AiEditState } from './aiEdits';
-import { receiveLive, resolveLive, type Publication } from './liveMerge';
+import { markLiveUndone, receiveLive, resolveLive, type Publication } from './liveMerge';
 import type { LiveReply } from './liveApi';
 import {
   addChecklistItem,
@@ -734,7 +734,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case 'UNDO_DECISION':
-      return updateDraft(state, (d) => undoDecision(d, action.key, action.id));
+      return updateDraft(state, (d) => markLiveUndone(undoDecision(d, action.key, action.id), action.key, action.id));
 
     case 'EDIT_QUESTION_ANSWER':
       return updateDraft(state, (d) => editQuestionAnswer(d, action.id, action.answer));
@@ -869,7 +869,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return updateDraft(state, (d) => addCustomWording(d, action.key, action.text));
 
     case 'RESET_FIELD':
-      return updateDraft(state, (d) => resetField(d, action.key));
+      return updateDraft(state, (d) => markLiveUndone(resetField(d, action.key), action.key));
 
     case 'TOGGLE_CHECKLIST':
       return updateDraft(state, (d) => toggleChecklistItem(d, action.id));

@@ -302,6 +302,31 @@ function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): Clien
   const m = medium(findings);
 
   for (const d of decisions) {
+    if (d.key === 'acceptance' && d.label === 'confirmed') {
+      const accText = findings
+        .filter((f) => f.decision === 'acceptance' && counts(f) === 'confirmed')
+        .map((f) => f.value)
+        .join(' ');
+      const hasRounds =
+        /\b(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:rounds?\s+of\s+)?(?:free\s+)?(?:revisions?|changes|edits)|revisions?\s+(?:based\s+on|(?:are\s+|will\s+be\s+)?included))\b/i.test(accText);
+      const hasSignOff =
+        /\b(?:signs?[- ]?off|signed[- ]off|signing[- ]off|approv(?:ed|es|al|e)|definition\s+of\s+done|acceptance\s+criteria|(?:complete|done|finished)\s+(?:once|when|means)|before\s+the\s+final\s+(?:milestone|payment)|(?:final\s+)?(?:nod|go[- ]?ahead|green\s+light|thumbs\s+up)|test(?:ed|ing)?\s+(?:it\s+|everything\s+)?(?:end[- ]to[- ]end|on\s+|before)|must\s+(?:load|pass|work))\b/i.test(accText);
+      if (hasRounds && !hasSignOff) {
+        candidates.push({
+          band: 4,
+          severity: 4,
+          order: d.order,
+          q: {
+            id: 'q-acceptance',
+            decision: 'acceptance',
+            tier: d.tier,
+            text: 'How will you decide the work is finished, and who signs it off?',
+            quotes: [],
+          },
+        });
+      }
+      continue;
+    }
     if (d.label === 'confirmed') continue;
     if (d.label === 'missing') {
       if (m.kind === 'other' && OTHER_MEDIUM_SKIP.has(d.key)) continue;

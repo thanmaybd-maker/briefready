@@ -1102,8 +1102,17 @@ const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(
     }
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
     const afterMoney = text.slice(baseEnd, baseEnd + 28);
-    const monetaryRole = roleAt(text, clause, m.index, baseRaw, afterMoney, clauseCtx?.fieldLabel);
+    let monetaryRole = roleAt(text, clause, m.index, baseRaw, afterMoney, clauseCtx?.fieldLabel);
     if (monetaryRole === 'turnover' || monetaryRole === 'operating_cost' || monetaryRole === 'installment' || monetaryRole === 'other_price') continue;
+    if (monetaryRole === 'unknown') {
+      const prevBudget = [...out].reverse().find((c) => c.decision === 'budget' && c.end <= m.index);
+      if (prevBudget && m.index - prevBudget.end <= 90) {
+        const gap = text.slice(prevBudget.end, m.index);
+        if (CORRECTION_GAP_RE.test(gap) && !/\b(?:or|either|between)\b/i.test(gap)) {
+          monetaryRole = 'project_price';
+        }
+      }
+    }
     const isRange = MONEY_RANGE_RE.test(baseRaw);
     const gstMatch = monetaryRole === 'project_price' && !isRange ? GST_QUALIFIER_RE.exec(text.slice(baseEnd, clause.end)) : null;
     const end = gstMatch ? baseEnd + gstMatch[0].length : baseEnd;
@@ -1892,6 +1901,20 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
       const inMention = f.spans.length > 0 && f.spans.every((sp) => mentions.some((m) => sp.start >= m.start && sp.end <= m.end));
       if (f.value !== x.value && !inMention && !(sameLoginConcept(request, st, x, f) && !removed.has(f))) return false;
       if (!samePart(x, f)) return false;
+      // "Build a booking app for Android. No iOS app": an exclusion naming one OS never conflicts with an app for the other OS.
+      if (x.value === 'Mobile app' && f.value === 'Mobile app') {
+        const osOf = (raw: string) => {
+          const hit = /\b(ios|iphone|ipad|android)\b/i.exec(raw);
+          return hit ? (/android/i.test(hit[1]!) ? 'android' : 'ios') : null;
+        };
+        const xOs = osOf(`${x.spans[0]?.text ?? ''} ${xClause ? request.slice(xClause.start, xClause.end) : ''}`);
+        const fClause = f.spans[0] ? rangeAt(st.clauses, f.spans[0].start) : null;
+        const fText = `${f.spans[0]?.text ?? ''} ${fClause ? request.slice(fClause.start, fClause.end) : ''}`;
+        const fHasIos = /\b(?:ios|iphone|ipad)\b/i.test(fText);
+        const fHasAndroid = /\bandroid\b/i.test(fText);
+        if (xOs === 'ios' && fHasAndroid && !fHasIos) return false;
+        if (xOs === 'android' && fHasIos && !fHasAndroid) return false;
+      }
       // Same-clause label + negated answer ("Payments: we don't need payments", "Blog section: we don't need a blog") is an exclusion, not a self-conflict.
       const fClause = f.spans[0] ? rangeAt(st.clauses, f.spans[0].start) : null;
       if (xClause && fClause && xClause.start === fClause.start && xClause.end === fClause.end) {
@@ -1903,7 +1926,13 @@ function resolveIncludeExclude(request: string, st: Structure, findings: Finding
       }
       return true;
     });
-    if (!asked.length) continue;
+    if (!asked.length) {
+      if (x.value === 'Mobile app') {
+        const hit = /\b(ios|iphone|ipad|android)\b/i.exec(x.spans[0]?.text ?? '');
+        if (hit) x.value = /android/i.test(hit[1]!) ? 'Android app' : 'iOS app';
+      }
+      continue;
+    }
     // "Do not build any custom booking engine ... embed Calendly on the Book Now page": a qualified exclusion rules
     // out one way of building the thing, not the thing. The exclusion keeps the client's words; nothing conflicts.
     const xs = x.spans[0];
@@ -2015,7 +2044,12 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
     const hedgedComparable = f.kind === 'hedge' && conflictable.has(f.decision) && isComparable(f);
     const unclearCalendarDeadline =
       f.decision === 'deadline' && f.kind === 'item' && f.label === 'unclear' && /\(\d{4}-\d{2}(?:-\d{2})?\)$/.test(f.value);
-    if ((conflictable.has(f.decision) && ((f.kind === 'item' && f.label === 'confirmed') || hedgedComparable || unclearCalendarDeadline) && isComparable(f))
+    const revisedUnclearBudget =
+      f.decision === 'budget' && f.kind === 'item' && f.label === 'unclear' && f.spans[0] &&
+      findings.some((prev) => prev.decision === 'budget' && prev.kind === 'item' && prev.label === 'confirmed' && prev.spans[0] &&
+        prev.spans[0].end <= f.spans[0]!.start && f.spans[0]!.start - prev.spans[0].end <= 90 &&
+        /\b(?:actually|correction|instead|wait|sorry|change)\b/i.test(request.slice(prev.spans[0].end, f.spans[0]!.start)));
+    if ((conflictable.has(f.decision) && ((f.kind === 'item' && f.label === 'confirmed') || hedgedComparable || unclearCalendarDeadline || revisedUnclearBudget) && isComparable(f))
       || (revConflictable.has(f.decision) && f.kind === 'item' && f.label === 'confirmed')) {
       keyed.set(f.decision, [...(keyed.get(f.decision) ?? []), f]);
     } else out.push(f);
@@ -2150,7 +2184,7 @@ function applyRetractions(request: string, st: Structure, findings: Finding[]): 
 /** Words between two values that mean the second one corrects the first. */
 // A bare "actually" stays a conflict to ask about (Gate 2: "Launch by 10 Dec ... actually by end of month");
 // only an explicit self-correction replaces the earlier value.
-const CORRECTION_GAP_RE = /\b(?:actually,?\s+no|no,?\s+wait|wait,?\s+no|i mean|make (?:that|it)|scratch that|correction:?|change (?:that|it) to)\b/i;
+const CORRECTION_GAP_RE = /\b(?:actually,?\s+no|no,?\s+wait|wait,?\s+no|i mean|make\s+(?:that|it|the\s+(?:budget|price|fee|cost|total|deadline|date|pages?))|scratch that|correction:?|change\s+(?:that|it|the\s+(?:budget|price|fee|cost|total|deadline|date|pages?))\s+to)\b/i;
 /** "fifty thousand, actually forty-five thousand, yeah forty-five": the speaker settles on the second value. */
 const SETTLED_AFTER_RE = /^\s*,?\s*(?:yeah|yes|yep|ok(?:ay)?|right)\b/i;
 const IGNORE_EARLIER_RE = /\b(?:ignore|forget|scrap|drop|cancel|disregard)\s+(?:the\s+|my\s+)?(?:earlier|old|previous|original|first)\s+(?:deadline|date|due date|launch date|budget|amount|figure|page count|number)(?:\s+(?:of|was|i gave))?\s*$/i;

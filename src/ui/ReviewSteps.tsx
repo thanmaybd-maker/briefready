@@ -17,7 +17,7 @@ import {
   buildScopePushbackMessage,
   encodeClientShareHash,
 } from './clientLink';
-import { ExportIconCluster } from './ExportIcons';
+import { ExportIconCluster, PrintGlyph } from './ExportIcons';
 import { ScopeHistory } from './ScopeHistory';
 import type { AppAction, ReviewStep } from './state';
 import { explainDecisionChoice } from './whyChosen';
@@ -462,6 +462,7 @@ export function AskPage({
   const [newQuestionText, setNewQuestionText] = useState('');
   const [uncertainNotice, setUncertainNotice] = useState('');
   const [previewAllOpen, setPreviewAllOpen] = useState(true);
+  const [chooseAI, setChooseAI] = useState(false);
   const [mdDownloaded, setMdDownloaded] = useState(false);
   const [leaving, setLeaving] = useState<CardAction | null>(null);
   const { copied, handoffNote, setHandoffNote, manual, manualRef, showManual, clearManual, copy } = useCopy();
@@ -621,7 +622,10 @@ export function AskPage({
   const [clientPreviewOpen, setClientPreviewOpen] = useState(false);
   const sharePayload = useMemo(() => liveSnapshot(draft,review).payload, [draft,review]);
   useEffect(() => {
-    if (!finished) setMdDownloaded(false);
+    if (!finished) {
+      setMdDownloaded(false);
+      setChooseAI(false);
+    }
   }, [finished]);
 
   const staticUrl = useMemo(() => {
@@ -953,6 +957,10 @@ export function AskPage({
           toggle={() => setClientPreviewOpen((v) => !v)}
           finished={finished}
           onFinishReview={onFinishReview}
+          onFinishWithAI={onFinishReview && (() => {
+            setChooseAI(true);
+            onFinishReview();
+          })}
           preview={
             <ClientCheckView
               mode="preview"
@@ -968,6 +976,23 @@ export function AskPage({
           <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
           {finished ? (
             <div id="ask-final-outputs" tabIndex={-1} className="live-actions final-outputs ask-exports">
+              <AiHandoffMenu
+                finished={finished}
+                initiallyOpen={chooseAI}
+                draft={draft}
+                review={review}
+                onStatus={setHandoffNote}
+                onManualCopy={(text) => showManual('AI prompt', text)}
+              />
+              <button
+                type="button"
+                className="btn btn--secondary btn--with-icons ask-exports__prompt"
+                data-done={copied === 'prompt' ? 'true' : undefined}
+                onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}
+              >
+                <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
+                <ExportIconCluster kind="prompt" />
+              </button>
               <button
                 type="button"
                 className="btn btn--secondary btn--with-icons"
@@ -980,28 +1005,12 @@ export function AskPage({
               <button
                 type="button"
                 className="btn btn--secondary btn--with-icons"
-                data-done={copied === 'prompt' ? 'true' : undefined}
-                onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}
-              >
-                <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
-                <ExportIconCluster kind="prompt" />
-              </button>
-              <AiHandoffMenu
-                finished={finished}
-                draft={draft}
-                review={review}
-                onStatus={setHandoffNote}
-                onManualCopy={(text) => showManual('AI prompt', text)}
-              />
-              <button
-                type="button"
-                className="btn btn--quiet"
                 onClick={() => {
                   if (onPrintScope) onPrintScope();
                   else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
                 }}
               >
-                Print / Save PDF
+                <PrintGlyph /> Print / Save PDF
               </button>
               <button
                 type="button"

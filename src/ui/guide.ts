@@ -57,7 +57,7 @@ export function localSuggestions(key: DecisionKey, request: string, question = '
       if (threeD) return ['The client will supply the 3D model (GLB or similar)', 'Please quote for creating the 3D model', photos ? 'Advice needed: are the existing photos enough for the 3D work?' : 'Advice needed: what files are needed for the 3D work?'];
       return [photos ? 'The client supplies the photos; we check they are good enough to use' : 'The client supplies the logo, photos and brand colours', 'Please quote for logo design and photography', 'Use good stock images to start, replaced later'];
     case 'platform':
-      return ['Recommend the platform that fits the budget', 'A website that works well on phones and desktops', 'The client prefers [platform]'];
+      return ['Recommend the platform that fits the budget', 'WordPress or Webflow for easy client editing', 'The client prefers [platform]'];
     case 'hosting':
       // A default is a decision the freelancer can act on, not a guess about what the client owns.
       return ['Set up hosting and a domain, unless the client already has them', 'The client already has hosting and a domain', 'Please set up hosting and the domain'];

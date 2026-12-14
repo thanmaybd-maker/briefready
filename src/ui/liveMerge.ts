@@ -194,3 +194,18 @@ export function resolveLive(draft:Draft,id:string,action:'undo'|'keep'|'accept',
   const fields=restored.fields.map(f=>!qa&&entry.prior&&f.key===entry.decision?entry.prior:f);
   return record(syncTitle({...restored,fields}),change('undone'));
 }
+
+/** Sync owner-side Undo / Reset on a decision or question back to the matching liveHistory entry. */
+export function markLiveUndone(draft: Draft, key: DecisionKey | null, questionId?: string): Draft {
+  const history = draft.liveHistory ?? [];
+  if (!history.length) return draft;
+  let touched = false;
+  const updated = history.map((h) => {
+    if (h.status !== 'applied') return h;
+    const match = questionId ? h.questionId === questionId : Boolean(key && h.decision === key);
+    if (!match) return h;
+    touched = true;
+    return { ...h, status: 'undone' as const, reason: undefined };
+  });
+  return touched ? record(draft, updated) : draft;
+}

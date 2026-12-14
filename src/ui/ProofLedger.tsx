@@ -225,6 +225,9 @@ export function ProofLedger({
     if (!pointingDecision || typeof document === 'undefined') return;
     const syncSelection = () => {
       if (applyingRef.current) return;
+      const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+      const anchorEl = sel?.anchorNode instanceof Element ? sel.anchorNode : sel?.anchorNode?.parentElement;
+      if (anchorEl?.closest('.pointing-banner')) return;
       if (document.activeElement instanceof Element && document.activeElement.closest('.pointing-banner')) return;
       const detail = readSelectionInside(textRef.current, activeText, activeDoc);
       setCapturedSelection(detail?.display ?? '');

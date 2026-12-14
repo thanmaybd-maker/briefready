@@ -59,6 +59,11 @@ const MAX_ELEMENTS = 15;
 const nonGlobal = (re: RegExp) => new RegExp(re.source, re.flags.replace('g', ''));
 const KNOWN = [...ITEM_PATTERNS, ...PAGE_NAMES].map((p) => ({ re: nonGlobal(p.re), value: p.value }));
 
+const APPOS_BUSINESS_RE =
+  /^(?:(?:a|an|the)\s+)?(?:[\w'’-]+\s+){0,3}(?:studio|bakery|caf[eé]|restaurant|clinic|salon|gym|school|agency|firm|company|brand|shop|store|boutique|hotel|resort|practice|consultancy|charity|foundation|nonprofit|ngo|startup|business|team|collective|academy|institute|cent(?:re|er)|hospital|pharmacy|dentist|photographer|instructor|coach|consultant|therapist|architect|designer|lawyer|accountant|venue|museum|theat(?:re|er)|club|church|temple|mosque|parish|organi[sz]ation)(?:\s+(?:based\s+)?(?:in|from|at|near)\s+[\w\s'’-]{1,40})?$/i;
+const EXPLICIT_LOCATION_FEATURE_RE =
+  /\b(?:maps?|locator|finder|directions?|pin|embed|widget|pages?|portal|app|form|booking|gallery|directory|menu|calendar|search|filter|listing|listings)\b/i;
+
 interface Piece { start: number; end: number }
 
 function trimPiece(text: string, p: Piece): Piece | null {
@@ -83,6 +88,13 @@ function splitList(text: string, body: Piece, colon: boolean): Piece[] | null {
   for (const m of raw.matchAll(/\s*[,;]\s*/g)) {
     // "1,000 products" is a number, not two elements.
     if (/\d$/.test(raw.slice(0, m.index)) && /^\d/.test(raw.slice(m.index + m[0].length))) continue;
+    // "for Clay Room, a pottery studio in Pune": an explanatory business apposition is context, not a feature list item.
+    const beforeComma = raw.slice(at, m.index);
+    const nextChunk = raw.slice(m.index + m[0].length).split(/[,;]/)[0]!.trim();
+    if (m[0].includes(',') && /\bfor\s+(?:(?:my|our|a|an|the)\s+)?[A-Z0-9][\w'’&-]{1,30}(?:\s+[A-Z0-9][\w'’&-]{1,30}){0,4}$/.test(beforeComma)
+      && APPOS_BUSINESS_RE.test(nextChunk) && !EXPLICIT_LOCATION_FEATURE_RE.test(nextChunk)) {
+      continue;
+    }
     parts.push({ start: body.start + at, end: body.start + m.index });
     at = m.index + m[0].length;
   }
@@ -144,6 +156,7 @@ function acceptElement(text: string, el: Piece, taken: Candidate[], speakers: Ra
   }
   if (LEAD_SKIP_RE.test(s) || FINITE_VERB_RE.test(s) || /[?:]/.test(s) || DESIGN_RE.test(s) || INFINITIVE_RE.test(s)) return null;
   if (LAUNCH_PHRASE_RE.test(s)) return null;
+  if (APPOS_BUSINESS_RE.test(s) && !EXPLICIT_LOCATION_FEATURE_RE.test(s)) return null;
   if (words.length === 1 && (ADJ_ONLY_RE.test(s) || !HEAD_NOUN_RE.test(s))) return null;
   if (/^\d+(?:[.,]\d+)?$/.test(s) || /^(?:₹|rs\.?|inr|\$)/i.test(s)) return null;
   if (overlapsAny(speakers, el.start, el.end)) return null;

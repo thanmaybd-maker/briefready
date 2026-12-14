@@ -153,7 +153,7 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
       if (f.key !== key) return f;
       const next: DraftField = { ...f, value: v, edited: v !== f.original };
       if (v !== f.value) {
-        delete next.clientAnswer;
+        if (v === null) delete next.clientAnswer;
         delete next.decisionEvidence;
       }
       if ((f.answeredInReview || f.decidedByAi) && v !== f.value) {
@@ -800,7 +800,7 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
       ? { answeredInReview: Boolean(old.answeredInReview), decidedByAi: old.decidedByAi ?? false, ...(old.decidedBy ? { decidedBy: old.decidedBy } : {}), answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
       : {};
     return { ...f, value: old.value, edited: old.value !== f.original, ...flags,
-      ...(old.clientAnswer?.value === old.value ? { clientAnswer: old.clientAnswer } : {}),
+      ...(old.clientAnswer ? { clientAnswer: old.clientAnswer } : {}),
       ...(old.decisionEvidence?.value === old.value ? { decisionEvidence: old.decisionEvidence } : {}),
       ...(old.manualAnswer ? { manualAnswer: old.manualAnswer } : {}), ...(old.customWording ? { customWording: old.customWording } : {}) };
   });
