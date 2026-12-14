@@ -7,7 +7,7 @@
 | Round 3 public links | What to check |
 | --- | --- |
 | **Open the live app**;<br>[https://&#8203;briefready-finals.&#8203;pages.dev/](https://briefready-finals.pages.dev/) | Start a brief without signing in. [Try the two-minute walk&shy;through](#two-minute-walkthrough) with a sample request. |
-| **GitHub Pages mirror**;<br>[https://&#8203;thanmaybd-maker.&#8203;github.io&#8203;/briefready/](https://thanmaybd-maker.github.io/briefready/) | Open the same app on GitHub Pages if the main site is unavailable. |
+| **GitHub Pages mirror**;<br>[https://&#8203;thanmaybd-maker.&#8203;github.io&#8203;/briefready/](https://thanmaybd-maker.github.io/briefready/) | Use the same app on GitHub Pages if the main site is slow to load. |
 | **Public GitHub repository**;<br>[https://&#8203;github.com&#8203;/thanmaybd-maker/briefready](https://github.com/thanmaybd-maker/briefready) | Inspect the [submitted source code](https://github.com/thanmaybd-maker/briefready/tree/67234636c54910553c8b7f0273658c6b3830ecfd) or [run it locally](#run-locally). |
 | [**Final product PDF**](https://drive.google.com/file/d/1Uq612XKFfRQ8aOc_yvHSL8TaP3afPgvf/view?usp=drive_link) | Compare the [three Round 2 commit&shy;ments](#three-promises-we-made-in-round-2) with the [release test results](FINISHED_WORK.md). |
 
