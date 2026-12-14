@@ -2,9 +2,11 @@
 
 **Turn a client conversation into a project brief you can defend, line by line.**
 
-[**Open BriefReady**](https://briefready-finals.pages.dev/) · [Take the tour](https://briefready-finals.pages.dev/?intro=1) · [The story behind the build](docs/JOURNEY.md) · [Final product PDF](https://drive.google.com/file/d/1Uq612XKFfRQ8aOc_yvHSL8TaP3afPgvf/view?usp=drive_link) · [Verification record](FINISHED_WORK.md)
+*CodeAstra India 2026 · Round 3 final submission · Thanmay BD*
 
-*CodeAstra India 2026 · Final submission · Thanmay BD*
+[**Live application**](https://briefready-finals.pages.dev/) · [**Public repository**](https://github.com/thanmaybd-maker/briefready) · [**Final product PDF**](https://drive.google.com/file/d/1Uq612XKFfRQ8aOc_yvHSL8TaP3afPgvf/view?usp=drive_link)
+
+[Two-minute walkthrough](#two-minute-walkthrough) · [Submitted source](https://github.com/thanmaybd-maker/briefready/tree/67234636c54910553c8b7f0273658c6b3830ecfd) · [Verification record](FINISHED_WORK.md) · [The story behind the build](docs/JOURNEY.md)
 
 > Build a modern website quickly.
 
@@ -28,24 +30,28 @@ That question changed the first page. Learning to ask questions like it changed 
 
 ---
 
-## Try it in two minutes
+## Two-minute walkthrough
 
-[Start a brief](https://briefready-finals.pages.dev/?intro=0) without an account or API key. **Cloud refinement is on by default** for new hosted reviews. Switch it off before reviewing to keep analysis on your device. Try this fictional request.
+[**Open the workspace**](https://briefready-finals.pages.dev/?intro=0) · [Take the interactive tour](https://briefready-finals.pages.dev/?intro=1) · [GitHub Pages mirror](https://thanmaybd-maker.github.io/briefready/?intro=0)
+
+Follow one request from the first client message to an updated brief. No account or API key is required. **Cloud refinement is on by default** for new hosted reviews. Switch it off before reviewing to keep analysis on your device.
+
+Copy this sample into **Client request**.
 
 > Build a website for a pottery studio. We need a gallery and a contact page at launch. Add online booking in phase 2. No login.
 
-1. Choose **Review request**. In **Your brief**, see which of the 12 decisions still need an answer. Choose **Proceed: see what changed** to compare the original and updated request.
-2. Choose **Open full editor → Checklist**. Find booking under **Later (phase 2)** and login under **Not included**. Select **Source** to go back to the words behind a decision.
+1. **Review the request.** Select **Review request**, then **Proceed: see what changed**. Compare the original and updated request and check which decisions remain open.
+2. **Check the launch scope.** Choose **Open full editor → Checklist**. Find booking under **Later (phase 2)** and login under **Not included**. Select **Source** to trace a decision back to the client’s words.
 
    ![The pottery studio checklist separates three launch items, later booking and excluded login beside the original request](docs/briefready-desktop.png)
 
-3. Choose **Ask client → Paste client reply**. Paste `5 pages please`, choose **Check reply**, then **Apply 1 change**. The reply gets its own source so you can still read the first message exactly as it arrived.
-4. Choose **Finish review → Copy brief**. Look for five pages, booking in phase two and the remaining questions under **These issues are not resolved**.
+3. **Apply a client reply.** Choose **Ask client → Paste client reply**. Paste `5 pages please`, choose **Check reply**, then **Apply 1 change**. The original request and the reply remain separate sources.
+4. **Verify the export.** Choose **Finish review → Copy brief**. The copied brief should include five pages, keep booking in phase two and list open questions under **These issues are not resolved**.
 
 ![The original request and the five-page answer on either side of the proposed edit](docs/briefready-reply.png)
 
 <details>
-<summary><strong>Try it on two devices</strong> · See a client answer reach the brief</summary>
+<summary><strong>Optional two-device check</strong> · Follow a live reply into the brief</summary>
 
 In **Client questions**, choose **Copy interactive link**. Open the live link in a second browser, answer the deadline question with **19 March 2027** and submit. Check the owner's brief. A clear answer to an unchanged open question can update automatically. Ambiguous, conflicting or outdated answers wait for review. You can undo an update.
 

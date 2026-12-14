@@ -14,6 +14,44 @@ I wanted that glass to be interactive. Somewhere in the process of making it wor
 
 I could show you hundreds of commits. I’d start with [those few lines](../src/intro/tour.ts#L1027-L1061).
 
+## The three models were my idea. I was also their loudest critic.
+
+I didn’t want a freelancer to have to find an API key before they could try my idea. I wanted the browser to do serious work on its own.
+
+We built rules that could point to the exact characters in a message. Then we put three pretrained models to work on the device. **MiniLM** finds relevant passages. **DeBERTa** checks what the wording supports or contradicts. **RoBERTa** can pick out an answer in the original text.
+
+When the results disappointed me, I remember starting to ask for an alternative, then stopping myself halfway through the question. I wanted to know *why these three were getting it wrong*.
+
+Take “no login” and “a personal dashboard.” You can extract both perfectly and still leave a developer wondering how a customer gets to their own data. We taught the engine to put the two quotes together and ask. We tested paraphrases, challenged the labels, adjusted the rules and checked what the models were allowed to add. The [teacher loop](../gates/teacher/teacher-loop.mjs) gave us disagreements to investigate. A person still had to decide whether the engine or the answer key was wrong. Sometimes the right fix was to reject a very plausible answer.
+
+Cloud refinement came later. It’s on by default for new reviews on the hosted app, with a switch to keep analysis local. I wanted **Why chosen** to explain a particular suggestion. A green light telling me a model was available couldn’t tell me who helped write that answer.
+
+Even the green light took work. I wanted [all three local models and at least four of five cloud routes](../src/ui/readinessProof.ts) to pass. Two local and five cloud would give me the same total and hide a broken part of my idea. On a phone with less memory, RoBERTa can pass its check and then be released to make room. Calling that a failure would have us loading it again. We gave that state its own words, **Verified, released to save memory**.
+
+![BriefReady’s AI status panel lists MiniLM, DeBERTa and RoBERTa as ready alongside all five cloud routes.](briefready-models.png)
+
+*The [live app](https://briefready-finals.pages.dev/?intro=0) on 15 December 2026. Open the AI status panel in the top right to see what’s available on your device.*
+
+## I asked for a big entrance. Then I asked for quiet.
+
+I went through motion references, wanted a wall of posters, wanted the title to come together out of dots, even imagined flying through a window into a house and walking from room to room.
+
+We kept the camera journey. The thing you follow through it is one sentence.
+
+> Build a modern website quickly.
+
+First it’s on a sheet of paper. Then the words lift away. We know it’s a website. What does *modern* mean to this client? How many days is *quickly*? By the time the cards settle into a brief, you’ve seen why a launch date is still a question.
+
+Look closely at the [dots in the title](../src/intro/glyphs.ts#L60-L65). They’re letters from a sample brief. Buried inside the name of the product is the question *“What date should the website go live?”*
+
+![The BriefReady title assembled from the characters of a sample brief](briefready-title.png)
+
+I wanted people to enjoy playing with those letters. I also wanted someone opening a client link to go straight to the questions. You can skip the whole introduction. Reduced motion is respected. I spent sleepless hours on an opening I’m perfectly happy for you to skip.
+
+Inside the editor I had the opposite complaint. I remember saying the original request looked like it was filled with smoke. We’d made the most important words on the screen hard to read.
+
+We went back to warm paper, dark ink and a coral action colour. The client’s words have their own typeface. Underlines change shape and come with labels so colour alone needn’t carry the meaning. Follow a quote and a short sweep shows you where to look. There’s a way back to the line you came from. On a small screen, that return trip matters.
+
 ## Two things I said in the same week
 
 During Round 2, I opened a build that had passed a lot of checks. I tried writing my own request. The engine seemed much more comfortable with our examples than with me. Text was out of place. I was supposed to put my name on this and show it to the judges, and I felt like crying.
@@ -39,40 +77,6 @@ Now you can paste a request and press **Review request**. The first thing you ge
 My friend had a harder question, too. If somebody couldn’t describe what they needed in the first place, how would handing them a long list of blank questions help?
 
 That’s where **Let AI decide** earned its place. Sometimes you need a starting point to disagree with. The important part is that the person on the other end can still tell who suggested it.
-
-## I asked for a big entrance. Then I asked for quiet.
-
-I went through motion references, wanted a wall of posters, wanted the title to come together out of dots, even imagined flying through a window into a house and walking from room to room.
-
-We kept the camera journey. The thing you follow through it is one sentence.
-
-> Build a modern website quickly.
-
-First it’s on a sheet of paper. Then the words lift away. We know it’s a website. What does *modern* mean to this client? How many days is *quickly*? By the time the cards settle into a brief, you’ve seen why a launch date is still a question.
-
-Look closely at the [dots in the title](../src/intro/glyphs.ts#L60-L65). They’re letters from a sample brief. Buried inside the name of the product is the question *“What date should the website go live?”*
-
-![The BriefReady title assembled from the characters of a sample brief](briefready-title.png)
-
-I wanted people to enjoy playing with those letters. I also wanted someone opening a client link to go straight to the questions. You can skip the whole introduction. Reduced motion is respected. I spent sleepless hours on an opening I’m perfectly happy for you to skip.
-
-Inside the editor I had the opposite complaint. I remember saying the original request looked like it was filled with smoke. We’d made the most important words on the screen hard to read.
-
-We went back to warm paper, dark ink and a coral action colour. The client’s words have their own typeface. Underlines change shape and come with labels so colour alone needn’t carry the meaning. Follow a quote and a short sweep shows you where to look. There’s a way back to the line you came from. On a small screen, that return trip matters.
-
-## The three models were my idea. I was also their loudest critic.
-
-I didn’t want a freelancer to have to find an API key before they could try my idea. I wanted the browser to do serious work on its own.
-
-We built rules that could point to the exact characters in a message. Then we put three pretrained models to work on the device. **MiniLM** finds relevant passages. **DeBERTa** checks what the wording supports or contradicts. **RoBERTa** can pick out an answer in the original text.
-
-When the results disappointed me, I remember starting to ask for an alternative, then stopping myself halfway through the question. I wanted to know *why these three were getting it wrong*.
-
-Take “no login” and “a personal dashboard.” You can extract both perfectly and still leave a developer wondering how a customer gets to their own data. We taught the engine to put the two quotes together and ask. We tested paraphrases, challenged the labels, adjusted the rules and checked what the models were allowed to add. The [teacher loop](../gates/teacher/teacher-loop.mjs) gave us disagreements to investigate. A person still had to decide whether the engine or the answer key was wrong. Sometimes the right fix was to reject a very plausible answer.
-
-Cloud refinement came later. It’s on by default for new reviews on the hosted app, with a switch to keep analysis local. I wanted **Why chosen** to explain a particular suggestion. A green light telling me a model was available couldn’t tell me who helped write that answer.
-
-Even the green light took work. I wanted [all three local models and at least four of five cloud routes](../src/ui/readinessProof.ts) to pass. Two local and five cloud would give me the same total and hide a broken part of my idea. On a phone with less memory, RoBERTa can pass its check and then be released to make room. Calling that a failure would have us loading it again. We gave that state its own words, **Verified, released to save memory**.
 
 ## The percentage didn’t move
 
@@ -116,7 +120,7 @@ Go back to the first sentence in the tour. All the models in the world could hav
 
 I owe a thank you to my friend for saying the screen was confusing while I was still admiring how much I’d managed to fit on it.
 
-And to Claude, Gemini through Antigravity, and Codex. I call the three of you my trifecta. I was impatient. Sometimes I scolded you. I also watched an idea I could barely explain at two in the morning become something I could reach out and move with my finger. I know what a subscription costs. I have no idea how to put a price on what I learned working with you. Thank you, from the bottom of my heart.
+I’m also grateful to Claude, Gemini through Antigravity, and Codex. I call them my trifecta.
 
 Early on, when a build disappointed me, I could say *make it perfect* with a great deal of conviction. By the end I could say *change the deadline while she’s typing, keep Priya, show me which version she answered, and let me undo it*. I’d learned how to divide the work, have one assistant question another, and go back into the app myself when all three said we were done.
 
