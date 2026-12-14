@@ -92,7 +92,7 @@ These requirements came directly from the owner’s walkthrough. The questions b
 **Answered by the owner (14 December 2026) · Checks 14–15.** Count `"Verified, released to save memory"` (`verified-unloaded`) on `<= 4 GB` phones toward `3 of 3` green local readiness.
 
 ### Q13. Release & live Worker Durable Object deployment scope
-**Authorized by the owner (14 December 2026).** Deploy the `PublishedLink` Durable Object Worker (`briefready-gateway`), push `main` and `finals`, deploy Cloudflare Pages and GitHub Pages, and run live end-to-end verification (leaving only the owner's physical handheld phone-to-laptop spot-check).
+**Answered by the owner (14 December 2026).** Deploy the `PublishedLink` Durable Object Worker (`briefready-gateway`), push `main` and `finals`, deploy Cloudflare Pages and GitHub Pages, and run live end-to-end verification. Both the signed-out live browser verification and the physical budget Android phone check (`KF-01`) were completed on 14 December 2026 ([FINISHED_WORK.md](../FINISHED_WORK.md)).
 
 ### Q14. Automatic live-link updates, unified sharing, and all questions up front
 **Answered by the owner (14 December 2026) · Checks 01–08, 13, 21–24 (supersedes [Q04](#q04-when-the-owner-edits-a-shared-brief-what-should-the-client-see)).** Based on live testing of the 14 Dec 2026 build, the owner approved seven UX and live-sync decisions:

@@ -2,7 +2,7 @@
 
 Five freelancers who did not build BriefReady use the Round 3 build without help. This page records what happened as observed: task success, time, where people hesitated and what they said. Nothing is rounded up.
 
-**Status:** sessions pending (planned for Sunday 13 Dec).
+**Status:** sessions pending ([roadmap milestone M1](../ROADMAP.md)).
 
 ## Session script (the same for everyone)
 

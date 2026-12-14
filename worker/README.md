@@ -35,7 +35,7 @@ adds the Worker origin to the page's `connect-src` and nothing else.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ALLOWED_ORIGINS` | GitHub Pages, `briefready-finals.pages.dev` (plus branch/preview aliases), localhost 4173/5173 | Only these origins may call the Worker (403 otherwise). |
+| `ALLOWED_ORIGINS` | GitHub Pages, `briefready-finals.pages.dev` (plus `finals` / `verify-r3` preview aliases), localhost 4173/5173 | Only these origins may call the Worker (403 otherwise). |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary model, falling back to `gemini-flash-lite-latest` (separate free quota) when busy, failing or retired. |
 | `GROQ_MODEL` | `"openai/gpt-oss-120b"` | Used only when `GROQ_API_KEY` is set. Low reasoning effort, reasoning excluded from output. |
 | `OPENROUTER_MODEL` | `"openrouter/free"` | Used only when `OPENROUTER_API_KEY` is set. Free models only. |

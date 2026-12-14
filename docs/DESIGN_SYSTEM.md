@@ -13,7 +13,7 @@ The system lives in `src/styles/tokens.css` (values), `src/styles/base.css` (res
 ## Audit Summary
 
 - **Custom properties:** `98` tokens defined in `src/styles/tokens.css`.
-- **Static safety gate (`npm run check:static`):** `104` source files checked, `0` violations across stylesheets and runtime scripts.
+- **Static safety gate (`npm run check:static`):** `117` source files checked, `0` violations across stylesheets and runtime scripts.
 - **Contrast hardening:** Control borders use `--color-rule-2` (`#8a8a84`, meeting `>= 3:1` non-text contrast on white), Missing borders use `--color-missing-rule` (`#767670`), Signal coral (`#cc3b1a`) provides `4.99:1` with white label ink and `4.57:1` / `5:1` as text, and `src/intro/intro.css` uses `--t-accent: #755b0d` (`>= 4.5:1` on stone/white surfaces).
 
 ## Components
