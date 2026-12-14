@@ -4,9 +4,13 @@
 
 *CodeAstra India 2026 · Round 3 final submission · Thanmay BD*
 
-[**Live application**](https://briefready-finals.pages.dev/) · [**Public repository**](https://github.com/thanmaybd-maker/briefready) · [**Final product PDF**](https://drive.google.com/file/d/1Uq612XKFfRQ8aOc_yvHSL8TaP3afPgvf/view?usp=drive_link)
+| Round 3 submission | Public link | What to check |
+| --- | --- | --- |
+| **Live application** | [briefready-finals.pages.dev](https://briefready-finals.pages.dev/) | Start a brief without signing in. [Try the two-minute walkthrough](#two-minute-walkthrough) with a sample request. |
+| **Public repository** | [github.com/thanmaybd-maker/briefready](https://github.com/thanmaybd-maker/briefready) | Inspect the [submitted source code](https://github.com/thanmaybd-maker/briefready/tree/67234636c54910553c8b7f0273658c6b3830ecfd) or [run it locally](#run-locally). |
+| **Final product PDF** | [Open the five-page PDF](https://drive.google.com/file/d/1Uq612XKFfRQ8aOc_yvHSL8TaP3afPgvf/view?usp=drive_link) | Compare the [three Round 2 commitments](#three-promises-we-made-in-round-2) with the [release test results](FINISHED_WORK.md). |
 
-[Two-minute walkthrough](#two-minute-walkthrough) · [Submitted source](https://github.com/thanmaybd-maker/briefready/tree/67234636c54910553c8b7f0273658c6b3830ecfd) · [Verification record](FINISHED_WORK.md) · [The story behind the build](docs/JOURNEY.md)
+[See a client reply arrive](#after-sending) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [The story behind the build](docs/JOURNEY.md)
 
 > Build a modern website quickly.
 
@@ -32,34 +36,53 @@ That question changed the first page. Learning to ask questions like it changed 
 
 ## Two-minute walkthrough
 
-[**Open the workspace**](https://briefready-finals.pages.dev/?intro=0) · [Take the interactive tour](https://briefready-finals.pages.dev/?intro=1) · [GitHub Pages mirror](https://thanmaybd-maker.github.io/briefready/?intro=0)
+[**Open the live workspace**](https://briefready-finals.pages.dev/?intro=0) · [Take the interactive tour](https://briefready-finals.pages.dev/?intro=1) · [Use the GitHub Pages mirror](https://thanmaybd-maker.github.io/briefready/?intro=0)
 
-Follow one request from the first client message to an updated brief. No account or API key is required. **Cloud refinement is on by default** for new hosted reviews. Switch it off before reviewing to keep analysis on your device.
+[1. Review the request](#1-review-the-request) → [2. Ask the client](#2-ask-the-client) → [See both screens](#after-sending) → [3. Check the export](#3-check-the-export)
 
-Copy this sample into **Client request**.
+No account or API key is required. **Cloud refinement is on by default** for new hosted reviews. Switch it off before reviewing to keep analysis on your device.
+
+### 1. Review the request
+
+Paste this sample into **Client request** and select **Review request**.
 
 > Build a website for a pottery studio. We need a gallery and a contact page at launch. Add online booking in phase 2. No login.
 
-1. **Review the request.** Select **Review request**, then **Proceed: see what changed**. Compare the original and updated request and check which decisions remain open.
-2. **Check the launch scope.** Choose **Open full editor → Checklist**. Find booking under **Later (phase 2)** and login under **Not included**. Select **Source** to trace a decision back to the client’s words.
+Choose **Proceed: see what changed → Open full editor → Checklist**. Check that the gallery and contact page are in **Launch scope**, booking is under **Later (phase 2)** and login is under **Not included**. Select **Source** to see the exact words behind a decision.
 
-   ![The pottery studio checklist separates three launch items, later booking and excluded login beside the original request](docs/briefready-desktop.png)
+![The pottery studio checklist separates three launch items, later booking and excluded login beside the original request](docs/briefready-desktop.png)
 
-3. **Apply a client reply.** Choose **Ask client → Paste client reply**. Paste `5 pages please`, choose **Check reply**, then **Apply 1 change**. The original request and the reply remain separate sources.
-4. **Verify the export.** Choose **Finish review → Copy brief**. The copied brief should include five pages, keep booking in phase two and list open questions under **These issues are not resolved**.
+### 2. Ask the client
+
+Choose **Ask client**. Pick either route below. You can test both without sending a message to anyone.
+
+| To try | Choose | What happens next |
+| --- | --- | --- |
+| **A pasted reply** | **Paste client reply** | Enter `5 pages please`, select **Check reply**, then **Apply 1 change**. [Check the exported brief](#3-check-the-export). |
+| **A live reply** | **Copy interactive link** | Look for **Synced live · v1**. Open the copied link in another browser or on a phone. [Follow the reply below](#after-sending). |
+
+To share with a real client, choose **WhatsApp**, **Gmail** or **Email**, then **Copy questions** or **Interactive link (live data updates)**. Review the message and send it in the chosen app. **Preview as client** lets you check the layout first.
+
+### After sending
+
+| Where to look | What to do | After sending |
+| --- | --- | --- |
+| **Client’s phone** | Open the copied link, enter `19 March 2027` for the launch date and tap **Submit answers**. | **Answers received** confirms the reply reached the project. |
+| **Owner’s workspace** | Keep the original tab open and look for **Client replies**. | **Version 1** shows the date and **1 applied**. **Waiting for Version 2** means the same link now shows the remaining questions. |
+
+| Client view · Enter the deadline | Owner view · Share the link and check the reply |
+| :---: | :---: |
+| <img src="docs/briefready-client.png" alt="The client enters 19 March 2027 on a phone" width="240"> | <img src="docs/briefready-share.png" alt="Sharing controls with Copy interactive link, Preview as client and Paste client reply" width="520"><br><br><img src="docs/briefready-applied.png" alt="Client replies shows 19 March 2027 applied to version 1, Undo answer and Waiting for Version 2" width="520"> |
+
+A clear answer to an unchanged open question can apply automatically. Ambiguous or conflicting replies wait for review. Anyone with an active client link can view the published scope and reply. Choose **Stop sharing** when you finish testing.
+
+### 3. Check the export
+
+Choose **Finish review → Copy brief**. With the pasted reply, look for **5 pages**. With the live link, look for **19 March 2027**. In either case, booking stays in phase two, login stays excluded and unanswered questions appear under **These issues are not resolved**.
 
 ![The original request and the five-page answer on either side of the proposed edit](docs/briefready-reply.png)
 
-<details>
-<summary><strong>Optional two-device check</strong> · Follow a live reply into the brief</summary>
-
-In **Client questions**, choose **Copy interactive link**. Open the live link in a second browser, answer the deadline question with **19 March 2027** and submit. Check the owner's brief. A clear answer to an unchanged open question can update automatically. Ambiguous, conflicting or outdated answers wait for review. You can undo an update.
-
-This is the date we used in our [signed-out production check](FINISHED_WORK.md#production-verification). We followed it through to the copied brief, then revoked the link with **Stop sharing**. Anyone with the link can read the published scope and reply while it is active. Use sample data for this walkthrough.
-
-<img src="docs/briefready-client.png" alt="Mobile client view with the three scope groups and a typed deadline of 19 March 2027" width="320">
-
-</details>
+[Back to submission links](#briefready) · [Open the public repository](https://github.com/thanmaybd-maker/briefready) · [View the production checks](FINISHED_WORK.md#production-verification)
 
 ## Three promises we made in Round 2
 
