@@ -10,11 +10,30 @@ import { fitsClient } from './guide';
 import type { AppState } from './state';
 
 const PREFERENCE = 'briefready.cloud-refinement';
-export function readCloudPreference() {
-  try { return localStorage.getItem(PREFERENCE) !== 'off'; } catch { return true; }
+let memoryPreference: { enabled: boolean; persisted: boolean } | null = null;
+
+export function readCloudPreference(): boolean {
+  if (memoryPreference && !memoryPreference.persisted) return memoryPreference.enabled;
+  try {
+    return localStorage.getItem(PREFERENCE) !== 'off';
+  } catch {
+    return memoryPreference ? memoryPreference.enabled : true;
+  }
 }
-export function saveCloudPreference(enabled: boolean) {
-  try { localStorage.setItem(PREFERENCE, enabled ? 'on' : 'off'); } catch { /* The current control still works in memory. */ }
+
+export function saveCloudPreference(enabled: boolean): void {
+  let persisted = false;
+  try {
+    localStorage.setItem(PREFERENCE, enabled ? 'on' : 'off');
+    persisted = localStorage.getItem(PREFERENCE) === (enabled ? 'on' : 'off');
+  } catch {
+    persisted = false;
+  }
+  memoryPreference = { enabled, persisted };
+}
+
+export function resetCloudPreferenceMemory(): void {
+  memoryPreference = null;
 }
 
 type Change =
@@ -36,11 +55,17 @@ export type AiSuggestion = {
   change: Change;
   version: string;
 };
+export function dismissalSignature(item: AiSuggestion): string {
+  return JSON.stringify([item.proposed, item.quote, item.version]);
+}
+
 type EditGroup = { before: Draft; after: Draft; projectId: string; seq: number };
-export type AiEditState = { group?: EditGroup; message: string };
+export type AiEditState = { group?: EditGroup; message?: string; dismissed?: Record<string, string> };
 export type AiEditAction =
   | { type: 'APPLY_AI_EDITS'; selected: AiSuggestion[]; seq?: number }
-  | { type: 'UNDO_AI_EDITS' };
+  | { type: 'UNDO_AI_EDITS' }
+  | { type: 'DISMISS_AI_EDIT'; item: AiSuggestion }
+  | { type: 'SHOW_DISMISSED_AI_EDITS' };
 
 const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const rules = 'BriefReady rules';
@@ -49,7 +74,37 @@ const payment = /\b(?:deposit|down[ -]?payment|upfront payment|advance payment|p
 const deposit = /\b(?:deposit|down[ -]?payment|upfront payment|advance payment)\b/i;
 const negative = /\b(?:no|never|without|exclude[ds]?|skip|omit|not|don['’]t|won['’]t|instead of|out of scope)\b/i;
 const uncertain = /\b(?:maybe|might|could|possibly|optional|unsure|consider|perhaps|if|example)\b|\?/i;
-const amount = /(?:[₹$£€]\s*\d|\d[\d,.]*\s*(?:%|per\s*cent|k\b|rupees|usd|inr|dollars)|\b(?:half|quarter|one third|\d{3,})\b)/i;
+const amount = /(?:(?:[₹$£€]|rs\.?|inr|usd)\s*\d|\d[\d,.]*\s*(?:%|per\s*cent|k\b|rupees|usd|inr|dollars)|\b(?:half|quarter|one third|\d{3,})\b)/i;
+
+const CLAUSE_ABBR_RE = /(?:^|[\s(])(?:rs|mr|mrs|ms|dr|prof|vs|etc|no|e\.g|i\.e)$/i;
+
+/** Split request sentences/clauses without breaking decimals (12.5%, ₹2,500.50), domains, or Rs. abbreviations. */
+function splitRequestClauses(text: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === '\n' || ch === ';' || ch === '!' || ch === '?') {
+      const piece = text.slice(start, ch === '\n' || ch === ';' ? i : i + 1).trim();
+      if (piece) out.push(piece);
+      start = i + 1;
+      continue;
+    }
+    if (ch === '.') {
+      const prev = i > 0 ? text[i - 1]! : '';
+      const next = i + 1 < text.length ? text[i + 1]! : '';
+      if (/\d/.test(prev) && /\d/.test(next)) continue;
+      if (/[A-Za-z0-9]/.test(prev) && /[A-Za-z]/.test(next)) continue;
+      if (next === ' ' && CLAUSE_ABBR_RE.test(text.slice(start, i))) continue;
+      const piece = text.slice(start, i + 1).trim();
+      if (piece) out.push(piece);
+      start = i + 1;
+    }
+  }
+  const tail = text.slice(start).trim();
+  if (tail) out.push(tail);
+  return out;
+}
 
 function supports(a: CloudAddition, review: Review, draft: Draft) {
   const { item, quote, decision } = a;
@@ -129,7 +184,7 @@ export function suggestEdits(review: Review, draft: Draft, cloud: CloudAddition[
       affects: 'Brief, Checklist, Client questions', change: { type: 'move', row: row.id, to }, source: rules });
   }
 
-  const rawClauses = review.request.match(/[^.!?;\n]+[.!?]?/g) ?? [];
+  const rawClauses = splitRequestClauses(review.request);
   const clauses = rawClauses.flatMap(s => {
     const t = s.trim();
     if (t.length <= 160 && !negative.test(t) && !uncertain.test(t)) return [t];
@@ -231,14 +286,25 @@ function undoGroup(current: Draft, { before, after }: EditGroup) {
 export function reduceAiEdits(state: AppState, action: AiEditAction, review: Review | null): AppState {
   if (!review || !state.draft || state.composerText !== review.request) return state;
   const current = state.draft;
-  const commit = (draft: Draft, aiEdits: AiEditState): AppState => ({
+  const commit = (draft: Draft, aiEdits: AiEditState | undefined): AppState => ({
     ...state, draft, aiEdits, confirmingClear: false, copyFeedback: { kind: 'idle', targetLabel: '', manualText: '' },
   });
+  if (action.type === 'DISMISS_AI_EDIT') {
+    const dismissed = { ...(state.aiEdits?.dismissed ?? {}), [action.item.id]: dismissalSignature(action.item) };
+    return { ...state, aiEdits: { ...state.aiEdits, dismissed } };
+  }
+  if (action.type === 'SHOW_DISMISSED_AI_EDITS') {
+    if (!state.aiEdits) return state;
+    const { dismissed: _removed, ...rest } = state.aiEdits;
+    void _removed;
+    return { ...state, aiEdits: rest.group || rest.message ? rest : undefined };
+  }
+  const keptDismissed = state.aiEdits?.dismissed ? { dismissed: state.aiEdits.dismissed } : {};
   if (action.type === 'UNDO_AI_EDITS') {
     const group = state.aiEdits?.group;
     if (!group || group.seq !== state.reviewSeq || group.projectId !== state.projectId) return state;
     const { draft, preserved } = undoGroup(current, group);
-    return commit(draft, { message: preserved ? 'Undone where unchanged. Your later edits and replies were kept.' : 'Selected edits undone.' });
+    return commit(draft, { ...keptDismissed, message: preserved ? 'Undone where unchanged. Your later edits and replies were kept.' : 'Selected edits undone.' });
   }
   if (!action.selected.length || (action.seq !== undefined && action.seq !== state.reviewSeq)) return state;
   const candidates = action.selected.flatMap(a => a.change.type === 'addition' && a.change.cloud ? [a.change.cloud] : []);
@@ -248,6 +314,6 @@ export function reduceAiEdits(state: AppState, action: AiEditAction, review: Rev
     return commit(current, { ...state.aiEdits, message: 'The draft changed. Review the suggestions again before applying.' });
   }
   const after = selected.reduce(applyOne, current);
-  return commit(after, { group: { before: current, after, seq: state.reviewSeq, projectId: state.projectId },
+  return commit(after, { ...keptDismissed, group: { before: current, after, seq: state.reviewSeq, projectId: state.projectId },
     message: selected.length === 1 ? 'One edit applied.' : selected.length + ' edits applied.' });
 }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch } from 'react';
 import { cloudAvailable, fetchAdditions, type CloudAddition, type CloudConflict } from '../ai/cloud';
 import type { Draft, Review } from '../engine';
-import { editTarget, suggestEdits, type AiEditAction, type AiEditState, type AiSuggestion } from './aiEdits';
+import { dismissalSignature, editTarget, suggestEdits, type AiEditAction, type AiEditState, type AiSuggestion } from './aiEdits';
 import type { Readiness } from './useReadiness';
 import './intelligentEdits.css';
 
@@ -110,10 +110,19 @@ export function IntelligentEdits(props: EditProps) {
 
 function Preview({ area, draft, review, dispatch, edits, refinement }: EditProps) {
   const [selected, setSelected] = useState<AiSuggestion[]>([]);
-  const [dismissed, setDismissed] = useState<string[]>([]);
+  const [localDismissed, setLocalDismissed] = useState<Record<string, string>>({});
   const [opened, setOpened] = useState(area === 'spotted');
   const all = useMemo(() => suggestEdits(review, draft, refinement?.additions?.items), [review, draft, refinement?.additions]);
-  const visible = all.filter(item => !dismissed.includes(item.id));
+  const sharedDismissed = edits?.dismissed;
+  useEffect(() => {
+    if (!sharedDismissed) setLocalDismissed({});
+  }, [sharedDismissed]);
+  const isDismissed = (item: AiSuggestion) => {
+    const sig = dismissalSignature(item);
+    return (sharedDismissed ? sharedDismissed[item.id] === sig : false) || localDismissed[item.id] === sig;
+  };
+  const visible = all.filter(item => !isDismissed(item));
+  const dismissedCount = all.length - visible.length;
   const stale = selected.some(item => !visible.some(candidate => JSON.stringify(candidate) === JSON.stringify(item)));
   const apply = (items: AiSuggestion[]) => {
     dispatch({ type: 'APPLY_AI_EDITS', selected: items, seq: refinement?.seq });
@@ -122,7 +131,7 @@ function Preview({ area, draft, review, dispatch, edits, refinement }: EditProps
   const heading = useId();
   const panel = useId();
   const spotted = area === 'spotted';
-  if (spotted && !all.length && !edits && !selected.length && !refinement?.unavailable) return null;
+  if (spotted && !all.length && !edits?.message && !edits?.group && !selected.length && !refinement?.unavailable) return null;
   return (
     <section className="intelligent-edits" aria-labelledby={heading}>
       <div className="intelligent-edits__head">
@@ -132,7 +141,7 @@ function Preview({ area, draft, review, dispatch, edits, refinement }: EditProps
           {opened ? 'Hide suggestions' : 'Edit with AI'}{visible.length > 0 ? ' · ' + visible.length : ''}
         </button>
       </div>
-      {edits ? <div className="intelligent-edits__head"><span role="status">{edits.message}</span>
+      {edits?.message || edits?.group ? <div className="intelligent-edits__head"><span role="status">{edits.message}</span>
         {edits.group ? <button type="button" className="btn btn--link" onClick={() => {
           dispatch({ type: 'UNDO_AI_EDITS' });
           setSelected([]);
@@ -166,7 +175,9 @@ function Preview({ area, draft, review, dispatch, edits, refinement }: EditProps
                 {item.change.type === 'addition' ? <button type="button" className="btn btn--link" disabled={stale}
                   onClick={() => apply([item])}>Add<span className="visually-hidden"> {item.proposed}</span></button> : null}
                 <button type="button" className="btn btn--quiet" onClick={() => {
-                  setDismissed(d => [...d, item.id]);
+                  const sig = dismissalSignature(item);
+                  setLocalDismissed(d => ({ ...d, [item.id]: sig }));
+                  dispatch({ type: 'DISMISS_AI_EDIT', item });
                   deselect();
                 }}>Not needed<span className="visually-hidden"> {item.proposed}</span></button>
               </div>
@@ -176,7 +187,10 @@ function Preview({ area, draft, review, dispatch, edits, refinement }: EditProps
         <div className="intelligent-edits__head">
           {visible.length ? <button type="button" className="btn btn--primary" disabled={!selected.length || stale}
             onClick={() => apply(selected)}>Apply selected</button> : null}
-          {dismissed.length ? <button type="button" className="btn btn--link" onClick={() => setDismissed([])}>Show dismissed</button> : null}
+          {dismissedCount > 0 ? <button type="button" className="btn btn--link" onClick={() => {
+            setLocalDismissed({});
+            dispatch({ type: 'SHOW_DISMISSED_AI_EDITS' });
+          }}>Show dismissed</button> : null}
         </div>
       </div>
     </section>

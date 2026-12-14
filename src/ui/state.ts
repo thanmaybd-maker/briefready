@@ -146,6 +146,8 @@ export interface AppState {
   answeredQuestions: StoredAnsweredQuestion[];
   deviceCheckOpen: boolean;
   cloudAllowed: boolean;
+  cloudLocalOnly?: boolean;
+  cloudChoiceInSession?: boolean | null;
   aiEdits?: AiEditState;
 }
 
@@ -277,7 +279,15 @@ export const INITIAL_STATE: AppState = {
   answeredQuestions: [],
   deviceCheckOpen: false,
   cloudAllowed: readCloudPreference(),
+  cloudLocalOnly: false,
+  cloudChoiceInSession: null,
 };
+
+function preferredCloud(state: AppState): boolean {
+  return state.cloudChoiceInSession !== null && state.cloudChoiceInSession !== undefined
+    ? state.cloudChoiceInSession
+    : readCloudPreference();
+}
 
 /** Questions the guide walks through: every included client question, in the draft's priority order. */
 export function guideQueue(draft: Draft): string[] {
@@ -433,6 +443,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'APPLY_AI_EDITS':
     case 'UNDO_AI_EDITS':
+    case 'DISMISS_AI_EDIT':
+    case 'SHOW_DISMISSED_AI_EDITS':
       return reduceAiEdits(state,action,deriveReview(state.reviewed,state.aiEnhanced));
     case 'FINISH_REVIEW':
       return isResultStale(state)?state:updateDraft(state,d=>({...d,finishedAgreement:action.key}));
@@ -452,6 +464,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...updateDraft(state, () => next),
         cloudAllowed: false,
+        cloudLocalOnly: true,
         replyUndoSnapshot: null,
         liveReplySeq: state.liveReplySeq + 1,
         replyToast: {
@@ -469,6 +482,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         cloudAllowed: action.enabled,
+        cloudChoiceInSession: action.enabled,
+        cloudLocalOnly: action.enabled ? false : state.cloudLocalOnly,
       };
 
     case 'SET_COMPOSER':
@@ -513,7 +528,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           composerText: action.text,
           reviewed: { text: action.text, findingChanges: [] },
           draft,
-          cloudAllowed: readCloudPreference(),
+          cloudAllowed: preferredCloud(state),
+          cloudLocalOnly: false,
           aiEdits: undefined,
           selectedFindingId: null,
           returnToFindingId: null,
@@ -600,7 +616,12 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           projectId: keepEdits ? state.projectId : nextProjectId(),
           reviewed: { text: state.composerText, findingChanges: [] },
           draft: nextDraft,
-          cloudAllowed: keepEdits ? state.cloudAllowed : readCloudPreference(),
+          cloudAllowed: state.cloudLocalOnly
+            ? false
+            : !state.reviewed
+              ? (state.cloudChoiceInSession !== null && state.cloudChoiceInSession !== undefined ? state.cloudChoiceInSession : state.cloudAllowed)
+              : (keepEdits ? state.cloudAllowed : preferredCloud(state)),
+          cloudLocalOnly: Boolean(state.cloudLocalOnly),
           aiEdits: undefined,
           selectedFindingId: null,
           returnToFindingId: null,
@@ -733,7 +754,12 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         return {
           ...state,
           projectId: nextProjectId(),
-          cloudAllowed: readCloudPreference(),
+          cloudAllowed: state.cloudLocalOnly
+            ? false
+            : !state.reviewed
+              ? (state.cloudChoiceInSession !== null && state.cloudChoiceInSession !== undefined ? state.cloudChoiceInSession : state.cloudAllowed)
+              : preferredCloud(state),
+          cloudLocalOnly: Boolean(state.cloudLocalOnly),
           aiEdits: undefined,
           composerText: sliced,
           reviewed: { text: sliced, findingChanges: [] },
@@ -1023,6 +1049,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             replyReview: effectiveRev,
           },
           cloudAllowed: false,
+          cloudLocalOnly: true,
           draft: { ...state.draft, confirmedScope },
           conversation: {
             ...currentConv,
@@ -1137,6 +1164,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         cloudAllowed: false,
+        cloudLocalOnly: true,
         conversation: result.conversation,
         reviewed: {
           ...state.reviewed,
@@ -1210,7 +1238,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'CONFIRM_CLEAR':
       return {
         ...INITIAL_STATE,
-        cloudAllowed: readCloudPreference(),
+        cloudAllowed: preferredCloud(state),
+        cloudLocalOnly: false,
+        cloudChoiceInSession: state.cloudChoiceInSession ?? null,
         projectId: nextProjectId(),
         storageOk: state.storageOk,
         deviceCheckOpen: state.deviceCheckOpen,
@@ -1331,6 +1361,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...INITIAL_STATE,
           projectId: action.session.projectId ?? nextProjectId(),
           cloudAllowed: false,
+          cloudLocalOnly: true,
+          cloudChoiceInSession: state.cloudChoiceInSession ?? null,
           composerText: action.session.request,
           reviewed: {
             text: action.session.request,

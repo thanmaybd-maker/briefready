@@ -27,10 +27,10 @@ Run at the repository root. See PLAN.md for ownership. Check each outcome with t
   EXPECT: exit 0 and behavior demonstrated
   EVIDENCE: 14 Dec 2026 — exit 0 (`e2e/live-replies.spec.ts`: 4 passed, 2 mobile-project skips; `server/liveShare.test.ts`: 13/13 passed).
 
-- [x] 06 · Apply only clear, current answers.
+- [x] 06 · Apply only clear, current answers (including strict calendar, numeric, and noncommittal validation).
   CHECK: npx playwright test e2e/live-replies.spec.ts
   EXPECT: exit 0 and behavior demonstrated
-  EVIDENCE: 14 Dec 2026 — exit 0 (`e2e/live-replies.spec.ts`: 4 passed, 2 mobile-project skips; `src/ui/liveMerge.test.ts`: 2/2 passed).
+  EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/independent-qa-fixes.test.tsx`: 6/6, `src/ui/liveMerge.test.ts`: 2/2, `e2e/live-replies.spec.ts`: 10 passed, 2 mobile skips).
 
 - [x] 07 · Make review and Undo precise.
   CHECK: npx playwright test e2e/live-replies.spec.ts
@@ -77,10 +77,10 @@ Run at the repository root. See PLAN.md for ownership. Check each outcome with t
   EXPECT: exit 0 and behavior demonstrated
   EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/december-ai.test.tsx`: 6/6 passed; `src/ui/useReadiness.test.ts`: 9/9 passed).
 
-- [x] 16 · Keep local analysis and turn on cloud refinement by default.
-  CHECK: npx vitest run src/ui/december-ai.test.tsx
+- [x] 16 · Keep local analysis, keep restored briefs local across re-reviews, and preserve storage-failed cloud opt-outs.
+  CHECK: npx vitest run src/ui/december-ai.test.tsx src/ui/independent-qa-fixes.test.tsx
   EXPECT: exit 0 and behavior demonstrated
-  EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/december-ai.test.tsx`: 6/6 passed).
+  EVIDENCE: 14 Dec 2026 — exit 0 (`december-ai.test.tsx`: 6/6, `independent-qa-fixes.test.tsx`: 6/6, `e2e/live-replies.spec.ts`: 10 passed, 2 mobile skips).
 
 - [x] 17 · Explain each decision honestly.
   CHECK: npx vitest run src/ui/december-ai.test.tsx
@@ -92,15 +92,15 @@ Run at the repository root. See PLAN.md for ownership. Check each outcome with t
   EXPECT: exit 0 and behavior demonstrated
   EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/december-ai.test.tsx`: 6/6 passed).
 
-- [x] 19 · Refine Also spotted.
-  CHECK: npx vitest run src/ui/december-ai.test.tsx
+- [x] 19 · Refine Also spotted (preserving decimal payment terms such as 12.5% and ₹2,500.50).
+  CHECK: npx vitest run src/ui/december-ai.test.tsx src/ui/independent-qa-fixes.test.tsx
   EXPECT: exit 0 and behavior demonstrated
-  EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/december-ai.test.tsx`: 6/6 passed).
+  EVIDENCE: 14 Dec 2026 — exit 0 (`december-ai.test.tsx`: 6/6, `independent-qa-fixes.test.tsx`: 6/6).
 
-- [x] 20 · Preview, select and apply AI suggestions.
-  CHECK: npx vitest run src/ui/december-ai.test.tsx
+- [x] 20 · Preview, select, apply, and share dismissals across Also spotted, Brief, and Checklist AI panels.
+  CHECK: npx vitest run src/ui/december-ai.test.tsx src/ui/independent-qa-fixes.test.tsx
   EXPECT: exit 0 and behavior demonstrated
-  EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/december-ai.test.tsx`: 6/6 passed).
+  EVIDENCE: 14 Dec 2026 — exit 0 (`december-ai.test.tsx`: 6/6, `independent-qa-fixes.test.tsx`: 6/6, `e2e/live-replies.spec.ts`: 10 passed, 2 mobile skips).
 
 - [x] 21 · Make one place to ask the client.
   CHECK: npx playwright test e2e/live-replies.spec.ts
@@ -122,15 +122,15 @@ Run at the repository root. See PLAN.md for ownership. Check each outcome with t
   EXPECT: exit 0 and behavior demonstrated
   EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/december-finish.test.tsx`: 17/17 passed; `src/engine/__tests__/sent-exports.test.ts`: 7/7 passed).
 
-- [x] 25 · Reopen review only for significant changes.
-  CHECK: npx vitest run src/ui/december-finish.test.tsx
+- [x] 25 · Reopen review only for significant changes (blocking wording shortcut on scope additions, responsibility swaps, and quantity changes).
+  CHECK: npx vitest run src/ui/december-finish.test.tsx src/ui/independent-qa-fixes.test.tsx
   EXPECT: exit 0 and behavior demonstrated
-  EVIDENCE: 14 Dec 2026 — exit 0 (`src/ui/december-finish.test.tsx`: 17/17 passed).
+  EVIDENCE: 14 Dec 2026 — exit 0 (`december-finish.test.tsx`: 17/17, `independent-qa-fixes.test.tsx`: 6/6, `e2e/live-replies.spec.ts`: 10 passed, 2 mobile skips).
 
 - [x] Integrated build, automated tests, responsive browser review and Graphify refresh.
   CHECK: npm run verify, npm run check:docs, npm run test:e2e, node graphify-out/refresh.mjs
   EXPECT: successful commands with no failed checks
-  EVIDENCE: 14 Dec 2026 — all exited 0: Node 24 `npm run verify` (`typecheck` 0 errors, `check:static` 116 files/0 violations, `preview-build.test.mjs` 4/4, `vitest run` 149 files/2270 tests passed, `vite build` 401 modules/652ms); `node gates/finals/check-all.mjs` (8/8 floors pass); Node 22 CI parity (`BRIEFREADY_SKIP_REAL_MODELS=1`: `typecheck`, `check:static`, `preview-build` 4/4, `vitest run` 148 passed/1 skipped of 149 & 2263 passed/7 skipped of 2270, `check-all.mjs` 8/8 floors pass, `vite build` 761ms); `npm run check:docs` (12 docs, 424 refs, 0 missing); `npm run test:e2e` (231 passed, 33 skipped across desktop & mobile); `node graphify-out/refresh.mjs` (3566 nodes, 10146 edges, 155 communities).
+  EVIDENCE: 14 Dec 2026 — all exited 0: Node 24 `npm run verify` (`typecheck` 0 errors, `check:static` 116 files/0 violations, `preview-build.test.mjs` 4/4, `vitest run` 151 files/2284 tests passed, `vite build` 401 modules/698ms); `node gates/finals/check-all.mjs` (8/8 floors pass); Node v22.24.0 CI parity (`BRIEFREADY_SKIP_REAL_MODELS=1`: `typecheck`, `check:static`, `preview-build` 4/4, `vitest run` 150 passed/1 skipped of 151 & 2277 passed/7 skipped of 2284, `check-all.mjs` 8/8 floors pass, gateway `vite build` 765ms); `npm run check:docs` (0 missing refs); `npm run test:e2e` (237 passed, 33 skipped across desktop & mobile, 0 failed); `node graphify-out/refresh.mjs` (3598 nodes, 10352 edges, 147 communities).
 
 - [ ] Physical phone to laptop proof and live service test.
   EVIDENCE: 14 Dec 2026 — Worker DO (`briefready-gateway`, `PublishedLink` v `539b1a9d-a621-4fea-951a-d3f63e3ae2bb`) deployed & `/api/refine?check=1` (`5/5` ready) + `/api/share` (`create`->`read`->`publish`->`submit`->`replies`->`revoke`->`410`) verified live; deploying Cloudflare Pages + GitHub Pages & running live two-context Playwright check next. Physical handheld phone check ready for owner verification on `https://briefready-finals.pages.dev/`.

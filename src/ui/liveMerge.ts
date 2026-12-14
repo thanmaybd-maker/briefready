@@ -47,16 +47,90 @@ function sameQuestion(q:ClientShareQuestion, current:Publication, then:Publicati
     && JSON.stringify([...match.options].sort())===JSON.stringify([...q.options].sort());
 }
 
+const MONTHS: Record<string, number> = {
+  jan: 1, january: 1,
+  feb: 2, february: 2,
+  mar: 3, march: 3,
+  apr: 4, april: 4,
+  may: 5,
+  jun: 6, june: 6,
+  jul: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10,
+  nov: 11, november: 11,
+  dec: 12, december: 12,
+};
+
+function validDay(year: number | undefined, month: number, day: number): boolean {
+  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1) return false;
+  if (month === 2) {
+    if (year === undefined) return day <= 28;
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    return day <= (leap ? 29 : 28);
+  }
+  return day <= ([0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month] ?? 31);
+}
+
+function isValidCalendarDate(raw: string): boolean {
+  const s = raw.trim().replace(/^by\s+/i, '');
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s);
+  if (m) {
+    const year = Number(m[1]);
+    return year >= 2000 && year <= 2100 && validDay(year, Number(m[2]), Number(m[3]));
+  }
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(s);
+  if (m) {
+    const rawYear = Number(m[3]);
+    const year = m[3]!.length === 2 ? 2000 + rawYear : rawYear;
+    return year >= 2000 && year <= 2100 && validDay(year, Number(m[2]), Number(m[1]));
+  }
+  m = /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})(?:,?\s*(\d{4}))?$/i.exec(s);
+  if (m) {
+    const month = MONTHS[m[2]!.toLowerCase()];
+    const year = m[3] ? Number(m[3]) : undefined;
+    if (!month || (year !== undefined && (year < 2000 || year > 2100))) return false;
+    return validDay(year, month, Number(m[1]));
+  }
+  m = /^([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?$/i.exec(s);
+  if (m) {
+    const month = MONTHS[m[1]!.toLowerCase()];
+    const year = m[3] ? Number(m[3]) : undefined;
+    if (!month || (year !== undefined && (year < 2000 || year > 2100))) return false;
+    return validDay(year, month, Number(m[2]));
+  }
+  return false;
+}
+
+function isValidBudgetAmount(raw: string): boolean {
+  const m = /^(?:(?:₹|\$|€|£|inr|usd|rs\.?)\s*)?(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)\s*(?:k|lakh[s]?|lac[s]?|m|million|inr|usd|rupees|dollars)?$/i.exec(raw.trim());
+  if (!m) return false;
+  const num = Number(m[1]!.replaceAll(',', ''));
+  return Number.isFinite(num) && num > 0;
+}
+
+function isBareCurrencyAmount(raw: string): boolean {
+  const v = raw.trim();
+  return /^(?:₹|\$|€|£|inr|usd|rs\.?)\s*\d+(?:,\d{2,3})*(?:\.\d{1,2})?\s*(?:k|lakh[s]?|lac[s]?|m|million|rupees|dollars)?$/i.test(v)
+    || /^\d+(?:,\d{2,3})*(?:\.\d{1,2})?\s*(?:k\s*(?:inr|usd|rs\.?|rupees|dollars)?|lakh[s]?|lac[s]?|inr|usd|rs\.?|rupees|dollars)$/i.test(v);
+}
+
+const NON_COMMITTING_TYPED_RE =
+  /\b(?:i\s+(?:do\s+not|don['’]?t)\s+know|(?:do\s+not|don['’]?t)\s+know|dunno|no\s+idea|no\s+clue|not\s+certain|can['’]?t\s+say|cannot\s+say|will\s+(?:confirm|let\s+you\s+know|check|revert)|let\s+me\s+check|need\s+to\s+(?:check|ask)|have\s+to\s+(?:check|ask)|haven['’]?t\s+decided|have\s+not\s+decided|still\s+deciding|up\s+to\s+you|whatever\s+works)\b/i;
+
 function concern(draft:Draft, review:Review, q:ClientShareQuestion, value:string, choice:boolean):string|undefined {
   if (choice && !q.options.includes(value)) return 'This option was not offered.';
-  if (!value || NON_COMMITTING_ANSWER_RE.test(value) || replyMeaning(value)!=='answer'
-    || /\?|(?:^|\s)(?:maybe|unsure|not sure|possibly|either|or|depends|tbd|tbc|probably|unknown|not decided|not yet|i think|might|perhaps|later)(?:\s|$|[,.!])/i.test(value))
+  if (!value || !/[\p{L}\p{N}]/u.test(value) || NON_COMMITTING_ANSWER_RE.test(value) || replyMeaning(value)!=='answer'
+    || /\?|(?:^|\s)(?:maybe|unsure|not sure|possibly|either|or|depends|tbd|tbc|probably|unknown|not decided|not yet|i think|might|perhaps|later)(?:\s|$|[,.!])/i.test(value)
+    || NON_COMMITTING_TYPED_RE.test(value))
     return 'The answer needs clarification.';
   if (q.decision && review.findings.some(f => f.decision === q.decision && !f.dismissed && !f.supersededBy && (f.kind === 'conflict' || f.kind === 'tension'))) return 'There is conflicting evidence.';
   if (q.decision!=='exclusions' && !respectsExclusions(value,review,'',draft)) return 'Check the existing exclusions.';
   if (choice) return;
-  if (q.decision==='budget' && !/^(?:₹|\$|€|£|inr|usd|rs\.?)?\s*[\d,.]+\s*(?:k|lakh[s]?|inr|usd)?$/i.test(value)) return 'Verify the budget.';
-  if (q.decision==='deadline' && !/^(?:[0-9]{1,4}[-/.][0-9]{1,2}[-/.][0-9]{1,4}|(?:by )?\d\d?(?:st|nd|rd|th)?\s+[a-z]{3,9}(?:,? \d{4})?|[a-z]{3,9} \d\d?(?:,? \d{4})?)$/i.test(value)) return 'Verify the launch date.';
+  if (q.decision==='budget' && !isValidBudgetAmount(value)) return 'Verify the budget.';
+  if (q.decision==='deadline' && !isValidCalendarDate(value)) return 'Verify the launch date.';
+  if (q.decision && q.decision!=='budget' && isBareCurrencyAmount(value)) return 'This looks like a budget amount rather than an answer to this question.';
+  if (q.decision==='acceptance' && (/^\d[\d,.\s]*$/.test(value) || isValidCalendarDate(value))) return 'Check what this answer refers to.';
   if (/^(yes|no|ok|fine|sure|n\/a)[.!]?$/i.test(value) && !/^(?:is|are|can|do|will|should|would)\b/i.test(q.text)) return 'Check what this answer refers to.';
   if (value.length>300 || /[\n;]|\b(?:except|unless|but|instead)\b/i.test(value)) return 'Review the conditions before applying.';
 }

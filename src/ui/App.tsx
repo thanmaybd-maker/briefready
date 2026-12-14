@@ -2,7 +2,7 @@ import { LiveClientView } from './LiveClientView';
 import { LiveInbox } from './LiveInbox';
 import { useLiveOwner } from './useLiveOwner';
 import { CloudControl, IntelligentEdits, useRefinement } from './IntelligentEdits';
-import { saveCloudPreference } from './aiEdits';
+import { readCloudPreference, saveCloudPreference } from './aiEdits';
 import { agreementKey, agreementChanges, canConfirmWording, IssueSummary } from './reviewCompletion';
 import './reviewUpdates.css';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -192,7 +192,9 @@ function initialWorkspace(): AppState {
   const loaded = loadSession();
   const { data, recoveryText } = loaded;
   const restore = data && (recoveryText !== undefined || shouldPersistSession(data.conversation, data.draft));
-  const state = restore ? appReducer(INITIAL_STATE, { type: 'RESTORE_SESSION', session: data }) : INITIAL_STATE;
+  const state = restore
+    ? appReducer(INITIAL_STATE, { type: 'RESTORE_SESSION', session: data })
+    : { ...INITIAL_STATE, cloudAllowed: readCloudPreference() };
   const restored = recoveryText !== undefined && recoveryText !== state.composerText
     ? appReducer(state, { type: 'SET_COMPOSER', text: recoveryText })
     : state;
@@ -1566,7 +1568,12 @@ function BriefReadyWorkspace({
                 {finishedReview && <button type="button" className="btn btn--quiet" onClick={handlePrintScope}>Print / Save PDF</button>}
               </div>
 
-              {showComposer ? composerNode : null}
+              {showComposer ? (
+                <>
+                  <CloudControl enabled={state.cloudAllowed} onChange={changeCloud} readiness={readiness} />
+                  {composerNode}
+                </>
+              ) : null}
             </div>
           </div>
         )}

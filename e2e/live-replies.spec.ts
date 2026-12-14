@@ -603,4 +603,135 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
     await expect(page.locator('.brief-page')).toContainText(/20 March/i);
     await expect(page.locator('.brief-page')).toContainText(/Home/i);
   });
+
+  test('Independent QA Checks (06, 16, 19, 20, 25): restored brief & failed-storage cloud opt-out stay local, decimal deposit preserved, wording shortcut blocked on scope additions, and AI dismissals sync across panels', async ({
+    page,
+  }) => {
+    let contentRefineCalls = 0;
+    await page.route('**/api/refine**', async (route) => {
+      const req = route.request();
+      if (req.url().includes('check=1')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            providers: [{ name: 'gemini', configured: true, state: 'ready' }],
+          }),
+        });
+      }
+      if (req.method() === 'POST') contentRefineCalls += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ suggestions: [], conflicts: [], additions: [] }),
+      });
+    });
+
+    // Finding 2: Block localStorage writes for briefready.cloud-refinement -> uncheck Cloud refinement -> stays OFF across Review request!
+    await page.addInitScript(() => {
+      const origSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'briefready.cloud-refinement') {
+          throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        }
+        return origSet.call(this, key, value);
+      };
+    });
+
+    const depositReq = 'Build a website with a contact form. Budget ₹25,000. The deposit is 12.5% on signing.';
+    await page.goto('/');
+    await page.getByLabel('Cloud refinement').uncheck();
+    await expect(page.getByLabel('Cloud refinement')).not.toBeChecked();
+    await page.getByLabel('Client request').fill(depositReq);
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Cloud refinement')).not.toBeChecked();
+    expect(contentRefineCalls).toBe(0);
+
+    // Finding 4: 12.5% deposit is preserved intact (never truncated to "12.")
+    await expect(page.locator('.intelligent-edits dd', { hasText: 'The deposit is 12.5% on signing.' })).toBeVisible();
+
+    // Finding 6: Dismiss in Also spotted -> stays dismissed in Brief -> Edit with AI and Checklist -> Edit with AI
+    await page.getByRole('button', { name: /Not needed\s*The deposit is 12\.5% on signing\./i }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+    await page.locator('#panel-brief').getByRole('button', { name: /Edit with AI/i }).click();
+    await expect(page.locator('#panel-brief .intelligent-edits')).not.toContainText('12.5% on signing');
+    await page.getByRole('tab', { name: /^Checklist\b/ }).click();
+    await page.locator('#panel-checklist').getByRole('button', { name: /Edit with AI/i }).click();
+    await expect(page.locator('#panel-checklist .intelligent-edits')).not.toContainText('12.5% on signing');
+    await page.locator('#panel-checklist').getByRole('button', { name: 'Show dismissed' }).click();
+    await expect(page.locator('#panel-checklist .intelligent-edits')).toContainText('12.5% on signing');
+
+    // Verify Brief sibling panel also shows the restored suggestion without local mismatch
+    await page.getByRole('tab', { name: /^Brief\b/ }).click();
+    await expect(page.locator('#panel-brief .intelligent-edits')).toContainText('12.5% on signing');
+
+    // Finding 5: Adding "and online payments" to Core features must NOT offer "Only the wording changed"
+    await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
+    await page.getByLabel('Core features', { exact: true }).fill('A contact form and online payments');
+    await expect(page.locator('.agreement-update')).toContainText('The brief changed after review');
+    await expect(page.getByRole('button', { name: 'Only the wording changed' })).toHaveCount(0);
+  });
+
+  test('Independent QA Check 16 (Q11): restored saved brief keeps Cloud refinement OFF across Edit request and Review request with normal storage', async ({
+    page,
+  }) => {
+    let contentRefineCalls = 0;
+    const postedBodies: string[] = [];
+    await page.route('**/api/refine**', async (route) => {
+      const req = route.request();
+      if (req.url().includes('check=1')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            providers: [{ name: 'gemini', configured: true, state: 'ready' }],
+          }),
+        });
+      }
+      if (req.method() === 'POST') {
+        contentRefineCalls += 1;
+        postedBodies.push(req.postData() ?? '');
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ suggestions: [], conflicts: [], additions: [] }),
+      });
+    });
+
+    const originalReq = 'I want a website for a yoga instructor. The deposit is 12.5% on signing.';
+    await page.goto('/');
+    await page.getByLabel('Client request').fill(originalReq);
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+    // Save brief -> reload -> open from Saved briefs (global cloud preference stays ON)
+    await page.getByRole('button', { name: /Saved briefs/i }).click();
+    await page.getByRole('button', { name: 'Save current brief', exact: true }).click();
+    await page.reload();
+
+    await page.getByRole('button', { name: /Saved briefs/i }).click();
+    const drawer = page.getByRole('dialog', { name: /Saved briefs/i });
+    await drawer.getByRole('button', { name: /Open/i }).first().click();
+
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Cloud refinement')).not.toBeChecked();
+
+    const callsBeforeEdit = contentRefineCalls;
+    await page.getByRole('button', { name: 'Edit request', exact: true }).click();
+    await expect(page.getByLabel('Cloud refinement')).not.toBeChecked();
+    await page.getByLabel('Client request').fill(`${originalReq} Launch on 19 March.`);
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Cloud refinement')).not.toBeChecked();
+    expect(contentRefineCalls).toBe(callsBeforeEdit);
+    for (const body of postedBodies) {
+      expect(body).not.toMatch(/yoga|12\.5%|19 March/i);
+    }
+  });
 });
