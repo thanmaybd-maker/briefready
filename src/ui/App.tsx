@@ -2,6 +2,7 @@ import { LiveClientView } from './LiveClientView';
 import { LiveInbox } from './LiveInbox';
 import { useLiveOwner } from './useLiveOwner';
 import { CloudControl, IntelligentEdits, useRefinement } from './IntelligentEdits';
+import { useReviewHistory } from './useReviewHistory';
 import { readCloudPreference, saveCloudPreference } from './aiEdits';
 import { agreementKey, agreementChanges, canConfirmWording, IssueSummary } from './reviewCompletion';
 import './reviewUpdates.css';
@@ -489,6 +490,10 @@ function BriefReadyWorkspace({
     setDeferredAction({ label: actionLabel, run, inDrawer });
     return false;
   };
+
+  useReviewHistory(state.draft && !stale ? state.projectId : null, state.view, step =>
+    guardPendingEdit('change review steps', () => dispatch({ type: 'GO_STEP', step })),
+  );
 
   const handleSavePendingEditAndContinue = () => {
     const deferred = deferredAction;

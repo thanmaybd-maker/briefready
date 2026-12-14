@@ -122,7 +122,6 @@ const MEANINGS: Record<string, ReplyMeaning> = Object.fromEntries(([
   ['I will send 2–3 sites I like', 'pending'], ['I have a fixed budget and will share it', 'pending'],
   ['Please quote first', 'pending'], ['I will list what is not included', 'pending'],
   ['No fixed date yet, flexible', 'no-fixed'], ['Flexible for the right result', 'no-fixed'],
-  ['WhatsApp, maps or a booking tool', 'alternatives'], ['Contact plus booking or payments', 'alternatives'],
 ] as [string, ReplyMeaning][]).map(([k, v]) => [norm(k), v]));
 
 /** What a reply means; a reply the freelancer typed, or one of the client's own alternatives, is the answer itself. */

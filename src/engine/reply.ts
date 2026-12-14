@@ -13,13 +13,13 @@ import { checkReplyDependencies } from './reply-dependencies';
 import { currencyOf, isRejectedScalar, REJECT_VALUE_RE } from './scalar';
 import { blankChatNotices, blankQuotedEmail, scanLineBounds } from './chat-notices';
 import { buildReview, hasInvalidConfirmedRelation } from './build';
-import { buildSentSnapshot, rebaseDraft, sentQuestionRows, syncTitle } from './draft';
+import { buildSentSnapshot, NON_COMMITTING_ANSWER_RE, pushFieldHistory, rebaseDraft, sentQuestionRows, syncTitle } from './draft';
 import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
 import {
-  type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
+  type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, FESTIVAL_NAMES, findDates, findHedge, findLaterCue, findMoney,
   inferDecision, isApproximateMoney, isBareNo, isBareYes, isGreeting, isHandoffClause, isSpeedRequirement, itemAroundCue, lastCorrectedDate, lastCorrectedMoney,
   PENDING_RE, CONSIDER_LATER_RE, HANDOVER_RE, STRICT_LAUNCH_RE,
-  leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, tokens,
+  leadingAffirm, overlapCount, parseLines, questionOptions, readExclusion, readManyAnswers, readPolarObject, splitFragments, SUGGESTED_ACCEPT_RE, tokens,
   CORRECTION_LEAD_RE, DELEGATE_RE, isRetractionComment, LAUNCH_WORDS_RE, onlyFiller as onlyAgreementWords,
 } from './reply-read';
 import { isItemQuestion, presetReplies, replyMeaning, sameReply } from './options';
@@ -104,7 +104,9 @@ interface Ctx {
   now: Date;
   qs: SentQ[];
   review: Review;
+  draft: Draft;
   hintDecision?: DecisionKey;
+  prevFragDecision?: DecisionKey;
 }
 
 function snapshotOf(draft: Draft, scopeId?: string): { sentScopeId?: string; sentQuestionIds?: string[]; sentOptions?: Record<string, string[]>; sentQuestions?: { id: string; text: string; answered: boolean }[] } {
@@ -122,7 +124,8 @@ function sentQuestions(draft: Draft, scopeId?: string): SentQ[] {
   const ids = snap.sentQuestionIds ?? draft.questions.filter((q) => q.included && q.text.trim()).map((q) => q.id);
   for (const id of ids) {
     const q = draft.questions.find((x) => x.id === id) ?? draft.reserve?.find((x) => x.id === id);
-    if (q) out.push({ id, text: wording.get(id) ?? q.text, decision: q.decision, open: draft.questions.includes(q) && q.included });
+    const answeredInSnap = Boolean(snap.sentQuestions?.find((sq) => sq.id === id)?.answered);
+    if (q) out.push({ id, text: wording.get(id) ?? q.text, decision: q.decision, open: draft.questions.includes(q) && q.included && !answeredInSnap });
     else {
       const m = /^q-([a-z]+)$/.exec(id);
       const key = m && (m[1]! in META) ? (m[1] as DecisionKey) : null;
@@ -422,6 +425,8 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   let how: 'numbered' | 'lexical' | 'sole' | undefined = numbered ? 'numbered' : undefined;
   const bareYes = isBareYes(s);
   const delegating = DELEGATE_RE.test(s);
+  const acceptingSuggested = SUGGESTED_ACCEPT_RE.test(s) && !hedge &&
+    !/\b(?:no|not|never|don['’]?t|except|unless|if|but|reject|disagree)\b|\?/i.test(ctx.text);
   if (/^(?:(?:oh|and|so)\s+)?(?:we|i)\s+forgot\b/i.test(s)) return [];
   if (isRetractionComment(s) && !findDates(s, ctx.now).length && !findMoney(s).length) return [];
   // "For the domain question", "Regarding your second point": a lead-in that names the question, not an answer.
@@ -441,6 +446,55 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   };
   const tentative = (c: Cand): Cand => (hedge && c.role !== 'remove' ? { ...c, origRole: c.role, role: 'unclear', reason: `Tentative wording ("${hedge.text}"), so it is shown but not applied.` } : c);
 
+  // "5) skip that" on a non-item question: intentionally leave the question open without polluting its field.
+  if (how === 'numbered' && bound && !isItemQuestion(bound.text)
+    && /^(?:skip(?:\s+(?:it|that|this|one|for\s+now|please|pls))?|pass(?:\s+for\s+now)?|next|no\s+comment|leave\s+(?:it|that|this)(?:\s+open|\s+for\s+now)?|tbd|tbc|n\/a)[\s.!]*$/i.test(s.trim())) {
+    if (!qDecision) return [];
+    return [{
+      decision: qDecision, role: 'unclear', value: 'Skipped (stays open)', range, item: '', relation: INCLUDE,
+      qid: bound.id, own: true, reason: `The client skipped question ${line.number}, so it stays open.`,
+    }];
+  }
+
+  // "Go with whatever you suggested": accept AI/suggested defaults cleanly instead of rejecting to unmatched.
+  if (acceptingSuggested && !findDates(s, ctx.now).length && !findMoney(s).length) {
+    if (bound && (how === 'numbered' || how === 'sole') && qDecision) {
+      const bf = ctx.draft.fields.find((f) => f.key === qDecision);
+      if (bf?.decidedByAi && bf.value?.trim() && !NON_COMMITTING_ANSWER_RE.test(bf.value.trim())) {
+        const v = bf.value.trim();
+        return [{
+          decision: bf.key, role: bf.key === 'exclusions' ? 'remove' : 'value', value: v, range, item: v,
+          relation: bf.key === 'deadline' ? LAUNCH_DATE : bf.key === 'budget' ? PROJECT_PRICE : INCLUDE,
+          qid: bound.id, own: true, reason: 'The client accepts the suggested default.',
+        }];
+      }
+      return [{
+        decision: qDecision, role: 'unclear', value: capitalise(cleanPhrase(s)), range, item: '', relation: INCLUDE,
+        qid: bound.id, own: true, reason: 'The client accepts your suggested default.',
+      }];
+    }
+    const aiFields = ctx.draft.fields.filter((f) => f.decidedByAi && f.value?.trim() && !NON_COMMITTING_ANSWER_RE.test(f.value.trim()));
+    if (aiFields.length > 0) {
+      return aiFields.map((f) => {
+        const v = f.value!.trim();
+        const matchQ = ctx.qs.find((q) => q.open && questionDecision(q, 'stored') === f.key);
+        return {
+          decision: f.key, role: f.key === 'exclusions' ? 'remove' : 'value', value: v, range, item: v,
+          relation: f.key === 'deadline' ? LAUNCH_DATE : f.key === 'budget' ? PROJECT_PRICE : INCLUDE,
+          ...(matchQ ? { qid: matchQ.id } : {}), own: true, reason: 'The client accepts the suggested default.',
+        };
+      });
+    }
+    const targetQ = ctx.qs.find((q) => q.open && questionDecision(q, 'stored')) ?? ctx.qs.find((q) => questionDecision(q, 'stored'));
+    const targetDec = targetQ ? questionDecision(targetQ, 'stored') : undefined;
+    if (targetQ && targetDec) {
+      return [{
+        decision: targetDec, role: 'unclear', value: capitalise(cleanPhrase(s)), range, item: '', relation: INCLUDE,
+        qid: targetQ.id, own: true, reason: 'The client accepts your suggested default; confirm the option to apply.',
+      }];
+    }
+  }
+
   // A yes or no with no subject of its own takes it from the question it answers.
   if (bareYes || isBareNo(s) || (leadingAffirm(s) && delegating)) {
     if (!bound || how === 'sole' && ctx.qs.length > 1 || delegating) return [];
@@ -449,6 +503,19 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     return one ? [one] : [];
   }
   if (delegating && !findDates(s, ctx.now).length && !findMoney(s).length) return [];
+
+  // A recognized preset option echoed directly under its question settles cleanly when its meaning is 'answer'.
+  if (bound && (how === 'numbered' || how === 'sole') && qDecision) {
+    const cleanOwn = s.trim().replace(POLITE_END_RE, '').replace(/^\(?[a-h]\)\s+/i, '');
+    const matchedPreset = presetReplies({ decision: bound.decision, text: bound.text }).find((p) => sameReply(p, cleanOwn));
+    if (matchedPreset && replyMeaning(matchedPreset) === 'answer') {
+      return [tentative({
+        decision: qDecision, role: 'value', value: matchedPreset, range, item: tokens(matchedPreset).join(' '),
+        relation: qDecision === 'deadline' ? LAUNCH_DATE : qDecision === 'budget' ? PROJECT_PRICE : INCLUDE,
+        qid: bound.id, own: true, reason: `The client answers "${bound.text || META[qDecision].title}".`,
+      })];
+    }
+  }
   // "2. Sab theek hai, go ahead": it agrees but does not say what, so nothing is applied and the question stays open.
   if (bound && isVagueAgreement(s)) {
     if (!qDecision || qDecision === 'deadline' || qDecision === 'budget') return [];
@@ -577,15 +644,19 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   const money = correctedMoney ?? moneyHits.find((m) => m.role === 'project_price' || want === 'budget' || ctx.hintDecision === 'budget' || /^\s*$/.test(s.replace(m.text, '').replace(bareMoneyCue, '')));
   if (money && (money.role === 'project_price' || money.role === 'unknown')) {
     const rejected = moneyHits.length === 1 && REJECT_VALUE_RE.test(s);
+    const hinglishCeiling = /\bse\s+(?:zyada|jyada|jada|zada|upar|oopar)\s+(?:nahi|nahin|nai|nhi|mat)\b/i.test(s);
     const approx = isApproximateMoney(s) || money.isRange;
+    const budgetValue = hinglishCeiling
+      ? `up to ${money.hasCurrency && currencyOf(money.text) !== 'INR' ? money.text : `₹${Math.round(money.amount).toLocaleString('en-IN')}`}`
+      : money.text;
     const c: Cand = {
-      decision: 'budget', role: rejected || approx ? 'unclear' : 'value', value: money.text, range, item: 'budget', relation: PROJECT_PRICE,
+      decision: 'budget', role: rejected || approx ? 'unclear' : 'value', value: budgetValue, range, item: 'budget', relation: PROJECT_PRICE,
       reason: rejected
         ? `The client rejected or questioned ${money.text}, so it is shown as open.`
         : approx
-          ? `"${money.text}" is a cap or a range, not a fixed budget.`
-          : `The client states ${money.text} as the budget.`,
-      qid: qidFor('budget', false), scalar: moneyKey(money),
+          ? `"${budgetValue}" is a cap or a range, not a fixed budget.`
+          : `The client states ${budgetValue} as the budget.`,
+      qid: qidFor('budget', false), scalar: moneyKey({ amount: money.amount, text: budgetValue }),
     };
     return [tentative(c)];
   }
@@ -612,6 +683,17 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
       };
       return [tentative(c)];
     }
+  }
+  const festivalDeadlineRe = new RegExp(`\\b(?<f1>${FESTIVAL_NAMES})\\s+(?<h>se\\s+(?:pehle|pahle|tak)|ke\\s+(?:pehle|pahle|aaspas))|\\b(?<e>before|by|ahead\\s+of|till|until)\\s+(?:the\\s+)?(?<f2>${FESTIVAL_NAMES})\\b`, 'i');
+  const fest = !findLaterCue(s) ? festivalDeadlineRe.exec(s) : null;
+  if (fest && (want === 'deadline' || LAUNCH_WORDS_RE.test(s) || /\b(?:se\s+(?:pehle|pahle|tak)|launch\s+karo|launch\s+karna|live\s+karo)\b/i.test(s))) {
+    const rawName = (fest.groups!.f1 ?? fest.groups!.f2 ?? '').replace(/\s+/g, ' ').trim();
+    const isBy = /\b(?:by|tak|till|until)\b/i.test(fest.groups!.h ?? fest.groups!.e ?? '');
+    const val = `${isBy ? 'By' : 'Before'} ${capitalise(rawName)}`;
+    return [{
+      decision: 'deadline', role: 'unclear', value: val, range, item: 'deadline', relation: LAUNCH_DATE,
+      reason: `"${val}" is tied to a named occasion, not one exact date.`, qid: qidFor('deadline', false), own: true,
+    }];
   }
 
   // "Yes to reviews", "yes for the blog": the client agrees to a named item, so the item is the value, not the preposition.
@@ -684,9 +766,26 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
     }];
   }
 
+  // Hinglish or English page counts ("pages 5 chahiye", "5 pages chahiye")
+  if ((want === undefined || want === 'pages') && !/\d+\s*[-–—]\s*\d+|\d+\s+(?:or|ya)\s+\d+/i.test(s)) {
+    const pm = /^(?:(?:[\p{L}]+\s+){0,3}?\b(?:pages?|screens?|sections?)\s*[:=-]?\s*(\d{1,2})\b|\b(\d{1,2})\s*(?:pages?|screens?|sections?)\b)(?:\s+(?:chahiye|chaiye|chahie|karo|kar\s+do|kardo|bana\s+do|banao|rakhna|rakho|hona|please|pls|only|hi|theek\s+hai|thik\s+hai|fine|ok|okay))*[\s.!]*$/iu.exec(s.trim());
+    const n = pm ? Number(pm[1] ?? pm[2]) : 0;
+    if (n >= 1 && n <= 99) {
+      const val = `${n} ${n === 1 ? 'page' : 'pages'}`;
+      return [tentative({
+        decision: 'pages', role: 'value', value: val, range, item: val, relation: INCLUDE, own: true,
+        reason: 'The client states the number of pages.', qid: qidFor('pages', true),
+      })];
+    }
+  }
+
   // Generic: an item the client names, from the engine's own vocabulary
   const addCue = REQUEST_VERB_LEAD.test(s) || REQUEST_VERB_ANY.test(s);
   const items = engineItems(s, ctx.now).filter((i) => i.kind !== 'exclusion' && i.decision !== 'exclusions');
+  if (ctx.prevFragDecision && !LIST_DECISIONS.has(ctx.prevFragDecision) && !items.length && /\b(?:it|that|this|they|them|one)\b/i.test(s)
+    && /\b(?:already|pay|paid|have|use|own|know|prefer|like|because|since)\b/i.test(s)) {
+    return [];
+  }
   const hasHinglishWrapper = /\b(?:bhai|yaar|bro|sir|madam|chahiye|chaiye|chahie|lagao|laga\s+do|daal\s+do|dal\s+do|add\s+karo|kar\s+do|bana\s+do|zaroori|jaruri|hona|rakhna|bhej)\b/i.test(s);
   if (hasHinglishWrapper && items.length) {
     const out: Cand[] = [];
@@ -727,7 +826,13 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   const useD = how === 'numbered' && qDecision && items[0] && items[0].decision !== qDecision && (coversMost(items[0], s) || itemTextOnly) ? items[0].decision : d;
   if (!useD || useD === 'deadline' || useD === 'budget') return [];
   if (!bound && !items.length && !line.labelDecision) return [];
-  const value = valueFrom(fr);
+  let value = valueFrom(fr);
+  if (useD === 'platform' && items.length === 1 && items[0]!.decision === 'platform') {
+    const aroundPlatform = `${s.slice(0, items[0]!.start)} ${s.slice(items[0]!.end)}`.trim();
+    if (!aroundPlatform || !engineItems(aroundPlatform, ctx.now).length) {
+      value = items[0]!.value;
+    }
+  }
   if (tokens(value).length === 0 && !items.length) return [];
   if (how === 'numbered' && bound && !fitsQuestion(qDecision, useD)) {
     // "1. WordPress" under "Do you have a domain?" while question 2 asks for the platform: a line that answers exactly
@@ -851,6 +956,33 @@ function isRemovedInDraft(f: Finding, draft?: Draft): boolean {
     const oNorm = r.original.replace(/^Not included:\s*/i, '').trim().toLowerCase();
     return tNorm === fNorm || oNorm === fNorm;
   });
+}
+
+function isZeroChange(c: Cand, field: DraftField | undefined, review: Review): boolean {
+  if (!field || isAiOnlyGuess(field) || c.role === 'unclear' || c.role === 'defer') return false;
+  const current = field.value?.trim();
+  if (!current) return false;
+  const settled = isHumanEdited(field) || decisionLabel(review, c.decision) === 'confirmed';
+  if (!settled) return false;
+  if (c.decision === 'budget') {
+    const oldMoney = findMoney(current)[0];
+    const newMoney = findMoney(c.value)[0];
+    if (oldMoney && newMoney && moneyKey(oldMoney) === moneyKey(newMoney)) return true;
+  }
+  if (c.decision === 'deadline') {
+    const oldIso = /\((\d{4}-\d{2}-\d{2})\)$/.exec(current)?.[1] ?? findDates(current, new Date())[0]?.iso;
+    const newIso = c.scalar ?? /\((\d{4}-\d{2}-\d{2})\)$/.exec(c.value)?.[1];
+    if (oldIso && newIso && oldIso === newIso) return true;
+  }
+  const normVal = (v: string) => v.replace(/[\s]+/g, ' ').replace(/[.!?]+$/g, '').trim().toLowerCase();
+  if (normVal(current) === normVal(c.value)) return true;
+  if (LIST_DECISIONS.has(c.decision)) {
+    const parts = (v: string) => v.split(/;\s*/).map((p) => normVal(p)).filter(Boolean);
+    const curParts = parts(current);
+    const nextParts = parts(c.value);
+    if (curParts.length > 0 && curParts.length === nextParts.length && nextParts.every((p) => curParts.includes(p))) return true;
+  }
+  return false;
 }
 
 function resolveKind(c: Cand, review: Review, draft?: Draft): Resolved {
@@ -1003,6 +1135,9 @@ const isAiOnlyGuess = (old: DraftField | undefined): boolean =>
 const isHumanEdited = (old: DraftField | undefined): boolean =>
   Boolean(old && !isAiOnlyGuess(old) && (old.edited || old.answeredInReview || old.manualAnswer || old.customWording));
 
+const CORR_LETTER_FILLER_RE = /\b(?:actually|rather|instead|of|than|not|no|wait|sorry|oops|correction|make|it|that|i|mean|meant|option|choice|pick|use|go|with|for|please|pls|thanks?|ok(?:ay)?|sure|hmm+|well|and|but)\b|->|[().,;:!?\-–—]/gi;
+const CORR_NEG_BEFORE_RE = /(?:not|no|rather\s+than|instead\s+of|scratch|drop|skip)\s+(?:option\s+)?$/i;
+
 function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<string, string[]>): { picks: Pick[]; pure: boolean; from: number } | null {
   // "Q1: B  Q2: C" parses "Q1:" as a chat name; a name that is only a question label is part of the picks.
   const prefix = text.slice(line.start, line.contentStart);
@@ -1018,6 +1153,15 @@ function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<stri
     if (onlyFiller(rest)) {
       const picks = found.map((t) => pickOf(qs, sent, t.n, t.letter, t.start, t.end)).filter((p): p is Pick => p !== null);
       return picks.length ? { picks, pure: true, from } : null;
+    }
+    if (found.length === 1) {
+      const t = found[0]!;
+      const p = pickOf(qs, sent, t.n, t.letter, t.start, t.end);
+      const leadOk = t.start === from || onlyFiller(text.slice(from, t.start));
+      const tailClean = text.slice(t.end, to).replace(/^[\s\-–—:.)]+/, '').replace(POLITE_END_RE, '').trim();
+      if (p && leadOk && tailClean && sameReply(p.option, tailClean)) {
+        return { picks: [{ ...p, end: to }], pure: true, from };
+      }
     }
     const lead = text.slice(from, found[0]!.start);
     if (found[0]!.start === from || onlyFiller(lead)) {
@@ -1035,16 +1179,40 @@ function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<stri
       if (collected.length) return { picks: collected, pure: false, from };
     }
   }
-  // The option's own words: "2. Later, after launch"; unnumbered only when one sent question offered them.
-  // A polite ending is not part of the answer: "A custom build please", "WordPress thanks".
-  const own = text.slice(line.bodyStart, to).replace(POLITE_END_RE, '');
+  // Self-corrected letter under a numbered question: "2) actually C not B", "2) not B, C", "2) B, actually C".
   if (line.number !== undefined) {
     const q = qs[line.number - 1];
     const opts = q ? sent[q.id] : undefined;
-    const idx = opts ? opts.findIndex((o) => sameReply(o, own)) : -1;
+    if (q && opts) {
+      const bodyAfterNum = text.slice(line.bodyStart, to).trim();
+      const letters = [...bodyAfterNum.matchAll(/(?<![\p{L}\p{N}])\(?([a-h])\)?(?![\p{L}\p{N}'’])/giu)];
+      if (letters.length >= 1 && letters.length <= 4) {
+        let rem = bodyAfterNum;
+        for (const lm of [...letters].reverse()) rem = `${rem.slice(0, lm.index)} ${rem.slice(lm.index! + lm[0].length)}`;
+        if (!rem.replace(CORR_LETTER_FILLER_RE, '').trim()) {
+          const nonNegated = letters.filter((lm) => !CORR_NEG_BEFORE_RE.test(bodyAfterNum.slice(0, lm.index)));
+          const chosen = nonNegated[nonNegated.length - 1];
+          if (chosen) {
+            const p = pickOf(qs, sent, line.number, chosen[1]!, line.contentStart, to);
+            if (p) return { picks: [p], pure: true, from };
+          }
+        }
+      }
+    }
+  }
+  // The option's own words: "2. Later, after launch", "B) WhatsApp, maps or a booking tool".
+  // A polite ending is not part of the answer: "A custom build please", "WordPress thanks".
+  const own = text.slice(line.bodyStart, to).replace(POLITE_END_RE, '');
+  const letterLead = /^\(?([a-h])\)\s+(.+)$/i.exec(own.trim());
+  const letterIdx = letterLead ? letterLead[1]!.toUpperCase().charCodeAt(0) - 65 : undefined;
+  const ownText = letterLead ? letterLead[2]! : own;
+  if (line.number !== undefined) {
+    const q = qs[line.number - 1];
+    const opts = q ? sent[q.id] : undefined;
+    const idx = opts ? opts.findIndex((o, i) => (letterIdx === undefined || i === letterIdx) && sameReply(o, ownText)) : -1;
     if (q && opts && idx >= 0) return { picks: [{ q, n: line.number, idx, option: opts[idx]!, start: line.bodyStart, end: to, copied: true }], pure: true, from };
   } else {
-    const hits = qs.flatMap((q, i) => (sent[q.id] ?? []).map((o, idx) => ({ q, n: i + 1, idx, o }))).filter((h) => sameReply(h.o, own));
+    const hits = qs.flatMap((q, i) => (sent[q.id] ?? []).map((o, idx) => ({ q, n: i + 1, idx, o }))).filter((h) => (letterIdx === undefined || h.idx === letterIdx) && sameReply(h.o, ownText));
     if (hits.length === 1) {
       const h = hits[0]!;
       return { picks: [{ q: h.q, n: h.n, idx: h.idx, option: h.o, start: line.bodyStart, end: to, copied: true }], pure: true, from };
@@ -1202,17 +1370,27 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   // Generated client replies carry a reference to the exact numbering and options last shared.
   // Blank only the metadata, preserving original reply text and all quote offsets.
   let scopeMismatch = false;
-  const liveSnap = !draft.sentScopeId ? buildSentSnapshot(draft) : undefined;
+  const computedLiveSnap = buildSentSnapshot(draft);
+  const isRound2Live = conv.replies.length > 0 && computedLiveSnap.sentQuestionIds.join(',') !== (draft.sentQuestionIds ?? []).join(',');
+  const liveSnap = !draft.sentScopeId || isRound2Live ? computedLiveSnap : undefined;
   const validScopeIds = new Set(
     [draft.sentScopeId, ...(draft.previousSends ?? []).map((s) => s.sentScopeId), liveSnap?.sentScopeId]
       .filter((id): id is string => Boolean(id)),
   );
   const seenScopeIds: string[] = [];
-  let reading = emailBlanked.replace(/^[ \t]*\[Scope (#[0-9a-f]{4})\][ \t]*$/gim, (line, idRaw: string) => {
+  let reading = emailBlanked.replace(/\[Scope\s+(#[0-9a-f]{4})\]/gi, (tag, idRaw: string) => {
     seenScopeIds.push(idRaw.toUpperCase());
-    return ' '.repeat(line.length);
+    return ' '.repeat(tag.length);
   });
-  if (/^[ \t]*\[Scope\s+#[^\]]+\][ \t]*$/im.test(reading)) scopeMismatch = true;
+  if (/\[Scope\s+#[^\]]+\]/i.test(reading)) scopeMismatch = true;
+  if (seenScopeIds.length === 0) {
+    reading = reading.replace(/(?<![\p{L}\p{N}])(?:Scope\s+)?(#[0-9a-f]{4})(?![\p{L}\p{N}])/giu, (full, idRaw: string) => {
+      const up = idRaw.toUpperCase();
+      if (!validScopeIds.has(up)) return full;
+      seenScopeIds.push(up);
+      return ' '.repeat(full.length);
+    });
+  }
   const uniqueMarkers = [...new Set(seenScopeIds)];
   if (uniqueMarkers.length > 1) scopeMismatch = true;
   const requestedScopeId = opts.scopeId?.toUpperCase() ?? uniqueMarkers[0];
@@ -1308,7 +1486,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       }
     }
   }
-  const ctx: Ctx = { text: reading, now, qs, review };
+  const ctx: Ctx = { text: reading, now, qs, review, draft };
   const changes: ReplyChange[] = [];
   const customAnswers: NonNullable<ReplyAnalysis['customAnswers']> = [];
   const unmatched: SourceSpan[] = [];
@@ -1394,9 +1572,11 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
             continue;
           }
           ctx.hintDecision = prevFragDecision ?? (CORRECTION_LEAD_RE.test(fr.text) ? lastSingleDecision : undefined);
+          ctx.prevFragDecision = prevFragDecision;
           const passNumbered = prevFragDecision && numberedDec && !fitsQuestion(numberedDec, prevFragDecision) ? undefined : numbered;
           const cands = readFragment(fr, line, passNumbered, ctx);
           ctx.hintDecision = undefined;
+          ctx.prevFragDecision = undefined;
           if (!cands.length && /\bbudget\b/i.test(fr.text)) prevFragDecision = 'budget';
           else if (!cands.length && /\b(?:deadline|launch)\b/i.test(fr.text)) prevFragDecision = 'deadline';
           else if (cands.length) prevFragDecision = cands[0]!.decision;
@@ -1523,21 +1703,30 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       for (let n = 2; usedIds.has(id); n++) id = `${doc}:${cand.decision}:${cand.range.start}-${cand.range.end}#${n}`;
       usedIds.add(id);
       const field = draft.fields.find((f) => f.key === cand.decision);
-      const touches = Boolean(isHumanEdited(field) && (kind !== 'defers' || defersTouchesField(field, cand.value)));
-      const unclear = kind === 'unclear';
+      const before = beforeOf(review, draft, cand.decision);
+      let { kind: effKind, supersedes: effSupersedes } = { kind, supersedes };
+      const afterValue = cand.value;
+      let reason = cand.reason;
+      if (effKind !== 'unclear' && effKind !== 'restates' && isZeroChange(cand, field, review)) {
+        effKind = 'restates';
+        effSupersedes = [];
+        reason = 'The client restates what is already in the brief.';
+      }
+      const touches = Boolean(isHumanEdited(field) && (effKind !== 'defers' || defersTouchesField(field, afterValue)));
+      const unclear = effKind === 'unclear';
       const after: ReplyChange['after'] = {
-        value: cand.value,
+        value: afterValue,
         label: unclear ? 'unclear' : 'confirmed',
-        ...(kind === 'defers' || (unclear && cand.phaseLater) ? { phase: 'later' as const } : {}),
+        ...(effKind === 'defers' || (unclear && cand.phaseLater) ? { phase: 'later' as const } : {}),
       };
       let change: ReplyChange = {
-        id, decision: cand.decision, kind, before: beforeOf(review, draft, cand.decision), after, quotes,
-        ...(cand.qid ? { answersQuestionId: cand.qid } : {}), reason: cand.reason, touchesEditedField: touches,
-        defaultAccept: !unclear && kind !== 'restates', ...(supersedes.length ? { supersedes } : {}),
+        id, decision: cand.decision, kind: effKind, before, after, quotes,
+        ...(cand.qid ? { answersQuestionId: cand.qid } : {}), reason, touchesEditedField: touches,
+        defaultAccept: !unclear && effKind !== 'restates', ...(effSupersedes.length ? { supersedes: effSupersedes } : {}),
       };
       // A confirmed change the engine would refuse (wrong role, missing payment evidence) is shown, not applied.
-      if (!unclear && kind !== 'restates' && hasInvalidConfirmedRelation(toFinding(doc, change, relation))) {
-        change = { ...change, kind: 'unclear', after: { ...after, label: 'unclear' }, defaultAccept: false, supersedes: undefined, reason: `${cand.reason} The role of this value is not clear enough to confirm.` };
+      if (!unclear && effKind !== 'restates' && hasInvalidConfirmedRelation(toFinding(doc, change, relation))) {
+        change = { ...change, kind: 'unclear', after: { ...after, label: 'unclear' }, defaultAccept: false, supersedes: undefined, reason: `${reason} The role of this value is not clear enough to confirm.` };
         delete change.supersedes;
       }
       if (cand.qid && !change.answersQuestionId) change.answersQuestionId = cand.qid;
@@ -1601,8 +1790,11 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   const removes = changes.filter((c) => c.kind === 'removes');
   const normItem = (s: string) => s.toLowerCase().replace(/\b(?:a|an|the|any|my|our|new)\b/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   for (const rem of removes) {
-    const rTokens = tokens(rem.after.value ?? '');
-    const rNorm = normItem(rem.after.value ?? '');
+    // Compare only the new exclusion. The preview also contains previous exclusions.
+    const existing = new Set((rem.before.value ?? '').split(';').map(normItem));
+    const added = (rem.after.value ?? '').split(';').filter(part => !existing.has(normItem(part))).join('; ');
+    const rTokens = tokens(added);
+    const rNorm = normItem(added);
     if (!rTokens.length && !rNorm) continue;
     for (const ch of changes) {
       if (ch === rem || ch.kind === 'unclear' || ch.kind === 'restates' || ch.kind === 'removes' || ch.kind === 'defers' || SINGLE_VALUED.includes(ch.decision)) continue;
@@ -1615,6 +1807,30 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         demoteToUnclear(ch, 'The reply both asks for and excludes this item; check which holds.');
         demoteToUnclear(rem, 'The reply both asks for and excludes this item; check which holds.');
       }
+    }
+  }
+
+  // Merge existing exclusions into exclusion changes after same-reply contradiction checks so prior exclusions are preserved.
+  const supersededIds = new Set(changes.filter((c) => c.kind !== 'unclear' && c.kind !== 'restates').flatMap((c) => c.supersedes ?? []));
+  const supersededExclNorms = new Set(
+    liveFindings(review, 'exclusions')
+      .filter((f) => supersededIds.has(f.id))
+      .map((f) => f.value.trim().toLowerCase()),
+  );
+  for (const ch of changes) {
+    if (ch.decision !== 'exclusions' || ch.kind === 'unclear' || ch.kind === 'restates' || !ch.before.value?.trim()) continue;
+    const beforeParts = ch.before.value.split(/;\s*/).map((p) => p.trim()).filter((p) => p && !supersededExclNorms.has(p.toLowerCase()));
+    if (!beforeParts.length) continue;
+    const beforeNorms = new Set(beforeParts.map((p) => p.toLowerCase()));
+    const addedParts = (ch.after.value ?? '').split(/;\s*/).map((p) => p.trim()).filter((p) => p && !beforeNorms.has(p.toLowerCase()));
+    if (addedParts.length === 0) {
+      ch.kind = 'restates';
+      ch.defaultAccept = false;
+      delete ch.supersedes;
+      ch.after = { ...ch.after, value: beforeParts.join('; ') };
+      ch.reason = 'Already listed in Out of scope.';
+    } else {
+      ch.after = { ...ch.after, value: [...beforeParts, ...addedParts].join('; ') };
     }
   }
 
@@ -1685,7 +1901,9 @@ export function applyReply(
 ): { conversation: Conversation; review: Review; draft: Draft } {
   if (analysis.scopeMismatch || analysis.duplicateOf !== undefined || !analysis.text.trim()) return { conversation: conv, review, draft };
   if (conv.replies.some((r) => r.index === analysis.replyIndex || sameReplyText(r.text, analysis.text))) return { conversation: conv, review, draft };
-  const liveSnap = !draft.sentScopeId ? buildSentSnapshot(draft) : undefined;
+  const computedLiveSnap = buildSentSnapshot(draft);
+  const isRound2Live = conv.replies.length > 0 && computedLiveSnap.sentQuestionIds.join(',') !== (draft.sentQuestionIds ?? []).join(',');
+  const liveSnap = !draft.sentScopeId || isRound2Live ? computedLiveSnap : undefined;
   const validScopeIds = new Set(
     [draft.sentScopeId, ...(draft.previousSends ?? []).map((s) => s.sentScopeId), liveSnap?.sentScopeId]
       .filter((id): id is string => Boolean(id)),
@@ -1693,7 +1911,7 @@ export function applyReply(
   if (analysis.scopeConfirmation && (draft.sentScopeId ?? liveSnap?.sentScopeId) !== analysis.scopeConfirmation) {
     return { conversation: conv, review, draft };
   }
-  const markerIds = [...analysis.text.matchAll(/^[ \t]*\[Scope (#[0-9a-f]{4})\][ \t]*$/gim)].map((m) => m[1]!.toUpperCase());
+  const markerIds = [...analysis.text.matchAll(/\[Scope\s+(#[0-9a-f]{4})\]/gi)].map((m) => m[1]!.toUpperCase());
   if (markerIds.some((id) => !validScopeIds.has(id))) return { conversation: conv, review, draft };
   if (analysis.scopeId && !validScopeIds.has(analysis.scopeId)) return { conversation: conv, review, draft };
   const doc = replyDocId(analysis.replyIndex);
@@ -1717,7 +1935,15 @@ export function applyReply(
   const applied: { change: ReplyChange; finding: Finding | null }[] = [];
   for (const ch of taken) {
     if (ch.kind === 'restates') { applied.push({ change: ch, finding: null }); continue; }
-    const finding = toFinding(doc, ch, relationFor(ch));
+    let findingChange = ch;
+    if (ch.decision === 'exclusions' && ch.kind === 'removes' && ch.before.value?.trim() && ch.after.value) {
+      const beforeNorms = new Set(ch.before.value.split(/;\s*/).map((p) => p.trim().toLowerCase()).filter(Boolean));
+      const added = ch.after.value.split(/;\s*/).map((p) => p.trim()).filter((p) => p && !beforeNorms.has(p.toLowerCase()));
+      if (added.length > 0) {
+        findingChange = { ...ch, after: { ...ch.after, value: added.join('; ') } };
+      }
+    }
+    const finding = toFinding(doc, findingChange, relationFor(findingChange));
     if (created.some((f) => f.id === finding.id)) continue;
     created.push(finding);
     applied.push({ change: ch, finding });
@@ -1768,20 +1994,38 @@ export function applyReply(
 
   // Edited fields keep the person's wording unless they chose the client's.
   const replacedKeys = new Set<DecisionKey>();
+  const settledWas = (f: DraftField | undefined) => Boolean(f?.value?.trim() && !NON_COMMITTING_ANSWER_RE.test(f.value.trim()));
   const fields = next.fields.map((f) => {
+    const old = draft.fields.find((x) => x.key === f.key);
     let out = f;
     for (const { change, finding } of applied) {
       if (change.decision !== f.key || !finding || change.kind === 'unclear') continue;
-      const old = draft.fields.find((x) => x.key === f.key);
       const replaceField =
         (isHumanEdited(old) && (choices[change.id] ?? 'keep-mine') === 'use-client') ||
         (isAiOnlyGuess(old) && (change.kind !== 'defers' || defersTouchesField(old, change.after.value)));
       if (replaceField) {
         replacedKeys.add(f.key);
         const briefEntry = merged.brief.find((b) => b.key === f.key);
-        const brief = briefEntry ? briefEntry.value : (change.kind === 'defers' ? null : change.after.value);
-        out = { key: f.key, title: f.title, value: brief, original: f.original, edited: false };
+        let brief = briefEntry ? briefEntry.value : (change.kind === 'defers' ? null : change.after.value);
+        if (f.key === 'exclusions' && isHumanEdited(old) && old?.value?.trim()) {
+          const oldParts = old.value.split(/;\s*/).map((p) => p.trim()).filter(Boolean);
+          const briefParts = (brief ?? '').split(/;\s*/).map((p) => p.trim()).filter(Boolean);
+          const seen = new Set(oldParts.map((p) => p.toLowerCase()));
+          const mergedEx = [...oldParts, ...briefParts.filter((p) => !seen.has(p.toLowerCase()))];
+          brief = mergedEx.length ? mergedEx.join('; ') : brief;
+        }
+        out = {
+          key: f.key,
+          title: f.title,
+          value: brief,
+          original: f.original,
+          edited: false,
+          ...(old?.previousValues?.length ? { previousValues: old.previousValues } : {}),
+        };
       }
+    }
+    if (old && settledWas(old) && out.value !== old.value) {
+      out = { ...out, previousValues: pushFieldHistory(old) };
     }
     return out;
   });

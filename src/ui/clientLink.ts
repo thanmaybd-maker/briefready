@@ -7,7 +7,7 @@ import {
   type Review,
 } from '../engine';
 import type { StoredAppliedReply } from '../utils/storage';
-import { clientOptions } from './changes';
+import { clientOptions, sharedAssumptions } from './changes';
 import { buildSentSnapshot } from '../engine/draft';
 
 export const CLIENT_HASH_PREFIX = '#client=';
@@ -35,6 +35,7 @@ export interface ClientSharePayload {
   launch: string[];
   later: string[];
   excluded: string[];
+  assumptions?: string[];
   questions: ClientShareQuestion[];
 }
 
@@ -62,6 +63,7 @@ export function buildClientSharePayload(draft: Draft, review: Review): ClientSha
     text: cleanLine(q.text),
     options: snapshot.sentOptions[q.id]!,
   }));
+  const assumptions = sharedAssumptions(draft, review);
   const hidePublicEmail = excluded.some((item) => /\bpublic\s+e-?mail\b/i.test(item));
   const disputedLaunchItems = new Set<string>();
   for (const q of questions) {
@@ -95,6 +97,7 @@ export function buildClientSharePayload(draft: Draft, review: Review): ClientSha
     launch,
     later,
     excluded,
+    ...(assumptions.length ? { assumptions } : {}),
     questions,
   };
 }
@@ -201,6 +204,7 @@ type CompactV2Tuple = [
   string[],
   string[],
   [string, DecisionKey | null, string, string[]][],
+  string[]?,
 ];
 
 function toCompactTuple(payload: ClientSharePayload): CompactV2Tuple {
@@ -212,6 +216,7 @@ function toCompactTuple(payload: ClientSharePayload): CompactV2Tuple {
     payload.later,
     payload.excluded,
     payload.questions.map((q) => [q.id, q.decision, q.text, q.options]),
+    ...(payload.assumptions ? [payload.assumptions] as const : [] as const),
   ];
 }
 
@@ -244,7 +249,7 @@ function isClientQuestion(val: unknown): val is ClientShareQuestion {
 function validSnapshot(payload: ClientSharePayload): boolean {
   if (!/^#[0-9a-f]{4}$/i.test(payload.scopeId)) return false;
   if (!payload.title.trim() || payload.title.length > MAX_SHARE_STRING_CHARS) return false;
-  for (const list of [payload.launch, payload.later, payload.excluded]) {
+  for (const list of [payload.launch, payload.later, payload.excluded, payload.assumptions ?? []]) {
     if (list.length > MAX_ITEMS_PER_BUCKET) return false;
     if (list.some((item) => !item.trim() || item.length > MAX_SHARE_STRING_CHARS)) return false;
   }
@@ -261,8 +266,9 @@ function validSnapshot(payload: ClientSharePayload): boolean {
 }
 
 function decodeV2Tuple(parsed: unknown): ClientSharePayload | null {
-  if (!Array.isArray(parsed) || parsed.length !== 7 || parsed[0] !== 2) return null;
-  const [, scopeId, title, launch, later, excluded, rawQuestions] = parsed;
+  if (!Array.isArray(parsed) || (parsed.length !== 7 && parsed.length !== 8) || parsed[0] !== 2) return null;
+  const [, scopeId, title, launch, later, excluded, rawQuestions, assumptions] = parsed;
+  if (assumptions !== undefined && !isStringArray(assumptions)) return null;
   if (
     typeof scopeId !== 'string' ||
     typeof title !== 'string' ||
@@ -287,7 +293,7 @@ function decodeV2Tuple(parsed: unknown): ClientSharePayload | null {
     }
     questions.push({ id, decision: decision as DecisionKey | null, text, options });
   }
-  return { v: 1, scopeId, title, launch, later, excluded, questions };
+  return { v: 1, scopeId, title, launch, later, excluded, questions, ...(assumptions ? { assumptions } : {}) };
 }
 
 function stripTrailingChatPunctuation(raw: string): string {
@@ -326,6 +332,7 @@ export function decodeClientShareHash(hash: string): ClientSharePayload | null {
       !isStringArray(obj.launch) ||
       !isStringArray(obj.later) ||
       !isStringArray(obj.excluded) ||
+      (obj.assumptions !== undefined && !isStringArray(obj.assumptions)) ||
       !Array.isArray(obj.questions) ||
       !obj.questions.every(isClientQuestion)
     ) {
@@ -394,7 +401,7 @@ export function buildClientWhatsAppShareText(shareUrl: string, payload: ClientSh
     ? `answer ${payload.questions.length} open ${payload.questions.length === 1 ? 'question' : 'questions'}`
     : 'confirm the scope';
   return [
-    `Hi! Here is your quick scope summary for ${payload.title} (Scope ${payload.scopeId}).`,
+    `Hi! Here is your quick scope summary for ${payload.title}.`,
     `Please tap to check Launch vs Phase 2 and ${ask} (no login needed):`,
     shareUrl,
   ].join('\n');

@@ -4,10 +4,72 @@
  */
 import { isClarification, MAX_QUESTIONS } from './build';
 import { presetReplies } from './options';
-import { launchFieldValue, projectScope, scopeOf } from './phase';
-import type { ChecklistKind, ClientQuestion, DecisionKey, Draft, DraftChecklistItem, DraftField, DraftQuestion, RemovedChecklistEntry, Review, ScopeGroup } from './types';
+import { isSettledLaunchField, launchFieldValue, projectScope, scopeOf, splitLaunchField } from './phase';
+import type { ChecklistKind, ClientQuestion, DecisionKey, Draft, DraftChecklistItem, DraftField, DraftFieldSnapshot, DraftQuestion, RemovedChecklistEntry, Review, ScopeGroup } from './types';
 
 export const MAX_QUESTION_OPTIONS = 8;
+
+const AI_EMPTY_DEFAULT_RE =
+  /^(?:nothing\s+(?:at\s+launch|else(?:\s+for\s+now)?|needed|is\s+ruled\s+out(?:\s+yet)?)|no\s+(?:third[- ]party\s+)?(?:integrations?|features?|pages?|extra\s+features?)(?:\s+needed)?(?:\s+(?:at\s+launch|right\s+now|for\s+now))?|none)\.?$/i;
+
+/** Captures the current settled state of a DraftField for the undo history stack. */
+export function snapshotField(field: DraftField): DraftFieldSnapshot {
+  const snap: DraftFieldSnapshot = {
+    value: field.value,
+    edited: field.edited,
+  };
+  if (field.answeredInReview !== undefined) snap.answeredInReview = field.answeredInReview;
+  if (field.decidedByAi !== undefined) snap.decidedByAi = field.decidedByAi;
+  if (field.decidedBy !== undefined) snap.decidedBy = field.decidedBy;
+  if (field.answeredQuestionId !== undefined) snap.answeredQuestionId = field.answeredQuestionId;
+  if (field.reviewAnswer !== undefined) snap.reviewAnswer = field.reviewAnswer;
+  if (field.manualAnswer !== undefined) snap.manualAnswer = field.manualAnswer;
+  if (field.customWording !== undefined) snap.customWording = field.customWording;
+  if (field.clientAnswer !== undefined) snap.clientAnswer = field.clientAnswer;
+  if (field.decisionEvidence !== undefined) snap.decisionEvidence = field.decisionEvidence;
+  return snap;
+}
+
+/** Appends a snapshot of `field` onto its `previousValues` stack, bounded to `maxHistory`. */
+export function pushFieldHistory(field: DraftField, maxHistory = 20): DraftFieldSnapshot[] {
+  const next = [...(field.previousValues ?? []), snapshotField(field)];
+  return next.length > maxHistory ? next.slice(next.length - maxHistory) : next;
+}
+
+/** Pops the latest snapshot from `field.previousValues`, or returns null if none exists. */
+export function popFieldHistory(field: DraftField): DraftField | null {
+  if (!field.previousValues?.length) return null;
+  const nextHistory = field.previousValues.slice(0, -1);
+  const prev = field.previousValues[field.previousValues.length - 1]!;
+  return {
+    key: field.key,
+    title: field.title,
+    value: prev.value,
+    original: field.original,
+    edited: prev.edited,
+    ...(prev.answeredInReview !== undefined ? { answeredInReview: prev.answeredInReview } : {}),
+    ...(prev.decidedByAi !== undefined ? { decidedByAi: prev.decidedByAi } : {}),
+    ...(prev.decidedBy !== undefined ? { decidedBy: prev.decidedBy } : {}),
+    ...(prev.answeredQuestionId !== undefined ? { answeredQuestionId: prev.answeredQuestionId } : {}),
+    ...(prev.reviewAnswer !== undefined ? { reviewAnswer: prev.reviewAnswer } : {}),
+    ...(prev.manualAnswer !== undefined ? { manualAnswer: prev.manualAnswer } : {}),
+    ...(prev.customWording !== undefined ? { customWording: prev.customWording } : {}),
+    ...(prev.clientAnswer !== undefined ? { clientAnswer: prev.clientAnswer } : {}),
+    ...(prev.decisionEvidence !== undefined ? { decisionEvidence: prev.decisionEvidence } : {}),
+    ...(nextHistory.length ? { previousValues: nextHistory } : {}),
+  };
+}
+
+/** True when a launch field is settled by client/person words OR carries an active AI default. */
+export function isDecidedOrAssumedField(draft: Draft, field: DraftField, review?: Review): boolean {
+  if (isSettledLaunchField(draft, field, review)) return true;
+  return Boolean(field.decidedByAi && splitLaunchField(draft, field, review).assumed.length > 0);
+}
+
+/** Count of launch decisions settled by client/person OR carrying an AI default (0..12). */
+export function decidedLaunchCount(draft: Draft, review?: Review): number {
+  return draft.fields.filter((f) => isDecidedOrAssumedField(draft, f, review)).length;
+}
 
 export const NON_COMMITTING_ANSWER_RE =
   /^(?:not\s+sure(?:\s+yet)?(?:\s*,?\s*please\s+recommend)?|i\s+have\s+a\s+fixed\s+budget(?:\s+and\s+will\s+share\s+it)?|tbd|tbc|to\s+be\s+confirmed(?:\s+with\s+the\s+client)?|please\s+quote(?:\s+first)?|advice\s+needed|ask\s+the\s+client|maybe\s+later|you\s+recommend|(?:i\s+)?need\s+to\s+ask\s+my\s+partner|abhi\s+decide\s+nahin?\s+kiya|budget\s+pata\s+nahin?)\s*[.!?]?$/i;
@@ -152,6 +214,9 @@ export function editField(d: Draft, key: DraftField['key'], value: string): Draf
     fields: d.fields.map((f) => {
       if (f.key !== key) return f;
       const next: DraftField = { ...f, value: v, edited: v !== f.original };
+      if (!wasEmpty && !open && v !== f.value) {
+        next.previousValues = pushFieldHistory(f);
+      }
       if (v !== f.value) {
         if (v === null) delete next.clientAnswer;
         delete next.decisionEvidence;
@@ -223,7 +288,7 @@ export function resetField(d: Draft, key: DraftField['key']): Draft {
   );
   return syncTitle({
     ...d,
-    fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, manualAnswer: undefined, customWording: undefined, clientAnswer: undefined, decisionEvidence: undefined } : f)),
+    fields: d.fields.map((f) => (f.key === key ? { ...f, value: f.original, edited: false, answeredInReview: false, decidedByAi: false, decidedBy: undefined, answeredQuestionId: undefined, reviewAnswer: undefined, manualAnswer: undefined, customWording: undefined, clientAnswer: undefined, decisionEvidence: undefined, previousValues: undefined } : f)),
     checklist,
     removedChecklist,
     ...(reopenQid
@@ -249,6 +314,8 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
   }
   const askedQ = d.questions.find((q) => q.id === questionId);
   const existingField = d.fields.find((f) => f.key === key);
+  // An incompatible empty default must not close an existing integration conflict.
+  if (by === 'ai' && existingField?.value?.trim() && !existingField.decidedByAi && AI_EMPTY_DEFAULT_RE.test(v)) return d;
   const storeSeparately =
     askedQ?.decision === null ||
     Boolean(existingField?.answeredInReview && existingField.answeredQuestionId && existingField.answeredQuestionId !== questionId);
@@ -297,8 +364,17 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
       }
 
       const base = baseParts.join('; ');
+      if (by === 'ai' && base && AI_EMPTY_DEFAULT_RE.test(v)) {
+        return f;
+      }
       const alreadyPresent = Boolean(base && hasPart(base, v));
       const value = !base ? v : alreadyPresent ? base : `${base}; ${v}`;
+      const wasEmpty = !f.value?.trim() || NON_COMMITTING_ANSWER_RE.test(f.value.trim());
+      const hasPriorAnswer = Boolean(f.answeredInReview || f.decidedByAi || f.edited || f.clientAnswer);
+      const historyPatch =
+        value !== f.value && !wasEmpty && hasPriorAnswer
+          ? { previousValues: pushFieldHistory(f) }
+          : {};
       const decisionEvidence = by === 'ai' && !alreadyPresent
         ? { source: source || 'AI (route unavailable)', value, ...(!askedQ?.edited && askedQ?.sourceQuote ? { quote: askedQ.sourceQuote } : {}) }
         : undefined;
@@ -317,6 +393,7 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
               : `${prevManual}; ${v}`;
           return {
             ...f,
+            ...historyPatch,
             value,
             edited: value !== f.original,
             answeredInReview: true,
@@ -341,6 +418,7 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
         const keptManual = splitParts(f.manualAnswer).filter((m) => hasPart(value, m)).join('; ') || undefined;
         return {
           ...f,
+          ...historyPatch,
           value,
           edited: value !== f.original,
           answeredInReview: true,
@@ -358,6 +436,7 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
       if (by === 'ai' && alreadyPresent) {
         return {
           ...f,
+          ...historyPatch,
           value,
           edited: value !== f.original,
           answeredInReview: false,
@@ -372,6 +451,7 @@ export function saveReviewAnswer(d: Draft, key: DraftField['key'], answer: strin
 
       return {
         ...f,
+        ...historyPatch,
         value,
         edited: value !== f.original,
         answeredInReview: true,
@@ -560,6 +640,18 @@ export function undoDecision(d: Draft, key: DraftField['key'] | null, questionId
       ),
       ...(qid ? { questions: d.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : {}),
     });
+  }
+  if (field?.previousValues?.length) {
+    const restored = popFieldHistory(field);
+    if (restored) {
+      const restoredOpen = !restored.value?.trim() || NON_COMMITTING_ANSWER_RE.test(restored.value.trim());
+      const reopenPrevQ = Boolean(qid && (restoredOpen || (restored.answeredQuestionId !== qid && !restored.edited)));
+      return capQuestions(syncTitle({
+        ...d,
+        fields: d.fields.map((f) => (f.key === key ? restored : f)),
+        ...(reopenPrevQ && qid ? { questions: d.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : {}),
+      }), reopenPrevQ ? qid : undefined);
+    }
   }
   const reset = resetField(d, key);
   return capQuestions(syncTitle(qid ? { ...reset, questions: reset.questions.map((q) => (q.id === qid ? { ...q, included: true } : q)) } : reset), qid);
@@ -794,7 +886,7 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
   const next = createDraft(review);
   const fields = next.fields.map((f) => {
     const old = prev.fields.find((o) => o.key === f.key);
-    if (!old?.edited && !old?.answeredInReview && !old?.decidedByAi && !old?.customWording) return f;
+    if (!old?.edited && !old?.answeredInReview && !old?.decidedByAi && !old?.customWording && !old?.previousValues?.length) return f;
     // An answer from the guided review, cloud addition or manual custom wording keeps its provenance across re-checks.
     const flags = old.answeredInReview || old.decidedByAi
       ? { answeredInReview: Boolean(old.answeredInReview), decidedByAi: old.decidedByAi ?? false, ...(old.decidedBy ? { decidedBy: old.decidedBy } : {}), answeredQuestionId: old.answeredQuestionId, reviewAnswer: old.reviewAnswer }
@@ -802,7 +894,8 @@ export function rebaseDraft(prev: Draft, review: Review): Draft {
     return { ...f, value: old.value, edited: old.value !== f.original, ...flags,
       ...(old.clientAnswer ? { clientAnswer: old.clientAnswer } : {}),
       ...(old.decisionEvidence?.value === old.value ? { decisionEvidence: old.decisionEvidence } : {}),
-      ...(old.manualAnswer ? { manualAnswer: old.manualAnswer } : {}), ...(old.customWording ? { customWording: old.customWording } : {}) };
+      ...(old.manualAnswer ? { manualAnswer: old.manualAnswer } : {}), ...(old.customWording ? { customWording: old.customWording } : {}),
+      ...(old.previousValues?.length ? { previousValues: old.previousValues } : {}) };
   });
   const removedList = prev.removedChecklist ?? [];
   const isRemoved = (c: DraftChecklistItem): boolean =>

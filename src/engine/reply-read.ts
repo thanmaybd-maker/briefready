@@ -63,8 +63,7 @@ export function parseLines(text: string): ReplyLine[] {
     const lead = raw.length - raw.trimStart().length;
     const body = raw.trim();
     if (!body) continue;
-    const start = m.index + lead;
-    const end = start + body.length;
+    const baseStart = m.index + lead;
     let at = 0; // offset inside `body`
     // Chat prefix: the engine's own speaker parser (shared with field labels), then a bare timestamp.
     const speaker = segment(body).speakerMeta.find((s) => !body.slice(0, s.start).trim());
@@ -76,30 +75,72 @@ export function parseLines(text: string): ReplyLine[] {
     at += body.slice(at).length - body.slice(at).trimStart().length;
     const bullet = BULLET_RE.exec(body.slice(at));
     if (bullet) at += bullet[0].length;
-    const line: ReplyLine = { start, end, bodyStart: start + at, contentStart: start + at };
-    const n = readNumberMarker(body.slice(at));
-    if (n) {
-      line.number = n.number;
-      at += n.length;
-      line.bodyStart = start + at;
+    const firstNum = readNumberMarker(body.slice(at));
+    const afterFirstNum = at + (firstNum?.length ?? 0);
+    // Split inline numbered answers on one line ("1) A 2) actually C not B 3) B 5) skip that 6) B").
+    const inlineStarts: number[] = [];
+    const inlineRe = /(?:[\s,;]|^)(((?:q|que|question)\s*\.?\s*|#\s*)?\d{1,2}\s*[).:])(?=\s+\S)/gi;
+    for (const im of body.slice(afterFirstNum).matchAll(inlineRe)) {
+      const fullMatch = im[0];
+      const marker = im[1]!;
+      const markerOffsetInMatch = fullMatch.length - marker.length;
+      const pos = afterFirstNum + im.index! + markerOffsetInMatch;
+      if (pos <= afterFirstNum) continue;
+      const beforeMarker = body.slice(0, pos);
+      if (/\b(?:phase|stage|release|milestone|version|v|step|round|part|option|choice|chapter|section|tier|level|no\.?|number)\s*$/i.test(beforeMarker)) continue;
+      if (!firstNum && !/^(?:q|que|question|#)/i.test(marker) && !/[).]/.test(marker)) continue;
+      if (readNumberMarker(body.slice(pos))) inlineStarts.push(pos);
     }
-    const rest = body.slice(at);
-    const label = detectFieldLabel(rest);
-    if (label) {
-      const colon = rest.indexOf(':');
-      const decision = LABEL_DECISION.find(([re]) => re.test(label.trim()))?.[1];
-      if (colon >= 0 && decision) {
-        line.labelDecision = decision;
-        const skip = colon + 1 + (rest.slice(colon + 1).length - rest.slice(colon + 1).trimStart().length);
-        line.bodyStart = start + at + skip;
+    const splitPoints = firstNum || inlineStarts.length >= 2 || (inlineStarts.length === 1 && /[.!?;,]\s*$/.test(body.slice(0, inlineStarts[0]!)))
+      ? inlineStarts
+      : [];
+    const segments: [number, number][] = [];
+    if (splitPoints.length) {
+      let segStart = 0;
+      for (const sp of splitPoints) {
+        let segEnd = sp;
+        while (segEnd > segStart && /\s/.test(body[segEnd - 1]!)) segEnd--;
+        if (segEnd > segStart) segments.push([segStart, segEnd]);
+        segStart = sp;
       }
+      if (segStart < body.length) segments.push([segStart, body.length]);
+    } else {
+      segments.push([0, body.length]);
     }
-    if (line.bodyStart >= end) {
-      // A bare "2." with nothing after it: keep the whole line visible as one fragment.
-      line.bodyStart = start;
-      delete line.number;
+    for (let si = 0; si < segments.length; si++) {
+      const [segA, segB] = segments[si]!;
+      const segRaw = body.slice(segA, segB);
+      const segLead = segRaw.length - segRaw.trimStart().length;
+      const segTrimmed = segRaw.trim();
+      if (!segTrimmed) continue;
+      const start = baseStart + segA + segLead;
+      const end = start + segTrimmed.length;
+      let segAt = si === 0 ? Math.max(0, at - segA - segLead) : 0;
+      const line: ReplyLine = { start, end, bodyStart: start + segAt, contentStart: start + segAt };
+      const n = readNumberMarker(segTrimmed.slice(segAt));
+      if (n) {
+        line.number = n.number;
+        segAt += n.length;
+        line.bodyStart = start + segAt;
+      }
+      const rest = segTrimmed.slice(segAt);
+      const label = detectFieldLabel(rest);
+      if (label) {
+        const colon = rest.indexOf(':');
+        const decision = LABEL_DECISION.find(([re]) => re.test(label.trim()))?.[1];
+        if (colon >= 0 && decision) {
+          line.labelDecision = decision;
+          const skip = colon + 1 + (rest.slice(colon + 1).length - rest.slice(colon + 1).trimStart().length);
+          line.bodyStart = start + segAt + skip;
+        }
+      }
+      if (line.bodyStart >= end) {
+        // A bare "2." with nothing after it: keep the whole line visible as one fragment.
+        line.bodyStart = start;
+        delete line.number;
+      }
+      lines.push(line);
     }
-    lines.push(line);
   }
   return lines;
 }
@@ -137,6 +178,7 @@ const SCOPING_LABEL_RE =
 const SCOPING_VALUE_RE = /^(?:wordpress|webflow|shopify|wix|custom\s+build|online\s+payments?)\b/i;
 const LIST_GOVERNING_NEG_RE = /\b(?:no|not|don'?t|do\s+not|without|skip|drop|remove|exclude|leave\s+out|never|avoid)\b/i;
 const LABEL_HAS_VALUE_CUE_RE = /[:=₹$€£\d]|\b(?:is|are|will|by|on|in|for|before|after|within|around|about)\b/i;
+const PRONOUN_REASON_TAIL_RE = /^(?:(?:we|i|our\s+team|my\s+team|they)\s+(?:already|currently|just|also)?\s*(?:pay|paid|have|use|own|know|prefer|like)\s+(?:for\s+)?(?:it|that|this|them)|(?:because|since|as)\s+(?:we|i)\s+(?:already\s+)?(?:pay|paid|have|use|own)\s+(?:for\s+)?(?:it|that|this|them)|(?:it|that)(?:'s|\s+is)\s+(?:already\s+)?(?:paid\s+for|set\s+up|ready|live|active))\b[^,.;!?]*$/i;
 
 /**
  * Splits the client's words into sentences, then clauses: at full stops, semicolons, "but", a comma before a
@@ -161,6 +203,11 @@ export function splitFragments(text: string, from: number, to: number): Fragment
         prevComma = m.index + 1;
         continue;
       }
+      // "wix please, we already pay for it": explanatory pronoun reason stays with its answer rather than splitting into a second item.
+      if (PRONOUN_REASON_TAIL_RE.test(tail.trim()) && !findHedge(tail) && !findLaterCue(tail) && !findMoney(tail).length) {
+        prevComma = m.index + 1;
+        continue;
+      }
       cuts.push(m.index + 1);
       lastSentenceStart = m.index + 1;
     } else {
@@ -173,7 +220,7 @@ export function splitFragments(text: string, from: number, to: number): Fragment
       } else {
         const leftClause = body.slice(Math.max(prevComma, lastSentenceStart), m.index).split(/[.;!?]/).pop()!;
         const isHinglishSplit =
-          /\b(?:chahiye|chaiye|chahie|lagao|laga\s+do|daal\s+do|dal\s+do|add\s+karo|kar\s+do|bana\s+do|zaroori\s+hai|must\s+hai)\s*$/i.test(leftClause) &&
+          /\b(?:chahiye|chaiye|chahie|lagao|laga\s+do|daal\s+do|dal\s+do|add\s+karo|kar\s+do|karo|kardo|rakho|rakhna|banao|bana\s+do|zaroori\s+hai|must\s+hai|nahi|nahin|nai|nhi|mat)\s*$/i.test(leftClause) &&
           !/^(?:and|or|aur)\b/i.test(trimmedNext) &&
           tokens(tail).length >= 1;
         const isDenialCommaSplit =
@@ -330,6 +377,9 @@ export function isBareYes(s: string): boolean {
 /** "Whatever you think is best": the client hands the choice over. */
 export const DELEGATE_RE = /\b(?:whatever\s+(?:you|u)\s+(?:think|feel|decide|prefer)|up\s+to\s+you|your\s+(?:call|choice|decision)|you\s+decide|(?:proceed|continue|go\s+ahead)\s+(?:as\s+(?:you|u)\s+(?:think|see|feel)|however\s+(?:you|u)\s+(?:want|prefer|think))|as\s+(?:you|u)\s+(?:think|feel|see)\s+(?:best|fit|right|appropriate)|go\s+ahead\s+with\s+whatever|you\s+choose|surprise\s+me)\b/i;
 
+/** Acceptance of the freelancer's/AI's suggested defaults ("Go with whatever you suggested"). */
+export const SUGGESTED_ACCEPT_RE = /\b(?:go(?:\s+ahead)?\s+with|use|take|keep|accept|apply|agree\s+(?:to|with)|stick\s+(?:to|with)|follow|do)\s+(?:what(?:ever)?|anything|everything|the\s+(?:ones?|options?|defaults?))\s+(?:you(?:'ve|\s+have)?\s+)?(?:suggested|recommended|proposed|assumed|listed|shared)|\b(?:your|the)\s+(?:suggested|recommended|assumed)\s+(?:defaults?|options?|values?|choices?|answers?)|\bgo\s+with\s+your\s+(?:suggestions?|recommendations?|assumptions?)\b/i;
+
 /** Meta explanation/retraction clause ("the insta one was a mistake", "that date was a typo") naming no new scope. */
 export function isRetractionComment(s: string): boolean {
   const t = s.trim();
@@ -374,9 +424,9 @@ export const HANDOVER_RE = /\b(?:shar(?:e|es|ed|ing)|send(?:s|ing)?|sent|upload(
 /** Words that tie a date to the launch even inside a hand-over sentence. */
 export const STRICT_LAUNCH_RE = /\b(?:launch(?:ed|ing)?|go[- ]?live|live|deadline|due|release[ds]?|site\s+(?:open|opens|ready))\b/i;
 
-/** A cap or approximate amount: "up to 50k", "around 40k", "can go up to 1.5L". Not "budget is 40k". */
+/** A cap or approximate amount: "up to 50k", "around 40k", "can go up to 1.5L", "30k se zyada nahi". Not "budget is 40k". */
 export function isApproximateMoney(s: string): boolean {
-  return /\b(?:(?:can|could|may|might)\s+(?:go|stretch|extend)\s+(?:up\s+)?to|up\s*to|upto|around|about|approx(?:imately)?\.?|roughly|or\s+so|somewhere\s+(?:around|near)|ballpark)\b/i.test(s);
+  return /\b(?:(?:can|could|may|might)\s+(?:go|stretch|extend)\s+(?:up\s+)?to|up\s*to|upto|not\s+more\s+than|at\s+most|around|about|approx(?:imately)?\.?|roughly|or\s+so|somewhere\s+(?:around|near)|ballpark|se\s+(?:zyada|jyada|jada|zada|upar|oopar)\s+(?:nahi|nahin|nai|nhi|mat))\b/i.test(s);
 }
 
 /* ------------------------------------------------------------------------------------------- phase */
@@ -391,7 +441,8 @@ export interface LaterCue extends Range {
 const LATER_LABEL_RE = /^(?:(?:stage|release|milestone|version|v)\s*(?:#|no\.?\s*)?(?:2|3|4|two|three|four|ii|iii|iv)|second\s+(?:stage|release|version)|next\s+(?:stage|release|version))\s*[:\-–—)]+\s*/i;
 
 /** Later wording scope.ts does not know: Hinglish, "next <festival>", "in Q2", "after the monsoon", "revisit". */
-const FESTIVAL = 'ugadi|diwali|deepavali|pongal|sankranti|holi|onam|navratri|dussehra|dasara|eid|christmas|raksha\\s+bandhan|durga\\s+puja|ganesh\\s+chaturthi|baisakhi|vishu|season|festival|quarter|semester|term|summer|winter|monsoon';
+export const FESTIVAL_NAMES = 'ugadi|diwali|deepavali|pongal|sankranti|makar\\s+sankranti|holi|onam|navratri|dussehra|dasara|eid|christmas|xmas|easter|raksha\\s+bandhan|rakhi|durga\\s+puja|ganesh\\s+chaturthi|baisakhi|vaisakhi|vishu|lohri|bihu|chhath|janmashtami|dhanteras|new\\s+year(?:[\'’]?s)?';
+const FESTIVAL = `${FESTIVAL_NAMES}|season|festival|quarter|semester|term|summer|winter|monsoon`;
 const EXTRA_LATER: RegExp[] = [
   /\bbaad\s+(?:mein|me|main)\b|\bbaadme\b|\bagle\s+(?:saal|sal|mahine|mahina|hafte|quarter|season)\b|\bage\s+(?:chalke|chalkar)\b/i,
   new RegExp(`\\bnext\\s+(?:${FESTIVAL})\\b`, 'i'),
@@ -427,7 +478,8 @@ export const LAUNCH_QUALIFIER_RE = /\b(?:for\s+now|at\s+the\s+moment|right\s+now
 /* ----------------------------------------------------------------------------------------- exclusion */
 
 const EXCL_LEAD_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|please|pls|yes|haan|but|however|then|plus|maybe|perhaps|probably|possibly)\b[\s,]*)*(?:(?:we|i)\s+)?(?:(?:don'?t|do\s+not|dont)\s+(?:need|want|require)|no\s+need\s+(?:for|of|to\s+(?:add|have|include|build|make))|(?:skip|drop|remove|exclude|avoid|cancel|ignore|scrap|without|leave\s+out|forget(?:\s+about)?)|(?:not|no|nahi)(?!\s+(?:later|more|less|sure|decided|yet|idea|clue|rush|hurry|problem|worries|issue|doubt|matter|thanks|wait|actually|sorry|hold\s+on)\b)(?:\s+(?:to|for|about)(?!\s+(?:now|the\s+(?:moment|time\s+being|first|initial)|first|initial|this\s+time|launch|start(?:ers)?|v1|mvp)\b))?)(?![\p{L}\p{N}'’])[\s,:-]*/iu;
-const EXCL_TRAIL_RE = /\s+(?:(?:is|are|will\s+be|should\s+be|can\s+be|would\s+be)\s+)?(?:not\s+(?:needed|ned+ed|required|reqd|necessary|ness?ess?ary|wanted|included|in\s+(?:the\s+)?(?:first|initial)\s+(?:version|release|launch|phase)|for\s+now|at\s+launch|this\s+time|in\s+scope)|(?:isn|aren)'?t\s+(?:needed|ned+ed|required|necessary)|skipped|dropped|out\s+of\s+scope|nahi\s+chahiye|nahin\s+chahiye|mat\s+\w+)\b/i;
+const EXCL_TRAIL_RE = /\s+(?:(?:is|are|will\s+be|should\s+be|can\s+be|would\s+be)\s+)?(?:not\s+(?:needed|ned+ed|required|reqd|necessary|ness?ess?ary|wanted|included|in\s+(?:the\s+)?(?:first|initial)\s+(?:version|release|launch|phase)|for\s+now|at\s+launch|this\s+time|in\s+scope)|(?:isn|aren)'?t\s+(?:needed|ned+ed|required|necessary)|skipped|dropped|out\s+of\s+scope|mat\s+\w+|(?:nahi|nahin|nai|nhi)(?:\s+(?:chahiye|chaiye|chahie|rakhna|rakho|karna|karo|lagana|dalna|daalna|banao|hona))?(?=[\s,.!?;]*$))\b/i;
+const NOT_EXCL_BEFORE_NAHI_RE = /\b(?:pata|confirm|pakka|final|tay|sure|ready|zyada|jyada|jada|zada|upar|oopar|se|tak|abhi|hua|hui|hue|hai|ho|payega|paega|chalega|zaroori|jaruri)$/i;
 const OBJ_NOISE_LEAD_RE = /^(?:(?:a|an|the|any|our|my|more|extra|that|this|these|those|need\s+for|a\s+need\s+for|the\s+need\s+for|to\s+(?:add|have|include|build|make)|to)\s+)+/i;
 const OBJ_NOISE_TRAIL_RE = /\s*(?:[,.;!]|\b(?:for\s+now|at\s+launch|in\s+the\s+first\s+(?:version|release|launch|phase)|in\s+first\s+(?:version|release|launch|phase)|for\s+the\s+first\s+(?:version|release|launch|phase)|at\s+the\s+moment|right\s+now|this\s+time|to\s+start\s+with|initially|yet|please|pls|thanks|thank\s+you|needed|required|necessary|is\s+fine|is\s+ok|as\s+of\s+now|too|also|as\s+well|for\s+the\s+moment|in\s+v1)\b)\s*$/i;
 
@@ -448,6 +500,7 @@ export function readExclusion(s: string): Exclusion | null {
     objStart = lead[0].length;
     if (trail && trail.index >= objStart) objEnd = trail.index;
   } else if (trail && trail.index > 0) {
+    if (/^(?:nahi|nahin|nai|nhi)$/i.test(trail[0].trim()) && NOT_EXCL_BEFORE_NAHI_RE.test(s.slice(0, trail.index).trim())) return null;
     objStart = 0;
     objEnd = trail.index;
   } else return null;

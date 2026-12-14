@@ -256,6 +256,21 @@ export interface Review {
 
 /* ---------------- Editable draft (the UI edits this, never the Review) ---------------- */
 
+/** A saved settled state of a DraftField so Undo restores the prior answer before clearing to empty. */
+export interface DraftFieldSnapshot {
+  value: string | null;
+  edited: boolean;
+  answeredInReview?: boolean;
+  decidedByAi?: boolean;
+  decidedBy?: string;
+  answeredQuestionId?: string;
+  reviewAnswer?: string;
+  manualAnswer?: string;
+  customWording?: string;
+  clientAnswer?: { value: string; quote: string };
+  decisionEvidence?: { value: string; quote?: string; source: string };
+}
+
 export interface DraftField {
   /** The original words behind a live answer. Valid only while its value still matches. */
   clientAnswer?: { value: string; quote: string };
@@ -282,6 +297,8 @@ export interface DraftField {
   manualAnswer?: string;
   /** Separate manual custom wording added by the person, distinct from source quotes and AI picks. */
   customWording?: string;
+  /** Prior settled values of this field (oldest to newest), so Undo restores the previous answer before clearing. */
+  previousValues?: DraftFieldSnapshot[];
 }
 
 export interface DraftChecklistItem {

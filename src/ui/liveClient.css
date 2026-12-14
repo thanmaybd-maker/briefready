@@ -97,9 +97,38 @@
   white-space: normal;
 }
 
+.live-client .client-check__opt.is-selected {
+  border-color: #15803d;
+  box-shadow: inset 0 0 0 1px #15803d;
+  background: #ecfdf5;
+  color: #052e16;
+  font-weight: 600;
+}
+
+.live-client .client-check__opt.is-selected .qopt__letter {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.live-client .client-check__opt.is-selected:focus-visible {
+  outline: 3px solid #166534;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .live-client .client-check__opt.is-selected:hover {
+    background: #dcfce7;
+    border-color: #166534;
+    box-shadow: inset 0 0 0 1px #166534;
+  }
+}
+
 .live-client .client-check__opt.is-selected::after {
   content: '✓';
   margin-left: auto;
+  padding-left: var(--space-xs);
+  color: #15803d;
+  font-weight: 700;
 }
 
 @media (max-width: 30rem) {

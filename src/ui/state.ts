@@ -1,3 +1,5 @@
+import { agreementKey } from '../engine/agreement';
+import { reconcileAiDraft } from './decide';
 import { reduceAiEdits, readCloudPreference, type AiEditAction, type AiEditState } from './aiEdits';
 import { markLiveUndone, receiveLive, resolveLive, type Publication } from './liveMerge';
 import type { LiveReply } from './liveApi';
@@ -714,7 +716,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'DECIDE_QUESTION': {
       // "Let AI decide" from the brief page: the answer is saved and marked as the AI's choice.
       if (!state.draft || !action.answer.trim()) return state;
-      return updateDraft(state, (d) => saveReviewAnswer(d, action.key, action.answer, action.id, 'ai', action.source));
+      return updateDraft(state, d => saveReviewAnswer(
+        action.key === 'integrations' ? reconcileAiDraft(d, deriveReview(state.reviewed, state.aiEnhanced) ?? undefined) : d,
+        action.key, action.answer, action.id, 'ai', action.source));
     }
 
     case 'ANSWER_QUESTION': {
@@ -731,7 +735,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       // "Let AI decide all": every answer lands in one update, so the brief changes once, not point by point.
       const items = action.items.filter((i) => i.answer.trim());
       if (!state.draft || !items.length) return state;
-      return updateDraft(state, (d) => items.reduce((acc, i) => saveReviewAnswer(acc, i.key, i.answer, i.id, 'ai', i.source), d));
+      return updateDraft(state, d => {
+        const base = items.some(i => i.key === 'integrations')
+          ? reconcileAiDraft(d, deriveReview(state.reviewed, state.aiEnhanced) ?? undefined) : d;
+        return items.reduce((acc, i) => saveReviewAnswer(acc, i.key, i.answer, i.id, 'ai', i.source), base);
+      });
     }
 
     case 'UNDO_DECISION':
@@ -1178,7 +1186,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         replyUndoSnapshot: snapshot,
         replyToast: {
           replyIndex: action.analysis.replyIndex,
-          message: `Brief updated from reply ${action.analysis.replyIndex}`,
+          message: agreementKey(result.draft, effectiveReplyReview) !== agreementKey(state.draft, currentReview)
+            ? `Brief updated from reply ${action.analysis.replyIndex}`
+            : `Reply ${action.analysis.replyIndex} recorded. Brief unchanged.`,
           canUndo: true,
         },
         replyChangedDecisions: nextChangedDecisions,

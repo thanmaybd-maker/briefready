@@ -93,6 +93,21 @@ export function PrintGlyph() {
   );
 }
 
+export function DownloadGlyph() {
+  return (
+    <svg className="btn-dest-svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M8 2.2v7.6m0 0-3-3m3 3 3-3M2.8 11.8v1.2a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-1.2"
+      />
+    </svg>
+  );
+}
+
 // Brand paths adapted from Lobe Icons 1.107.0 (MIT). See public/LobeIcons-LICENSE.txt.
 export function ChatGptGlyph() {
   return (

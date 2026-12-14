@@ -1,3 +1,4 @@
+import { decidedLaunchCount } from '../engine/draft';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { DISPLAY_ORDER, isSettledLaunchField, settledLaunchCount, splitLaunchField, type DecisionKey, type Draft, type Label, type Review } from '../engine';
 import { StatusIcon } from './Icons';
@@ -23,6 +24,8 @@ export function ReadinessStrip({ review, draft, reviewSeq, exportSlot, forceOpen
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const settledNow = draft ? settledLaunchCount(draft, review) : review.readiness.confirmed;
 
+  const proposed = draft ? decidedLaunchCount(draft, review) - settledNow : 0;
+
   useEffect(() => {
     if (forceOpenSeq > 0 && detailsRef.current) {
       detailsRef.current.open = true;
@@ -37,7 +40,7 @@ export function ReadinessStrip({ review, draft, reviewSeq, exportSlot, forceOpen
           <span key={settledNow} className="readiness-count">
             {settledNow}
           </span>{' '}
-          of {review.readiness.total} decisions settled
+          of {review.readiness.total} decisions settled{proposed ? ' · ' + proposed + ' proposed' : ''}
           {settledNow !== review.readiness.confirmed ? ` (${review.readiness.confirmed} from client text)` : ''} · {review.grounding.matched}/{review.grounding.checked} quotes found word for word
         </span>
       </summary>

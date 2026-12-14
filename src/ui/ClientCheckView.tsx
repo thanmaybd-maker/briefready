@@ -141,7 +141,7 @@ function ClientCheckForm({
         </ol>
       ) : (
         <div className="client-check__zero">
-          <p className="client-check__empty">No questions were included with this scope.</p>
+          <p className="client-check__empty">{payload.assumptions?.length ? 'Please check the proposed choices above before confirming.' : 'No questions were included with this scope.'}</p>
           <button
             type="button"
             className={`client-check__opt${scopeConfirmed ? ' is-selected' : ''}`}
@@ -245,6 +245,10 @@ function ClientCheckForm({
 export function ScopeBuckets({ payload }: { payload: ClientSharePayload }) {
   return (
     <div className="client-check__buckets">
+      {!!payload.assumptions?.length && <div className="client-check__bucket client-check__bucket--assumed">
+        <p className="client-check__bucket-title">Proposed choices to confirm ({payload.assumptions.length})</p>
+        <ul>{payload.assumptions.map((line, i) => <li key={i}>{line}</li>)}</ul>
+      </div>}
       <div className="client-check__bucket client-check__bucket--launch">
         <p className="client-check__bucket-title">Launch scope ({payload.launch.length})</p>
         {payload.launch.length > 0 ? (

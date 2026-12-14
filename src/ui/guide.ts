@@ -285,6 +285,7 @@ const EXCLUSION_FAMILIES: { trigger: RegExp; block: RegExp }[] = [
   { trigger: /\b(?:newsletters?|mailing lists?|email (?:sign[- ]?up|subscription|list))\b/i, block: /\b(?:newsletters?|mailing lists?|email (?:sign[- ]?up|subscription|list)|mailchimp)\b/gi },
   { trigger: /\b(?:live chat|chat ?bots?|chat widgets?|whats ?app)\b/i, block: /\b(?:live chat|chat ?bots?|chat widgets?|whats ?app|intercom|tawk)\b/gi },
   { trigger: /\b(?:forums?|community boards?)\b/i, block: /\b(?:forums?|community boards?|discussion boards?)\b/gi },
+  { trigger: /\b(?:third[- ]?party|external|outside)\s+(?:scripts?|plugins?|embeds?|widgets?|services?|code|apis?)\b/i, block: /\b(?:google\s+maps?|maps?\s+embed|calendly|intercom|tawk(?:\.to)?|crisp|zendesk|freshchat|tidio|live\s+chat|chat\s?bots?|chat\s+widgets?|re-?captcha|disqus|facebook\s+pixel|google\s+analytics|hotjar|youtube\s+embed|instagram\s+feed)\b/gi },
 ];
 
 /** Filler/negation words ignored when extracting arbitrary excluded nouns from confirmed exclusions. */

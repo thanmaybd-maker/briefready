@@ -5181,6 +5181,24 @@
   gap: var(--space-sm);
 }
 
+.client-check__eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  letter-spacing: var(--tracking-label);
+}
+
+.client-check__ref {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-ink-2);
+}
+
 .client-check__title {
   margin: var(--space-xs) 0 0;
   font-family: var(--font-display);
@@ -5261,6 +5279,21 @@
   color: #4c0519;
 }
 
+.client-check__bucket--assumed {
+  grid-column: 1 / -1;
+  background: var(--color-paper);
+  border: 1.5px solid var(--color-rule-2);
+  border-top: 4px solid var(--color-ink-2);
+}
+
+.client-check__bucket--assumed .client-check__bucket-title {
+  color: var(--color-ink);
+}
+
+.client-check__bucket--assumed ul {
+  color: var(--color-ink-2);
+}
+
 .client-check__bucket-title,
 .scope-summary-col__title {
   margin: 0 0 var(--space-xs);
@@ -5329,7 +5362,7 @@
   text-align: left;
   overflow-wrap: anywhere;
   cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
 }
 
 .client-check__opt:focus-visible {
@@ -5345,9 +5378,29 @@
 }
 
 .client-check__opt.is-selected {
-  border-color: var(--color-accent);
-  background: var(--color-error-tint);
+  border-color: #15803d;
+  box-shadow: inset 0 0 0 1px #15803d;
+  background: #ecfdf5;
+  color: #052e16;
   font-weight: 600;
+}
+
+.client-check__opt.is-selected .qopt__letter {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.client-check__opt.is-selected:focus-visible {
+  outline: 3px solid #166534;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .client-check__opt.is-selected:hover {
+    background: #dcfce7;
+    border-color: #166534;
+    box-shadow: inset 0 0 0 1px #166534;
+  }
 }
 
 .client-check__reply-preview {

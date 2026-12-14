@@ -4,7 +4,8 @@
  * shows up at once in the updated request, the updated findings, the client questions and every copy.
  */
 import { contradictsExclusion } from './guide';
-import { buildSentSnapshot } from '../engine/draft';
+import { buildSentSnapshot, decidedLaunchCount } from '../engine/draft';
+import { reviewIssues } from '../engine/reviewIssues';
 import { approvalHistory, issueSection } from '../engine/export';
 import {
   DECISIONS,
@@ -306,6 +307,16 @@ export function settledCount(draft: Draft, review?: Review): number {
   return settledLaunchCount(draft, review);
 }
 
+/** Count of launch decisions settled by client/person OR carrying an AI default (0..12). */
+export function decidedCount(draft: Draft, review?: Review): number {
+  return decidedLaunchCount(draft, review);
+}
+
+/** Count of truly open points (unsettled fields without AI defaults, open independent/clarification questions, or pending reply conflicts). */
+export function stillOpenPointCount(draft: Draft, review?: Review): number {
+  return reviewIssues(draft, review, false).length;
+}
+
 /** The request as it reads now: the client's words, plus every decision since, each with who made it. */
 export function updatedRequestLines(draft: Draft, review: Review): { title: string; text: string; by: string; status: NowStatus }[] {
   const rows = decisionChanges(draft, review)
@@ -364,59 +375,67 @@ export function openQuestions(draft: Draft): DraftQuestion[] {
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
-/**
- * A message ready to paste into WhatsApp, email or a chat: numbered questions, each with lettered quick
- * replies, so a busy client can answer "1A, 2C" in seconds.
- */
-export function clientMessage(draft: Draft, review?: Review): string {
-  const snapshot = buildSentSnapshot(draft, q => clientOptions(q, draft));
-  const qs = snapshot.sentQuestions;
+/** Proposals are shared in the same order in messages, previews and live links. */
+export function sharedAssumptions(draft: Draft, review?: Review): string[] {
   const assumed = draft.fields
     .map((f) => ({ f, text: splitLaunchField(draft, f, review).assumed }))
     .filter((entry) => entry.text.length > 0);
   const assumedQs = Object.values(draft.questionAnswers ?? {}).filter(
     (qa) => qa.by === 'ai' && qa.answer.trim() && !NON_COMMITTING_ANSWER_RE.test(qa.answer.trim()),
   );
+  return [
+    ...assumed.map(({ f, text }) => f.title + ': ' + text),
+    ...assumedQs.map(qa => qa.text + ': ' + qa.answer),
+  ].map(line => line.replace(/\s+/g, ' ').trim());
+}
+
+export function clientMessage(draft: Draft, review?: Review, includeReference = true): string {
+  const snapshot = buildSentSnapshot(draft, q => clientOptions(q, draft));
+  const qs = snapshot.sentQuestions;
+  const assumed = sharedAssumptions(draft, review);
   const later = laterEntries(draft, review);
   const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
   const laterLine = later.length
     ? `Planned for a later phase (not in the launch): ${later.map((e) => clean(e.value)).join('; ')}. Tell me if any of these must be in the launch.`
     : '';
-  if (!qs.length && !assumed.length && !assumedQs.length) {
+  if (!qs.length && !assumed.length) {
     const note = settledCount(draft, review) === 12
       ? 'I have everything I need to prepare a quote.'
       : 'Please check the scope and let me know if anything needs changing.';
-    return `Thanks for the details. ${note}\n${laterLine ? `\n${laterLine}\n` : ''}\n[Scope ${snapshot.sentScopeId}]\n`;
+    return ['Thanks for the details. ' + note, laterLine, includeReference ? '[Scope ' + snapshot.sentScopeId + ']' : ''].filter(Boolean).join('\n\n') + '\n';
   }
-  const lines = qs.length
+  const lines = qs.length === 1
     ? [
-      'Hi! Thanks for sharing the project. A few quick questions so I can quote accurately.',
-      'Reply with the number and a letter, like “1A, 2C”, or just write your own answer.',
+      'Hi! Thanks for sharing the project. One quick question so I can quote accurately.',
+      '',
+      'Reply with the number and a letter, like “1A”, or just write your own answer.',
       '',
     ]
-    : [
-      'Hi! Thanks for sharing the project. Before I prepare a quote, could you check what I have assumed?',
-      '',
-    ];
+    : qs.length > 1
+      ? [
+        'Hi! Thanks for sharing the project. A few quick questions so I can quote accurately.',
+        '',
+        'Reply with the number and a letter, like “1A, 2C”, or just write your own answer.',
+        '',
+      ]
+      : [
+        'Hi! Thanks for sharing the project. Before I prepare a quote, could you check what I have assumed?',
+        '',
+      ];
   qs.forEach((q, i) => {
     lines.push(`${i + 1}. ${clean(q.text)}`);
     snapshot.sentOptions[q.id]!.forEach((o, j) => lines.push(`   ${LETTERS[j] ?? String(j + 1)}) ${o}`));
     lines.push('');
   });
-  if (assumed.length || assumedQs.length) {
+  if (assumed.length) {
     lines.push('I have assumed the following. Tell me if any of it is wrong:');
-    for (const { f, text } of assumed) {
-      lines.push(`- ${f.title}: ${clean(text)}`);
-    }
-    for (const qa of assumedQs) {
-      lines.push(`- ${clean(qa.text)}: ${clean(qa.answer)}`);
-    }
+    for (const line of assumed) lines.push('- ' + line);
     lines.push('');
   }
   if (laterLine) {
     lines.push(laterLine, '');
   }
-  lines.push(`[Scope ${snapshot.sentScopeId}]`, '');
+  if (includeReference) lines.push(`[Scope ${snapshot.sentScopeId}]`, '');
   lines.push('Thanks!');
   return lines.join('\n') + '\n';
 }

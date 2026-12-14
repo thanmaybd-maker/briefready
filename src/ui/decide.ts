@@ -10,7 +10,8 @@
  * Every AI answer is checked against the client's own words (fitsClient) before it can be used, so an
  * invented date, amount or service falls through to the next tier instead of reaching the brief.
  */
-import { isClarification, laterEntries, launchFieldValue, projectScope, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { editChecklistItem, isClarification, laterEntries, launchFieldValue, projectScope, removeChecklistItem, scopeOf, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
+import { syncTitle } from '../engine/draft';
 import { proposalAllowed } from '../ai/proposal-audit';
 import { DecideUnsupported, fetchDecisions, fetchSuggestions } from '../ai/cloud';
 import { decideWithBrowserAi } from '../ai/browserAi';
@@ -105,7 +106,105 @@ function withTimeout(signal: AbortSignal, ms: number): AbortSignal {
   return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
 }
 
-function buildLocalCandidates(key: DecisionKey, request: string, excluded: string, question: string): string[] {
+const EMPTY_DEFAULT_RE =
+  /^(?:nothing\s+(?:at\s+launch|else(?:\s+for\s+now)?|needed|is\s+ruled\s+out(?:\s+yet)?)|no\s+(?:third[- ]?party\s+)?(?:integrations?|features?|pages?|extra\s+features?)(?:\s+needed)?(?:\s+(?:at\s+launch|right\s+now|for\s+now))?|none)\.?$/i;
+
+const EXCLUDED_EMBED_CLAUSE_RE =
+  /\s+(?:with|and|plus|\+)\s+[^,;]*\b(?:google\s+maps?|maps?\s+embed|calendly|intercom|tawk(?:\.to)?|crisp|zendesk|freshchat|tidio|live\s+chat|chat\s?bots?|chat\s+widgets?|re-?captcha|disqus|facebook\s+pixel|google\s+analytics|hotjar|youtube\s+embed|instagram\s+feed|third[- ]?party)\b[^,;]*/gi;
+
+function existingLaunchFor(draft: Draft | undefined, key: DecisionKey, review?: Review): string {
+  if (!draft) return '';
+  const field = draft.fields.find((f) => f.key === key);
+  return field ? launchFieldValue(draft, field, review).trim() : '';
+}
+
+function stripExcludedSubclause(text: string, excluded: string): string | null {
+  const cleaned = text.replace(EXCLUDED_EMBED_CLAUSE_RE, '').replace(/\s+/g, ' ').trim();
+  if (cleaned && cleaned !== text.trim() && !contradictsExclusion(cleaned, excluded)) return cleaned;
+  return null;
+}
+
+/**
+ * Reconciles AI-decided defaults against existing confirmed features/exclusions so Launch scope
+ * never keeps an excluded embed (e.g. Google Maps embed while "Third-party scripts" is excluded)
+ * or appends "No integrations needed at launch" onto active integrations.
+ */
+export function reconcileAiDraft(draft: Draft, review?: Review): Draft {
+  const excluded = review
+    ? excludedText(review, draft)
+    : (draft.fields.find((f) => f.key === 'exclusions')?.value ?? '');
+  // Only the embedded services implicated by a script restriction may be reconciled here.
+  // A decision about integrations cannot remove other work or an owner's edits.
+  const restriction = excluded.match(/\b(?:third[- ]?party|external|outside)\s+(?:scripts?|plugins?|embeds?|widgets?|services?|code|apis?)\b/i)?.[0];
+  if (!restriction) return draft;
+  let next = draft;
+  if (excluded.trim()) {
+    for (const c of [...next.checklist]) {
+      if (c.open || c.edited || c.added || scopeOf(c) !== 'launch' || (c.kind !== 'feature' && c.kind !== 'integration')) continue;
+      const field = draft.fields.find(f => f.key === (c.kind === 'feature' ? 'features' : 'integrations'));
+      if (field?.edited || field?.clientAnswer) continue;
+      if (!contradictsExclusion(c.text, restriction)) continue;
+      const cleaned = stripExcludedSubclause(c.text, excluded);
+      if (cleaned) next = editChecklistItem(next, c.id, cleaned);
+      else next = removeChecklistItem(next, c.id);
+    }
+  }
+  const split = (s?: string | null) => (s ?? '').split(/;\s*/).map((p) => p.trim()).filter(Boolean);
+  const norm = (s: string) => s.trim().toLowerCase();
+  let fieldsChanged = false;
+  const fields = next.fields.map((f) => {
+    if (!['features', 'integrations'].includes(f.key) || !f.value?.trim()) return f;
+    const original = draft.fields.find(item => item.key === f.key);
+    if (original?.edited || original?.clientAnswer) return f;
+    let parts = split(f.value);
+    let changed = false;
+    if (excluded.trim()) {
+      const cleanedParts: string[] = [];
+      for (const part of parts) {
+        if (contradictsExclusion(part, restriction)) {
+          const cleaned = stripExcludedSubclause(part, excluded);
+          if (cleaned) cleanedParts.push(cleaned);
+          changed = true;
+        } else {
+          cleanedParts.push(part);
+        }
+      }
+      parts = cleanedParts;
+    }
+    if (f.key === 'integrations' && f.decidedByAi && parts.length > 1) {
+      const nonEmptyDefaults = parts.filter((p) => !EMPTY_DEFAULT_RE.test(p));
+      if (nonEmptyDefaults.length > 0 && nonEmptyDefaults.length < parts.length) {
+        parts = nonEmptyDefaults;
+        changed = true;
+      }
+    }
+    if (!changed) return f;
+    fieldsChanged = true;
+    const deduped: string[] = [];
+    const seen = new Set<string>();
+    for (const p of parts) {
+      const pn = norm(p);
+      if (!pn || seen.has(pn)) continue;
+      seen.add(pn);
+      deduped.push(p);
+    }
+    const nextValue = deduped.join('; ') || null;
+    const nextValueNorms = new Set(deduped.map(norm));
+    const keptReview = f.reviewAnswer
+      ? split(f.reviewAnswer).filter((p) => nextValueNorms.has(norm(p))).join('; ') || undefined
+      : undefined;
+    return {
+      ...f,
+      value: nextValue,
+      edited: nextValue !== f.original,
+      ...(keptReview ? { reviewAnswer: keptReview } : { reviewAnswer: undefined, decidedByAi: false, decidedBy: undefined }),
+    };
+  });
+  if (fieldsChanged) next = syncTitle({ ...next, fields });
+  return next;
+}
+
+function buildLocalCandidates(key: DecisionKey, request: string, excluded: string, question: string, existingLaunch = ''): string[] {
   const raw = [
     ruleAnswer(key, request, question),
     ...localSuggestions(key, key === 'features' ? question || request : request, question),
@@ -114,11 +213,13 @@ function buildLocalCandidates(key: DecisionKey, request: string, excluded: strin
   ];
   const out: string[] = [];
   const seen = new Set<string>();
+  const rejectEmptyDefault = Boolean(existingLaunch && !contradictsExclusion(existingLaunch, excluded));
   for (const r of raw) {
     const t = r.trim();
     if (!t || !usableAnswer(t)) continue;
     const checked = fitsClient(t, request, excluded, key);
     if (!checked || !usableAnswer(checked)) continue;
+    if (rejectEmptyDefault && EMPTY_DEFAULT_RE.test(checked)) continue;
     const norm = checked.toLowerCase();
     if (seen.has(norm)) continue;
     seen.add(norm);
@@ -175,8 +276,13 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
   const out = new Map<string, DecidedItem>();
   const take = (q: DraftQuestion, raw: string | undefined, source: string) => {
     if (!raw || out.has(q.id)) return;
-    const checked = fitsClient(raw, review.request, excluded, keyOf(q));
-    if (checked && usableAnswer(checked) && allowed({ text: checked, decision: keyOf(q), question: q.text })) out.set(q.id, { id: q.id, key: keyOf(q), answer: checked, source });
+    const key = keyOf(q);
+    const existing = existingLaunchFor(opts.draft, key, review);
+    const hasConflict = Boolean(existing && contradictsExclusion(existing, excluded));
+    const checked = fitsClient(raw, review.request, excluded, key);
+    if (!checked || !usableAnswer(checked)) return;
+    if (existing && !hasConflict && EMPTY_DEFAULT_RE.test(checked)) return;
+    if (allowed({ text: checked, decision: key, question: q.text })) out.set(q.id, { id: q.id, key, answer: checked, source });
   };
   const left = () => questions.filter((q) => !out.has(q.id));
   const asked = (qs: DraftQuestion[]) => qs.map((q) => ({ id: q.id, decision: keyOf(q), question: q.text }));
@@ -227,7 +333,7 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
   };
   const localQs: LocalDecideQuestion[] = left()
     .filter((q) => !readsClient(q))
-    .map((q) => ({ id: q.id, decision: keyOf(q), question: q.text, candidates: buildLocalCandidates(keyOf(q), review.request, excluded, q.text) }))
+    .map((q) => ({ id: q.id, decision: keyOf(q), question: q.text, candidates: buildLocalCandidates(keyOf(q), review.request, excluded, q.text, existingLaunchFor(opts.draft, keyOf(q), review)) }))
     .filter((q) => q.candidates.length >= 2);
   if (localQs.length && !signal.aborted && (opts.local || canUseLocalModels())) {
     opts.onStage?.('local');
@@ -257,9 +363,24 @@ export async function decideOpenPoints(review: Review, questions: DraftQuestion[
   if (left().length) {
     opts.onStage?.('rules');
     for (const q of left()) {
-      const answer = safeRuleAnswer(keyOf(q), review.request, excluded, q.text,
-        text => allowed({ text, decision: keyOf(q), question: q.text }));
-      out.set(q.id, { id: q.id, key: keyOf(q), answer, source: 'Rules' });
+      const key = keyOf(q);
+      const existing = existingLaunchFor(opts.draft, key, review);
+      const hasConflict = Boolean(existing && contradictsExclusion(existing, excluded));
+      const thirdPartyConflict = key === 'integrations'
+        && (hasConflict || /\b(?:third[- ]?party|external|outside)\s+(?:scripts?|plugins?|embeds?|widgets?|services?)\b/i.test(excluded))
+        && (hasConflict || /\b(?:self[- ]?hosted|third[- ]?party|maps?|left out)\b/i.test(q.text));
+      const conflictResolution = 'Omit third-party scripts and embeds at launch';
+      if (thirdPartyConflict && allowed({ text: conflictResolution, decision: key, question: q.text })) {
+        out.set(q.id, { id: q.id, key, answer: conflictResolution, source: 'Rules' });
+        continue;
+      }
+      const rejectEmpty = Boolean(existing && !hasConflict);
+      const answer = safeRuleAnswer(key, review.request, excluded, q.text,
+        (text) => allowed({ text, decision: key, question: q.text }) && !(rejectEmpty && EMPTY_DEFAULT_RE.test(text)));
+      const finalAnswer = rejectEmpty && EMPTY_DEFAULT_RE.test(answer) && key === 'integrations'
+        ? 'Only the launch integrations already listed; no extra connections'
+        : answer;
+      out.set(q.id, { id: q.id, key, answer: finalAnswer, source: 'Rules' });
     }
   }
 

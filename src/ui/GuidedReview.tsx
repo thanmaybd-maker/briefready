@@ -1,7 +1,7 @@
 import { CloudControl, IntelligentEdits, useRefinement, type Refinement } from './IntelligentEdits';
 import type { AiEditState } from './aiEdits';
 import type { LiveSession } from './useLiveOwner';
-import { unresolvedIssues } from './reviewCompletion';
+import { decidedCount, stillOpenPointCount } from './changes';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type ReactNode } from 'react';
 import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, isSettledLaunchField, launchFieldValue, NON_COMMITTING_ANSWER_RE, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, settledLaunchCount, splitLaunchField, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchSuggestions } from '../ai/cloud';
@@ -14,7 +14,7 @@ import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storag
 import { AiHandoffMenu } from './AiHandoffMenu';
 import { betterHomeFor, fieldPresets, fitsClient, isContradictingExclusion, localSuggestions, PLACEHOLDER_RE } from './guide';
 import { decidable, decidedTag, decideOpenPoints, excludedText, respectsExclusions, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
-import { ExportIconCluster, type ExportIconKind } from './ExportIcons';
+import { DownloadGlyph, ExportIconCluster, type ExportIconKind } from './ExportIcons';
 import { AskPage, ChangesPage, Stepper } from './ReviewSteps';
 import { ScopeHistory } from './ScopeHistory';
 import type { AppAction, GuideState } from './state';
@@ -686,8 +686,9 @@ function BriefPage({
     };
   }, [onPendingEditChange, pendingEditControlRef]);
 
-  const settledCount = settledLaunchCount(draft, review);
-  const stillOpenCount = unresolvedIssues(draft,review).length;
+  const settledCount = decidedCount(draft, review);
+  const proposed = settledCount - settledLaunchCount(draft, review);
+  const stillOpenCount = stillOpenPointCount(draft, review);
 
   const goStep = (step: 'review' | 'changes' | 'ask') => {
     if (onRequestGoStep) onRequestGoStep(step);
@@ -701,7 +702,7 @@ function BriefPage({
         <div className="brief-page__title-group">
           <h2 id="guided-heading" ref={headingRef} tabIndex={-1} className="brief-page__title">Your brief</h2>
           <p className="brief-page__sub">
-            {settledCount} decided · {stillOpenCount ? `${stillOpenCount} still open` : 'nothing left open'}
+            {settledCount} {proposed ? 'filled (' + proposed + ' proposed)' : 'decided'} · {stillOpenCount ? `${stillOpenCount} still open` : 'nothing left open'}
           </p>
         </div>
         <div className="brief-page__actions">
@@ -776,6 +777,7 @@ function BriefPage({
                 else runDownload();
               }}
             >
+              <DownloadGlyph />
               {mdDownloaded ? '✓ Saved .md' : 'Download .md'}
             </button>
           </div>

@@ -59,7 +59,8 @@ function lines(value: unknown, max = 80): value is string[] {
 // per-question fields must never send those details to storage or the client.
 export function publishedOnly(value: unknown) {
   if (!object(value)) return null;
-  const { v, scopeId, title, launch, later, excluded, questions } = value;
+  const { v, scopeId, title, launch, later, excluded, questions, assumptions } = value;
+  if (assumptions !== undefined && !lines(assumptions)) return null;
   if (v !== 1 || !line(scopeId, 32) || !line(title) || !lines(launch) || !lines(later) ||
       !lines(excluded) || !Array.isArray(questions) || questions.length > 30) return null;
   const clean = [];
@@ -74,7 +75,7 @@ export function publishedOnly(value: unknown) {
     ids.add(id);
     clean.push({ id, decision: decision as DecisionKey | null, text, options, ...(context !== undefined ? { context } : {}) });
   }
-  return { v: 1 as const, scopeId, title, launch, later, excluded, questions: clean };
+  return { v: 1 as const, scopeId, title, launch, later, excluded, ...(assumptions ? { assumptions } : {}), questions: clean };
 }
 type Payload = NonNullable<ReturnType<typeof publishedOnly>>;
 

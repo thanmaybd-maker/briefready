@@ -1,5 +1,5 @@
 import { NON_COMMITTING_ANSWER_RE, saveReviewAnswer, type DecisionKey, type Draft, type Review } from '../engine';
-import { replyMeaning } from '../engine/options';
+import { presetReplies, replyMeaning, sameReply } from '../engine/options';
 import { syncTitle, undoDecision } from '../engine/draft';
 import { buildClientSharePayload, type ClientSharePayload, type ClientShareQuestion } from './clientLink';
 import { respectsExclusions } from './decide';
@@ -132,13 +132,16 @@ const NON_COMMITTING_TYPED_RE =
 
 function concern(draft:Draft, review:Review, q:ClientShareQuestion, value:string, choice:boolean):string|undefined {
   if (choice && !q.options.includes(value)) return 'This option was not offered.';
+  const isRecognizedPreset =
+    (choice && q.options.includes(value)) ||
+    presetReplies({ decision: q.decision, text: q.text }).some((p) => sameReply(p, value));
   if (!value || !/[\p{L}\p{N}]/u.test(value) || NON_COMMITTING_ANSWER_RE.test(value) || replyMeaning(value)!=='answer'
-    || /\?|(?:^|\s)(?:maybe|unsure|not sure|possibly|either|or|depends|tbd|tbc|probably|unknown|not decided|not yet|i think|might|perhaps|later)(?:\s|$|[,.!])/i.test(value)
-    || NON_COMMITTING_TYPED_RE.test(value))
+    || (!isRecognizedPreset && (/\?|(?:^|\s)(?:maybe|unsure|not sure|possibly|either|or|depends|tbd|tbc|probably|unknown|not decided|not yet|i think|might|perhaps|later)(?:\s|$|[,.!])/i.test(value)
+      || NON_COMMITTING_TYPED_RE.test(value))))
     return 'The answer needs clarification.';
   if (q.decision && review.findings.some(f => f.decision === q.decision && !f.dismissed && !f.supersededBy && (f.kind === 'conflict' || f.kind === 'tension'))) return 'There is conflicting evidence.';
   if (q.decision!=='exclusions' && !respectsExclusions(value,review,'',draft)) return 'Check the existing exclusions.';
-  if (choice) return;
+  if (choice || (isRecognizedPreset && replyMeaning(value)==='answer')) return;
   if (q.decision==='budget' && !isValidBudgetAmount(value)) return 'Verify the budget.';
   if (q.decision==='deadline' && !isValidCalendarDate(value)) return 'Verify the launch date.';
   if (q.decision && q.decision!=='deadline' && q.decision!=='exclusions' && isValidCalendarDate(value)) return 'This looks like a date rather than an answer to this question.';

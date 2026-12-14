@@ -26,7 +26,7 @@ function subClauseAt(text: string, clause: Range, start: number, end: number): s
   const relEnd = end - clause.start;
   let lo = 0;
   let hi = seg.length;
-  for (const m of seg.matchAll(/[,.;!\n](?=\s|$)|\b(?:but|however)\b/gi)) {
+  for (const m of seg.matchAll(/[,.;!\n،؛](?=\s|$)|\b(?:but|however)\b/gi)) {
     const cut = m.index + m[0].length;
     if (cut <= relStart) lo = cut;
     else if (m.index >= relEnd && m.index < hi) { hi = m.index; break; }
@@ -106,6 +106,11 @@ function thirdPartyLead(st: Structure, clause: Range, c: Candidate): Range | nul
   const start = from.start + m.index + (m[0].length - m[0].trimStart().length);
   return { start, end: Math.max(end, c.start <= clause.start ? end : clause.start) };
 }
+const TODAY_WORD_RE = /^(?:today|this\s+(?:morning|afternoon|evening)|tonight)$/i;
+const NARRATIVE_EVENT_RE =
+  /\b(?:arrived|came|reached|landed|received|bought|purchased|ordered|paid|collected|picked\s+up|shipped|dispatched|uploaded|signed|met|spoke|talked|chatted|visited|e-?mailed|messaged|happened|occurred|opened|founded|started|established|created|was\s+built|were\s+built|since|got|had)\b|(?<!\b(?:the|a|an|our|my|this|that|send|deliver|submit|give|share|upload)\s{1,4})\b(?:delivered|sent|shared|finished|completed)\b/i;
+const FUTURE_DEADLINE_INTENT_RE =
+  /\b(?:will|shall|must|should|needs?\s+to|have\s+to|has\s+to|going\s+to|aim(?:ing)?\s+to|target(?:ing)?|to\s+be\s+(?:live|ready|delivered|finished|completed|launched)|(?:want|need)\s+(?:it|this|that|(?:the|our|my)\s+[\w-]+)\s+(?:live|ready|delivered|finished|completed|launched)|(?:launch|go[- ]?live|live|deadline|due)\s+(?:is\s+)?(?:on|by|before)?)\b/i;
 const QUARTER_DEADLINE_RE = /\b(?:(?:end of |early |mid[- ]?|late )?Q[1-4](?:\s+\d{4})?)\b/gi;
 /** The verb of another event right before its date: "school reopens", "the board meets on". */
 const EVENT_DATE_LEAD_RE = /\b(?:we|i|they)\s+(?:have|'ve\s+got|have\s+got|got)\s+(?:a|an|the|our|my|one)\s+(?:[\w-]+\s+){0,3}?(?:(?:on|at)\s+)?$|\b(?:tender|submission|audit|inspection|exams?|interviews?|visit|demo\s+day|pitch|presentation|meeting|hearing|camp|drive|auction|admissions?|intake|trial|competition|contest|match|tournament|seminar|webinar|workshop|expo|exhibition|fair|ceremony|reception|inauguration)\s+(?:(?:on|at)\s+)?$|\b(?:re)?(?:opens?|starts?|begins?|closes?|ends?|meets?|happens?|takes place|is held|reopens?|resumes?|runs?|falls|go(?:es)?\s+on\s+sale|hits?\s+(?:the\s+)?shelves)\s+(?:on\s+)?$|\b(?:wedding|conference|festival|event|retreat|ceremony|party|concert|exhibition|expo|fair|show|summit|workshop|seminar|webinar|tournament|marathon|celebration|function|reception|anniversary|birthday|inauguration|convocation|graduation|induction|orientation|rathotsava|puja|pooja|mela|utsav)\s+(?:itself\s+)?(?:is|will be|falls|happens|takes place|is held|runs|starts|begins)\s+(?:on\s+)?$/i;
@@ -609,7 +614,7 @@ const SUBCLAUSE_SEP_RE = /[:,;()]|\b(?:and|with|but)\b/gi;
  */
 function roleAt(text: string, clause: Range, start: number, raw: string, after: string, fieldLabel?: string): MonetaryRole {
   const lead = text.slice(clause.start, start);
-  const local = lead.slice(Math.max(lead.lastIndexOf(','), lead.lastIndexOf(';')) + 1);
+  const local = lead.slice(Math.max(lead.lastIndexOf(','), lead.lastIndexOf(';'), lead.lastIndexOf('،'), lead.lastIndexOf('؛')) + 1);
   if (OTHER_PRICE_RE.test(local) && !/\bbudget\b/i.test(local)) return 'other_price';
   const clauseText = text.slice(clause.start, clause.end);
   const relStart = start - clause.start;
@@ -898,7 +903,9 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
         && !isOpeningEvent && !tiedLater && !isDoubtedDateChoice(st, r.index)) continue;
     }
     const nearby = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 20));
+    const isTodayWord = TODAY_WORD_RE.test(rawDate);
     const isDuration = isRelativeOffset || /^(?:within|in)\s+\d+/i.test(rawDate) || /\bfrom now\b/i.test(rawDate) || /^within\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:days?|weeks?|months?)\b/i.test(rawDate);
+    if (isTodayWord && !DEADLINE_CUE_RE.test(clauseText) && !isDeliverableOpen) continue;
     if (!isDuration && !isDeliverableOpen && !isOpeningEvent && !DEADLINE_CUE_RE.test(clauseText) && !DEADLINE_CUE_RE.test(nearby)) continue;
     if (isDuration && !LAUNCH_MILESTONE_RE.test(clauseText) && !/\b(?:deliver(?:ed|y)?|launch|live|ready|finish(?:ed)?|complete(?:d)?|turnaround|timeline|done)\b/i.test(clauseText)) {
       continue;
@@ -909,6 +916,9 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     const cut = [...leadText.matchAll(/[,;]|\b(?:but|while|then|so\s+(?:the|our|we|i|it)|and (?=the|our|we|i|it|launch|go|site|app))\b/gi)].pop();
     const localLeadOffset = cut ? (cut.index ?? 0) + cut[0].length : 0;
     const localLead = leadText.slice(localLeadOffset);
+    const rawDateDay = r.start.date();
+    const isTodayOrPast = new Date(rawDateDay.getFullYear(), rawDateDay.getMonth(), rawDateDay.getDate()) <= today;
+    if ((isTodayOrPast || isTodayWord) && NARRATIVE_EVENT_RE.test(localLead) && !FUTURE_DEADLINE_INTENT_RE.test(localLead)) continue;
     if (!isDuration && isHandoff(localLead)) continue;
     const subject = lastSubject(localLead) ?? lastSubject(leadText);
     const launchTiedToEvent = LAUNCH_RELATIVE_EVENT_RE.test(localLead) || LAUNCH_RELATIVE_EVENT_RE.test(clauseText);
@@ -2662,11 +2672,11 @@ function compareKey(f: Finding): string {
     const gstTail = /(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)$/i.exec(clean);
     const gstTag = !gstTail ? '' : /\bincl/i.test(gstTail[0]) ? ':incl-gst' : ':plus-gst';
     const amountPart = gstTail ? clean.slice(0, gstTail.index).trim() : clean;
-    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*([\d.,]+)\s*(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(amountPart);
+    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*([\d.,]+)\s*(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?|روبية|روبيات|روبيه)?$/i.exec(amountPart);
     if (m) {
       const mult = !m[3] ? 1 : m[3] === 'k' || m[3] === 'thousand' ? 1_000 : /^l/.test(m[3]) ? 100_000 : /^c/.test(m[3]) ? 10_000_000 : 1_000_000;
       const rawCur = m[1] || m[4] || currencyOf(f.value);
-      const cur = rawCur.toLowerCase().replace(/^(?:rs\.?|inr|rupees?)$/, '₹').replace(/^(?:usd|dollars?)$/, '$').replace(/^(?:eur|euros?)$/, '€').replace(/^(?:gbp|pounds?)$/, '£');
+      const cur = rawCur.toLowerCase().replace(/^(?:rs\.?|inr|rupees?|روبية|روبيات|روبيه)$/, '₹').replace(/^(?:usd|dollars?)$/, '$').replace(/^(?:eur|euros?)$/, '€').replace(/^(?:gbp|pounds?)$/, '£');
       return `${cur}${Math.round(Number(normalizeNumericToken(m[2]!)) * mult)}${gstTag}`;
     }
   }
@@ -2929,12 +2939,12 @@ const INCL_TAX_CUE_RE = /\b(?:total\s+)?(?:including|incl\.?|inclusive\s+of|with
 function parseMinorMoney(raw: string): { cur: string; minor: number } | null {
   let clean = raw.toLowerCase().trim().replace(/^up\s+to\s+/i, '');
   for (let i = 0; i < 2; i++) clean = clean.replace(TAX_SUFFIX_STRIP_RE, '').trim();
-  const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*([\d.,]+)\s*(k|thousand|lakhs?|lacs?|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(clean);
+  const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*([\d.,]+)\s*(k|thousand|lakhs?|lacs?|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?|روبية|روبيات|روبيه)?$/i.exec(clean);
   if (!m) return null;
   const unit = m[3];
   const mult = !unit ? 1 : (unit === 'k' || unit === 'thousand') ? 1_000 : /^la/.test(unit) ? 100_000 : /^c/.test(unit) ? 10_000_000 : 1_000_000;
   const rawCur = m[1] || m[4] || currencyOf(raw);
-  const cur = rawCur.toLowerCase().replace(/^(?:rs\.?|inr|rupees?)$/, '₹').replace(/^(?:usd|dollars?)$/, '$').replace(/^(?:eur|euros?)$/, '€').replace(/^(?:gbp|pounds?)$/, '£');
+  const cur = rawCur.toLowerCase().replace(/^(?:rs\.?|inr|rupees?|روبية|روبيات|روبيه)$/, '₹').replace(/^(?:usd|dollars?)$/, '$').replace(/^(?:eur|euros?)$/, '€').replace(/^(?:gbp|pounds?)$/, '£');
   const minor = Math.round(Number(normalizeNumericToken(m[2]!)) * mult * 100);
   return cur && Number.isFinite(minor) ? { cur, minor } : null;
 }

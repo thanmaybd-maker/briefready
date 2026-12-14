@@ -1,3 +1,4 @@
+import { decidedLaunchCount } from '../engine/draft';
 import type { LiveSession } from './useLiveOwner';
 import { liveSnapshot } from './liveMerge';
 import { ShareDesk } from './ShareDesk';
@@ -17,7 +18,7 @@ import {
   buildScopePushbackMessage,
   encodeClientShareHash,
 } from './clientLink';
-import { ExportIconCluster, PrintGlyph } from './ExportIcons';
+import { DownloadGlyph, ExportIconCluster, PrintGlyph } from './ExportIcons';
 import { ScopeHistory } from './ScopeHistory';
 import type { AppAction, ReviewStep } from './state';
 import { explainDecisionChoice } from './whyChosen';
@@ -180,7 +181,8 @@ export function ChangesPage({
   const changes = decisionChanges(draft, review);
   const lines = updatedRequestLines(draft, review);
   const before = review.decisions.filter((d) => d.label === 'confirmed').length;
-  const now = settledCount(draft, review);
+  const now = decidedLaunchCount(draft, review);
+  const proposed = now - settledCount(draft, review);
   const open = changes.filter((c) => c.now.status === 'open').length;
   const toSend = openQuestions(draft).length;
   const { copied, handoffNote, manual, manualRef, clearManual, copy } = useCopy();
@@ -229,14 +231,14 @@ export function ChangesPage({
       </header>
       {issueSummary}
 
-      <div className="settle-meter" role="img" aria-label={`Settled: ${before} of ${total} before, ${now} of ${total} now`}>
+      <div className="settle-meter" role="img" aria-label={`${proposed ? 'Filled' : 'Settled'}: ${before} of ${total} before, ${now} of ${total} now${proposed ? ', ' + proposed + ' proposed' : ''}`}>
         <div className="settle-meter__row">
           <span className="settle-meter__label">From the client’s words</span>
           <Bar pct={(before / total) * 100} />
           <span className="settle-meter__val">{before} of {total}</span>
         </div>
         <div className="settle-meter__row settle-meter__row--now">
-          <span className="settle-meter__label">Settled now</span>
+          <span className="settle-meter__label">{proposed ? 'Filled now (' + proposed + ' proposed)' : 'Settled now'}</span>
           <Bar pct={(now / total) * 100} />
           <span className="settle-meter__val">{now} of {total}</span>
         </div>
@@ -512,7 +514,8 @@ export function AskPage({
   const toSend = openQuestions(draft).length;
   // Readiness reflects settled decisions vs still-open client questions, never 100% while open questions remain.
   const settledNow = settledCount(draft, review);
-  const rawScore = Math.round((settledNow / 12) * 100);
+  const filled = decidedLaunchCount(draft, review);
+  const rawScore = Math.round((filled / 12) * 100);
   const score = toSend > 0 ? Math.min(99, rawScore) : rawScore;
   let streak = 0;
   for (let i = log.length - 1; i >= 0 && log[i]!.action !== 'drop'; i--) streak++;
@@ -617,7 +620,7 @@ export function AskPage({
 
   const options = card ? clientOptions(card, draft) : [];
   const optionsFull = options.length >= MAX_QUESTION_OPTIONS;
-  const message = clientMessage(draft, review);
+  const message = clientMessage(draft, review, false);
   const [copiedClientOnce, setCopiedClientOnce] = useState(false);
   const [clientPreviewOpen, setClientPreviewOpen] = useState(false);
   const sharePayload = useMemo(() => liveSnapshot(draft,review).payload, [draft,review]);
@@ -774,7 +777,7 @@ export function AskPage({
         <div className="ask__score" aria-live="polite">
           <Ring value={score} />
           <span className="ask__score-label">Brief readiness</span>
-          <span className="ask__score-meta">{settledNow} of 12 decisions settled</span>
+          <span className="ask__score-meta">{filled > settledNow ? filled + ' of 12 filled · ' + (filled - settledNow) + ' proposed' : settledNow + ' of 12 decisions settled'}</span>
           {streak >= 2 && card ? <span key={streak} className="ask__streak">{streak} in a row</span> : null}
         </div>
       </header>
@@ -1019,6 +1022,7 @@ export function AskPage({
                   if (downloadTextFile(fileName(draft), reviewPackMarkdown(draft, review))) setMdDownloaded(true);
                 }}
               >
+                <DownloadGlyph />
                 {mdDownloaded ? '✓ Saved .md' : 'Download .md'}
               </button>
             </div>

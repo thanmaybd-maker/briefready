@@ -12,7 +12,7 @@ import { copyText } from '../utils/clipboard';
 import { downloadTextFile } from '../utils/download';
 import { AiHandoffMenu } from './AiHandoffMenu';
 import { clientMessage } from './changes';
-import { ExportIconCluster, type ExportIconKind } from './ExportIcons';
+import { ExportIconCluster, DownloadGlyph, type ExportIconKind } from './ExportIcons';
 import type { CopyFeedback } from './state';
 
 type ExportKey = 'brief' | 'prompt' | 'checklist' | 'questions' | 'markdown' | 'download';
@@ -141,7 +141,7 @@ export function ExportBar({
         disabled={isStale}
         onClick={() => {
           const sourceDraft = draft;
-          void handleCopy('questions', 'Client questions copied', clientMessage(sourceDraft, review)).then((ok) => {
+          void handleCopy('questions', 'Client questions copied', clientMessage(sourceDraft, review, false)).then((ok) => {
             if (ok && !staleRef.current) onRecordSentQuestions?.(sourceDraft);
           });
         }}
@@ -183,10 +183,11 @@ export function ExportBar({
 
       <button
         type="button"
-        className="btn btn--quiet"
+        className="btn btn--quiet btn--with-icons"
         disabled={isStale}
         onClick={handleDownload}
       >
+        <DownloadGlyph />
         <SwapLabel idle="Download .md" done="✓ Saved" active={flashKey === 'download'} />
       </button>
 

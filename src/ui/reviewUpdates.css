@@ -178,42 +178,92 @@
 }
 .outgoing-preview {
   display: grid;
-  gap: .65rem;
+  gap: .75rem;
   margin-block: 1rem;
-  padding: .9rem 1rem;
+  padding: 1rem;
   background: var(--color-paper);
   border: 1px solid var(--color-rule-2);
   border-radius: var(--radius-card);
+  min-width: 0;
 }
 .outgoing-preview__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: .5rem .75rem;
+  gap: .5rem .85rem;
+}
+.outgoing-preview__head > span {
+  flex: 1 1 16rem;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+.outgoing-preview__head > .btn {
+  flex-shrink: 0;
 }
 .outgoing-preview__list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: .6rem;
+  gap: .65rem;
 }
 .outgoing-preview__row {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: .65rem;
+  min-width: 0;
 }
 .outgoing-preview__row input[type="checkbox"] {
-  margin-top: .55rem;
-  min-width: 1.15rem;
-  min-height: 1.15rem;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  margin: .48rem 0 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--color-sheet);
+  border: 1.5px solid var(--color-ink-2);
+  border-radius: .36rem;
+  cursor: pointer;
+}
+.outgoing-preview__row input:checked {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+.outgoing-preview__row input:checked::after {
+  content: "";
+  width: .36rem;
+  height: .72rem;
+  border: solid var(--color-sheet);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-.08rem) rotate(45deg);
+}
+@media (forced-colors: active) {
+  .outgoing-preview__row input[type="checkbox"] { appearance: auto; }
+  .outgoing-preview__row input:checked::after { content: none; }
 }
 .outgoing-preview__row .field-textarea {
   width: 100%;
   min-width: 0;
+  min-height: 2.75rem;
   resize: vertical;
   background: var(--color-sheet);
+  line-height: 1.45;
+  padding: .55rem .7rem;
+  overflow-wrap: anywhere;
+}
+@supports (field-sizing: content) {
+  .outgoing-preview__row .field-textarea { field-sizing: content; resize: none; }
+}
+.step-page .send__preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 @media print { .live-inbox, .share-desk, .agreement-update { display:none; } }

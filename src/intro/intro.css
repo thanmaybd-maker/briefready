@@ -34,7 +34,8 @@
   position: relative;
   z-index: 3;
   text-align: center;
-  margin-top: 24vh;
+  margin-top: max(132px, 26vh);
+  padding-inline: 24px;
 }
 
 /* ---------- chrome ---------- */
@@ -140,15 +141,31 @@
 .ibtn--quiet:hover:not(:disabled) {
   border-color: rgb(245 245 240 / 0.75);
 }
+.intro--wall .ibtn--ghost,
+.intro--wall-out .ibtn--ghost {
+  background: rgb(0 0 0 / 0.65);
+  border-color: rgb(245 245 240 / 0.45);
+}
+.intro--wall .ibtn--ghost:hover,
+.intro--wall-out .ibtn--ghost:hover {
+  background: rgb(0 0 0 / 0.82);
+  border-color: rgb(245 245 240 / 0.85);
+}
+.intro--wall .intro-cta__hint,
+.intro--wall-out .intro-cta__hint {
+  color: rgb(245 245 240 / 0.84);
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.95);
+}
 
 .intro-cta {
   position: absolute;
   left: 50%;
-  bottom: max(5vh, 22px);
+  bottom: max(4vh, 20px);
   z-index: 30;
   display: grid;
   justify-items: center;
   gap: 12px;
+  max-width: calc(100vw - 32px);
   transform: translate(-50%, 12px);
   opacity: 0;
   pointer-events: none;
@@ -198,12 +215,12 @@
   display: block;
   margin: auto;
 }
-/* The reference's top fade: the wall rises out of black. */
+/* The reference's top fade: the wall rises out of black, plus a subtle bottom scrim for immediate CTAs. */
 .intro-wall__posters::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0) 34%);
+  background: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0) 34%, rgb(0 0 0 / 0) 62%, rgb(0 0 0 / 0.88) 100%);
   pointer-events: none;
 }
 .intro-wall__logo {
@@ -213,7 +230,7 @@
   display: grid;
   place-content: center;
   justify-items: center;
-  padding: 0 24px;
+  padding: 64px 24px clamp(120px, 18vh, 168px);
   text-align: center;
   filter: drop-shadow(0 10px 10px rgb(0 0 0 / 0.75));
   transition: transform 520ms var(--ease-in), opacity 420ms var(--ease-in);
@@ -273,7 +290,7 @@
   animation: introSweep 560ms var(--ease-out) 1300ms forwards;
 }
 .intro-wall__tagline {
-  margin: 28px 0 0;
+  margin: clamp(16px, 2.8vh, 28px) 0 0;
   color: var(--paper);
   font: italic 400 clamp(1.125rem, 2.2vw, 1.5rem) / 1.35 var(--font-outlier);
   opacity: 0;
@@ -307,9 +324,10 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: max(64px, 9vh);
+  top: clamp(24px, 4.2vh, 48px);
   z-index: 3;
   margin: 0;
+  padding-inline: 180px;
   color: var(--paper-dim);
   font-size: var(--text-sm);
   text-align: center;
@@ -347,6 +365,8 @@
   top: 50%;
   z-index: 2;
   width: min(460px, calc(100vw - 48px));
+  max-height: calc(100dvh - 88px);
+  overflow-y: auto;
   transform: translateY(-50%);
   box-sizing: border-box;
   padding: 26px 28px 22px;
@@ -553,6 +573,13 @@
 }
 
 @media (max-width: 47.5rem) {
+  .intro-stage__hint {
+    top: 68px;
+    padding-inline: 16px;
+  }
+  .intro-wall__logo {
+    padding: 56px 20px 156px;
+  }
   .tpanel {
     left: 12px;
     right: 12px;

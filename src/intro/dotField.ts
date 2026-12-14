@@ -322,6 +322,12 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
     // inside the letters reads as a real line of text. Fine enough to read, light enough to stay at 60 fps.
     const step = Math.max(6, Math.min(9, W / 170));
     const advance = step * 0.6;
+    const topSafe = W < 720 ? 112 : 84;
+    let bottomSafe = Math.max(topSafe + 160, H - (W < 720 ? 148 : 132));
+    let padX = 28;
+    let padTop = 44;
+    let padBot = 40;
+    let dy = 0;
     if (mask) {
       // Draw only the title's bounding box, from a texture cut to that box and drawn at about one texel
       // per pixel (no mipmaps): sampling the full-screen mask cost more than every glyph together.
@@ -334,26 +340,44 @@ export function startDotField(host: HTMLElement, opts: { reduced: boolean; onSet
       titleTex.colorSpace = THREE.SRGBColorSpace;
       titleTex.generateMipmaps = false;
       titleTex.minFilter = THREE.LinearFilter;
-      titleBox = { x: (b.x0 + b.x1) / 2 / mask.scale - W / 2, y: H / 2 - (b.y0 + b.y1) / 2 / mask.scale, w: (b.x1 - b.x0) / mask.scale, h: (b.y1 - b.y0) / mask.scale };
+      const tw = (b.x1 - b.x0) / mask.scale;
+      const th = (b.y1 - b.y0) / mask.scale;
+      const tyScreen = (b.y0 + b.y1) / 2 / mask.scale;
+      const tbTop = tyScreen - th / 2;
+      const tbBot = tyScreen + th / 2;
+      bottomSafe = Math.max(topSafe + th + 48, H - (W < 720 ? 148 : 132));
+      const avail = Math.max(th + 32, bottomSafe - topSafe);
+      padX = Math.max(28, Math.min(80, th * 0.5));
+      padTop = Math.min(Math.max(36, th * 0.55), Math.max(20, (avail - th) * 0.52));
+      padBot = Math.min(Math.max(34, th * 0.5), Math.max(20, (avail - th) * 0.48));
+      const sy0 = tbTop - padTop;
+      const sy1 = tbBot + padBot;
+      if (sy1 - sy0 > avail) {
+        dy = (topSafe + bottomSafe) / 2 - tyScreen;
+      } else if (sy0 < topSafe) {
+        dy = topSafe - sy0;
+      } else if (sy1 > bottomSafe) {
+        dy = bottomSafe - sy1;
+      }
+      titleBox = { x: (b.x0 + b.x1) / 2 / mask.scale - W / 2, y: H / 2 - (tyScreen + dy), w: tw, h: th };
       title.scale.set(titleBox.w, titleBox.h, 1);
       title.position.set(titleBox.x, titleBox.y, 0);
       titleMat.map = titleTex;
       titleMat.needsUpdate = true;
       slots = sampleMask(mask.data, mask.cw, mask.ch, step * mask.scale, 128, advance * mask.scale).map((s) => ({
         x: s.x / mask.scale,
-        y: s.y / mask.scale,
+        y: s.y / mask.scale + dy,
         edge: onEdge(mask.data, mask.cw, mask.ch, s.x, s.y, step * mask.scale),
       }));
     }
     nText = slots.length;
     const printed = printText(nText, FILL_TEXT);
     // The sheet the title is printed on (the earlier field's product window): a dotted border with header
-    // marks, in screen px, padded round the title and kept on screen.
+    // marks, in screen px, padded round the title and kept safely clear of the top hint and bottom CTA.
     const tb = { x0: titleBox.x - titleBox.w / 2 + W / 2, x1: titleBox.x + titleBox.w / 2 + W / 2, y0: H / 2 - titleBox.y - titleBox.h / 2, y1: H / 2 - titleBox.y + titleBox.h / 2 };
-    const padX = Math.max(28, Math.min(80, titleBox.h * 0.5));
     const sheet = {
       x0: Math.max(12, tb.x0 - padX), x1: Math.min(W - 12, tb.x1 + padX),
-      y0: Math.max(12, tb.y0 - Math.max(44, titleBox.h * 0.62)), y1: Math.min(H - 12, tb.y1 + Math.max(40, titleBox.h * 0.55)),
+      y0: Math.max(topSafe, tb.y0 - padTop), y1: Math.min(bottomSafe, tb.y1 + padBot),
     };
     const sheetDots: { x: number; y: number; mark: boolean }[] = [];
     const edgeStep = W < 720 ? 7 : 9;

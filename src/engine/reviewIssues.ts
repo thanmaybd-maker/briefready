@@ -10,7 +10,7 @@ const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 const question = (text: string) => /[?？]$/.test(text) ? text : 'Can you confirm “' + text + '”?';
 
 /** A question with no assigned field is independent, even if its fallback decision is settled. */
-export function reviewIssues(draft: Draft, review?: Review) {
+export function reviewIssues(draft: Draft, review?: Review, includeAssumptions = true) {
   type Issue = { decision: DecisionKey | null; questionId?: string; text: string };
   const issues = new Map<string, Issue>();
   const questions = new Map([...draft.questions, ...(draft.reserve ?? [])].reverse().map(q => [q.id, q]));
@@ -46,7 +46,7 @@ export function reviewIssues(draft: Draft, review?: Review) {
     } else if ((!settled || openWithoutReview) && !assumed) {
       put(field.key, q?.id, q ? question(q.text.trim()) : 'What should the client confirm for this field?');
     }
-    if (assumed) put(field.key, q?.id, 'Does the client agree to the assumption “' + assumed + '”?');
+    if (includeAssumptions && assumed) put(field.key, q?.id, 'Does the client agree to the assumption “' + assumed + '”?');
   }
 
   for (const q of questions.values()) {
@@ -57,7 +57,7 @@ export function reviewIssues(draft: Draft, review?: Review) {
     put(isClarification(q) ? null : q.decision, q.id, question(q.text.trim()));
   }
   for (const [id, qa] of Object.entries(draft.questionAnswers ?? {})) {
-    if (qa.by !== 'ai' || !qa.answer.trim() || NON_COMMITTING_ANSWER_RE.test(qa.answer.trim())) continue;
+    if (!includeAssumptions || qa.by !== 'ai' || !qa.answer.trim() || NON_COMMITTING_ANSWER_RE.test(qa.answer.trim())) continue;
     const q = questions.get(id);
     put(q && !isClarification(q) ? q.decision : null, id, question(qa.text) + ' Can the client confirm “' + qa.answer + '”?');
   }

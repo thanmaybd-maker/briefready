@@ -225,26 +225,43 @@ export function Intro({ onReveal, onDone }: IntroProps) {
     };
   }, [fieldOn, reduced]);
 
+  const canChoose = phase === 'video' || phase === 'wall' || phase === 'wall-out' || phase === 'dots' || phase === 'ready';
+
   useEffect(() => {
-    if (phase === 'ready') ctaRef.current?.focus({ preventScroll: true });
+    if (phase !== 'ready') return;
+    const active = document.activeElement;
+    if (active && overlayRef.current?.contains(active) && active !== overlayRef.current) return;
+    ctaRef.current?.focus({ preventScroll: true });
   }, [phase]);
 
   /* Start a brief: the glyphs become the solid title, the title pushes through, the app is there */
   const enterApp = useCallback(async () => {
-    if (busy.current || phase !== 'ready') return;
+    if (busy.current || !canChoose) return;
     busy.current = true;
+    wall.current?.stop();
+    wall.current = null;
     setPhase('enter');
     onReveal();
-    await dots.current?.resolve(reduced ? 0 : 750);
-    if (ended.current) return;
+    if (dots.current) {
+      await dots.current.resolve(reduced ? 0 : 750);
+      if (ended.current) return;
+      const overlay = overlayRef.current;
+      if (overlay && !reduced) overlay.classList.add('is-leaving');
+      await dots.current.exit(reduced ? 0 : 650);
+      if (ended.current) return;
+      dots.current.stop();
+      dots.current = null;
+      timersRef.current.push(window.setTimeout(finish, reduced ? 0 : 120));
+      return;
+    }
     const overlay = overlayRef.current;
-    if (overlay && !reduced) overlay.classList.add('is-leaving');
-    await dots.current?.exit(reduced ? 0 : 650);
-    if (ended.current) return;
-    dots.current?.stop();
-    dots.current = null;
-    timersRef.current.push(window.setTimeout(finish, reduced ? 0 : 120));
-  }, [phase, reduced, onReveal, finish]);
+    if (overlay && !reduced) {
+      overlay.classList.add('is-leaving');
+      timersRef.current.push(window.setTimeout(finish, 420));
+    } else {
+      finish();
+    }
+  }, [canChoose, reduced, onReveal, finish]);
 
   // Nobody chose after two minutes on the dots, even while playing with them: reveal the app anyway.
   useEffect(() => {
@@ -255,15 +272,20 @@ export function Intro({ onReveal, onDone }: IntroProps) {
 
   /* Take the tour */
   const startTheTour = useCallback(async () => {
-    if (busy.current || phase !== 'ready') return;
+    if (busy.current || !canChoose) return;
     busy.current = true;
-    await dots.current?.exit(reduced ? 0 : 450);
-    dots.current?.stop();
-    dots.current = null;
+    wall.current?.stop();
+    wall.current = null;
+    if (dots.current) {
+      await dots.current.exit(reduced ? 0 : 450);
+      if (ended.current) return;
+      dots.current.stop();
+      dots.current = null;
+    }
     setPhase('tour');
     setRoom(0);
     busy.current = false;
-  }, [phase, reduced]);
+  }, [canChoose, reduced]);
 
   useEffect(() => {
     if (phase !== 'tour' || !tourHostRef.current || tour.current) return;
@@ -322,10 +344,10 @@ export function Intro({ onReveal, onDone }: IntroProps) {
         return;
       }
       const onButton = e.target instanceof HTMLButtonElement;
-      if (phase === 'ready' && e.key === 'Enter' && !onButton) {
+      if (canChoose && e.key === 'Enter' && !onButton) {
         e.preventDefault();
         void enterApp();
-      } else if (phase === 'ready' && e.key === 'ArrowRight') {
+      } else if (canChoose && e.key === 'ArrowRight') {
         e.preventDefault();
         void startTheTour();
       } else if (phase === 'tour' && e.key === 'ArrowRight') {
@@ -338,7 +360,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, room, skip, enterApp, startTheTour, walkTo]);
+  }, [canChoose, phase, room, skip, enterApp, startTheTour, walkTo]);
 
   const showWall = phase === 'wall' || phase === 'wall-out';
   const showStage = phase === 'dots' || phase === 'ready' || phase === 'enter';
@@ -415,7 +437,7 @@ export function Intro({ onReveal, onDone }: IntroProps) {
         </div>
       ) : null}
 
-      <div className={`intro-cta${phase === 'ready' ? ' is-on' : ''}`} inert={phase !== 'ready'}>
+      <div className={`intro-cta${canChoose ? ' is-on' : ''}`} inert={!canChoose}>
         <div className="intro-cta__row">
           <button ref={ctaRef} type="button" className="ibtn ibtn--light" onClick={() => void enterApp()}>
             Start a brief
