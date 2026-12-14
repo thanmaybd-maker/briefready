@@ -146,12 +146,12 @@ const PASSIVE_BY_BEFORE_RE =
 const NOT_AN_OCCASION_RE =
   /^(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Today|Tomorrow|Tonight|Noon|Midnight|Morning|Afternoon|Evening|Night|Midday|Launch|Release|Kickoff|Delivery|Handover|Staging|Beta|Alpha|Production|Draft|Review|Approval|Deadline|Phase|Sprint|Version|Milestone|Start|End|Opening|Closing|Next|This|Mid|Early|Late|The|Then|Now|Email|Phone|WhatsApp|Google|Admin|Client|Owner|Me|Us|Them|Him|Her|Vercel|Netlify|Cloudflare|Shopify|Webflow|WordPress|Framer|Wix|Squarespace|Stripe|Razorpay|PayPal|HubSpot|Calendly|Adobe|Apple|Amazon|Microsoft|Meta|Instagram|Facebook|Tableau|Power|Acme)$/;
 const MONEY_RANGE_RE = /(?:-|–|\bto\b|\band\b)/i;
-const INSTALLMENT_AFTER_RE = /^\s*(?:upfront|in advance|now|on handover|on delivery|on completion|on sign-?off|deposit|at kickoff)\b/i;
+const INSTALLMENT_AFTER_RE = /^\s*(?:upfront|in advance|now|on handover|at handover|on delivery|at delivery|on completion|at completion|on sign-?off|on signing|at signing|upon signing|on approval|on launch|at launch|upon launch|on go[- ]live|at go[- ]live|deposit|at kickoff)\b/i;
 
 const TURNOVER_ROLE_RE =
   /\b(?:turnover|revenue|annual sales|gross sales|net sales|sales volume|valuation|funding|raised|profit|income|arr|mrr|gmv)\b/i;
 const INSTALLMENT_ROLE_RE =
-  /\b(?:upfront|in advance|on handover|on delivery|on completion|on sign-?off|on signing|upon (?:delivery|completion|handover|signing)|half on signing|installments?|instalments?|deposit|milestone|retainer|payment terms)\b/i;
+  /\b(?:upfront|in advance|on handover|at handover|on delivery|at delivery|on completion|at completion|on sign-?off|on signing|at signing|upon (?:delivery|completion|handover|signing|launch)|on launch|at launch|on go[- ]live|at go[- ]live|half on signing|payable as|paid as|split as|installments?|instalments?|deposit|milestone|retainer|payment terms)\b/i;
 const OPERATING_COST_ROLE_RE =
   /\b(?:each|apiece|a piece|per (?:ticket|item|unit|person|head|night|plate|kg|piece|class|session|seat|guest|booking|order|consultation|delivery|registration|appointment|lead|patient|student|transaction|day|week|month|year|user|hour|hr)|tickets?|admission|entry fee|entrance|priced at|prices? (?:is|are|at|of|from|start)|sells? (?:for|at)|selling|mrp|menu|products? (?:cost|at|from|range)|costs? (?=₹|rs|inr|\$|€|£)|rent|lease|salar(?:y|ies)|wages?|emi|loan|electricity|payroll|expenses?|inventory|retail[- ]value|stock\s+value|asset\s+value|insurance|permits?|damage\s+protection|protection\s+(?:plan|add-?on)|add-?on|retainer|ad spend|advertising|marketing spend|monthly spend|annual spend|operating costs?|overhead|(?:a|per) (?:day|week|month|year)|daily|weekly|monthly|yearly|annually|free (?:shipping|delivery)|minimum order|min\.? order|orders? (?:over|above|under|below)|discount|coupon|voucher|cashback|(?:hosting|server|domain|ssl|maintenance|plugin|subscription|plan|tool|licen[cs]e)s?\s+(?:costs?|is|are|fees?|charges?|at|starts?)|\/\s*(?:day|week|wk|month|mo|year|yr|hour|hr|user|seat|booking|order|transaction))\b/i;
 const RATE_AFTER_MONEY_RE =
@@ -302,7 +302,21 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
       // "Login: No?" asks for a decision. Keep the punctuation in the quoted evidence.
       const question = labelDenial && /^[ \t*_]*[?？]/.exec(request.slice(labelDenial.end));
       const uncertain = hedge || question;
-      const evidence = { start: c.start, end: labelDenial ? labelDenial.end + (question ? question[0].length : 0) : c.end };
+      const canNegMatch =
+        !labelDenial && !isExcludedSection(scopeIdx, c.start) && EXCLUDABLE.has(c.decision)
+          ? negPre
+              .filter(
+                (n) =>
+                  n.start >= clause.start &&
+                  n.end <= c.start &&
+                  /^(?:cannot|can['’]?t|can\s+not)$/i.test(request.slice(n.start, n.end).trim()),
+              )
+              .find((n) => !cands.some((o) => o !== c && o.kind !== 'vague' && o.start >= n.end && o.end <= c.start))
+          : undefined;
+      const evidence = {
+        start: canNegMatch ? canNegMatch.start : c.start,
+        end: labelDenial ? labelDenial.end + (question ? question[0].length : 0) : c.end,
+      };
       const sp = [hedge ? union(hedge, evidence) : evidence];
       findings.push({
         ...make(request, 'exclusions', 'exclusion', uncertain ? 'unclear' : 'confirmed', c.value, sp,
@@ -495,6 +509,10 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     }
 
     const label: Label = c.label ?? 'confirmed';
+    if (c.reason === 'The stated payment milestones do not add up to the total budget.') {
+      findings.push(tag(make(request, c.decision, 'conflict', 'unclear', c.value, candRanges(), c.reason), c));
+      continue;
+    }
     const f = tag(make(request, c.decision, 'item', label, c.value, candRanges(), c.reason ?? 'Stated in the request.'), c);
     itemFindings.push({ f, c, clause });
   }
@@ -521,6 +539,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
   let out = resolveAnaphoricChallenges(request, clauseContexts, findings);
   out = applyRetractions(request, st, out);
   out = resolveIncludeExclude(request, st, out);
+  out = linkAvailabilityToAssignment(out);
   out = resolveConflicts(request, st, out);
   out = addTensions(request, st, out, cands);
   out = [...out, ...dependencyTensions(request, st, pre, clauseContexts, out)];
@@ -690,6 +709,14 @@ function handedOver(st: Structure, at: number): boolean {
   if (!cl) return false;
   return HANDOFF_VERB_RE.test(st.text.slice(cl.start, at)) && isHandoff(st.text.slice(cl.start, cl.end));
 }
+
+const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)\b/i;
+const BUDGET_CEILING_BEFORE_RE = /\b(?:do\s+not\s+spend\s+more\s+than|don['’]?t\s+spend\s+more\s+than|(?:not|no)\s+more\s+than|up\s*to|at\s+most|capped\s+at|a\s+maximum\s+of|maximum\s+of|ceiling(?:\s+of)?|upper\s+limit(?:\s+of)?)\s+$/i;
+const DEADLINE_BOUND_BEFORE_RE = /\b(?:no\s+later\s+than|not\s+later\s+than|latest\s+by|on\s+or\s+before)\s+$/i;
+const RANGE_BETWEEN_BEFORE_RE = /\bbetween\s+$/i;
+const RANGE_FROM_BEFORE_RE = /\bfrom\s+$/i;
+const INSTALLMENT_TIMING_TAIL_RE = /^\s*(?:upfront|in\s+advance|now|on\s+(?:handover|delivery|completion|sign-?off|signing|launch|approval|go[- ]live)|at\s+(?:handover|delivery|completion|signing|launch|kickoff|go[- ]live)|upon\s+(?:delivery|completion|handover|signing|launch)|deposit)/i;
+const OFFERED_RATE_RE = /(?:(?:i|we)\s+(?:can|will|are\s+willing\s+to)\s+pay|(?:our\s+)?(?:hourly|daily|weekly|monthly)\s+(?:rate|budget)\s+(?:is|of)|(?:my|our)\s+rate\s+(?:is|of))\s+(?<rate>(?:[₹$€£]|rs\.?\s*|inr\s*|usd\s*|eur\s*|gbp\s*)\d[\d,]*(?:\.\d+)?\s*(?:\/|per|an?)\s*(?:hour|hr|day|week|month))(?:\s+(?:for\s+)?(?<cap>(?:up\s+to|max(?:imum)?(?:\s+of)?|capped\s+at|at\s+most)\s+\d+(?:\.\d+)?\s*(?:hours?|hrs?|days?|weeks?|months?)))?/gi;
 
 function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Candidate[] {
   const text = st.text;
@@ -977,10 +1004,14 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     if (REJECT_VALUE_RE.test(subClauseAt(text, clause, start, end))) continue;
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const unclearDate = isPastDate || !certainDay || milestoneRole !== 'launch';
+    const boundBefore = !unclearDate ? DEADLINE_BOUND_BEFORE_RE.exec(text.slice(clause.start, start)) : null;
+    const rawDateText = text.slice(start, end);
+    const candStart = boundBefore ? clause.start + boundBefore.index : start;
+    const displayDate = boundBefore ? `by ${rawDateText}` : rawDateText;
     out.push({
       decision: 'deadline',
-      value: `${text.slice(start, end)} (${certainDay ? iso : iso.slice(0, 7)})`,
-      start, end, kind: 'date', key: certainDay ? iso : iso.slice(0, 7),
+      value: `${displayDate} (${certainDay ? iso : iso.slice(0, 7)})`,
+      start: candStart, end, kind: 'date', key: certainDay ? iso : iso.slice(0, 7),
       label: unclearDate ? 'unclear' : 'confirmed',
       reason: isPastDate
         ? 'This date is in the past; confirm the intended launch year.'
@@ -1088,14 +1119,59 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     });
   }
 
-const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)\b/i;
+  // R08a: Reconcile explicit payment milestones with the same sentence's project total.
 
   const moneyRanges: Range[] = [];
-  for (const m of text.matchAll(MONEY_RE)) {
+  const moneyMatches = [...text.matchAll(MONEY_RE)];
+  const skippedInstallments: { raw: string; start: number; end: number; after: string; sentenceStart: number }[] = [];
+  for (let mi = 0; mi < moneyMatches.length; mi++) {
+    const m = moneyMatches[mi]!;
     const baseRaw = m[0].trim();
     const baseEnd = m.index + baseRaw.length;
     const clauseIdx = st.clauses.findIndex((cl) => m.index >= cl.start && m.index < cl.end);
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
+    const nextM = moneyMatches[mi + 1];
+    if (nextM && nextM.index >= clause.start && nextM.index < clause.end) {
+      const m2Raw = nextM[0].trim();
+      const m2End = nextM.index + m2Raw.length;
+      const beforeM1 = text.slice(clause.start, m.index);
+      const between = text.slice(baseEnd, nextM.index);
+      const betweenLead = RANGE_BETWEEN_BEFORE_RE.exec(beforeM1);
+      const fromLead = !betweenLead ? RANGE_FROM_BEFORE_RE.exec(beforeM1) : null;
+      const linked =
+        (betweenLead && /^\s+and\s+$/i.test(between)) ||
+        (fromLead && /^\s+(?:to|-|–)\s+$/i.test(between));
+      if (linked && !isRejectedScalar(text, m.index) && !isRejectedScalar(text, nextM.index)) {
+        const rangeLead = betweenLead ?? fromLead!;
+        const rangeStart = clause.start + rangeLead.index;
+        const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
+        const rangeRole = roleAt(text, clause, m.index, baseRaw, '', clauseCtx?.fieldLabel);
+        if (rangeRole === 'turnover' || rangeRole === 'operating_cost' || rangeRole === 'installment' || rangeRole === 'other_price') {
+          moneyRanges.push({ start: rangeStart, end: m2End });
+          mi++;
+          continue;
+        }
+        moneyRanges.push({ start: rangeStart, end: m2End });
+        out.push({
+          decision: 'budget',
+          value: `${baseRaw} to ${m2Raw}`,
+          start: rangeStart,
+          end: m2End,
+          kind: 'money',
+          key: `${baseRaw}-${m2Raw}`.toLowerCase().replace(/\s+/g, ''),
+          label: 'unclear',
+          reason: 'A budget range is given, not one fixed amount.',
+          relation: {
+            polarity: 'include',
+            phase: clauseCtx?.phaseCue && clauseCtx.phaseCue !== 'unknown' ? clauseCtx.phaseCue : 'current',
+            monetaryRole: rangeRole,
+            ambiguous: true,
+          },
+        });
+        mi++;
+        continue;
+      }
+    }
     if (isRejectedScalar(text, m.index) || REJECT_VALUE_RE.test(subClauseAt(text, clause, m.index, baseEnd))) {
       moneyRanges.push({ start: m.index, end: baseEnd });
       continue;
@@ -1103,7 +1179,13 @@ const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
     const afterMoney = text.slice(baseEnd, baseEnd + 28);
     let monetaryRole = roleAt(text, clause, m.index, baseRaw, afterMoney, clauseCtx?.fieldLabel);
-    if (monetaryRole === 'turnover' || monetaryRole === 'operating_cost' || monetaryRole === 'installment' || monetaryRole === 'other_price') continue;
+    if (monetaryRole === 'installment') {
+      const sentence = rangeAt(st.sentences, m.index) ?? clause;
+      skippedInstallments.push({ raw: baseRaw, start: m.index, end: baseEnd, after: text.slice(baseEnd, sentence.end), sentenceStart: sentence.start });
+      moneyRanges.push({ start: m.index, end: baseEnd });
+      continue;
+    }
+    if (monetaryRole === 'turnover' || monetaryRole === 'operating_cost' || monetaryRole === 'other_price') continue;
     if (monetaryRole === 'unknown') {
       const prevBudget = [...out].reverse().find((c) => c.decision === 'budget' && c.end <= m.index);
       if (prevBudget && m.index - prevBudget.end <= 90) {
@@ -1115,9 +1197,18 @@ const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(
     }
     const isRange = MONEY_RANGE_RE.test(baseRaw);
     const gstMatch = monetaryRole === 'project_price' && !isRange ? GST_QUALIFIER_RE.exec(text.slice(baseEnd, clause.end)) : null;
-    const end = gstMatch ? baseEnd + gstMatch[0].length : baseEnd;
+    let start = m.index;
+    let end = gstMatch ? baseEnd + gstMatch[0].length : baseEnd;
     const raw = gstMatch ? text.slice(m.index, end) : baseRaw;
-    moneyRanges.push({ start: m.index, end });
+    let displayValue = raw;
+    if (monetaryRole === 'project_price' && !isRange && !/^up\s+to\b/i.test(raw)) {
+      const ceilBefore = BUDGET_CEILING_BEFORE_RE.exec(text.slice(clause.start, m.index));
+      if (ceilBefore) {
+        start = clause.start + ceilBefore.index;
+        displayValue = `up to ${raw}`;
+      }
+    }
+    moneyRanges.push({ start, end });
     const unknownRole = monetaryRole !== 'project_price';
     const relation: FindingRelation = {
       polarity: 'include',
@@ -1127,8 +1218,8 @@ const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(
     };
     out.push({
       decision: 'budget',
-      value: raw,
-      start: m.index,
+      value: displayValue,
+      start,
       end,
       kind: 'money',
       key: raw.toLowerCase().replace(/\s+/g, ''),
@@ -1142,23 +1233,34 @@ const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(
   }
 
   for (const m of text.matchAll(BARE_BUDGET_RE)) {
-    const start = m.index;
-    if (isRejectedScalar(text, start)) continue;
+    const baseStart = m.index;
+    if (isRejectedScalar(text, baseStart)) continue;
     const raw = m[0].trim();
-    const end = start + raw.length;
-    if (overlapsAny(moneyRanges, start, end)) continue;
-    const after = text.slice(end, end + 28);
+    const baseEnd = baseStart + raw.length;
+    if (overlapsAny(moneyRanges, baseStart, baseEnd)) continue;
+    const after = text.slice(baseEnd, baseEnd + 28);
     if (/^\s*(?:pages?|screens?|products?|items?|users?|members?|days?|weeks?|months?|years?|rounds?|revisions?|hours?|%|px|mb|gb|words?|characters?|chars?|slides?|posts?|videos?|photos?|images?|e-?mails?|sequences?|copies|views?|followers?|downloads?|visitors?|students?|people|participants?|attendees?|guests?|seats?|tickets?|orders?|leads?|units?|skus?|minutes?|mins?|seconds?|kg|km)\b/i.test(after)) continue;
-    const clauseIdx = st.clauses.findIndex((cl) => start >= cl.start && start < cl.end);
+    const clauseIdx = st.clauses.findIndex((cl) => baseStart >= cl.start && baseStart < cl.end);
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
-    if (REJECT_VALUE_RE.test(subClauseAt(text, clause, start, end))) continue;
+    if (REJECT_VALUE_RE.test(subClauseAt(text, clause, baseStart, baseEnd))) continue;
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
-    const monetaryRole = roleAt(text, clause, start, raw, after, clauseCtx?.fieldLabel);
+    const monetaryRole = roleAt(text, clause, baseStart, raw, after, clauseCtx?.fieldLabel);
     if (monetaryRole !== 'project_price') continue;
     const isRange = MONEY_RANGE_RE.test(raw);
+    let start = baseStart;
+    let end = baseEnd;
+    let displayValue = raw;
+    if (!isRange && !/^up\s+to\b/i.test(raw)) {
+      const ceilBefore = BUDGET_CEILING_BEFORE_RE.exec(text.slice(clause.start, baseStart));
+      if (ceilBefore) {
+        start = clause.start + ceilBefore.index;
+        displayValue = `up to ${raw}`;
+      }
+    }
+    moneyRanges.push({ start, end });
     out.push({
       decision: 'budget',
-      value: raw,
+      value: displayValue,
       start,
       end,
       kind: 'money',
@@ -1214,6 +1316,66 @@ const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(
     });
   }
 
+  // R08a: Reconcile explicit payment milestones with the same sentence's project total.
+  for (const totalCand of [...out]) {
+    if (totalCand.decision !== 'budget' || totalCand.relation?.monetaryRole !== 'project_price' || totalCand.relation?.ambiguous) continue;
+    const sentence = rangeAt(st.sentences, totalCand.start);
+    if (!sentence) continue;
+    const insts = skippedInstallments.filter((x) => x.sentenceStart === sentence.start && x.start >= totalCand.end);
+    if (insts.length < 2) continue;
+    const leadBetween = text.slice(totalCand.end, insts[0]!.start);
+    const hasSplitCue = /\b(?:payable\s+as|paid\s+as|split\s+(?:as|into)|broken\s+down|installments?|instalments?|:)\b/i.test(leadBetween);
+    const timedCount = insts.filter((x) => INSTALLMENT_TIMING_TAIL_RE.test(x.after)).length;
+    if (!hasSplitCue && timedCount < 2) continue;
+    const totalParsed = parseMinorMoney(totalCand.value);
+    const instParsed = insts.map((x) => parseMinorMoney(x.raw));
+    if (!totalParsed || instParsed.some((p) => !p || p.cur !== totalParsed.cur)) continue;
+    const sumMinor = instParsed.reduce((acc, p) => acc + p!.minor, 0);
+    if (sumMinor === totalParsed.minor) {
+      const parts = insts.map((x) => {
+        const tm = INSTALLMENT_TIMING_TAIL_RE.exec(x.after);
+        return tm ? `${x.raw} ${tm[0].trim()}` : x.raw;
+      });
+      totalCand.value = `${totalCand.value} (${parts.join(' + ')})`;
+      totalCand.extraSpans = insts.map((x) => ({ start: x.start, end: x.end }));
+    } else {
+      totalCand.value = `${totalCand.value} vs ${insts.map((x) => x.raw).join(' + ')}`;
+      totalCand.label = 'unclear';
+      totalCand.reason = 'The stated payment milestones do not add up to the total budget.';
+      totalCand.relation = { ...totalCand.relation, ambiguous: true };
+      totalCand.extraSpans = insts.map((x) => ({ start: x.start, end: x.end }));
+    }
+  }
+
+  // R09: When no fixed project total was given, capture an offered billing/hourly rate + cap as budget billing terms.
+  if (!out.some((c) => c.decision === 'budget' && c.relation?.monetaryRole === 'project_price')) {
+    for (const rm of text.matchAll(OFFERED_RATE_RE)) {
+      const rate = rm.groups?.rate?.trim();
+      if (!rate) continue;
+      const start = rm.index;
+      if (isRejectedScalar(text, start)) continue;
+      const clauseIdx = st.clauses.findIndex((cl) => start >= cl.start && start < cl.end);
+      const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
+      if (REJECT_VALUE_RE.test(subClauseAt(text, clause, start, start + rm[0].length))) continue;
+      const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
+      const cap = rm.groups?.cap?.trim();
+      const val = cap ? `${rate} (${cap})` : rate;
+      out.push({
+        decision: 'budget',
+        value: val,
+        start,
+        end: start + rm[0].length,
+        kind: 'money',
+        key: val.toLowerCase().replace(/\s+/g, ''),
+        relation: {
+          polarity: 'include',
+          phase: clauseCtx?.phaseCue && clauseCtx.phaseCue !== 'unknown' ? clauseCtx.phaseCue : 'current',
+          monetaryRole: 'project_price',
+        },
+      });
+    }
+  }
+
   for (const p of STATEMENT_PATTERNS) {
     for (const m of text.matchAll(p.re)) {
       const clause = rangeAt(st.clauses, m.index) ?? { start: m.index, end: m.index + m[0].length };
@@ -1254,8 +1416,30 @@ const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(
       continue;
     }
     const exclHost = /^(?:please\s+)?(?:exclud(?:e|ing)|skip(?:ping)?|omit(?:ting)?|leave\s+out|no\s+need\s+(?:for|to)|do\s+not\s+(?:include|add|handle|set\s+up)|don['’]?t\s+(?:include|add|handle|set\s+up)|no)\s+(.+)$/i.exec(clauseText);
-    if (exclHost && exclHost[1] && !open && !/\balready\b/i.test(clauseText) && !/\bsub-?domain\b/i.test(clauseText)) {
-      const target = exclHost[1].replace(/[.;!?]+$/, '').trim();
+    const exclHostPost = /^\s*(hosting|domains?|domain\s+setup|ssl|deployment)\s+(?:is|are)\s+(?:excluded|out\s+of\s+scope|outside\s+(?:of\s+)?(?:the\s+|this\s+)?(?:scope|project|contract|brief)|not\s+(?:needed|required|included|in\s+scope))\b/i.exec(clauseText);
+    const hostSentence = rangeAt(st.sentences, r.start);
+    const isOwnershipLackHost =
+      /^\s*(?:(?:i|we|the\s+client|our\s+(?:team|company|studio|shop|store|business))\s+(?:currently\s+|still\s+|right\s+now\s+)?(?:have|has|got)\s+no\s+|(?:i|we)\s+(?:currently\s+|still\s+)?(?:don['’]?t|do\s+not)\s+have\s+(?:a|an|any|our|my)?\s*)(?:hosting|domains?|servers?|ssl)\b/i.test(clauseText) ||
+      (/^\s*no\s+(?:hosting|domains?|servers?|ssl)\b/i.test(clauseText) &&
+        Boolean(hostSentence) &&
+        /\b(?:i|we)\s+(?:already\s+|currently\s+)?(?:have|own)\b[^.;\n]{0,60}?\bbut\s+no\s+(?:hosting|domains?|servers?|ssl)\b/i.test(
+          text.slice(hostSentence!.start, hostSentence!.end),
+        ));
+    if (isOwnershipLackHost) {
+      out.push({
+        decision: 'hosting',
+        value: clauseText,
+        start: r.start,
+        end: r.end,
+        kind: 'statement',
+        label: 'unclear',
+        reason: 'The client does not have hosting yet; confirm who will set it up.',
+      });
+      continue;
+    }
+    const exclTarget = exclHost?.[1] ?? exclHostPost?.[1];
+    if (exclTarget && !open && !/\balready\b/i.test(clauseText) && !/\bsub-?domain\b/i.test(clauseText)) {
+      const target = exclTarget.replace(/[.;!?]+$/, '').trim();
       out.push({ decision: 'exclusions', value: target.charAt(0).toUpperCase() + target.slice(1), start: r.start, end: r.end, kind: 'statement', label: 'confirmed',
         reason: 'The client explicitly does not want this.' });
       continue;
@@ -1701,6 +1885,9 @@ function isNegated(
       if (DOUBLE_NEG_TRIGGER_RE.test(negWord) && DOUBLE_NEG_BEFORE_RE.test(text.slice(clause.start, n.start))) {
         continue;
       }
+      if (DOUBLE_NEG_BEFORE_RE.test(negWord) && /\b(?:without|skip(?:ping)?|omit(?:ting)?|exclud(?:e|ing)|avoid(?:ing)?|leave\s+out)\b/i.test(text.slice(n.end, c.start))) {
+        continue;
+      }
       if (!isLabelPostNegation(n)) {
         const between = text.slice(n.end, c.start);
         const commaIdx = between.indexOf(',');
@@ -2078,6 +2265,13 @@ function resolveConflicts(request: string, st: Structure, findings: Finding[]): 
       }
     }
     if (parts.length >= 2) {
+      if (decision === 'budget' && parts.length === 2) {
+        const reconciled = reconcileTaxPair(request, st, parts[0]!, parts[1]!);
+        if (reconciled) {
+          out.push(reconciled);
+          continue;
+        }
+      }
       if (revConflictable.has(decision)) {
         const laterHasRev = parts.slice(1).some((p) => {
           const s = rangeAt(st.sentences, p.spans[0]!.start) ?? rangeAt(st.clauses, p.spans[0]!.start);
@@ -2222,7 +2416,7 @@ function isComparable(f: Finding): boolean {
 function compareKey(f: Finding): string {
   if (f.decision === 'deadline') return /\((\d{4}-\d{2}(?:-\d{2})?)\)$/.exec(f.value)?.[1] ?? f.value;
   if (f.decision === 'budget') {
-    const clean = f.value.toLowerCase().replace(/,/g, '').trim();
+    let clean = f.value.toLowerCase().replace(/,/g, '').trim().replace(/^up\s+to\s+/i, '').replace(/\s*\([^)]+\)\s*$/, '').trim();
     const gstTail = /(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)$/i.exec(clean);
     const gstTag = !gstTail ? '' : /\bincl/i.test(gstTail[0]) ? ':incl-gst' : ':plus-gst';
     const amountPart = gstTail ? clean.slice(0, gstTail.index).trim() : clean;
@@ -2457,4 +2651,126 @@ export function renumber(findings: Finding[]): Finding[] {
     n.set(base, i + 1);
     return { ...f, id: i ? `${base}-${i}` : base };
   });
+}
+
+const TAX_SUFFIX_STRIP_RE = /(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst|\s*\([^)]+\))$/i;
+const PLUS_TAX_RATE_RE = /\b(?:plus|\+|excl(?:uding|\.)?)\s*(\d+(?:\.\d+)?)\s*%\s*(?:gst|vat|tax)\b|\+\s*(\d+(?:\.\d+)?)\s*%\s*(?:gst|vat|tax)\b/i;
+const INCL_TAX_CUE_RE = /\b(?:total\s+)?(?:including|incl\.?|inclusive\s+of|with|after)\s+(?:the\s+)?(?:\d+(?:\.\d+)?%\s*)?(?:gst|vat|tax)\b/i;
+
+/** Parses a formatted money figure into normalised currency symbol and exact minor integer units (paise/cents). */
+function parseMinorMoney(raw: string): { cur: string; minor: number } | null {
+  let clean = raw.toLowerCase().replace(/,/g, '').trim().replace(/^up\s+to\s+/i, '');
+  for (let i = 0; i < 2; i++) clean = clean.replace(TAX_SUFFIX_STRIP_RE, '').trim();
+  const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(clean);
+  if (!m) return null;
+  const unit = m[3];
+  const mult = !unit ? 1 : (unit === 'k' || unit === 'thousand') ? 1_000 : /^la/.test(unit) ? 100_000 : /^c/.test(unit) ? 10_000_000 : 1_000_000;
+  const rawCur = m[1] || m[4] || currencyOf(raw);
+  const cur = rawCur.toLowerCase().replace(/^(?:rs\.?|inr|rupees?)$/, '₹').replace(/^(?:usd|dollars?)$/, '$').replace(/^(?:eur|euros?)$/, '€').replace(/^(?:gbp|pounds?)$/, '£');
+  const minor = Math.round(Number(m[2]) * mult * 100);
+  return cur && Number.isFinite(minor) ? { cur, minor } : null;
+}
+
+/** Suppresses an unclear availability gap ("We have no logo", "no hosting") when an explicit follow-up assignment handles it. */
+function linkAvailabilityToAssignment(findings: Finding[]): Finding[] {
+  const logoAssigned = findings.find(
+    (f) =>
+      !f.supersededBy &&
+      !f.dismissed &&
+      f.label === 'confirmed' &&
+      ((f.decision === 'deliverable' && f.value === 'Logo design') ||
+        (f.decision === 'assets' && /\blogo\b/i.test(f.value) && /\b(?:builder|design|create|source)\b/i.test(f.value))),
+  );
+  const hostingAssigned = findings.find(
+    (f) =>
+      !f.supersededBy &&
+      !f.dismissed &&
+      f.decision === 'hosting' &&
+      f.label === 'confirmed' &&
+      /\b(?:you(?:'ll|\s+will|\s+handle)|set\s*up|setup|configure|deploy|arrange|manage|handle)\b/i.test(f.value),
+  );
+  return findings.map((f) => {
+    if (f.supersededBy || f.label !== 'unclear') return f;
+    if (
+      logoAssigned &&
+      f.decision === 'assets' &&
+      /\bno\s+logo\b|\bdon'?t\s+have\s+(?:a\s+)?logo\b|has no logo/i.test(`${f.value} ${f.spans.map((s) => s.text).join(' ')}`)
+    ) {
+      return { ...f, supersededBy: logoAssigned.id };
+    }
+    if (
+      hostingAssigned &&
+      f.decision === 'hosting' &&
+      /\bno\s+hosting\b|\bno\s+domain\b|does not have hosting/i.test(`${f.value} ${f.reason} ${f.spans.map((s) => s.text).join(' ')}`)
+    ) {
+      return { ...f, supersededBy: hostingAssigned.id };
+    }
+    return f;
+  });
+}
+
+/** Reconciles an explicit base + tax rate quote against a stated tax-inclusive total using exact minor-unit math. */
+function reconcileTaxPair(request: string, st: Structure, a: Finding, b: Finding): Finding | null {
+  const clauseTextFor = (f: Finding) => {
+    const sp = f.spans[0];
+    const cl = sp ? rangeAt(st.clauses, sp.start) : null;
+    return cl ? request.slice(cl.start, cl.end) : f.value;
+  };
+  const taxRateOf = (f: Finding, cl: string): string | null => {
+    const m = PLUS_TAX_RATE_RE.exec(f.value) ?? PLUS_TAX_RATE_RE.exec(cl);
+    return m ? (m[1] ?? m[2] ?? null) : null;
+  };
+  const isIncl = (f: Finding, cl: string) => INCL_TAX_CUE_RE.test(f.value) || INCL_TAX_CUE_RE.test(cl);
+  const clA = clauseTextFor(a);
+  const clB = clauseTextFor(b);
+  const rateA = taxRateOf(a, clA);
+  const rateB = taxRateOf(b, clB);
+  const inclA = isIncl(a, clA);
+  const inclB = isIncl(b, clB);
+
+  let basePart: Finding | null = null;
+  let inclPart: Finding | null = null;
+  let rateStr: string | null = null;
+  if (rateA && !inclA && inclB) {
+    basePart = a;
+    inclPart = b;
+    rateStr = rateA;
+  } else if (rateB && !inclB && inclA) {
+    basePart = b;
+    inclPart = a;
+    rateStr = rateB;
+  }
+  if (!basePart || !inclPart || !rateStr) return null;
+  const baseParsed = parseMinorMoney(basePart.value);
+  const inclParsed = parseMinorMoney(inclPart.value);
+  const rate = Number(rateStr);
+  if (!baseParsed || !inclParsed || baseParsed.cur !== inclParsed.cur || !Number.isFinite(rate)) return null;
+
+  const expectedMinor = Math.round((baseParsed.minor * (10000 + Math.round(rate * 100))) / 10000);
+  const spans = [inclPart.spans[0]!, basePart.spans[0]!];
+  if (expectedMinor === inclParsed.minor) {
+    const labelSuffix = INCL_TAX_CUE_RE.test(inclPart.value) ? '' : ` incl. ${rateStr}% GST`;
+    const combined = make(
+      request,
+      'budget',
+      'item',
+      'confirmed',
+      `${inclPart.value}${labelSuffix} (${basePart.value})`,
+      spans,
+      'Confirmed tax-inclusive total matching the stated base price and tax rate.',
+    );
+    combined.relation = { polarity: 'include', phase: 'current', monetaryRole: 'project_price' };
+    return combined;
+  }
+  const cf = make(
+    request,
+    'budget',
+    'conflict',
+    'unclear',
+    `${basePart.value} or ${inclPart.value}`,
+    spans,
+    `The stated tax-inclusive total does not match ${basePart.value} plus ${rateStr}% tax.`,
+  );
+  cf.relation = { polarity: 'unclear', phase: 'current', ambiguous: true };
+  return cf;
 }

@@ -7,7 +7,7 @@ import { agreementKey, agreementChanges, canConfirmWording, IssueSummary } from 
 import './reviewUpdates.css';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { projectScope, sampleReply, SAMPLES, scopeOf, settledLaunchCount, recordSentQuestions, type DecisionKey, type EditChoice, type ReplyAnalysis } from '../engine';
+import { projectScope, sampleReply, SAMPLES, scopeOf, settledLaunchCount, recordSentQuestions, type DecisionKey, type Draft, type EditChoice, type ReplyAnalysis } from '../engine';
 import { formatFindingReason, hasManualChanges } from '../utils/formatters';
 import { prefersReducedMotion } from '../utils/motion';
 import {
@@ -26,7 +26,7 @@ import { BriefPanel } from './BriefPanel';
 import { copyText } from '../utils/clipboard';
 import { Composer } from './Composer';
 import { ExportBar } from './ExportBar';
-import { GuidedReview } from './GuidedReview';
+import { GuidedReview, type PendingEditControl, type PendingInlineEdit } from './GuidedReview';
 import { clientOptions, decisionChanges } from './changes';
 import { ClientCheckView } from './ClientCheckView';
 import { CLIENT_HASH_PREFIX, readClientShareFromLocation, type ClientSharePayload } from './clientLink';
@@ -45,16 +45,20 @@ import { useLocalAi, useLocalAiSettled } from './useLocalAi';
 import { useReadiness } from './useReadiness';
 import { AiStatus } from './AiStatus';
 import { markIntroSeen, REPLAY_INTRO_EVENT } from '../intro/show';
-import { SavedBriefsDrawer } from './SavedBriefsDrawer';
+import { SavedBriefsDrawer, type SavedDrawerPendingEditPrompt } from './SavedBriefsDrawer';
 import { ReplyReview } from './ReplyReview';
 import { beforeChunkReload, reloadOnceForChunkError } from './chunkReload';
 import {
   deleteSavedBrief,
   loadSavedBriefs,
+  MAX_SAVED_BRIEFS,
   mergeSavedBriefs,
   SAVED_BRIEFS_KEY,
+  savedEntryIdentity,
   upsertSavedBrief,
   type SavedBriefEntry,
+  type UpsertSavedBriefOptions,
+  type UpsertSavedBriefResult,
 } from './savedBriefs';
 
 const DeviceCheckPanel = lazy(() =>
@@ -263,9 +267,40 @@ function BriefReadyWorkspace({
 
   const [finishOpenSeq, setFinishOpenSeq] = useState(0);
   const [printSheetActive, setPrintSheetActive] = useState(false);
+  const [printOverrideDraft, setPrintOverrideDraft] = useState<Draft | null>(null);
   const [pendingReplyIsExample, setPendingReplyIsExample] = useState(false);
   const [savedBriefs, setSavedBriefs] = useState<SavedBriefEntry[]>(() => loadSavedBriefs());
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
+  const [savedCapacityNotice, setSavedCapacityNotice] = useState(false);
+  const [drawerSaveEvent, setDrawerSaveEvent] = useState<{ seq: number; result: UpsertSavedBriefResult } | null>(null);
+  const [pendingInlineEdit, setPendingInlineEdit] = useState<PendingInlineEdit | null>(null);
+  const [deferredAction, setDeferredAction] = useState<{
+    label: string;
+    run: (nextState: AppState) => void;
+    inDrawer?: boolean;
+  } | null>(null);
+  const pendingEditControlRef = useRef<PendingEditControl | null>(null);
+  const savedBaseRef = useRef<{ identity: string; revision: number; session: StoredSession } | null>(null);
+  useEffect(() => {
+    const initial = currentSession(state);
+    if (!initial || savedBaseRef.current) return;
+    const id = savedEntryIdentity(initial);
+    const match = savedBriefs.find((e) => savedEntryIdentity(e.session) === id);
+    if (match) {
+      savedBaseRef.current = {
+        identity: id,
+        revision: match.revision ?? 1,
+        session: match.session,
+      };
+    }
+    // Initialize baseline once for an already-loaded saved project on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!pendingInlineEdit && deferredAction) {
+      setDeferredAction(null);
+    }
+  }, [pendingInlineEdit, deferredAction]);
   // Local models are part of every review: they preload while typing and refine each result.
   const localAi = useLocalAi({
     projectId: state.projectId,
@@ -403,7 +438,10 @@ function BriefReadyWorkspace({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onBeforePrint = () => flushSync(() => setPrintSheetActive(canPrintSheet));
-    const onAfterPrint = () => setPrintSheetActive(false);
+    const onAfterPrint = () => {
+      setPrintSheetActive(false);
+      setPrintOverrideDraft(null);
+    };
     window.addEventListener('beforeprint', onBeforePrint);
     window.addEventListener('afterprint', onAfterPrint);
     return () => {
@@ -423,30 +461,145 @@ function BriefReadyWorkspace({
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const handlePrintScope = () => {
+  const handlePrintScope = (overrideDraft?: Draft) => {
     if (!canPrintSheet || !finishedReview) return;
-    flushSync(() => setPrintSheetActive(true));
+    flushSync(() => {
+      if (overrideDraft) setPrintOverrideDraft(overrideDraft);
+      setPrintSheetActive(true);
+    });
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       window.print();
     }
   };
 
-  const handleSaveCurrentBrief = (): boolean => {
-    const session = currentSession(state);
-    if (!session || isResultStale(state)) return false;
-    const saved = upsertSavedBrief(session, undefined, review ?? undefined);
-    if (saved.ok) setSavedBriefs(saved.entries);
-    return saved.ok;
+  const guardPendingEdit = (
+    actionLabel: string,
+    run: (nextState: AppState) => void,
+    inDrawer = false,
+  ): boolean => {
+    if (!pendingInlineEdit || !pendingEditControlRef.current) {
+      run(state);
+      return true;
+    }
+    setDeferredAction({ label: actionLabel, run, inDrawer });
+    return false;
   };
 
-  const live=useLiveOwner(state.projectId,state.draft,review,Boolean(!stale&&review&&state.draft&&!state.replyPanelOpen&&!state.pendingReplyAnalysis),dispatch,handleSaveCurrentBrief);
+  const handleSavePendingEditAndContinue = () => {
+    const deferred = deferredAction;
+    const control = pendingEditControlRef.current;
+    const act = control?.commitAction() ?? null;
+    const nextState = act ? appReducer(state, act) : state;
+    if (act) dispatch(act);
+    control?.discard();
+    setDeferredAction(null);
+    setPendingInlineEdit(null);
+    deferred?.run(nextState);
+  };
+
+  const handleDiscardPendingEditAndContinue = () => {
+    const deferred = deferredAction;
+    pendingEditControlRef.current?.discard();
+    setDeferredAction(null);
+    setPendingInlineEdit(null);
+    deferred?.run(state);
+  };
+
+  const handleReturnToPendingEdit = () => {
+    setDeferredAction(null);
+    if (savedDrawerOpen) setSavedDrawerOpen(false);
+    window.requestAnimationFrame(() => pendingEditControlRef.current?.focus());
+  };
+
+  const commitSaveCurrentBrief = (
+    options?: UpsertSavedBriefOptions & { auto?: boolean },
+    stateOverride?: AppState,
+  ): UpsertSavedBriefResult => {
+    const target = stateOverride ?? state;
+    const session = currentSession(target);
+    if (!session || isResultStale(target)) {
+      return {
+        entries: savedBriefs,
+        saved: savedBriefs[0] ?? {
+          id: 'empty',
+          title: 'Project brief',
+          savedAt: new Date().toISOString(),
+          confirmedCount: 0,
+          openCount: 0,
+          replyCount: 0,
+          session: session ?? {
+            v: 1,
+            savedAt: new Date().toISOString(),
+            request: target.composerText,
+            draft: target.draft!,
+            findingChanges: [],
+          },
+        },
+        ok: false,
+        reason: 'storage',
+      };
+    }
+    const targetReview = stateOverride
+      ? deriveReview(stateOverride.reviewed, stateOverride.aiEnhanced)
+      : review;
+    const identity = savedEntryIdentity(session);
+    const matchingBase = savedBaseRef.current?.identity === identity ? savedBaseRef.current : null;
+    const saved = upsertSavedBrief(session, undefined, targetReview ?? undefined, {
+      ...options,
+      ...(matchingBase ? { baseSession: matchingBase.session, baseRevision: matchingBase.revision } : {}),
+    });
+    if (saved.ok) {
+      setSavedBriefs(saved.entries);
+      setSavedCapacityNotice(false);
+      savedBaseRef.current = {
+        identity: savedEntryIdentity(saved.saved.session),
+        revision: saved.saved.revision ?? 1,
+        session: saved.saved.session,
+      };
+      if (saved.mergedSession) {
+        dispatch({ type: 'SYNC_MERGED_DRAFT', session: saved.mergedSession });
+      }
+    } else if (saved.reason === 'capacity' && options?.auto) {
+      setSavedCapacityNotice(true);
+    }
+    return saved;
+  };
+
+  const handleSaveCurrentBriefFromDrawer = (options?: UpsertSavedBriefOptions): UpsertSavedBriefResult => {
+    if (pendingInlineEdit && pendingEditControlRef.current) {
+      let blockedResult: UpsertSavedBriefResult | null = null;
+      guardPendingEdit(
+        'save this brief',
+        (nextState) => {
+          const res = commitSaveCurrentBrief(options, nextState);
+          setDrawerSaveEvent((prev) => ({ seq: (prev?.seq ?? 0) + 1, result: res }));
+          blockedResult = res;
+        },
+        true,
+      );
+      if (blockedResult) return blockedResult;
+      return {
+        entries: savedBriefs,
+        saved: savedBriefs[0]!,
+        ok: false,
+      };
+    }
+    return commitSaveCurrentBrief(options);
+  };
+
+  const handleAutoSaveCurrentBrief = (): boolean => {
+    const res = commitSaveCurrentBrief({ auto: true });
+    return res.ok || res.reason === 'capacity';
+  };
+
+  const live=useLiveOwner(state.projectId,state.draft,review,Boolean(!stale&&review&&state.draft&&!state.replyPanelOpen&&!state.pendingReplyAnalysis),dispatch,handleAutoSaveCurrentBrief);
   const savedCursor = useRef('');
   useEffect(()=>{
     if (!state.draft || !live.url || stale) return;
     const key=state.projectId+':'+live.version+':'+state.draft.liveCursor+':'+JSON.stringify(state.draft.liveHistory?.map(h=>h.status));
     if(key===savedCursor.current)return;
     savedCursor.current=key;
-    if(!handleSaveCurrentBrief()) dispatch({type:'SET_STORAGE_OK',ok:false});
+    if(!handleAutoSaveCurrentBrief()) dispatch({type:'SET_STORAGE_OK',ok:false});
   },[state.projectId,live.version,live.url,state.draft?.liveCursor,state.draft?.liveHistory,stale]);
 
   const jumpToLiveReplies = useCallback(() => {
@@ -469,6 +622,14 @@ function BriefReadyWorkspace({
   }, [state.liveReplySeq, jumpToLiveReplies]);
 
   const handleLoadSavedBrief = (entry: SavedBriefEntry) => {
+    pendingEditControlRef.current?.discard();
+    setDeferredAction(null);
+    setPendingInlineEdit(null);
+    savedBaseRef.current = {
+      identity: savedEntryIdentity(entry.session),
+      revision: entry.revision ?? 1,
+      session: entry.session,
+    };
     setSavedDrawerOpen(false);
     setPendingReplyIsExample(false);
     dispatch({ type: 'RESTORE_SESSION', session: entry.session });
@@ -733,23 +894,27 @@ function BriefReadyWorkspace({
   };
 
   const handleFinishReview = () => {
-    if (!currentAgreement || stale) return;
-    const stayingInAsk = state.view === 'ask';
-    dispatch({ type: 'FINISH_REVIEW', key: currentAgreement });
-    setFinishOpenSeq((seq) => seq + 1);
-    if (state.view === 'editor') {
-      dispatch({ type: 'SHOW_SUMMARY' });
-    }
-    window.requestAnimationFrame(() => {
-      const target = stayingInAsk
-        ? (document.getElementById('ask-final-outputs') ?? document.getElementById('ask-heading'))
-        : (document.getElementById('editor-finish-heading') ?? document.getElementById('guided-heading'));
-      if (target) {
-        if (typeof target.scrollIntoView === 'function') {
-          target.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'start' });
-        }
-        target.focus({ preventScroll: true });
+    guardPendingEdit('finish the review', (nextState) => {
+      const nextReview = nextState === state ? review : deriveReview(nextState.reviewed, nextState.aiEnhanced);
+      const nextAgreement = nextReview && nextState.draft ? agreementKey(nextState.draft, nextReview) : currentAgreement;
+      if (!nextAgreement || isResultStale(nextState)) return;
+      const stayingInAsk = nextState.view === 'ask';
+      dispatch({ type: 'FINISH_REVIEW', key: nextAgreement });
+      setFinishOpenSeq((seq) => seq + 1);
+      if (nextState.view === 'editor') {
+        dispatch({ type: 'SHOW_SUMMARY' });
       }
+      window.requestAnimationFrame(() => {
+        const target = stayingInAsk
+          ? (document.getElementById('ask-final-outputs') ?? document.getElementById('ask-heading'))
+          : (document.getElementById('editor-finish-heading') ?? document.getElementById('guided-heading'));
+        if (target) {
+          if (typeof target.scrollIntoView === 'function') {
+            target.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'start' });
+          }
+          target.focus({ preventScroll: true });
+        }
+      });
     });
   };
 
@@ -975,12 +1140,64 @@ function BriefReadyWorkspace({
           open={savedDrawerOpen}
           entries={savedBriefs}
           canSaveCurrent={Boolean(state.reviewed && state.draft && !stale)}
-          onSaveCurrent={handleSaveCurrentBrief}
+          pendingEditPrompt={
+            deferredAction && deferredAction.inDrawer && pendingInlineEdit
+              ? ({
+                  label: pendingInlineEdit.label,
+                  actionLabel: deferredAction.label,
+                  onSaveAndContinue: handleSavePendingEditAndContinue,
+                  onDiscardAndContinue: handleDiscardPendingEditAndContinue,
+                  onReturnToEditing: handleReturnToPendingEdit,
+                } satisfies SavedDrawerPendingEditPrompt)
+              : null
+          }
+          externalSaveEvent={drawerSaveEvent}
+          onSaveCurrent={handleSaveCurrentBriefFromDrawer}
           onLoadEntry={handleLoadSavedBrief}
           onDeleteEntry={handleDeleteSavedBrief}
           onImportEntries={handleImportSavedBriefs}
           onClose={handleCloseSavedDrawer}
         />
+        {savedCapacityNotice ? (
+          <div className="notice-well notice-well--warn" role="status">
+            <span>
+              All {MAX_SAVED_BRIEFS} saved brief slots are full, so this project was not auto-saved to the library. Existing saved briefs are safe.
+            </span>
+            <div className="notice-well__actions">
+              <button
+                type="button"
+                className="btn btn--secondary btn--small"
+                onClick={() => {
+                  setSavedBriefs(loadSavedBriefs());
+                  setSavedDrawerOpen(true);
+                }}
+              >
+                Manage saved briefs
+              </button>
+              <button type="button" className="btn btn--quiet btn--small" onClick={() => setSavedCapacityNotice(false)}>
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {deferredAction && !deferredAction.inDrawer && pendingInlineEdit ? (
+          <div className="unsaved-edit-guard" role="alertdialog" aria-labelledby="unsaved-edit-heading">
+            <p id="unsaved-edit-heading" className="unsaved-edit-guard__text">
+              You have an unsaved edit in <strong>{pendingInlineEdit.label}</strong> ({pendingInlineEdit.detail}) before you {deferredAction.label}.
+            </p>
+            <div className="unsaved-edit-guard__actions">
+              <button type="button" className="btn btn--primary btn--small" onClick={handleSavePendingEditAndContinue}>
+                Save changes &amp; continue
+              </button>
+              <button type="button" className="btn btn--secondary btn--small" onClick={handleDiscardPendingEditAndContinue}>
+                Discard edit &amp; continue
+              </button>
+              <button type="button" className="btn btn--quiet btn--small" onClick={handleReturnToPendingEdit}>
+                Return to editing
+              </button>
+            </div>
+          </div>
+        ) : null}
         {state.replyToast ? (
           <div className={`reply-toast${state.replyToast.isLive ? ' reply-toast--live' : ''}`} role="status" aria-live="polite">
             <span className="reply-toast__msg">{state.replyToast.message}</span>
@@ -1190,6 +1407,17 @@ function BriefReadyWorkspace({
               onPrintScope={handlePrintScope}
               onPreviewClientReply={handlePreviewClientReply}
               onFinishReview={handleFinishReview}
+              onPendingEditChange={setPendingInlineEdit}
+              pendingEditControlRef={pendingEditControlRef}
+              onRequestGoStep={(step) =>
+                guardPendingEdit(
+                  `switch to ${step === 'ask' ? 'Ask client' : 'What changed'}`,
+                  () => dispatch({ type: 'GO_STEP', step }),
+                )
+              }
+              onGuardExport={(run, actionLabel) =>
+                guardPendingEdit(actionLabel, (nextState) => run(nextState.draft ?? undefined))
+              }
               live={live}
               issueSummary={finishedReview ? (
                 <IssueSummary
@@ -1593,7 +1821,7 @@ function BriefReadyWorkspace({
                 >
                   Merge reply
                 </button>
-                {finishedReview && <button type="button" className="btn btn--quiet" onClick={handlePrintScope}>Print / Save PDF</button>}
+                {finishedReview && <button type="button" className="btn btn--quiet" onClick={() => handlePrintScope()}>Print / Save PDF</button>}
               </div>
 
               {showComposer ? (
@@ -1609,7 +1837,7 @@ function BriefReadyWorkspace({
 
       {printSheetActive && !stale && review && state.draft ? (
         <PrintScopeSheet finished={finishedReview}
-          draft={state.draft}
+          draft={printOverrideDraft ?? state.draft}
           review={review}
           appliedReplies={state.appliedReplies}
           answeredQuestions={state.answeredQuestions}

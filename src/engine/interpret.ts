@@ -150,9 +150,9 @@ const PART_SPLIT_RE = /\s*(?:,\s*(?:and\s+)?|\s+and\s+|\s+plus\s+)(?=(?:a|an|the
 
 /** Owners: a capitalised name, a role on the client's side, the client, or "we/I". */
 const NAME = "(?!(?:Each|Every|All|Any|The|This|That|These|Those|It|Please|Also|Then|And|But|Maybe|Probably|Our|My|We|You|They|He|She|Visitors|Customers|Users|Members|Guests|Students|Clients|Staff|Teachers|Managers|Admins|Doctors|Patients|Drivers|Sellers|Buyers|Vendors|Authors|Editors|Coaches|Trainers|Employees|Owners|Parents|Couples|Regulars|Teams|Operators|Instructors|Agents|Brokers|Volunteers|Donors|Attendees|Participants|Readers|Listeners|Viewers|Subscribers|Shoppers|Diners|Runners|Organisers|Organizers|Someone|Somebody|Anyone|Nobody|Photos|Images|Logo|Copy|Content|Text)\\b)[A-Z][a-z][\\w'’-]*(?:\\s+[A-Z][a-z][\\w'’-]*)?";
-const ROLE = "(?:our|my|the|their)\\s+(?:[a-z][\\w-]*\\s+){0,2}?(?:team|manager|designer|developer|photographer|writer|copywriter|nephew|niece|son|daughter|partner|cousin|brother|sister|friend|agency|staff|owner|department|marketing|admin|founder|ceo|cto|accountant|it|person|guy|lead|coordinator|editor|client|committee|trust|board|school|management|office|hr|society|association|club|temple|church|principal|teachers?|volunteers|secretary|organi[sz]ers|faculty|doctors?|chef|members)|(?:a|an|the)?\\s*(?:photographer|videographer|illustrator|copywriter|printer|typesetter)|designer|writer|vendor|the client|client|we(?:'ll|’ll)?|i(?:'ll|’ll)?";
+const ROLE = "(?:our|my|the|their)\\s+(?:[a-z][\\w-]*\\s+){0,2}?(?:team|manager|designer|developer|photographer|writer|copywriter|nephew|niece|son|daughter|partner|cousin|brother|sister|friend|agency|staff|owner|department|marketing|admin|founder|ceo|cto|accountant|it|person|guy|lead|coordinator|editor|client|committee|trust|board|school|management|office|hr|society|association|club|temple|church|principal|teachers?|volunteers|secretary|organi[sz]ers|faculty|doctors?|chef|members)|(?:a|an|the)?\\s*(?:photographer|videographer|illustrator|copywriter|printer|typesetter)|your\\s+(?:team|side|studio|agency)|(?:the\\s+)?(?:freelancer|developer|builder|agency)|designer|writer|vendor|the client|client|you(?:'ll|’ll)?|we(?:'ll|’ll)?|i(?:'ll|’ll)?";
 const OWNER_VERBS = 'supplies|supply|provides|provide|gives|give|emails|email|mails|mail|forwards|forward|sends|send|delivers|deliver|shares|share|hands over|hand over|uploads|upload|writes|write|prepares|prepare|takes|take|shoots|shoot|creates|create|designs|design|gives|give|handles|handle|owns|own|sets up|set up|buys|buy|registers|register|arranges|arrange|organises|organizes|organise|organize|collects|collect|translates|translate|records|record|films|film';
-const AUX = "(?:(?:will|shall|can|is going to|are going to|plans? to|promised to|agreed to|has agreed to)\\s+)?";
+const AUX = "(?:(?:will|shall|can|must|should|need\\s+to|needs\\s+to|have\\s+to|has\\s+to|is going to|are going to|plans? to|promised to|agreed to|has agreed to)\\s+)?";
 const HONORIFIC = '(?:(?:Dr|Mr|Mrs|Ms|Prof)\\.?\\s+)?';
 /** "Rajesh from our sales team", "HR manager Meena", "our director Mrs. Menon", "Karan, our designer,". */
 const NAME_SUFFIX = '(?:\\s+(?:ji|bhai|bhaiya|didi|sir|madam|garu|anna|akka))?';
@@ -321,13 +321,14 @@ export function preliminaryRoles(st: Structure): Preliminary[] {
     const r = trimRange(text, raw);
     const t = text.slice(r.start, r.end);
     const sentence = st.sentences.find((s) => s.start <= raw.start && raw.start < s.end) ?? raw;
+    const sentenceText = text.slice(sentence.start, sentence.end);
     const after = text.slice(sentence.end, Math.min(text.length, sentence.end + 2));
     const isQuestion =
-      (after.includes('?') && !POLITE_REQUEST_Q_RE.test(text.slice(sentence.start, sentence.end))) ||
+      (after.includes('?') && !POLITE_REQUEST_Q_RE.test(sentenceText)) ||
       HINGLISH_BARE_QUESTION_RE.test(t);
     let role: ClauseRole | null = null;
     if (isQuestion) role = 'question';
-    else if (isExclusion(t)) role = 'exclusion';
+    else if (isExclusion(t, sentenceText)) role = 'exclusion';
     else if (hasRealHedge(t.replace(ASIDE_IN_CLAUSE_RE, ''), HEDGE_RE) || ATTRIBUTED_RE.test(t)) role = 'tentative';
     else if (isContext(t)) role = 'context';
     return { ...r, text: t, role, isQuestion };
@@ -350,7 +351,16 @@ const SELF_NOTHING_VALUE: Record<string, string> = {
   create: 'Creating new material', make: 'Making new material', edit: 'Editing', build: 'Building', draw: 'Drawing', translate: 'Translation',
 };
 
-function isExclusion(t: string): boolean {
+const OWNERSHIP_LACK_RE =
+  /^\s*(?:(?:i|we|the\s+client|our\s+(?:team|company|studio|shop|store|business))\s+(?:currently\s+|still\s+|right\s+now\s+)?(?:have|has|got)\s+no\s+|(?:i|we)\s+(?:currently\s+|still\s+)?(?:don['’]?t|do\s+not)\s+have\s+(?:a|an|any|our|my)?\s*)(?:[\w-]+\s+){0,2}?(?:logos?|images?|photos?|pictures?|brand(?:ing)?|copy|content|text|hosting|domains?|servers?|ssl|website|site|assets?)\b/i;
+const SPLIT_LACK_IN_SENTENCE_RE =
+  /\b(?:i|we)\s+(?:already\s+|currently\s+)?(?:have|own)\b[^.;\n]{0,60}?\bbut\s+no\s+(?:hosting|domains?|servers?|ssl|logos?|photos?|images?|pictures?|copy|content|brand(?:ing)?)\b/i;
+
+function isExclusion(t: string, sentenceText = t): boolean {
+  if (OWNERSHIP_LACK_RE.test(t)) return false;
+  if (/^\s*no\s+(?:hosting|domains?|servers?|ssl|logos?|photos?|images?|pictures?|copy|content|brand(?:ing)?)\s*$/i.test(t) && SPLIT_LACK_IN_SENTENCE_RE.test(sentenceText)) {
+    return false;
+  }
   if (ANAPHORIC_EXCL_RE.test(t.trim())) return true;
   if (SELF_NOTHING_RE.test(t.trim())) return true;
   if (/^(?:(?:please|pls|kindly)\s+)?keep\b.+\b(?:out of\s+|outside\s+(?:of\s+)?(?:the\s+)?)(?:scope|v1|version\s*1|phase\s*1|launch|this\s+(?:version|release|phase|contract|scope)|the\s+(?:scope|contract|project|mvp|first\s+version))\b/i.test(t)) {
@@ -757,7 +767,12 @@ export function interpret(st: Structure, pre: Preliminary[], cands: Candidate[],
     }
 
     // 5. Actor abilities, split into independent rows. A clause that only continues the list
-    // ("..., add to cart and order for home delivery") keeps the actor of the clause before it.
+    // ("..., add to cart and order for home delivery") keeps the actor of the clause before it,
+    // except after contrastive conjunctions ("Customers can browse products but cannot pay online").
+    const prevClause = pi > 0 ? pre[pi - 1] : undefined;
+    if (prevClause && /\b(?:but|however|though|although|whereas|yet)\b/i.test(text.slice(prevClause.end, p.start))) {
+      carry = null;
+    }
     if (!limit && !owner) {
       let abilities = readAbilities(text, p);
       if (!abilities.length && carry && carry.sentence === sentenceStart && new RegExp(`^(?:${VERB_ALT})\\b`, 'i').test(p.text)) {
@@ -1188,7 +1203,11 @@ function objectDecisions(obj: string): DecisionKey[] {
   return out;
 }
 
+const BILLING_RATE_GUARD_RE = /(?:[₹$€£]|rs\.?|inr|usd|eur|gbp)\s*\d[\d,.]*\s*(?:\/|per|an?)\s*(?:hour|hr|day|week|month)\b/i;
+const BILLING_VERB_GUARD_RE = /\b(?:pay|rate|hourly|daily|bill(?:ing|ed)?|charge|budget|cost)\b/i;
+
 function readConstraint(p: Preliminary): Candidate | null {
+  if (BILLING_RATE_GUARD_RE.test(p.text) && BILLING_VERB_GUARD_RE.test(p.text)) return null;
   const ex = EXCEED_CONSTRAINT_RE.exec(p.text);
   if (ex?.groups && /\b(?:not|cannot|can'?t)\b/i.test(ex[0])) {
     const object = ex.groups.subject!.trim().replace(/^(?:each|every|all|any|the|a|an|our|your|their)\s+/i, '').replace(/\s+/g, ' ');
@@ -1246,6 +1265,7 @@ function readConstraint(p: Preliminary): Candidate | null {
 
 /** Limits stated without a modal verb: "max 5 sections", "40 dishes max", "Delivery within 5 km only". */
 function readLimit(p: Preliminary): Candidate | null {
+  if (BILLING_RATE_GUARD_RE.test(p.text) && BILLING_VERB_GUARD_RE.test(p.text)) return null;
   const m = LIMIT_PRE_RE.exec(p.text) ?? LIMIT_POST_RE.exec(p.text) ?? LIMIT_WITHIN_RE.exec(p.text);
   if (!m?.groups) return null;
   const unit = m.groups.unit!;

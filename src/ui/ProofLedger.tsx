@@ -412,7 +412,7 @@ export function ProofLedger({
             data-selection-start={capturedSpan?.start}
             data-selection-end={capturedSpan?.end}
           >
-            <p className="pointing-banner__text">
+            <p className="pointing-banner__text" title={capturedSelection || undefined}>
               Select text below to fill <strong>{META[pointingDecision].title}</strong> in your draft
               {capturedSelection ? `: “${capturedSelection}”` : '.'}
             </p>

@@ -1,5 +1,23 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { MAX_BACKUP_BYTES, MAX_SAVED_BRIEFS, parseBackupJson, serializeBackup, utf8ByteLength, type SavedBriefEntry } from './savedBriefs';
+import {
+  MAX_BACKUP_BYTES,
+  MAX_SAVED_BRIEFS,
+  parseBackupJson,
+  serializeBackup,
+  utf8ByteLength,
+  type SavedBriefEntry,
+  type SavedFieldConflict,
+  type UpsertSavedBriefOptions,
+  type UpsertSavedBriefResult,
+} from './savedBriefs';
+
+export interface SavedDrawerPendingEditPrompt {
+  label: string;
+  actionLabel: string;
+  onSaveAndContinue: () => void;
+  onDiscardAndContinue: () => void;
+  onReturnToEditing: () => void;
+}
 
 async function readFileAsText(file: File): Promise<string> {
   if (typeof file.text === 'function') return file.text();
@@ -15,7 +33,9 @@ interface SavedBriefsDrawerProps {
   open: boolean;
   entries: SavedBriefEntry[];
   canSaveCurrent: boolean;
-  onSaveCurrent: () => boolean | void;
+  pendingEditPrompt?: SavedDrawerPendingEditPrompt | null;
+  externalSaveEvent?: { seq: number; result: UpsertSavedBriefResult } | null;
+  onSaveCurrent: (options?: UpsertSavedBriefOptions) => UpsertSavedBriefResult | boolean | void;
   onLoadEntry: (entry: SavedBriefEntry) => void;
   onDeleteEntry: (id: string) => boolean | void;
   onImportEntries: (entries: SavedBriefEntry[]) => boolean | { ok: boolean; addedCount?: number; updatedCount?: number; skippedCount?: number } | void;
@@ -62,6 +82,8 @@ export function SavedBriefsDrawer({
   open,
   entries,
   canSaveCurrent,
+  pendingEditPrompt = null,
+  externalSaveEvent = null,
   onSaveCurrent,
   onLoadEntry,
   onDeleteEntry,
@@ -70,6 +92,11 @@ export function SavedBriefsDrawer({
 }: SavedBriefsDrawerProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [capacityBlocked, setCapacityBlocked] = useState(false);
+  const [conflictState, setConflictState] = useState<{
+    fields: SavedFieldConflict[];
+    existing: SavedBriefEntry;
+  } | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -77,6 +104,8 @@ export function SavedBriefsDrawer({
     if (!open) return;
     setStatusMessage(null);
     setErrorMessage(null);
+    setCapacityBlocked(false);
+    setConflictState(null);
     headingRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -88,17 +117,58 @@ export function SavedBriefsDrawer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
-  if (!open) return null;
-
-  const handleSave = () => {
+  const applySaveResult = (saved: UpsertSavedBriefResult | boolean | void) => {
     setErrorMessage(null);
-    const saved = onSaveCurrent();
     if (saved === false) {
       setStatusMessage(null);
+      setCapacityBlocked(false);
+      setConflictState(null);
       setErrorMessage('Could not save to browser storage (storage may be full or blocked).');
       return;
     }
+    if (typeof saved === 'object' && saved !== null) {
+      if (!saved.ok) {
+        setStatusMessage(null);
+        if (saved.reason === 'capacity') {
+          setConflictState(null);
+          setCapacityBlocked(true);
+          return;
+        }
+        if (saved.reason === 'conflict' && saved.existingEntry) {
+          setCapacityBlocked(false);
+          setConflictState({ fields: saved.conflictingFields ?? [], existing: saved.existingEntry });
+          return;
+        }
+        if (saved.reason === 'storage') {
+          setCapacityBlocked(false);
+          setConflictState(null);
+          setErrorMessage('Could not save to browser storage (storage may be full or blocked).');
+        }
+        return;
+      }
+      setCapacityBlocked(false);
+      setConflictState(null);
+      setStatusMessage(
+        saved.merged
+          ? 'Merged changes from another tab and saved.'
+          : 'Saved current brief to this browser.',
+      );
+      return;
+    }
+    setCapacityBlocked(false);
+    setConflictState(null);
     setStatusMessage('Saved current brief to this browser.');
+  };
+
+  useEffect(() => {
+    if (!open || !externalSaveEvent) return;
+    applySaveResult(externalSaveEvent.result);
+  }, [open, externalSaveEvent]);
+
+  if (!open) return null;
+
+  const handleSave = () => {
+    applySaveResult(onSaveCurrent());
   };
 
   const handleExport = () => {
@@ -237,6 +307,80 @@ export function SavedBriefsDrawer({
           {errorMessage}
         </p>
       ) : null}
+      {pendingEditPrompt ? (
+        <div className="unsaved-edit-guard" role="alertdialog" aria-labelledby="drawer-unsaved-heading">
+          <p id="drawer-unsaved-heading" className="unsaved-edit-guard__text">
+            You have an unsaved edit in <strong>{pendingEditPrompt.label}</strong> before you {pendingEditPrompt.actionLabel}.
+          </p>
+          <div className="unsaved-edit-guard__actions">
+            <button type="button" className="btn btn--primary btn--small" onClick={pendingEditPrompt.onSaveAndContinue}>
+              Save changes &amp; continue
+            </button>
+            <button type="button" className="btn btn--secondary btn--small" onClick={pendingEditPrompt.onDiscardAndContinue}>
+              Discard edit &amp; continue
+            </button>
+            <button type="button" className="btn btn--quiet btn--small" onClick={pendingEditPrompt.onReturnToEditing}>
+              Return to editing
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {capacityBlocked ? (
+        <div className="saved-briefs__notice" role="alert">
+          <p className="saved-briefs__notice-text">
+            All {MAX_SAVED_BRIEFS} local slots are full. No existing brief was removed. Export a backup, choose a saved brief below to replace, or cancel.
+          </p>
+          <div className="saved-briefs__notice-actions">
+            <button type="button" className="btn btn--secondary btn--small" onClick={handleExport}>
+              Export backup (.json)
+            </button>
+            <button type="button" className="btn btn--quiet btn--small" onClick={() => setCapacityBlocked(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {conflictState ? (
+        <div className="saved-briefs__conflict" role="alert">
+          <p className="saved-briefs__conflict-title">
+            Another tab saved changes to this brief. Choose how to resolve conflicting fields:
+          </p>
+          <ul className="saved-briefs__conflict-list">
+            {conflictState.fields.map((c) => (
+              <li key={c.key}>
+                <strong>{c.label}:</strong> Saved &ldquo;{c.savedValue || 'empty'}&rdquo; vs This tab &ldquo;{c.localValue || 'empty'}&rdquo;
+              </li>
+            ))}
+          </ul>
+          <div className="saved-briefs__notice-actions">
+            <button
+              type="button"
+              className="btn btn--primary btn--small"
+              onClick={() => applySaveResult(onSaveCurrent({ conflictStrategy: 'copy' }))}
+            >
+              Save as separate copy
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary btn--small"
+              onClick={() => applySaveResult(onSaveCurrent({ conflictStrategy: 'overwrite' }))}
+            >
+              Keep my version
+            </button>
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              onClick={() => {
+                const target = conflictState.existing;
+                setConflictState(null);
+                onLoadEntry(target);
+              }}
+            >
+              Open saved version
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {entries.length === 0 ? (
         <p className="saved-briefs__empty">
@@ -259,6 +403,16 @@ export function SavedBriefsDrawer({
                 </p>
               </div>
               <div className="saved-briefs__item-actions">
+                {capacityBlocked ? (
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--small"
+                    aria-label={`Replace ${entry.title}`}
+                    onClick={() => applySaveResult(onSaveCurrent({ replaceId: entry.id }))}
+                  >
+                    Replace
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn btn--secondary btn--small"
@@ -278,6 +432,8 @@ export function SavedBriefsDrawer({
                       setErrorMessage('Could not delete this brief. Check browser storage and try again.');
                       return;
                     }
+                    setCapacityBlocked(false);
+                    setConflictState(null);
                     setStatusMessage('Removed saved brief.');
                   }}
                 >

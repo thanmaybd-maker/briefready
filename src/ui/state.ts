@@ -211,6 +211,7 @@ export type AppAction =
   | { type: 'CANCEL_CLEAR' }
   | { type: 'CONFIRM_CLEAR' }
   | { type: 'RESTORE_SESSION'; session: StoredSession; runner?: Partial<ReplyEngineApi> }
+  | { type: 'SYNC_MERGED_DRAFT'; session: StoredSession }
   | { type: 'SET_STORAGE_OK'; ok: boolean }
   | { type: 'DISMISS_ENGINE_ERROR' }
   | { type: 'APPLY_AI_REVIEW'; record: AiEnhancedRecord }
@@ -1390,6 +1391,21 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           engineError: err instanceof Error ? err.message : 'Could not restore saved session.',
         };
       }
+    }
+
+    case 'SYNC_MERGED_DRAFT': {
+      if (!state.reviewed || !state.draft) return state;
+      return {
+        ...state,
+        draft: action.session.draft,
+        reviewed: {
+          ...state.reviewed,
+          findingChanges: action.session.findingChanges,
+        },
+        ...(action.session.conversation ? { conversation: action.session.conversation } : {}),
+        ...(action.session.appliedReplies ? { appliedReplies: action.session.appliedReplies } : {}),
+        ...(action.session.replyChangedDecisions ? { replyChangedDecisions: action.session.replyChangedDecisions } : {}),
+      };
     }
 
     case 'SET_STORAGE_OK':

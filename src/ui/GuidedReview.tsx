@@ -2,7 +2,7 @@ import { CloudControl, IntelligentEdits, useRefinement, type Refinement } from '
 import type { AiEditState } from './aiEdits';
 import type { LiveSession } from './useLiveOwner';
 import { unresolvedIssues } from './reviewCompletion';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type ReactNode } from 'react';
 import { briefPlainText, briefPrompt, DECISIONS, fileName, isClarification, isSettledLaunchField, launchFieldValue, NON_COMMITTING_ANSWER_RE, reviewPackMarkdown, saveReviewAnswer, laterEntries, scopeOf, settledLaunchCount, splitLaunchField, type ChecklistKind, type DecisionKey, type Draft, type DraftQuestion, type Review } from '../engine';
 import { cloudAvailable, fetchSuggestions } from '../ai/cloud';
 import { proposalAllowed } from '../ai/proposal-audit';
@@ -35,6 +35,17 @@ const pointTitle = (q: DraftQuestion) => (isClarification(q) ? 'To clarify' : TI
 /** Brief order: what to build first, the money and dates after, what is ruled out last. */
 const ORDER: DecisionKey[] = ['deliverable', 'features', 'pages', 'content', 'assets', 'integrations', 'platform', 'hosting', 'deadline', 'budget', 'acceptance', 'exclusions'];
 
+export interface PendingInlineEdit {
+  label: string;
+  detail: string;
+}
+
+export interface PendingEditControl {
+  commitAction: () => AppAction | null;
+  discard: () => void;
+  focus: () => void;
+}
+
 interface Props {
   view: 'review' | 'guide' | 'changes' | 'ask';
   review: Review;
@@ -49,9 +60,13 @@ interface Props {
   answeredQuestions?: StoredAnsweredQuestion[];
   hasAppliedReplies?: boolean;
   appliedReplies?: StoredAppliedReply[];
-  onPrintScope?: () => void;
+  onPrintScope?: (overrideDraft?: Draft) => void;
   onPreviewClientReply?: (replyText: string) => void;
   onFinishReview?: () => void;
+  onPendingEditChange?: (edit: PendingInlineEdit | null) => void;
+  pendingEditControlRef?: MutableRefObject<PendingEditControl | null>;
+  onRequestGoStep?: (step: 'review' | 'changes' | 'ask') => void;
+  onGuardExport?: (run: (overrideDraft?: Draft) => void, actionLabel: string) => void;
   edits?: AiEditState;
   refinement?: Refinement;
   live?: LiveSession;
@@ -244,7 +259,14 @@ function BriefPage({
   replyChangedDecisions = [],
   appliedReplies = [],
   onPrintScope,
-  onFinishReview, edits, refinement, issueSummary,
+  onFinishReview,
+  onPendingEditChange,
+  pendingEditControlRef,
+  onRequestGoStep,
+  onGuardExport,
+  edits,
+  refinement,
+  issueSummary,
   dispatch,
   localAi,
   readiness,
@@ -263,8 +285,8 @@ function BriefPage({
   const actualRefinement = refinement ?? fallbackRefinement;
   const {cloudConflicts,additionsBusy}=actualRefinement;
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
-  const [editing, setEditing] = useState<{ key: DecisionKey; text: string } | null>(null);
-  const [editingQa, setEditingQa] = useState<{ id: string; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ key: DecisionKey; text: string; initialText: string } | null>(null);
+  const [editingQa, setEditingQa] = useState<{ id: string; text: string; initialText: string } | null>(null);
   const [customDraft, setCustomDraft] = useState('');
   const { pending, run } = useDecisionTask(review, draft, reviewSeq, cloudAllowed);
   const decidingAll = pending === 'all';
@@ -598,8 +620,79 @@ function BriefPage({
     [review, draft],
   );
 
+  const pendingEdit: PendingInlineEdit | null = useMemo(() => {
+    if (editing && customDraft.trim().length > 0) {
+      return { label: TITLE[editing.key] ?? editing.key, detail: customDraft.trim() };
+    }
+    if (editing && editing.text !== editing.initialText) {
+      return { label: TITLE[editing.key] ?? editing.key, detail: editing.text.trim() || '(empty)' };
+    }
+    if (editingQa && editingQa.text !== editingQa.initialText) {
+      return {
+        label: draft.questionAnswers?.[editingQa.id]?.text ?? 'Question answer',
+        detail: editingQa.text.trim() || '(empty)',
+      };
+    }
+    return null;
+  }, [editing, editingQa, customDraft, draft.questionAnswers]);
+
+  useEffect(() => {
+    onPendingEditChange?.(pendingEdit);
+  }, [pendingEdit, onPendingEditChange]);
+
+  useEffect(() => {
+    if (!pendingEditControlRef) return;
+    pendingEditControlRef.current = {
+      commitAction: () => {
+        if (editing && customDraft.trim().length > 0) {
+          return { type: 'ADD_CUSTOM_WORDING', key: editing.key, text: customDraft.trim() };
+        }
+        if (editing && editing.text !== editing.initialText) {
+          return { type: 'EDIT_FIELD', key: editing.key, value: editing.text };
+        }
+        if (editingQa && editingQa.text !== editingQa.initialText) {
+          return { type: 'EDIT_QUESTION_ANSWER', id: editingQa.id, answer: editingQa.text };
+        }
+        return null;
+      },
+      discard: () => {
+        setEditing(null);
+        setEditingQa(null);
+        setCustomDraft('');
+      },
+      focus: () => {
+        if (typeof document === 'undefined') return;
+        const targetId = editing
+          ? (customDraft.trim().length > 0 ? `bp-custom-${editing.key}` : `edit-${editing.key}`)
+          : editingQa
+            ? `edit-qa-${editingQa.id}`
+            : null;
+        if (!targetId) return;
+        const el = document.getElementById(targetId);
+        if (el) {
+          if (typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'center' });
+          }
+          el.focus();
+        }
+      },
+    };
+  });
+
+  useEffect(() => {
+    return () => {
+      onPendingEditChange?.(null);
+      if (pendingEditControlRef) pendingEditControlRef.current = null;
+    };
+  }, [onPendingEditChange, pendingEditControlRef]);
+
   const settledCount = settledLaunchCount(draft, review);
   const stillOpenCount = unresolvedIssues(draft,review).length;
+
+  const goStep = (step: 'review' | 'changes' | 'ask') => {
+    if (onRequestGoStep) onRequestGoStep(step);
+    else dispatch({ type: 'GO_STEP', step });
+  };
 
   return (
     <section className="brief-page pane-sheet" aria-labelledby="guided-heading">
@@ -612,7 +705,7 @@ function BriefPage({
           </p>
         </div>
         <div className="brief-page__actions">
-          <button type="button" className="btn btn--secondary" onClick={()=>dispatch({type:'GO_STEP',step:'ask'})}>Ask client</button>
+          <button type="button" className="btn btn--secondary" onClick={() => goStep('ask')}>Ask client</button>
           {!finishedReview && <button type="button" className="btn btn--primary" disabled={isStale} onClick={onFinishReview}>Finish review</button>}
           {finishedReview && <>
           <CopyButton primary label="Copy brief" iconKind="brief" disabled={isStale} text={() => briefPlainText(draft, review)} />
@@ -623,8 +716,12 @@ function BriefPage({
             className="btn btn--secondary"
             disabled={isStale}
             onClick={() => {
-              if (onPrintScope) onPrintScope();
-              else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+              const runPrint = (overrideDraft?: Draft) => {
+                if (onPrintScope) onPrintScope(overrideDraft);
+                else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+              };
+              if (onGuardExport) onGuardExport(runPrint, 'print or save PDF');
+              else runPrint();
             }}
           >
             Print / Save PDF
@@ -660,7 +757,7 @@ function BriefPage({
               type="button"
               className="btn btn--primary"
               onClick={() => {
-                dispatch({ type: 'GO_STEP', step: 'changes' });
+                goStep('changes');
               }}
             >
               Proceed: see what changed <span aria-hidden="true">→</span>
@@ -669,7 +766,14 @@ function BriefPage({
               type="button"
               className="btn btn--secondary"
               onClick={() => {
-                if (downloadTextFile(fileName(draft), reviewPackMarkdown(draft, review))) setMdDownloaded(true);
+                const runDownload = (overrideDraft?: Draft) => {
+                  const targetDraft = overrideDraft ?? draft;
+                  if (downloadTextFile(fileName(targetDraft), reviewPackMarkdown(targetDraft, review))) {
+                    setMdDownloaded(true);
+                  }
+                };
+                if (onGuardExport) onGuardExport(runDownload, 'download Markdown');
+                else runDownload();
               }}
             >
               {mdDownloaded ? '✓ Saved .md' : 'Download .md'}
@@ -757,7 +861,7 @@ function BriefPage({
                           rows={2}
                           value={editing.text}
                           autoFocus
-                          onChange={(e) => setEditing({ key, text: e.target.value })}
+                          onChange={(e) => setEditing((prev) => (prev ? { ...prev, text: e.target.value } : { key, text: e.target.value, initialText: '' }))}
                           onKeyDown={(e) => {
                             if (e.key === 'Escape') {
                               e.preventDefault();
@@ -780,7 +884,7 @@ function BriefPage({
                               onClick={() => {
                                 const base = editing.text.trim();
                                 const next = !base ? preset : base.toLowerCase().includes(preset.toLowerCase()) ? base : `${base}; ${preset}`;
-                                setEditing({ key, text: next });
+                                setEditing((prev) => (prev ? { ...prev, text: next } : { key, text: next, initialText: '' }));
                               }}
                             >
                               {preset}
@@ -879,7 +983,11 @@ function BriefPage({
                               <summary className="why-chosen__summary">Why chosen</summary>
                               <p className="why-chosen__text">{explainDecisionChoice(key, field, review, excluded)}</p>
                             </details>
-                            <button type="button" className="btn btn--link" onClick={() => { setCustomDraft(''); setEditing({ key, text: launchFieldValue(draft, field, review) || '' }); }}>
+                            <button type="button" className="btn btn--link" onClick={() => {
+                              setCustomDraft('');
+                              const initial = launchFieldValue(draft, field, review) || '';
+                              setEditing({ key, text: initial, initialText: initial });
+                            }}>
                               Edit<span className="visually-hidden"> {TITLE[key]}</span>
                             </button>
                             {field.answeredInReview ? (
@@ -942,7 +1050,7 @@ function BriefPage({
                         rows={2}
                         value={editingQa.text}
                         autoFocus
-                        onChange={(e) => setEditingQa({ id: qId, text: e.target.value })}
+                        onChange={(e) => setEditingQa((prev) => (prev ? { ...prev, text: e.target.value } : { id: qId, text: e.target.value, initialText: '' }))}
                         onKeyDown={(e) => {
                           if (e.key === 'Escape') {
                             e.preventDefault();
@@ -971,7 +1079,7 @@ function BriefPage({
                         {qa.by === 'ai' ? <span className="brief-tag brief-tag--ai">{decidedTag(undefined)}</span> : null}
                         {qa.by === 'client' ? <span className="brief-tag brief-tag--reply">From client reply</span> : null}
                         {qa.by === 'person' ? <span className="brief-tag">Your answer</span> : null}
-                        <button type="button" className="btn btn--link" onClick={() => setEditingQa({ id: qId, text: qa.answer })}>
+                        <button type="button" className="btn btn--link" onClick={() => setEditingQa({ id: qId, text: qa.answer, initialText: qa.answer })}>
                           Edit{' '}<span className="visually-hidden">{qa.text}</span>
                         </button>
                         <button type="button" className="btn btn--link" onClick={() => dispatch({ type: 'UNDO_DECISION', key: qa.key, id: qId })}>
@@ -1063,7 +1171,8 @@ function BriefPage({
                           if (decided.some((d) => d.key === f.decision)) {
                             const cf = draft.fields.find((x) => x.key === f.decision);
                             setCustomDraft('');
-                            setEditing({ key: f.decision, text: cf ? launchFieldValue(draft, cf, review) || '' : '' });
+                            const initial = cf ? launchFieldValue(draft, cf, review) || '' : '';
+                            setEditing({ key: f.decision, text: initial, initialText: initial });
                           } else {
                             dispatch({ type: 'OPEN_EDITOR' });
                             dispatch({ type: 'JUMP_TO_DECISION', key: f.decision });
@@ -1165,7 +1274,7 @@ function BriefPage({
       </details>
 
       <footer className="brief-page__foot">
-        {!finishedReview && <button type="button" className="btn btn--primary brief-page__proceed" disabled={decidingAll} onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}>
+        {!finishedReview && <button type="button" className="btn btn--primary brief-page__proceed" disabled={decidingAll} onClick={() => goStep('changes')}>
           Proceed: see what changed <span aria-hidden="true">→</span>
         </button>}
         <button type="button" className="btn btn--quiet" onClick={onEditRequest}>Edit request</button>

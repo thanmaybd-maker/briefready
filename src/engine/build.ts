@@ -472,6 +472,7 @@ function questionFor(f: Finding, quotes: string[]): string {
       if (f.decision === 'assets') return `You wrote "${q}". Who will provide the logo and images, and when?`;
       if (f.decision === 'hosting') return `You mentioned "${q}". Do you already have a domain and hosting, or should I set them up?`;
       if (f.decision === 'deadline') return `You wrote "${q}". What exact date does this need to go live?`;
+      if (f.decision === 'budget' && /range/i.test(f.reason)) return `You wrote "${q}". What exact budget within that range are you aiming for?`;
       if (f.decision === 'budget') return `You wrote "${q}". Is this the project budget or another figure?`;
       if (f.decision === 'acceptance') return `You wrote "${q}". Who signs off the finished work, and what must it pass first?`;
       return `You wrote "${q}". Can you confirm exactly what you need here?`;
