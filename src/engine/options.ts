@@ -36,7 +36,7 @@ const PHASE_Q_RE = /\bat\s+launch\b[^?]*\blater\b[^?]*\bnot\s+at\s+all\b/i;
 const NEEDED_OR_NOT_RE = /\bneeded or not\?/i;
 const INCLUDE_OR_DROP_RE = /\bincluded in this release or dropped\?/i;
 const CONFIRM_OUT_RE = /\bconfirm\b[^?]*\bout of scope\?/i;
-const WHICH_ONE_RE = /\bwhich (?:one should i go with|one is correct|date is the real deadline)\?/i;
+const WHICH_ONE_RE = /\bwhich (?:one should i go with|one is correct|date is the real deadline)\?|how many pages do you need\?/i;
 const DATE_CHOICE_RE = /\bwhich\s+(?:launch\s+)?date\b[^?]{0,75}\?/i;
 /** Conflicts, two-part questions and questions about who or what: no built-in reply fits them. */
 const OPEN_FORM_RE = /\bfirst version\?|\bfinal authority\b|\bwithout a login\b|\bwhen will the text be ready, and is the launch date fixed\?|\bwhich output, file, or artifact\b|\bwhich part of the project\b|\bis that right, and is it needed at launch\?|\bwhat should it include, and do you need it at launch\?|\bproject budget or another figure\?|\bconfirm exactly what you need\b|\b3d model\b/i;

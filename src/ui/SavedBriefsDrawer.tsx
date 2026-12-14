@@ -73,9 +73,14 @@ function formatShortTime(iso: string): string {
   });
 }
 
-function requestSnippet(req: string): string {
+function requestSnippet(req: string, max = 96): string {
   const clean = req.replace(/\s+/g, ' ').trim();
-  return clean.length > 96 ? `${clean.slice(0, 95)}…` : clean;
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+function entryAccessibleLabel(entry: SavedBriefEntry): string {
+  const snip = requestSnippet(entry.session.request, 48);
+  return snip ? `${entry.title} — ${snip}` : entry.title;
 }
 
 export function SavedBriefsDrawer({
@@ -92,6 +97,7 @@ export function SavedBriefsDrawer({
 }: SavedBriefsDrawerProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lastDeleted, setLastDeleted] = useState<SavedBriefEntry | null>(null);
   const [capacityBlocked, setCapacityBlocked] = useState(false);
   const [conflictState, setConflictState] = useState<{
     fields: SavedFieldConflict[];
@@ -104,6 +110,7 @@ export function SavedBriefsDrawer({
     if (!open) return;
     setStatusMessage(null);
     setErrorMessage(null);
+    setLastDeleted(null);
     setCapacityBlocked(false);
     setConflictState(null);
     headingRef.current?.focus();
@@ -148,6 +155,7 @@ export function SavedBriefsDrawer({
       }
       setCapacityBlocked(false);
       setConflictState(null);
+      setLastDeleted(null);
       setStatusMessage(
         saved.merged
           ? 'Merged changes from another tab and saved.'
@@ -157,6 +165,7 @@ export function SavedBriefsDrawer({
     }
     setCapacityBlocked(false);
     setConflictState(null);
+    setLastDeleted(null);
     setStatusMessage('Saved current brief to this browser.');
   };
 
@@ -298,9 +307,32 @@ export function SavedBriefsDrawer({
       </div>
 
       {statusMessage ? (
-        <p className="saved-briefs__status" role="status">
-          {statusMessage}
-        </p>
+        <div className="saved-briefs__status" role="status">
+          <span>{statusMessage}</span>
+          {lastDeleted ? (
+            <button
+              type="button"
+              className="btn btn--link btn--small"
+              onClick={() => {
+                const restore = lastDeleted;
+                const imported = onImportEntries([restore]);
+                const failed =
+                  imported === false ||
+                  (typeof imported === 'object' && imported !== null && !imported.ok);
+                if (failed) {
+                  setStatusMessage(null);
+                  setErrorMessage('Could not restore the deleted brief. Check browser storage.');
+                  return;
+                }
+                setLastDeleted(null);
+                setErrorMessage(null);
+                setStatusMessage(`Restored ${restore.title}.`);
+              }}
+            >
+              Undo delete
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {errorMessage ? (
         <p className="field-helper field-helper--error" role="alert">
@@ -407,7 +439,7 @@ export function SavedBriefsDrawer({
                   <button
                     type="button"
                     className="btn btn--primary btn--small"
-                    aria-label={`Replace ${entry.title}`}
+                    aria-label={`Replace ${entryAccessibleLabel(entry)}`}
                     onClick={() => applySaveResult(onSaveCurrent({ replaceId: entry.id }))}
                   >
                     Replace
@@ -416,7 +448,7 @@ export function SavedBriefsDrawer({
                 <button
                   type="button"
                   className="btn btn--secondary btn--small"
-                  aria-label={`Open ${entry.title}`}
+                  aria-label={`Open ${entryAccessibleLabel(entry)}`}
                   onClick={() => onLoadEntry(entry)}
                 >
                   Open
@@ -424,7 +456,7 @@ export function SavedBriefsDrawer({
                 <button
                   type="button"
                   className="btn btn--quiet btn--small"
-                  aria-label={`Delete ${entry.title}`}
+                  aria-label={`Delete ${entryAccessibleLabel(entry)}`}
                   onClick={() => {
                     setErrorMessage(null);
                     if (onDeleteEntry(entry.id) === false) {
@@ -434,6 +466,7 @@ export function SavedBriefsDrawer({
                     }
                     setCapacityBlocked(false);
                     setConflictState(null);
+                    setLastDeleted(entry);
                     setStatusMessage('Removed saved brief.');
                   }}
                 >

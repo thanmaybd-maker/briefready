@@ -278,7 +278,8 @@ describe('Deliverable 2: top-2 routing and category abstention', () => {
     expect(f?.candidateDecisions).toEqual(['pages', 'features']);
     expect(merged.decisions.find((d) => d.key === 'pages')?.label).toBe(base.decisions.find((d) => d.key === 'pages')?.label);
     const q = merged.questions.find((x) => x.id === `q-unassigned-${f?.id}`);
-    expect(q?.text).toMatch(/I filed this under .+\. Is that right/);
+    expect(q?.text).toMatch(/Should this be included at launch, left for later, or kept out of scope\?/);
+    expect(q?.text).not.toMatch(/I filed this under/i);
     assertAiSafetyInvariants(base, merged);
   });
 

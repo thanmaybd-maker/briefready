@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ProviderStatus } from '../ai/cloud';
 import type { LocalModelCheck } from '../ai/types';
 import { readinessProof, routeRows } from './readinessProof';
@@ -46,8 +46,41 @@ export function AiStatus({
   const tone = checking ? 'checking' : ready ? 'ok' : rulesOnly ? 'idle' : 'warn';
   const retryingAny = Boolean(local.retrying || cloud.retrying || local.retryingNow || cloud.retryingNow);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const statusRef = useRef<HTMLDetailsElement>(null);
   const nextLocalAt = local.nextRetryAt ?? null;
   const nextCloudAt = cloud.nextRetryAt ?? null;
+
+  function closeStatus() {
+    const details = statusRef.current;
+    if (!details?.open) return;
+    details.open = false;
+    details.querySelector('summary')?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    const details = statusRef.current;
+    if (!details) return;
+    const dismissOutside = (event: Event) => {
+      // A short screen needs its own scroll area for the provider list.
+      if (details.open && event.target instanceof Node && !details.contains(event.target)) details.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && details.open) {
+        event.preventDefault();
+        closeStatus();
+      }
+    };
+    document.addEventListener('scroll', dismissOutside, true);
+    document.addEventListener('pointerdown', dismissOutside, true);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('scroll', dismissOutside, true);
+      document.removeEventListener('pointerdown', dismissOutside, true);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
 
   useEffect(() => {
     if (!nextLocalAt && !nextCloudAt) return;
@@ -64,14 +97,17 @@ export function AiStatus({
   };
 
   return (
-    <details className={`ai-status ai-status--${tone}`}>
+    <details className={`ai-status ai-status--${tone}`} ref={statusRef}>
       <summary className="ai-status__summary">
         <span className="ai-status__dot" aria-hidden="true" />
         <span className="ai-status__label">{checking ? 'Checking AI…' : ready ? 'AI ready' : rulesOnly ? 'Rules only' : !cloud.result?.gateway && localReady === 3 ? 'Local AI ready' : 'AI: check status'}</span>
         <span className="visually-hidden">. Rules ready, {localSummary}, {cloudSummary}.</span>
       </summary>
       <div className="ai-status__panel" role="group" aria-label="AI readiness">
-        <p className="ai-status__note"><strong>{localSummary} · {cloudSummary}</strong></p>
+        <div className="ai-status__head">
+          <strong>{localSummary} · {cloudSummary}</strong>
+          <button type="button" className="btn btn--link" onClick={closeStatus} aria-label="Close AI status">Close</button>
+        </div>
         <p className="ai-status__note">
           BriefReady checks these when it opens, with its own sample text, never yours. The rules always work, with or without them.
           {' '}Green requires all three local models and four cloud routes.
@@ -133,11 +169,8 @@ export function AiStatus({
               <button
                 type="button"
                 className="btn btn--link"
-                onClick={(e) => {
-                  const details = e.currentTarget.closest('details');
-                  const summary = details?.querySelector('summary');
-                  if (summary instanceof HTMLElement) summary.focus();
-                  if (details) details.open = false;
+                onClick={() => {
+                  closeStatus();
                   onOpenDeviceCheck();
                 }}
               >

@@ -51,7 +51,6 @@ export function computeScopeId(draft: Draft, _review: Review): string {
 export function buildClientSharePayload(draft: Draft, review: Review): ClientSharePayload {
   // Use the single shared scope projection so Launch, Later, Exclusions and Questions match across every surface.
   const scope = projectScope(draft, review);
-  const launch = scope.launch.map((c) => cleanLine(c.text)).filter(Boolean);
   const later = scope.later.map((l) => cleanLine(l.value)).filter(Boolean);
   const excluded = scope.exclusions.map((c) => cleanLine(c.text.replace(/^Not included:\s*/i, ''))).filter(Boolean);
 
@@ -63,6 +62,25 @@ export function buildClientSharePayload(draft: Draft, review: Review): ClientSha
     text: cleanLine(q.text),
     options: snapshot.sentOptions[q.id]!,
   }));
+  const hidePublicEmail = excluded.some((item) => /\bpublic\s+e-?mail\b/i.test(item));
+  const disputedLaunchItems = new Set<string>();
+  for (const q of questions) {
+    for (const m of q.text.matchAll(/["\u201c]([^"\u201d\n]{1,80})["\u201d]/g)) {
+      if (m[1]) disputedLaunchItems.add(m[1].trim().toLowerCase());
+    }
+    if (q.decision && /\b(?:payment|pay\s+online|upi|cards?|gateway)\b/i.test(q.text)) {
+      disputedLaunchItems.add('online payments');
+      if (/\bupi\b/i.test(q.text)) disputedLaunchItems.add('upi');
+    }
+  }
+  const launch = scope.launch
+    .map((c) => cleanLine(c.text))
+    .filter((item) => {
+      if (!item) return false;
+      if (hidePublicEmail && /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(item)) return false;
+      if (disputedLaunchItems.has(item.toLowerCase())) return false;
+      return true;
+    });
 
   const deliverableField = draft.fields.find((f) => f.key === 'deliverable');
   const editedDeliverable = deliverableField && (deliverableField.edited || deliverableField.answeredInReview || deliverableField.customWording)

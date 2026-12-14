@@ -20,7 +20,7 @@ const FORMAT_QUALIFIER_RE =
 const CROSS_SPEAKER_REASON_RE = /^(.+?) requested this, but (.+?) said "(.+)"\./;
 
 function isPaymentFeature(f: Finding): boolean {
-  return f.decision === 'features' && f.kind !== 'exclusion' && PAYMENT_FEATURE_RE.test(f.value);
+  return f.decision === 'features' && f.kind !== 'exclusion' && PAYMENT_FEATURE_RE.test(f.value) && !/^guest\s+checkout$/i.test(f.value);
 }
 
 function isAbstained(f: Finding): boolean {
@@ -137,10 +137,15 @@ function isSoft(f: Finding, all: Finding[]): boolean {
   return all.some((o) => o.decision === f.decision && o.kind === 'item' && counts(o) === 'confirmed');
 }
 
+function hasBudgetCorePrice(mine: Finding[]): boolean {
+  return mine.some((f) => counts(f) === 'confirmed' && f.facet !== 'constraint');
+}
+
 function decisionStatus(key: DecisionKey, findings: Finding[]): DecisionStatus {
   const mine = findings.filter((f) => f.decision === key && isOn(f));
   let label: Label = 'missing';
   if (mine.some((f) => counts(f) === 'unclear' && !isSoft(f, mine))) label = 'unclear';
+  else if (key === 'budget' && mine.length > 0 && !hasBudgetCorePrice(mine)) label = 'unclear';
   else if (mine.some((f) => counts(f) === 'confirmed')) label = 'confirmed';
   else if (mine.some((f) => counts(f) === 'unclear')) label = 'unclear';
   return { ...META[key], label, findingIds: findings.filter((f) => f.decision === key && !isAbstained(f)).map((f) => f.id) };
@@ -348,7 +353,17 @@ function buildQuestions(findings: Finding[], decisions: DecisionStatus[]): Clien
         return (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9);
       });
     const f = open[0];
-    if (!f) continue;
+    if (!f) {
+      if (d.key === 'budget') {
+        candidates.push({
+          band: d.tier === 'P0' ? 1 : 4,
+          severity: 4,
+          order: d.order,
+          q: { id: `q-${d.key}`, decision: d.key, tier: d.tier, text: MISSING_Q[d.key], quotes: [] },
+        });
+      }
+      continue;
+    }
 
     const hasRulesUnclear = open.some((x) => x.source !== 'ai');
     const quotes = f.spans.map((s) => s.text);
@@ -417,7 +432,7 @@ function abstainedQuestionFor(f: Finding, quotes: string[]): string {
   if (FORMAT_QUALIFIER_RE.test(q.trim())) {
     return `You wrote "${q}". Which output, file, or artifact must be ${q}?`;
   }
-  if (f.tentativeFiling) return `You wrote "${q}". I filed this under ${META[f.decision].title}. Is that right, and is it needed at launch?`;
+  if (f.tentativeFiling) return `You wrote "${q}". Should this be included at launch, left for later, or kept out of scope?`;
   return `You wrote "${q}". Which part of the project does this apply to, and is it required for this release?`;
 }
 
@@ -443,6 +458,11 @@ function questionFor(f: Finding, quotes: string[]): string {
         if (dq) return dq;
       }
       if (f.decision === 'deadline') return `You wrote "${quotes[0]}" and "${quotes[1]}". When will the text be ready, and is the launch date fixed?`;
+      if (f.decision === 'pages' && /names only (\d+) pages/i.test(f.reason)) {
+        const listedCount = /names only (\d+) pages/i.exec(f.reason)?.[1] ?? '';
+        const listedNames = quotes.slice(1).join(', ');
+        return `You wrote "${quotes[0]}" but named only ${listedCount} pages (${listedNames}). Which page is missing, or should the count be ${listedCount}?`;
+      }
       if (f.decision === 'pages') return `You wrote "${quotes[0]}" but also listed "${quotes[1]}". How many pages should be in launch scope, and which ones?`;
       if (/how users access/i.test(f.reason)) {
         return `You wrote "${quotes[0]}" and "${quotes[1]}". How should users access this without a login (for example via a private link or magic link)?`;

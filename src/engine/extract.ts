@@ -390,7 +390,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
     }
 
     if (c.kind === 'statement') {
-      if (c.label !== 'unclear' && hedge) {
+      if (c.label !== 'unclear' && hedge && !(c.decision === 'budget' && c.facet === 'constraint' && DEFER_RE.test(request.slice(hedge.start, hedge.end)))) {
         const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
         // "Phase 2 we will add a mood tracker and a recipe archive": firm later pieces name each item as a Later entry,
         // so the whole-clause statement gives way to them (spent Gemini sets). A doubted clause stays one question.
@@ -412,12 +412,19 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
       continue;
     }
 
-    // "Migrate our legacy PHP blog to Astro" / "replacing our legacy Wix site": skip confirming the legacy platform being replaced.
-    if (c.kind === 'item' && c.decision === 'platform' && /\b(?:migrat(?:e|ing|ion)|mov(?:e|ing)|switch(?:ing)?|port(?:ing)?|re-?build(?:ing)?|replac(?:e|ing)|off)\b/i.test(clauseText)) {
-      const beforePlatform = request.slice(clause.start, c.start);
-      const afterPlatform = request.slice(c.end, clause.end);
-      if (/\b(?:legacy|old|existing|current|previous|from(?:\s+(?:our|my|the))?(?:\s+(?:old|legacy|existing|current))?)\s+$/i.test(beforePlatform)
-        && (/\b(?:to|with|into)\b/i.test(afterPlatform) || /\breplac(?:e|ing)\s+(?:our|my|the)\s+(?:legacy|old|existing|current|previous)\s+$/i.test(beforePlatform))) {
+    // "Migrate our legacy PHP blog to Astro" / "replacing our legacy Wix site" / "Replace Mailchimp with Brevo":
+    // skip confirming the legacy platform or integration being replaced.
+    if (c.kind === 'item' && (c.decision === 'platform' || c.decision === 'integrations')
+      && /\b(?:migrat(?:e|ing|ion)|mov(?:e|ing)|switch(?:ing)?|port(?:ing)?|re-?build(?:ing)?|replac(?:e|ing)|retir(?:e|ing)|off|instead\s+of|rather\s+than)\b/i.test(clauseText)) {
+      const beforeTarget = request.slice(clause.start, c.start);
+      const afterTarget = request.slice(c.end, clause.end);
+      if (
+        (/\b(?:legacy|old|existing|current|previous|from(?:\s+(?:our|my|the))?(?:\s+(?:old|legacy|existing|current))?)\s+$/i.test(beforeTarget)
+          && (/\b(?:to|with|into)\b/i.test(afterTarget) || /\breplac(?:e|ing)\s+(?:our|my|the)\s+(?:legacy|old|existing|current|previous)\s+$/i.test(beforeTarget)))
+        || (/\b(?:replac(?:e|ing)|migrat(?:e|ing|ion)\s+(?:from|off)|mov(?:e|ing)(?:\s+away)?\s+from|switch(?:ing)?\s+(?:from|off)|port(?:ing)?(?:\s+from)?|retir(?:e|ing)|dropping|off)\s+(?:(?:our|my|the|an?)\s+)?(?:(?:old|legacy|existing|current|previous)\s+)?$/i.test(beforeTarget)
+          && /^\s+(?:to|with|into|over\s+to)\b/i.test(afterTarget))
+        || /\b(?:instead\s+of|rather\s+than)\s+(?:using\s+|keeping\s+)?(?:(?:our|my|the)\s+)?(?:(?:old|legacy|existing|current|previous)\s+)?$/i.test(beforeTarget)
+      ) {
         continue;
       }
     }
@@ -491,7 +498,7 @@ export function extract(request: string, now: Date = new Date()): ExtractResult 
       }
     }
 
-    if (hedge) {
+    if (hedge && !(c.decision === 'budget' && c.facet === 'constraint' && DEFER_RE.test(request.slice(hedge.start, hedge.end)))) {
       const deferred = DEFER_RE.test(request.slice(hedge.start, hedge.end));
       const f = tag(make(request, c.decision, 'hedge', 'unclear', c.value, [union(hedge, c)],
         deferred ? 'Mentioned for a later phase, so it is not part of the launch scope.' : hedgeReason(request.slice(hedge.start, hedge.end), c.decision === 'budget' ? 'The amount is approximate, so the exact budget still needs confirming.' : c.decision === 'deadline' ? 'The date is approximate, so the exact deadline still needs confirming.' : 'Stated tentatively, so it may not be needed at launch.')), c);
@@ -713,6 +720,10 @@ function handedOver(st: Structure, at: number): boolean {
 const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)\b/i;
 const BUDGET_CEILING_BEFORE_RE = /\b(?:do\s+not\s+spend\s+more\s+than|don['’]?t\s+spend\s+more\s+than|(?:not|no)\s+more\s+than|up\s*to|at\s+most|capped\s+at|a\s+maximum\s+of|maximum\s+of|ceiling(?:\s+of)?|upper\s+limit(?:\s+of)?)\s+$/i;
 const DEADLINE_BOUND_BEFORE_RE = /\b(?:no\s+later\s+than|not\s+later\s+than|latest\s+by|on\s+or\s+before)\s+$/i;
+const DEADLINE_STRICT_BEFORE_RE = /\bstrictly\s+before\s+$/i;
+const DEADLINE_LOWER_BOUND_RE = /\b(?:no\s+earlier\s+than|not\s+earlier\s+than|not\s+before|on\s+or\s+after)\s+$/i;
+const AMBIGUOUS_DOT_THOUSANDS_RE = /^(?:[₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*\d{1,3}\.\d{3}$/i;
+const INVOICE_WINDOW_CLAUSE_RE = /\b(?:all\s+)?invoices?\b[^.;\n]{0,35}\b(?:payable|due)\s+within\b/i;
 const RANGE_BETWEEN_BEFORE_RE = /\bbetween\s+$/i;
 const RANGE_FROM_BEFORE_RE = /\bfrom\s+$/i;
 const INSTALLMENT_TIMING_TAIL_RE = /^\s*(?:upfront|in\s+advance|now|on\s+(?:handover|delivery|completion|sign-?off|signing|launch|approval|go[- ]live)|at\s+(?:handover|delivery|completion|signing|launch|kickoff|go[- ]live)|upon\s+(?:delivery|completion|handover|signing|launch)|deposit)/i;
@@ -769,9 +780,26 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     out.push({ decision: 'pages', value: `${n} ${unit}`, start: m.index, end: m.index + m[0].length, kind: 'item' });
   }
   const names = pageNames(st);
-  out.push(...names);
+  const droppedNames = new Set<Candidate>();
+  for (const single of out) {
+    if (single.decision !== 'pages' || single.kind !== 'pagecount' || single.key !== '1') continue;
+    const sent = rangeAt(st.sentences, single.start);
+    if (!sent) continue;
+    const sentText = text.slice(sent.start, sent.end);
+    if (!/\bsections?\b/i.test(sentText) || /\b\d+\s+sections?\b/i.test(sentText)) continue;
+    const inSent = names.filter((n) => n.start >= sent.start && n.end <= sent.end);
+    if (inSent.length < 2) continue;
+    const labels = inSent.map((n) => text.slice(n.start, n.end).replace(/\s*(?:page|section)s?$/i, '').trim()).filter(Boolean);
+    const tailSec = /\bsections?\b/i.exec(text.slice(inSent.at(-1)!.end, sent.end));
+    if (tailSec && labels.length >= 2) {
+      single.value = `1 page (${labels.join(', ')} sections)`;
+      single.end = inSent.at(-1)!.end + tailSec.index + tailSec[0].length;
+      for (const n of inSent) droppedNames.add(n);
+    }
+  }
+  out.push(...names.filter((n) => !droppedNames.has(n)));
   // "Home and About, maybe a blog": a blog listed with page names is a page.
-  const pageSentences = new Set(names.map((c) => (rangeAt(st.sentences, c.start) ?? { start: 0 }).start));
+  const pageSentences = new Set(names.filter((n) => !droppedNames.has(n)).map((c) => (rangeAt(st.sentences, c.start) ?? { start: 0 }).start));
   for (const c of out) {
     if (c.decision === 'features' && c.value === 'Blog' && pageSentences.has((rangeAt(st.sentences, c.start) ?? { start: 0 }).start)) {
       c.decision = 'pages';
@@ -824,6 +852,7 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     const clause = clauseIdx >= 0 ? st.clauses[clauseIdx]! : { start: 0, end: text.length };
     const clauseCtx = clauseIdx >= 0 ? clauseContexts[clauseIdx] : undefined;
     const clauseText = text.slice(clause.start, clause.end);
+    if (INVOICE_WINDOW_CLAUSE_RE.test(clauseText)) continue;
     // Recurring weekday or seasonal range ("typical Thursday or Friday afternoon between November and May", "every Friday"): not a launch date.
     if (/\b(?:typical|every|each)\s+(?:[\w-]+\s+){0,2}$/i.test(text.slice(clause.start, start))) continue;
     // Attributive weekday modifier ("Saturday morning reservations", "Friday afternoon pickup"): operational copy, not a launch deadline.
@@ -887,6 +916,25 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       if (subject.group === 'other' && launchTiedToEvent) {
         // "The report has to be ready for the board meeting on 22 June": launch tied to an event date.
       } else {
+        // Interim preview / staging milestone ("Provide a staging preview by 1 March 2027"): keep as launch task without conflicting with public go-live.
+        const subjSlice = text.slice(clause.start + (lastSubject(localLead) ? localLeadOffset : 0) + subject.index, start);
+        if (subject.group === 'other' && certainDay && /^(?:staging|preview|first\s+version|prototype|beta|alpha|wireframes?|mock-?ups?|drafts?|demo)\b/i.test(subjSlice)
+          && !/\b(?:after|later|optional|maybe)\b/i.test(clauseText)) {
+          let msStart = clause.start + (lastSubject(localLead) ? localLeadOffset : 0) + subject.index;
+          const preMod = /\b(?:staging|initial|first|early|beta|alpha|rough)\s+$/i.exec(text.slice(Math.max(clause.start, msStart - 20), msStart));
+          if (preMod) msStart -= preMod[0].length;
+          const msVal = text.slice(msStart, end).trim();
+          out.push({
+            decision: 'features',
+            kind: 'statement',
+            label: 'confirmed',
+            facet: 'requirement',
+            start: msStart,
+            end,
+            value: msVal.charAt(0).toUpperCase() + msVal.slice(1),
+            reason: 'A stated interim milestone before launch.',
+          });
+        }
         // A date for the text, images, a draft or a payment is a milestone, not the launch deadline.
         if (subject.group === 'content' || subject.group === 'assets') {
           const s0 = clause.start + (lastSubject(localLead) ? localLeadOffset : 0) + subject.index;
@@ -993,21 +1041,57 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     // A rejected launch date followed immediately by "but on …" or "Make it …" carries its role
     // into the replacement. A handoff or a new subject must not supply that role.
     const prior = out.at(-1);
+    const rawDateText = text.slice(start, end);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const priorSent = prior ? rangeAt(st.sentences, prior.start) : null;
+    const curSent = rangeAt(st.sentences, start);
+    if (prior?.decision === 'deadline' && prior.kind === 'date' && priorSent && curSent && priorSent.start === curSent.start
+      && /^\s*,\s*not\s+(?:on\s+)?$/i.test(text.slice(prior.end, start))) {
+      const priorMd = prior.key?.slice(5, 10);
+      const beforeWord = /\bbefore\s+$/i.exec(text.slice(Math.max(curSent.start, prior.start - 16), prior.start));
+      if (priorMd && iso.slice(5, 10) === priorMd && beforeWord) {
+        const priorBare = prior.value.replace(/^before\s+/i, '').replace(/\s*\(\d{4}-\d{2}-\d{2}\)$/, '');
+        prior.start = prior.start - beforeWord[0].length;
+        prior.end = end;
+        const cleanSecondDate = rawDateText.replace(/^(?:on|by)\s+/i, '');
+        prior.value = `before ${priorBare}, not on ${cleanSecondDate} (${prior.key})`;
+        prior.reason = 'A strict deadline before this date (not on the date itself).';
+        continue;
+      }
+    }
+    const curSentText = curSent ? text.slice(curSent.start, curSent.end) : '';
+    const finalPrefixLaunch = /^\s*(?:final(?:\s+final)?|confirmed|agreed|locked|updated)\s*[:\-–—]/i.test(curSentText)
+      && /\b(?:by|before|on|latest\s+by|until|till)\s+$/i.test(text.slice(clause.start, start));
     const correctsLaunchDate = prior?.kind === 'date' && prior.relation?.milestoneRole === 'launch'
       && isRejectedScalar(text, prior.start)
       && /^[., \t]*(?:but|make it|instead|use|let['’]s do)\s+(?:on\s+|by\s+)?$/i.test(text.slice(prior.end, start));
     const milestoneRole: MilestoneRole = pronounUnknownMilestone || isOpeningEvent
       ? 'unknown'
-      : (subject?.group === 'launch' || correctsLaunchDate || launchTiedToEvent || tiedLater || Boolean(pronounLaunchSubject) || LAUNCH_MILESTONE_RE.test(clauseText))
+      : (subject?.group === 'launch' || correctsLaunchDate || finalPrefixLaunch || launchTiedToEvent || tiedLater || Boolean(pronounLaunchSubject) || LAUNCH_MILESTONE_RE.test(clauseText))
         ? 'launch'
         : 'unknown';
+    const beforeLead = text.slice(clause.start, start);
+    const lowerBound = DEADLINE_LOWER_BOUND_RE.exec(beforeLead);
+    if (lowerBound) {
+      out.push({
+        decision: 'deadline',
+        value: `no earlier than ${rawDateText} (${certainDay ? iso : iso.slice(0, 7)})`,
+        start: clause.start + lowerBound.index,
+        end,
+        kind: 'date',
+        key: certainDay ? iso : iso.slice(0, 7),
+        label: 'unclear',
+        reason: 'An earliest possible date is stated, not the target launch date.',
+        relation: { polarity: 'include', phase: 'current', milestoneRole: 'launch', ambiguous: true },
+      });
+      continue;
+    }
     if (REJECT_VALUE_RE.test(subClauseAt(text, clause, start, end))) continue;
-    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const unclearDate = isPastDate || !certainDay || milestoneRole !== 'launch';
-    const boundBefore = !unclearDate ? DEADLINE_BOUND_BEFORE_RE.exec(text.slice(clause.start, start)) : null;
-    const rawDateText = text.slice(start, end);
-    const candStart = boundBefore ? clause.start + boundBefore.index : start;
-    const displayDate = boundBefore ? `by ${rawDateText}` : rawDateText;
+    const boundBefore = !unclearDate ? DEADLINE_BOUND_BEFORE_RE.exec(beforeLead) : null;
+    const strictBefore = !unclearDate && !boundBefore ? DEADLINE_STRICT_BEFORE_RE.exec(beforeLead) : null;
+    const candStart = boundBefore ? clause.start + boundBefore.index : strictBefore ? clause.start + strictBefore.index : start;
+    const displayDate = boundBefore ? `by ${rawDateText}` : strictBefore ? `before ${rawDateText}` : rawDateText;
     out.push({
       decision: 'deadline',
       value: `${displayDate} (${certainDay ? iso : iso.slice(0, 7)})`,
@@ -1209,12 +1293,13 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       }
     }
     moneyRanges.push({ start, end });
+    const ambiguousSep = AMBIGUOUS_DOT_THOUSANDS_RE.test(raw.trim());
     const unknownRole = monetaryRole !== 'project_price';
     const relation: FindingRelation = {
       polarity: 'include',
       phase: clauseCtx?.phaseCue && clauseCtx.phaseCue !== 'unknown' ? clauseCtx.phaseCue : 'current',
       monetaryRole,
-      ...(isRange || unknownRole ? { ambiguous: true } : {}),
+      ...(isRange || unknownRole || ambiguousSep ? { ambiguous: true } : {}),
     };
     out.push({
       decision: 'budget',
@@ -1226,9 +1311,11 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
       relation,
       ...(isRange
         ? { label: 'unclear' as Label, reason: 'A budget range is given, not one fixed amount.' }
-        : unknownRole
-          ? { label: 'unclear' as Label, reason: 'An amount is mentioned, but its role as the project budget is unclear.' }
-          : {}),
+        : ambiguousSep
+          ? { label: 'unclear' as Label, reason: 'Ambiguous thousands or decimal separator; confirm the exact budget.' }
+          : unknownRole
+            ? { label: 'unclear' as Label, reason: 'An amount is mentioned, but its role as the project budget is unclear.' }
+            : {}),
     });
   }
 
@@ -1384,6 +1471,140 @@ function collect(st: Structure, now: Date, clauseContexts: ClauseContext[]): Can
     }
   }
 
+  // Cases 05, 06, 15, 17, 18, 20, 23, 24: handover obligations, recurring/add-on/invoice commercial terms,
+  // fulfillment/shipping/cutoff/lead-routing rules, and warranty/change-billing terms.
+  for (const clause of st.clauses) {
+    const r = trimRange(text, clause);
+    if (r.start >= r.end) continue;
+    const clText = text.slice(r.start, r.end);
+    if (/\?$/.test(clText)) continue;
+    // Case 18: attach time range ("9 AM to 5 PM") onto an Opening hours item when present.
+    const timeRange = /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\s*(?:to|-|–|—)\s*\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/i.exec(clText);
+    if (timeRange) {
+      const oh = out.find((c) => c.decision === 'features' && /hours|timings/i.test(c.value) && c.start >= r.start && c.end <= r.end);
+      if (oh && !oh.value.toLowerCase().includes(timeRange[0].toLowerCase())) {
+        oh.value = `${oh.value}: ${timeRange[0]}`;
+        oh.end = Math.max(oh.end, r.start + timeRange.index + timeRange[0].length);
+      }
+    }
+    // Case 05: Handover obligations ("Give us source files and admin access at handover.")
+    if ((/\b(?:give\s+us|hand\s+over|handover|provide|deliver|transfer|share|send\s+us)\b[^.;\n]{0,60}?\b(?:source\s+(?:files?|code)|editable\s+files?|working\s+files?|raw\s+files?|admin\s+(?:access|credentials|login)|root\s+access|git\s+access)\b/i.test(clText)
+      || /\b(?:source\s+(?:files?|code)|admin\s+access)\b[^.;\n]{0,40}?\b(?:at|on|upon)\s+(?:handover|delivery|completion)\b/i.test(clText))
+      && !/\b(?:don'?t|do\s+not|no\s+need|not\s+needed|exclude)\b/i.test(clText)) {
+      out.push({
+        decision: 'acceptance',
+        value: clText,
+        start: r.start,
+        end: r.end,
+        kind: 'statement',
+        label: 'confirmed',
+        facet: 'responsibility',
+        reason: 'The request specifies a handover deliverable transfer obligation.',
+      });
+    }
+    // Case 23: Warranty & billable new features
+    if (/\b(?:\d+|one|two|three|six|twelve)[-\s]+(?:month|year|day|week)s?\s+(?:of\s+)?(?:bug[- ]?fix(?:ing)?\s+|post[- ]?launch\s+|free\s+)?warranty\b/i.test(clText)
+      && !/\b(?:no\s+warranty|without\s+warranty|not\s+included)\b/i.test(clText)) {
+      out.push({
+        decision: 'acceptance',
+        value: clText,
+        start: r.start,
+        end: r.end,
+        kind: 'statement',
+        label: 'confirmed',
+        facet: 'constraint',
+        reason: 'A stated post-launch warranty term.',
+      });
+    } else if (/\b(?:new|additional|extra)\s+features?\s+(?:are|will\s+be)\s+(?:billable|billed\s+separately|charged\s+extra)\b|\b(?:billable|billed\s+separately)\s+(?:as\s+extra|for\s+new\s+features?)\b/i.test(clText)) {
+      out.push({
+        decision: 'acceptance',
+        value: clText,
+        start: r.start,
+        end: r.end,
+        kind: 'statement',
+        label: 'confirmed',
+        facet: 'constraint',
+        reason: 'New features are outside included work and billable.',
+      });
+    }
+    // Cases 06, 15, 24: Recurring maintenance fee, add-on per-page rate, invoice due terms
+    if (!REJECT_VALUE_RE.test(clText) && !OTHER_PRICE_RE.test(clText)) {
+      const isMaintenance = /\b(?:maintenance|retainer|care\s+plan)\b/i.test(clText)
+        && /(?:[₹$€£]|rs\.?|inr|usd|eur|gbp)\s*[\d,]+(?:\.\d+)?/i.test(clText)
+        && /\b(?:per\s+(?:month|mo|year|yr)|monthly|yearly|annually|after\s+launch)\b|\/\s*(?:mo|month|yr|year)\b/i.test(clText);
+      const isExtraUnit = /\b(?:each|every|per)\s+(?:extra|additional|more)\s+(?:page|screen|section)\b[^.;\n]{0,40}?(?:[₹$€£]|rs\.?|inr|usd|eur|gbp)\s*[\d,.]+|\b(?:[₹$€£]|rs\.?|inr|usd|eur|gbp)\s*[\d,.]+\s+(?:per|for\s+each)\s+(?:extra|additional)\s+(?:page|screen|section)\b/i.test(clText);
+      const isInvoiceTerm = INVOICE_WINDOW_CLAUSE_RE.test(clText)
+        || /\b(?:all\s+)?invoices?\s+(?:are\s+|will\s+be\s+|must\s+be\s+)?(?:payable|due)\s+(?:on\s+receipt|net\s*\d+)\b/i.test(clText);
+      if (isMaintenance || isExtraUnit || isInvoiceTerm) {
+        out.push({
+          decision: 'budget',
+          value: clText,
+          start: r.start,
+          end: r.end,
+          kind: 'statement',
+          label: 'confirmed',
+          facet: 'constraint',
+          reason: isInvoiceTerm
+            ? 'A stated invoice payment window.'
+            : isExtraUnit
+              ? 'An add-on unit rate kept separate from the base project fee.'
+              : 'A recurring maintenance term kept separate from the one-time fee.',
+          relation: { polarity: 'include', phase: 'current', monetaryRole: 'project_price' },
+        });
+      }
+    }
+    // Case 17: Local pickup is free + conditional shipping charge
+    if (/\b(?:local\s+|in[- ]store\s+|store\s+|shop\s+)?pick-?up\s+(?:is|will\s+be)\s+(?:free|offered|available)\b/i.test(clText)) {
+      out.push({
+        decision: 'features',
+        value: clText,
+        start: r.start,
+        end: r.end,
+        kind: 'statement',
+        label: 'confirmed',
+        facet: 'requirement',
+        reason: 'A stated local pickup fulfilment option.',
+      });
+    } else if (/\b(?:charge|shipping|delivery\s+(?:fee|charge))\b[^.;\n]{0,45}?(?:[₹$€£]|rs\.?|inr|usd|eur|gbp)\s*[\d,.]+[^.;\n]{0,45}?\b(?:orders?\s+(?:below|under|over|above)\s+(?:[₹$€£]|rs\.?|inr|usd|eur|gbp)\s*[\d,.]+|per\s+order)\b/i.test(clText)) {
+      out.push({
+        decision: 'features',
+        value: clText,
+        start: r.start,
+        end: r.end,
+        kind: 'statement',
+        label: 'confirmed',
+        facet: 'requirement',
+        reason: 'A stated store shipping rate rule.',
+      });
+    }
+    // Case 18: Booking / cancellation cutoff ("Bookings close 24 hours before each visit", "at least 24 hours before", "up to 24 hours after")
+    if (/\b(?:bookings?|appointments?|reservations?|cancellations?|rescheduling)\s+(?:close|closes|closed|must\s+be\s+(?:made|requested)|allowed|permitted|open)\s+(?:at\s+least\s+|up\s+to\s+|within\s+)?\d+\s+(?:hours?|hrs?|minutes?|mins?|days?)\s+(?:before|after|prior\s+to|in\s+advance)\b/i.test(clText)) {
+      out.push({
+        decision: 'features',
+        value: clText,
+        start: r.start,
+        end: r.end,
+        kind: 'statement',
+        label: 'confirmed',
+        facet: 'requirement',
+        reason: 'A stated booking or cancellation cutoff rule.',
+      });
+    }
+    // Case 20: Internal form lead email routing ("leads emailed to sales@example.com")
+    if (/\b(?:leads?|enquir(?:y|ies)|inquir(?:y|ies)|submissions?|form\s+responses?|orders?|bookings?)\b[^.;\n]{0,35}?\b(?:e-?mailed|sent|forwarded|delivered|routed)\s+to\s+[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/i.test(clText)) {
+      out.push({
+        decision: 'features',
+        value: clText,
+        start: r.start,
+        end: r.end,
+        kind: 'statement',
+        label: 'confirmed',
+        facet: 'requirement',
+        reason: 'Internal form submission delivery setting.',
+      });
+    }
+  }
+
   const hostingClauses = new Set<number>();
   for (const m of text.matchAll(HOSTING_RE)) {
     const clause = rangeAt(st.clauses, m.index);
@@ -1474,7 +1695,7 @@ const SCREEN_TAB_COUNT_RE =
 const PAGE_LIST_CUE_RE =
   /\b(?:pages?|sections?|screens?|tabs?)\s+(?:for|including|include|such as|like|(?:are|will\s+be|should\s+be|would\s+be)(?=\s+[a-z][\w'’-]*(?:\s+[a-z][\w'’-]*)?\s*(?:,|&|\band\b|\bn\b)))\s+|\b(?:pages?|sections?|screens?|tabs?)\s*(?:\(\s*\d+\s*\))?\s*(?:only\s*)?:\s*/gi;
 const SITE_COLON_HOME_LIST_RE =
-  /\b\d+[- ]page\b[^.:\n]{0,60}:\s*(?=Home\b)/gi;
+  /\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[- ]page\b[^.:\n]{0,60}:\s*(?=Home\b)/gi;
 const SITE_PAREN_HOME_LIST_RE =
   /\b(?:web ?sites?|site|landing[- ]page|storefront)\b[^()\n]{0,45}\(\s*(?=Home\b)/gi;
 const SITE_WITH_PAGES_RE =
@@ -2394,6 +2615,17 @@ function superseded(request: string, parts: Finding[]): Set<Finding> {
   parts.forEach((p, i) => {
     const s = p.spans[0]!;
     const before = request.slice(Math.max(0, s.start - 60), s.start);
+    const sentBoundary = Math.max(request.lastIndexOf('\n', s.start - 1) + 1, (() => {
+      const seg = request.slice(Math.max(0, s.start - 120), s.start);
+      const m = /[.!?]\s+(?=[A-Z])/g;
+      let last = 0;
+      for (const hit of seg.matchAll(m)) last = hit.index + hit[0].length;
+      return last ? Math.max(0, s.start - 120) + last : 0;
+    })());
+    const sentHead = request.slice(sentBoundary, s.start);
+    if (p.kind !== 'hedge' && /^\s*final(?:\s+final)?\s*[:\-–—]/i.test(sentHead)) {
+      for (const q of parts.slice(0, i)) gone.add(q);
+    }
     if (IGNORE_EARLIER_RE.test(before)) gone.add(p);
     if (NEW_VALUE_RE.test(before) || NOW_VALUE_RE.test(before)) for (const q of parts.slice(0, i)) gone.add(q);
     if (i < parts.length - 1 && EARLIER_SAID_RE.test(before)) gone.add(p);
@@ -2408,24 +2640,34 @@ function superseded(request: string, parts: Finding[]): Set<Finding> {
 }
 
 function isComparable(f: Finding): boolean {
-  if (f.decision === 'pages') return /^\d+ pages?$/.test(f.value);
+  if (f.decision === 'pages') return /^\d+ pages?(?:\s*\(|$)/.test(f.value);
+  if (f.decision === 'budget' && f.facet === 'constraint') return false;
   if (f.decision === 'deadline') return f.kind === 'item' || f.kind === 'hedge';
   return true;
+}
+
+function normalizeNumericToken(num: string): string {
+  const s = num.trim();
+  if (/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(s)) return s.replace(/\./g, '').replace(',', '.');
+  if (/^\d{1,3}(?:,\d{3})+\.\d{1,2}$/.test(s)) return s.replace(/,/g, '');
+  if (/^\d+,\d{1,2}$/.test(s)) return s.replace(',', '.');
+  if (/^\d{1,3}(?:\.\d{3}){2,}$/.test(s)) return s.replace(/\./g, '');
+  return s.replace(/,/g, '');
 }
 
 function compareKey(f: Finding): string {
   if (f.decision === 'deadline') return /\((\d{4}-\d{2}(?:-\d{2})?)\)$/.exec(f.value)?.[1] ?? f.value;
   if (f.decision === 'budget') {
-    let clean = f.value.toLowerCase().replace(/,/g, '').trim().replace(/^up\s+to\s+/i, '').replace(/\s*\([^)]+\)\s*$/, '').trim();
+    let clean = f.value.toLowerCase().trim().replace(/^up\s+to\s+/i, '').replace(/\s*\([^)]+\)\s*$/, '').trim();
     const gstTail = /(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)$/i.exec(clean);
     const gstTag = !gstTail ? '' : /\bincl/i.test(gstTail[0]) ? ':incl-gst' : ':plus-gst';
     const amountPart = gstTail ? clean.slice(0, gstTail.index).trim() : clean;
-    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(amountPart);
+    const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*([\d.,]+)\s*(k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(amountPart);
     if (m) {
       const mult = !m[3] ? 1 : m[3] === 'k' || m[3] === 'thousand' ? 1_000 : /^l/.test(m[3]) ? 100_000 : /^c/.test(m[3]) ? 10_000_000 : 1_000_000;
       const rawCur = m[1] || m[4] || currencyOf(f.value);
       const cur = rawCur.toLowerCase().replace(/^(?:rs\.?|inr|rupees?)$/, '₹').replace(/^(?:usd|dollars?)$/, '$').replace(/^(?:eur|euros?)$/, '€').replace(/^(?:gbp|pounds?)$/, '£');
-      return `${cur}${Math.round(Number(m[2]) * mult)}${gstTag}`;
+      return `${cur}${Math.round(Number(normalizeNumericToken(m[2]!)) * mult)}${gstTag}`;
     }
   }
   return f.value.toLowerCase().replace(/\s+/g, '');
@@ -2487,6 +2729,32 @@ function addTensions(request: string, st: Structure, findings: Finding[], cands:
             ...pageSpans,
           ],
           `The request says ${countFinding.value} but lists ${namedList.length} distinct pages.`,
+        ),
+      );
+    }
+  } else if (!existingPagesIssue && pageCounts.length === 1 && namedList.length >= 2 && namedList.length < Number(pageCounts[0]!.m[1])) {
+    const countFinding = pageCounts[0]!.f;
+    const countSent = countFinding.spans[0] ? rangeAt(st.sentences, countFinding.spans[0].start) : null;
+    const sentText = countSent ? request.slice(countSent.start, countSent.end) : '';
+    const firstPageStart = namedList[0]!.spans[0]?.start ?? 0;
+    const exactList =
+      /\b(?:exactly|precisely)\s+/i.test(request.slice(Math.max(0, (countFinding.spans[0]?.start ?? 0) - 24), countFinding.spans[0]?.start ?? 0))
+      || (countFinding.spans[0] && firstPageStart > countFinding.spans[0].end && /\bpages?\s*[:—–-]/i.test(request.slice(countFinding.spans[0].start, firstPageStart)));
+    const illustrative = /\b(?:such\s+as|for\s+example|e\.g\.|like|including|etc\.?|among\s+others)\b/i.test(sentText);
+    const pageSpans = namedList.map((f) => f.spans[0]).filter((sp): sp is SourceSpan => Boolean(sp)).map((sp) => ({ start: sp.start, end: sp.end }));
+    if (exactList && !illustrative && countFinding.spans[0] && pageSpans.length > 0) {
+      out.push(
+        make(
+          request,
+          'pages',
+          'tension',
+          'unclear',
+          `${countFinding.value} vs ${namedList.length} listed pages`,
+          [
+            { start: countFinding.spans[0].start, end: countFinding.spans[0].end },
+            ...pageSpans,
+          ],
+          `The request says ${countFinding.value} but names only ${namedList.length} pages; ask which page is missing or whether to change the count.`,
         ),
       );
     }
@@ -2659,15 +2927,15 @@ const INCL_TAX_CUE_RE = /\b(?:total\s+)?(?:including|incl\.?|inclusive\s+of|with
 
 /** Parses a formatted money figure into normalised currency symbol and exact minor integer units (paise/cents). */
 function parseMinorMoney(raw: string): { cur: string; minor: number } | null {
-  let clean = raw.toLowerCase().replace(/,/g, '').trim().replace(/^up\s+to\s+/i, '');
+  let clean = raw.toLowerCase().trim().replace(/^up\s+to\s+/i, '');
   for (let i = 0; i < 2; i++) clean = clean.replace(TAX_SUFFIX_STRIP_RE, '').trim();
-  const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(clean);
+  const m = /^([₹$€£]|rs\.?|inr|usd|eur|gbp)?\s*([\d.,]+)\s*(k|thousand|lakhs?|lacs?|crores?|cr|million|mn)?\s*(rupees?|rs\.?|inr|usd|dollars?|eur|euros?|gbp|pounds?)?$/.exec(clean);
   if (!m) return null;
   const unit = m[3];
   const mult = !unit ? 1 : (unit === 'k' || unit === 'thousand') ? 1_000 : /^la/.test(unit) ? 100_000 : /^c/.test(unit) ? 10_000_000 : 1_000_000;
   const rawCur = m[1] || m[4] || currencyOf(raw);
   const cur = rawCur.toLowerCase().replace(/^(?:rs\.?|inr|rupees?)$/, '₹').replace(/^(?:usd|dollars?)$/, '$').replace(/^(?:eur|euros?)$/, '€').replace(/^(?:gbp|pounds?)$/, '£');
-  const minor = Math.round(Number(m[2]) * mult * 100);
+  const minor = Math.round(Number(normalizeNumericToken(m[2]!)) * mult * 100);
   return cur && Number.isFinite(minor) ? { cur, minor } : null;
 }
 

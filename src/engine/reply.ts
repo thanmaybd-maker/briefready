@@ -398,7 +398,7 @@ const QUOTE_FIRST_RE = /\b(?:quote|quotation|estimate)\b(?!\s*(?:request|form|bu
 /** "Needed at launch for sure", "yes we need it": yes to the item the question names. */
 const NEED_YES_RE = /^(?:(?:yes|yeah|yep|ya|haan|ok(?:ay)?|sure)[\s,!.-]+)?(?:(?:we|i)\s+)?(?:(?:definitely|really|surely|do|will)\s+)?(?:need(?:ed)?|want(?:ed)?|required|must(?:\s+have)?|keep|include)(?:\s+(?:it|that|this|them|one))?(?:\s+(?:at|for|from|in|by)\s+(?:the\s+)?(?:launch|start|day\s+one|first\s+version|v1|mvp))?(?:[\s,]+(?:for\s+sure|definitely|please|pls|too|also|as\s+well|surely))*[\s.!]*$/i;
 /** "We don't need it", "no need", "skip it": no to the item the question names. */
-const NEED_NO_RE = /^(?:(?:no|nope|nah)[\s,!.-]+)?(?:(?:we|i)\s+)?(?:(?:don['’]?t|do\s+not|doesn['’]?t|won['’]?t|will\s+not)\s+(?:really\s+)?(?:need|want)(?:\s+(?:it|that|this|them|one))?|not\s+(?:needed|required|necessary)|no\s+need(?:\s+for\s+(?:it|that|this))?|skip\s+(?:it|that|this)|drop\s+(?:it|that|this)|leave\s+(?:it|that|this)\s+out)(?:[\s,]+(?:at\s+all|please|pls|thanks?|thank\s+you))*[\s.!]*$/i;
+const NEED_NO_RE = /^(?:(?:no|nope|nah)[\s,!.-]+)?(?:(?:we|i)\s+)?(?:(?:don['’]?t|do\s+not|doesn['’]?t|won['’]?t|will\s+not)\s+(?:really\s+)?(?:need|want)(?:\s+(?:it|that|this|them|one))?|not\s+(?:needed|ned+ed|required|reqd|necessary|ness?ess?ary)|no\s+need(?:\s+for\s+(?:it|that|this))?|skip\s+(?:it|that|this)|drop\s+(?:it|that|this)|leave\s+(?:it|that|this)\s+out)(?:[\s,]+(?:at\s+all|please|pls|thanks?|thank\s+you))*[\s.!]*$/i;
 /** Words that name no item: "after launch please" defers the item the question names, not "Please". */
 const FILLER_ITEM_RE = /^(?:(?:please|pls|plz|kindly|thanks?|thank\s+you|ok(?:ay)?|sure|also|too|then|now|soon|later|yes|yeah|no|it|that|this|them)\b[\s,.!]*)+$/i;
 
@@ -633,7 +633,7 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   // Exclusions
   const ex = readExclusion(s);
   const exObj = ex && ex.object.text.trim();
-  if (ex && exObj && !/^(?:now|yet|sure|really|exactly|today|that|this|it|so|much|problem|worries?)$/i.test(exObj) && !/^(?:we|i|it|there|they|you|that|this)\b/i.test(exObj) && tokens(exObj).length > 0) {
+  if (ex && exObj && !/^(?:now|yet|sure|really|exactly|today|that|this|it|so|much|problem|worries?|ned+ed|enuf|reqd|ness?ess?ary|enough|ok(?:ay)?|fine)$/i.test(exObj) && !/^(?:we|i|it|there|they|you|that|this)\b/i.test(exObj) && tokens(exObj).length > 0) {
     const value = capitalise(exObj);
     return [{
       decision: 'exclusions', role: 'remove', value, range, item: exObj, relation: { polarity: 'exclude', phase: 'current' },
@@ -687,6 +687,28 @@ function readFragment(fr: Fragment, line: ReplyLine, numbered: SentQ | undefined
   // Generic: an item the client names, from the engine's own vocabulary
   const addCue = REQUEST_VERB_LEAD.test(s) || REQUEST_VERB_ANY.test(s);
   const items = engineItems(s, ctx.now).filter((i) => i.kind !== 'exclusion' && i.decision !== 'exclusions');
+  const hasHinglishWrapper = /\b(?:bhai|yaar|bro|sir|madam|chahiye|chaiye|chahie|lagao|laga\s+do|daal\s+do|dal\s+do|add\s+karo|kar\s+do|bana\s+do|zaroori|jaruri|hona|rakhna|bhej)\b/i.test(s);
+  if (hasHinglishWrapper && items.length) {
+    const out: Cand[] = [];
+    const seenCanon = new Set<string>();
+    for (const it of items) {
+      if (it.decision === 'deadline' || it.decision === 'budget') continue;
+      const ck = `${it.decision}|${it.value.toLowerCase()}`;
+      if (seenCanon.has(ck)) continue;
+      seenCanon.add(ck);
+      out.push(tentative({
+        decision: it.decision,
+        role: 'value',
+        value: it.value,
+        range,
+        item: it.value,
+        relation: INCLUDE,
+        own: true,
+        reason: `The client asks for "${it.value}".`,
+      }));
+    }
+    if (out.length) return out;
+  }
   if (addCue && !(bound && how === 'numbered' && (!qDecision || LIST_DECISIONS.has(qDecision)))) {
     const pieces = splitList(fr);
     const out: Cand[] = [];
@@ -853,8 +875,19 @@ function resolveKind(c: Cand, review: Review, draft?: Draft): Resolved {
     return { kind: 'changes', supersedes: ids(mine) };
   }
   const rel = mine.filter((f) => related(c, f));
-  const unclearRel = rel.filter((f) => !isConfirmedFinding(f));
-  if (unclearRel.length) return { kind: 'answers', supersedes: ids(unclearRel) };
+  const qText = c.qid ? (draft?.questions.find((q) => q.id === c.qid) ?? draft?.reserve?.find((q) => q.id === c.qid))?.text : undefined;
+  const qQuotes = qText ? [...qText.matchAll(/["\u201c]([^"\u201d\n]{1,80})["\u201d]/g)].map((m) => m[1]!.trim().toLowerCase()) : [];
+  const targetId = c.qid ? c.qid.replace(/^q-/, '') : '';
+  const cToks = tokens(c.item);
+  const unclearMatch = mine.filter((f) => {
+    if (isConfirmedFinding(f)) return false;
+    if (related(c, f)) return true;
+    if (c.qid && f.id === targetId) return true;
+    if (qQuotes.length && f.spans.some((sp) => qQuotes.includes(sp.text.trim().toLowerCase()))) return true;
+    if (cToks.length > 0 && cToks.every((t) => findingTokens(f).includes(t))) return true;
+    return false;
+  });
+  if (unclearMatch.length) return { kind: 'answers', supersedes: ids(unclearMatch) };
   const ct = tokens(c.item);
   const confirmedRel = rel.filter((f) => isConfirmedFinding(f) && !isRemovedInDraft(f, draft));
   // "No blog" in the request, "Actually add a blog too" in the reply: the client now wants what they ruled out, which is
@@ -1094,7 +1127,10 @@ function cleanSentOptions(raw: unknown): Record<string, string[]> | undefined {
 function askedItemOf(q: SentQ, ctx: Ctx, exclusionToo = false): { decision: DecisionKey; value: string } | null {
   if (!q.text) return null;
   const found = engineItems(q.text, ctx.now).filter((i) => exclusionToo || i.kind !== 'exclusion');
-  const pick = found.find((i) => ['features', 'pages', 'integrations'].includes(i.decision)) ?? found.find((i) => i.decision !== 'deliverable') ?? found[0];
+  const pick = (q.decision ? found.find((i) => i.decision === q.decision) : undefined)
+    ?? found.find((i) => ['features', 'pages', 'integrations'].includes(i.decision))
+    ?? found.find((i) => i.decision !== 'deliverable')
+    ?? found[0];
   if (!pick) return null;
   const value = capitalise(cleanPhrase(pick.value).replace(/^(?:a|an|the)\s+(?=\S)/i, ''));
   if (!/[\p{L}]/u.test(value)) return null;
@@ -1187,7 +1223,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
     scopeMismatch = true;
   }
   const scopeDraft: Draft = { ...draft, ...snap };
-  const qs = sentQuestions(scopeDraft, requestedScopeId);
+  const initialQs = sentQuestions(scopeDraft, requestedScopeId);
   const legacyMatch = /^\s*Scope\s+(#[0-9a-f]{4})\s+confirmed:\s*Launch vs Phase 2 looks good\.?\s*$/i.exec(emailBlanked);
   if (legacyMatch) {
     const id = legacyMatch[1]!.toUpperCase();
@@ -1195,7 +1231,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       return {
         replyIndex, text: replyText, changes: [], scopeMismatch: true,
         unmatched: [spanOf(doc, replyText, { start: 0, end: replyText.length })],
-        stillOpenQuestionIds: qs.filter(q => q.open).map(q => q.id),
+        stillOpenQuestionIds: initialQs.filter(q => q.open).map(q => q.id),
       };
     }
     return { scopeConfirmation: id, scopeId: id, replyIndex, text: replyText, changes: [], unmatched: [], stillOpenQuestionIds: [] };
@@ -1204,13 +1240,44 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
     return {
       replyIndex, text: replyText, changes: [], scopeMismatch,
       unmatched: [spanOf(doc, replyText, { start: 0, end: replyText.length })],
-      stillOpenQuestionIds: qs.filter(q => q.open).map(q => q.id),
+      stillOpenQuestionIds: initialQs.filter(q => q.open).map(q => q.id),
     };
   }
   if (seenScopeIds.length >= 1 && /^\s*Scope confirmed\.?\s*$/i.test(reading) && (snap.sentQuestionIds?.length ?? 0) === 0 && sentQuestionRows(scopeDraft).length === 0) {
     return { scopeConfirmation: seenScopeIds[0]!, scopeId: seenScopeIds[0]!, replyIndex, text: replyText, changes: [], unmatched: [], stillOpenQuestionIds: [] };
   }
-  const sentOptions = optionsForReply(scopeDraft, review);
+  let qs = initialQs;
+  let sentOptions = optionsForReply(scopeDraft, review);
+  if (!requestedScopeId && !opts.scopeId && conv.replies.length > 0 && initialQs.some((q) => !q.open)) {
+    const openSnap = buildSentSnapshot(draft);
+    const openQs = sentQuestions({ ...draft, ...openSnap });
+    const openOpts = optionsForReply({ ...draft, ...openSnap }, review) ?? {};
+    if (openQs.length > 0) {
+      const parsedLines = parseLines(reading);
+      const numSet = new Set<number>();
+      for (const ln of parsedLines) if (ln.number !== undefined) numSet.add(ln.number);
+      const rawPicks = [...reading.matchAll(PICK_TOKEN_RE)].map((m) => ({ n: Number(m[1]), idx: m[3]!.toUpperCase().charCodeAt(0) - 65 }));
+      for (const pk of rawPicks) numSet.add(pk.n);
+      const nums = [...numSet];
+      const hitsClosedSlot = nums.some((n) => n >= 1 && n <= initialQs.length && !initialQs[n - 1]!.open);
+      const allFitOpen = nums.length > 0 && nums.every((n) => n >= 1 && n <= openQs.length);
+      const allPicksValidInOpen = rawPicks.every((pk) => Boolean(openOpts[openQs[pk.n - 1]?.id ?? '']?.[pk.idx]));
+      const explicitlyTargetsClosed = parsedLines.some((ln) => {
+        if (ln.number === undefined || initialQs[ln.number - 1]?.open) return false;
+        const closedDec = initialQs[ln.number - 1]?.decision;
+        const body = reading.slice(ln.bodyStart, ln.end);
+        const isOnlyPick = rawPicks.length > 0 && onlyFiller(body.replace(PICK_TOKEN_RE, ' '));
+        if (isOnlyPick || !closedDec) return false;
+        if (closedDec === 'deadline' && findDates(body, now).length > 0) return true;
+        if (closedDec === 'budget' && findMoney(body).length > 0) return true;
+        return inferDecision(body) === closedDec;
+      });
+      if (hitsClosedSlot && allFitOpen && allPicksValidInOpen && !explicitlyTargetsClosed) {
+        qs = openQs;
+        sentOptions = Object.keys(openOpts).length ? openOpts : sentOptions;
+      }
+    }
+  }
   const inOrder = sentOptions ? lettersInOrder(reading, qs, sentOptions) : null;
   if (inOrder) for (const [start, found] of inOrder) pickLines.set(start, found);
   if (sentOptions && !inOrder) {
@@ -1234,7 +1301,9 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         pickLines.set(keyStart, found);
       } else {
         const p = found.picks[0]!;
-        reading = reading.slice(0, p.start) + `${p.n}.`.padEnd(p.end - p.start, ' ') + reading.slice(p.end);
+        const sepTail = /^\s*[-–—:]\s*/.exec(reading.slice(p.end))?.[0].length ?? 0;
+        const repLen = p.end - p.start + sepTail;
+        reading = reading.slice(0, p.start) + `${p.n}.`.padEnd(repLen, ' ') + reading.slice(p.end + sepTail);
         pickLines.set(line.start, found);
       }
     }
@@ -1316,7 +1385,14 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       if (!lineCands.length) {
         let prevFragDecision: DecisionKey | undefined;
         const numberedDec = numbered ? questionDecision(numbered, 'stored') : undefined;
+        const sufficiencyDeclineRe = /^(?:(?:so|as|because|since)\s+)?[\p{L}\p{N}\s'-]{1,35}\b(?:is|are|'s)\s+(?:enough|enuf|sufficient|fine(?:\s+for\s+(?:us|me))?|ok(?:ay)?)\b[\s.!]*$/iu;
         for (const fr of frags) {
+          const lineHasDecline =
+            lineCands.some((lc) => lc.cand.role === 'remove') ||
+            Boolean(picked?.picks.some((p) => ['not-needed', 'keep-out'].includes(replyMeaning(p.option))));
+          if (lineHasDecline && sufficiencyDeclineRe.test(fr.text.trim()) && !/\b(?:add|include|widget|button|embed)\b/i.test(fr.text)) {
+            continue;
+          }
           ctx.hintDecision = prevFragDecision ?? (CORRECTION_LEAD_RE.test(fr.text) ? lastSingleDecision : undefined);
           const passNumbered = prevFragDecision && numberedDec && !fitsQuestion(numberedDec, prevFragDecision) ? undefined : numbered;
           const cands = readFragment(fr, line, passNumbered, ctx);
@@ -1326,6 +1402,12 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
           else if (cands.length) prevFragDecision = cands[0]!.decision;
           fragInfo.push({ frag: fr, cands });
           if (cands.length) { for (const cand of cands) { lineCands.push({ cand, frag: fr }); if (SINGLE_VALUED.includes(cand.decision)) lastSingleDecision = cand.decision; } continue; }
+          if (/\bnot\s+ned+ed\b/i.test(fr.text)) {
+            if (numbered) {
+              const one = isItemQuestion(numbered.text) ? itemAnswer(numbered, true, fr, ctx) : answerToQuestion(numbered, true, fr, ctx);
+              if (one) { lineCands.push({ cand: one, frag: fr }); continue; }
+            }
+          }
           unmatched.push(spanOf(doc, replyText, fr));
         }
       }
@@ -1412,6 +1494,19 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       if (!cand.qid && cand.role === 'value') {
         const same = qs.filter((x) => x.open && (x.text ? inferDecision(x.text) : undefined) === cand.decision || x.open && x.decision === cand.decision);
         if (same.length === 1) cand.qid = same[0]!.id;
+        else if (same.length > 1) {
+          const itemToks = tokens(cand.item);
+          const matchingItem = itemToks.length
+            ? same.filter((x) => itemToks.every((t) => tokens(x.text).includes(t)))
+            : [];
+          if (matchingItem.length === 1) cand.qid = matchingItem[0]!.id;
+        }
+      } else if (!cand.qid && (cand.role === 'add' || cand.role === 'remove' || cand.role === 'defer')) {
+        const itemToks = tokens(cand.item);
+        if (itemToks.length) {
+          const matching = qs.filter((x) => x.open && (x.decision === cand.decision || cand.role === 'remove') && itemToks.every((t) => tokens(x.text).includes(t)));
+          if (matching.length === 1) cand.qid = matching[0]!.id;
+        }
       }
       const { kind, supersedes } = resolveKind(cand, review, draft);
       // The reply asks for something the request ruled out: say so, rather than "which the request did not mention".
@@ -1538,7 +1633,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
     ...changes.filter((c) => c.kind !== 'unclear' && c.answersQuestionId).map((c) => c.answersQuestionId!),
     ...customAnswers.map((ca) => ca.questionId),
   ]);
-  const stillOpenQuestionIds = qs.filter((q) => q.open && !answered.has(q.id)).map((q) => q.id);
+  const stillOpenQuestionIds = initialQs.filter((q) => q.open && !answered.has(q.id)).map((q) => q.id);
   return {
     ...(snap.sentScopeId ? { scopeId: snap.sentScopeId } : {}),
     ...(customAnswers.length ? { customAnswers } : {}),

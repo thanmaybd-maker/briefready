@@ -925,10 +925,10 @@ export function AskPage({
                   aria-label={`Include question ${qIdx + 1}`}
                   onChange={() => dispatch({ type: 'TOGGLE_QUESTION', id: q.id })}
                 />
-                <input
+                <textarea
                   id={`outgoing-text-${q.id}`}
-                  type="text"
-                  className="field-input"
+                  rows={2}
+                  className="field-textarea field-textarea--compact"
                   aria-label={`Question ${qIdx + 1} wording`}
                   value={q.text}
                   onChange={(e) => dispatch({ type: 'EDIT_QUESTION', id: q.id, text: e.target.value })}

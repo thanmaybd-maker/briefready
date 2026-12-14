@@ -60,8 +60,8 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     // 4-5. Edit two currently included outgoing questions and deselect the third (Preview all is open by default)
     const includedRows = page.locator('.outgoing-preview__row:has(input[type="checkbox"]:checked)');
     await expect(includedRows.nth(2)).toBeVisible();
-    await includedRows.nth(0).locator('input[type="text"]').fill('What exact project budget works for the homestay launch?');
-    await includedRows.nth(1).locator('input[type="text"]').fill('Who will write the homestay copy and when?');
+    await includedRows.nth(0).locator('textarea, input[type="text"]').fill('What exact project budget works for the homestay launch?');
+    await includedRows.nth(1).locator('textarea, input[type="text"]').fill('Who will write the homestay copy and when?');
     await includedRows.nth(2).locator('input[type="checkbox"]').uncheck();
 
     // 6. Copy the interactive live client link
@@ -359,9 +359,12 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     const dl = await dlPromise;
     const backupJson = readFileSync((await dl.path())!, 'utf8');
 
-    // Delete both entries then restore from JSON backup
-    await drawer.getByRole('button', { name: /Delete/i }).first().click();
-    await drawer.getByRole('button', { name: /Delete/i }).first().click();
+    // Restrict deletion to saved rows so the second click cannot activate Undo delete.
+    const deleteSaved = drawer.locator('.saved-briefs__list').getByRole('button', { name: /^Delete\b/i });
+    await deleteSaved.first().click();
+    await expect(deleteSaved).toHaveCount(1);
+    await expect(drawer.getByRole('button', { name: 'Undo delete', exact: true })).toBeVisible();
+    await deleteSaved.first().click();
     await expect(drawer.locator('.saved-briefs__list li')).toHaveCount(0);
 
     await page.getByLabel('Import saved briefs JSON').setInputFiles({

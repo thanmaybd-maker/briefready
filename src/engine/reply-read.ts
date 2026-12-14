@@ -170,20 +170,32 @@ export function splitFragments(text: string, from: number, to: number): Fragment
       if (tail.trim() && !/\d/.test(tail) && (findHedge(tail) || findLaterCue(tail)) && !findHedge(left) && !findLaterCue(left)) {
         cuts.push(m.index + 1);
         lastSentenceStart = m.index + 1;
-      } else if (SCOPING_LABEL_RE.test(trimmedNext) || SCOPING_VALUE_RE.test(trimmedNext)) {
+      } else {
         const leftClause = body.slice(Math.max(prevComma, lastSentenceStart), m.index).split(/[.;!?]/).pop()!;
-        const leftDec = inferDecision(leftClause);
-        const rightDec = inferDecision(tail);
-        const sameCategory = Boolean(leftDec && rightDec && leftDec === rightDec);
-        const leftHasSubstance =
-          Boolean(leftDec || /\d/.test(leftClause) || findMoney(leftClause).length > 0) ||
-          (!onlyFiller(leftClause) && !isGreeting(leftClause) && !/^(?:hi|hello|hey|dear|thanks?)\b/i.test(leftClause.trim()) && tokens(leftClause).length > 0);
-        const isLabel = SCOPING_LABEL_RE.test(trimmedNext);
-        const leftScope = left.length > 240 ? left.slice(-240) : left;
-        const leftGovernsList = LIST_GOVERNING_NEG_RE.test(leftScope) || Boolean(findLaterCue(leftScope));
-        if (leftHasSubstance && !sameCategory && (isLabel ? (!leftGovernsList || LABEL_HAS_VALUE_CUE_RE.test(tail)) : (Boolean(leftDec) && !leftGovernsList))) {
+        const isHinglishSplit =
+          /\b(?:chahiye|chaiye|chahie|lagao|laga\s+do|daal\s+do|dal\s+do|add\s+karo|kar\s+do|bana\s+do|zaroori\s+hai|must\s+hai)\s*$/i.test(leftClause) &&
+          !/^(?:and|or|aur)\b/i.test(trimmedNext) &&
+          tokens(tail).length >= 1;
+        const isDenialCommaSplit =
+          /\b(?:not\s+(?:needed|ned+ed|required|reqd|necessary|ness?ess?ary|wanted)|no\s+need|not\s+for\s+now|skip\s+it)\s*$/i.test(leftClause) &&
+          tokens(tail).length >= 1;
+        if (isHinglishSplit || isDenialCommaSplit) {
           cuts.push(m.index + 1);
           lastSentenceStart = m.index + 1;
+        } else if (SCOPING_LABEL_RE.test(trimmedNext) || SCOPING_VALUE_RE.test(trimmedNext)) {
+          const leftDec = inferDecision(leftClause);
+          const rightDec = inferDecision(tail);
+          const sameCategory = Boolean(leftDec && rightDec && leftDec === rightDec);
+          const leftHasSubstance =
+            Boolean(leftDec || /\d/.test(leftClause) || findMoney(leftClause).length > 0) ||
+            (!onlyFiller(leftClause) && !isGreeting(leftClause) && !/^(?:hi|hello|hey|dear|thanks?)\b/i.test(leftClause.trim()) && tokens(leftClause).length > 0);
+          const isLabel = SCOPING_LABEL_RE.test(trimmedNext);
+          const leftScope = left.length > 240 ? left.slice(-240) : left;
+          const leftGovernsList = LIST_GOVERNING_NEG_RE.test(leftScope) || Boolean(findLaterCue(leftScope));
+          if (leftHasSubstance && !sameCategory && (isLabel ? (!leftGovernsList || LABEL_HAS_VALUE_CUE_RE.test(tail)) : (Boolean(leftDec) && !leftGovernsList))) {
+            cuts.push(m.index + 1);
+            lastSentenceStart = m.index + 1;
+          }
         }
       }
     }
@@ -271,7 +283,7 @@ export function overlapCount(a: string[], b: string[]): number {
 /* ----------------------------------------------------------------------------------- yes, no, thanks */
 
 const AFFIRM_RE = /^(?:yes|yeah|yep|yup|ya|yea|haan|han|ji|ok(?:ay)?|k|sure|sure thing|sounds good|fine|correct|right|absolutely|definitely|agreed|go ahead|go for it|done|confirmed|👍|✅|✔️)(?![\p{L}\p{N}])[\s,.!:;-]*/iu;
-const DENY_RE = /^(?:no|nope|nah|nahi|nahin|not needed|not required)(?![\p{L}\p{N}])[\s,.!:;-]*$/iu;
+const DENY_RE = /^(?:no|nope|nah|nahi|nahin|not\s+(?:needed|ned+ed|required|reqd|necessary|ness?ess?ary|wanted|included))(?![\p{L}\p{N}])[\s,.!:;-]*$/iu;
 const GREETING_RE = /^(?:hi|hello|hey|hii+|dear\b[^,.!]*|good\s+(?:morning|evening|afternoon|night)|thanks?(?:\s+a\s+lot|\s+so\s+much)?|thank\s+you(?:\s+so\s+much)?|thx|regards|best\s+regards|cheers|noted|got\s+it|great|awesome|perfect|nice|cool|super|ok\s+thanks?|okay\s+thanks?|will\s+do|take\s+care|bye|cheerio|🙏|😊|👌|🙂|😀|😁|😄|🙌|👏|❤️)[\s,.!:;-]*(?:\p{Extended_Pictographic}|\s)*$/iu;
 
 /** The leading yes-word of a clause, with what follows it. */
@@ -415,7 +427,7 @@ export const LAUNCH_QUALIFIER_RE = /\b(?:for\s+now|at\s+the\s+moment|right\s+now
 /* ----------------------------------------------------------------------------------------- exclusion */
 
 const EXCL_LEAD_RE = /^(?:(?:oh|and|also|so|well|ok|okay|actually|btw|please|pls|yes|haan|but|however|then|plus|maybe|perhaps|probably|possibly)\b[\s,]*)*(?:(?:we|i)\s+)?(?:(?:don'?t|do\s+not|dont)\s+(?:need|want|require)|no\s+need\s+(?:for|of|to\s+(?:add|have|include|build|make))|(?:skip|drop|remove|exclude|avoid|cancel|ignore|scrap|without|leave\s+out|forget(?:\s+about)?)|(?:not|no|nahi)(?!\s+(?:later|more|less|sure|decided|yet|idea|clue|rush|hurry|problem|worries|issue|doubt|matter|thanks|wait|actually|sorry|hold\s+on)\b)(?:\s+(?:to|for|about)(?!\s+(?:now|the\s+(?:moment|time\s+being|first|initial)|first|initial|this\s+time|launch|start(?:ers)?|v1|mvp)\b))?)(?![\p{L}\p{N}'’])[\s,:-]*/iu;
-const EXCL_TRAIL_RE = /\s+(?:(?:is|are|will\s+be|should\s+be|can\s+be|would\s+be)\s+)?(?:not\s+(?:needed|required|necessary|wanted|included|in\s+(?:the\s+)?(?:first|initial)\s+(?:version|release|launch|phase)|for\s+now|at\s+launch|this\s+time|in\s+scope)|(?:isn|aren)'?t\s+(?:needed|required|necessary)|skipped|dropped|out\s+of\s+scope|nahi\s+chahiye|nahin\s+chahiye|mat\s+\w+)\b/i;
+const EXCL_TRAIL_RE = /\s+(?:(?:is|are|will\s+be|should\s+be|can\s+be|would\s+be)\s+)?(?:not\s+(?:needed|ned+ed|required|reqd|necessary|ness?ess?ary|wanted|included|in\s+(?:the\s+)?(?:first|initial)\s+(?:version|release|launch|phase)|for\s+now|at\s+launch|this\s+time|in\s+scope)|(?:isn|aren)'?t\s+(?:needed|ned+ed|required|necessary)|skipped|dropped|out\s+of\s+scope|nahi\s+chahiye|nahin\s+chahiye|mat\s+\w+)\b/i;
 const OBJ_NOISE_LEAD_RE = /^(?:(?:a|an|the|any|our|my|more|extra|that|this|these|those|need\s+for|a\s+need\s+for|the\s+need\s+for|to\s+(?:add|have|include|build|make)|to)\s+)+/i;
 const OBJ_NOISE_TRAIL_RE = /\s*(?:[,.;!]|\b(?:for\s+now|at\s+launch|in\s+the\s+first\s+(?:version|release|launch|phase)|in\s+first\s+(?:version|release|launch|phase)|for\s+the\s+first\s+(?:version|release|launch|phase)|at\s+the\s+moment|right\s+now|this\s+time|to\s+start\s+with|initially|yet|please|pls|thanks|thank\s+you|needed|required|necessary|is\s+fine|is\s+ok|as\s+of\s+now|too|also|as\s+well|for\s+the\s+moment|in\s+v1)\b)\s*$/i;
 
@@ -480,9 +492,17 @@ export interface MoneyHit extends Range {
 }
 
 const MULT: Record<string, number> = { k: 1e3, thousand: 1e3, l: 1e5, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, cr: 1e7, crore: 1e7, crores: 1e7, m: 1e6, mn: 1e6, million: 1e6 };
-const MONEY_ITEM_RE = /(?:(₹|\brs\.?|\binr|\$|\b(?:usd|eur|gbp)|€|£)\s?)?(\d(?:[\d,]*\d)?(?:\.\d+)?)(?:\s?(crores?|cr|lakhs?|lacs?|lac|thousand|million|mn|k|l|m)(?![\p{L}\p{N}]))?(?:\s?(?:rupees?|rs\.?|inr|bucks|usd|eur|gbp|dollars?|euros?|pounds?)(?![\p{L}]))?/giu;
+const MONEY_ITEM_RE = /(?:(₹|\brs\.?|\binr|\$|\b(?:usd|eur|gbp)|€|£)\s?)?(\d{1,3}(?:\.\d{3})+,\d{1,2}|\d{1,3}(?:\.\d{3}){2,}|\d(?:[\d,]*\d)?(?:\.\d+)?)(?:\s?(crores?|cr|lakhs?|lacs?|lac|thousand|million|mn|k|l|m)(?![\p{L}\p{N}]))?(?:\s?(?:rupees?|rs\.?|inr|bucks|usd|eur|gbp|dollars?|euros?|pounds?)(?![\p{L}]))?/giu;
 const NOT_MONEY_AFTER_RE = /^\s*(?:visitors?|users?|customers?|orders?|products?|photos?|pictures?|people|members?|views?|items?|skus?|followers?|subscribers?|downloads?|requests?|sessions?|pages?|rows?|students?|riders?|employees?|staff|days?|weeks?|months?|years?|hours?|minutes?|mins?|secs?|seconds?|px|kb|mb|gb|km|kg|%|sq|x\b)/i;
 const GST_QUALIFIER_RE = /^(?:\s*\+\s*(?:\d+(?:\.\d+)?%\s*)?gst|\s+(?:plus|excl(?:uding|\.)?|incl(?:usive|\.)?(?:\s+of)?)\s+(?:\d+(?:\.\d+)?%\s*)?gst)\b/i;
+
+function normalizeMoneyDigits(digits: string): string {
+  if (/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(digits)) return digits.replace(/\./g, '').replace(',', '.');
+  if (/^\d{1,3}(?:,\d{3})+\.\d{1,2}$/.test(digits)) return digits.replace(/,/g, '');
+  if (/^\d+,\d{1,2}$/.test(digits)) return digits.replace(',', '.');
+  if (/^\d{1,3}(?:\.\d{3}){2,}$/.test(digits)) return digits.replace(/\./g, '');
+  return digits.replace(/,/g, '');
+}
 
 /** Amounts in a clause: "40k", "1.5L", "2.5 lakh", "₹60,000", "Rs. 50,000", "60000 rupees". */
 export function findMoney(s: string): MoneyHit[] {
@@ -492,8 +512,8 @@ export function findMoney(s: string): MoneyHit[] {
     const digits = m[2]!;
     const unit = m[3]?.toLowerCase();
     const hasRupeeWord = /(?:rupees?|rs\.?|inr|bucks|usd|eur|gbp|dollars?|euros?|pounds?)\s*$/i.test(m[0]);
-    const plain = digits.replace(/,/g, '');
-    const big = /^\d{5,7}$/.test(plain) || (/,/.test(digits) && /^\d{1,3}(?:,\d{2,3})+$/.test(digits));
+    const plain = normalizeMoneyDigits(digits);
+    const big = /^\d{5,7}$/.test(plain) || (/,/.test(digits) && /^\d{1,3}(?:,\d{2,3})+$/.test(digits)) || /^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(digits);
     if (!cur && !unit && !hasRupeeWord && !big) continue;
     if (!cur && unit === 'm' && !hasRupeeWord) continue;
     const before = s.slice(0, m.index);
@@ -559,7 +579,7 @@ function findWordMoney(s: string): MoneyHit[] {
 }
 
 /** "25k, no wait, actually 30k": when the client corrects themselves between two amounts, the last one stands. */
-const CORRECTION_RE = /\b(?:no\s*,?\s*wait|wait\s*,?\s*no|actually|sorry|i\s+meant?|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|no\s+no|rather|change\s+(?:it\s+)?to)\b/i;
+const CORRECTION_RE = /\b(?:no\s*,?\s*wait|wait\s*,?\s*no|actually|sorry|i\s+meant?|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|no\s+no|rather|change\s+(?:it\s+)?to|final(?:\s+final)?)\b/i;
 export function lastCorrectedMoney(s: string, hits: MoneyHit[]): MoneyHit | undefined {
   let chosen: MoneyHit | undefined;
   for (let i = 1; i < hits.length; i++) if (CORRECTION_RE.test(s.slice(hits[i - 1]!.end, hits[i]!.start))) chosen = hits[i];
@@ -570,8 +590,8 @@ export function lastCorrectedDate(s: string, hits: DateHit[]): DateHit | undefin
   for (let i = 1; i < hits.length; i++) if (CORRECTION_RE.test(s.slice(hits[i - 1]!.end, hits[i]!.start))) chosen = hits[i];
   return chosen;
 }
-/** A clause that opens by taking back what came before ("Actually make it 45k", "no wait, 30k"). */
-export const CORRECTION_LEAD_RE = /^\W*(?:(?:but|and)\s+)?(?:no\s*,?\s*(?:wait|actually|sorry|make|it'?s|i\s+meant?)|actually|wait|sorry|i\s+meant?|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|rather)\b/i;
+/** A clause that opens by taking back what came before ("Actually make it 45k", "no wait, 30k", "budget final final 75,000 rs"). */
+export const CORRECTION_LEAD_RE = /^\W*(?:(?:but|and)\s+)?(?:(?:budget|deadline|launch(?:\s+date)?|price)\s+final(?:\s+final)?\b|final(?:\s+final)?\s*[:\-–—]|no\s*,?\s*(?:wait|actually|sorry|make|it'?s|i\s+meant?)|actually|wait|sorry|i\s+meant?|make\s+(?:it|that)|scratch\s+that|correction|oops|my\s+bad|rather)\b/i;
 
 /* -------------------------------------------------------------------------------------------- dates */
 
@@ -664,7 +684,7 @@ export function questionOptions(question: string, now: Date): PickOption[] {
 }
 
 const MULTI_AFFIRM = '(?:yes|yeah|yep|yup|ya|haan|han|ok|okay|sure|done|confirmed|locked|agreed|approved|fine|final|finalised|finalized|correct|good|sorted|go\\s+ahead|theek\\s+hai|thik\\s+hai|ho\\s+gaya|great|perfect)';
-const MULTI_DENY = '(?:no|nope|nah|nahi|nahin|skip|drop|not\\s+needed|not\\s+required|cancel)';
+const MULTI_DENY = '(?:no|nope|nah|nahi|nahin|skip|drop|not\\s+needed|not\\s+ned+ed|not\\s+required|cancel)';
 const MULTI_FILL = '(?:to|for|on|and|aur|both|all|the|these|those|are|is|was|were|please|pls|thanks|thank\\s+you|then|so|questions?|ques|que|q|no|number|numbers|nos?|point|points)';
 
 /**

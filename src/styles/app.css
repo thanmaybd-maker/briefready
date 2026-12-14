@@ -3181,12 +3181,26 @@
   top: calc(100% + var(--space-xs));
   z-index: 30;
   width: min(24rem, calc(100vw - 2 * var(--space-md)));
-  padding: var(--space-md);
+  padding: 0 var(--space-md) var(--space-md);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   background: var(--color-sheet);
   border: 1px solid var(--color-rule);
   border-radius: 8px;
   box-shadow: var(--shadow-card);
 }
+.ai-status__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-xs);
+  background: var(--color-sheet);
+}
+.ai-status__head .btn { min-width: 44px; min-height: 44px; }
 .ai-status__note {
   margin: 0 0 var(--space-sm);
   color: var(--color-muted);
@@ -3204,7 +3218,12 @@
   font-size: var(--text-xs);
   line-height: 1.45;
 }
-.ai-status__row > span:last-child { text-align: right; color: var(--color-ink-2); }
+.ai-status__row > span:first-child { min-width: min(7em, 44%); }
+.ai-status__row > span:last-child {
+  min-width: min(4em, 40%);
+  text-align: right;
+  color: var(--color-ink-2);
+}
 .ai-status__row--bad > span:last-child { color: var(--color-error); font-weight: 600; }
 .ai-status__row--idle > span:last-child { color: var(--color-muted); }
 .ai-status__model { color: var(--color-muted); font-family: var(--font-mono); }
@@ -3213,9 +3232,11 @@
   padding-top: var(--space-xs);
   border-top: 1px solid var(--color-rule);
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
   justify-content: flex-end;
 }
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (max-height: 32rem) and (pointer: coarse) {
   .ai-status__panel {
     position: fixed;
     left: var(--space-md);
@@ -3223,7 +3244,6 @@
     top: 64px;
     width: auto;
     max-height: calc(100dvh - 80px);
-    overflow-y: auto;
   }
 }
 
@@ -3436,6 +3456,13 @@
   margin: var(--space-2xs) 0 0;
   font-size: var(--text-sm);
   color: var(--color-ink-2);
+}
+
+.saved-briefs__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
 }
 
 .saved-briefs__actions {
@@ -3867,10 +3894,11 @@
   padding-bottom: var(--space-xs);
 }
 
-/* The head reads as one 24px line: the 44px action buttons reach 10px into the padding above and the
-   gap below, so every hit box stays full size without pushing the field down. */
+/* The 44px action buttons extend 10px above their row. Leave room for
+   that touch target when larger text pushes the actions under the label. */
 .brief-calm .brief-field__head {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  row-gap: 14px;
   align-items: center;
   min-height: 24px;
   margin-bottom: 10px;
@@ -3887,6 +3915,7 @@
 
 .brief-calm .brief-field__label {
   display: inline-flex;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 8px;
   font-size: var(--text-sm);
@@ -3921,7 +3950,8 @@
 .brief-calm .brief-field__actions {
   display: flex;
   align-items: center;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   margin: -10px 0;
 }
 
@@ -4261,7 +4291,7 @@
   font-size: var(--text-xs);
 }
 
-/* The four steps always fit on one line. The tab row measures its own width (a phone, or the narrow
+/* The tab row measures its own width (a phone, or the narrow
    results column beside the original request), and sheds detail in order: the long "Client questions"
    label first, then the step numbers, then the Brief count, which the decision meter repeats. Each tab's
    accessible name stays whole ("Client questions, 7 to send"). */
@@ -4302,6 +4332,19 @@
   }
   #tab-brief .results-tab__count {
     display: none;
+  }
+}
+
+/* A second row keeps labels and counts distinct at larger text sizes. */
+@container steptabs (max-width: 18rem) {
+  .results-tablist {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .results-tab {
+    white-space: normal;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
   }
 }
 

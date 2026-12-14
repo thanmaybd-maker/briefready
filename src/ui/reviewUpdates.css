@@ -105,6 +105,18 @@
 .share-channel-opt { display:grid; gap:2px; text-align:left; width:100%; min-height:44px; padding:.55rem .75rem; border-radius:var(--radius-btn); border:1px solid var(--color-rule); background:var(--color-sheet); color:var(--color-ink); font-family:var(--font-body); font-size:.9rem; line-height:1.35; cursor:pointer; }
 .share-channel-opt:hover { background:var(--color-paper); border-color:var(--color-ink); }
 .share-channel-opt:focus-visible { outline:3px solid var(--color-focus); outline-offset:2px; }
+/* Keep both choices in the sheet even when the channel buttons wrap. */
+@media (max-width: 56rem) {
+  .share-channels { width:100%; }
+  .share-channel-wrap { display:contents; }
+  .share-channel-menu {
+    position:static;
+    order:1;
+    flex:0 0 100%;
+    min-width:0;
+    max-width:100%;
+  }
+}
 .share-desk > .live-actions { justify-content:center; }
 .share-desk .share-channels { justify-content:center; }
 .share-desk .share-note { text-align:center; }
@@ -163,5 +175,45 @@
   .step-page .ctable__arrow { display:none; }
   .step-page .ctable__before, .step-page .ctable__now { grid-column:1; }
   .step-page .ctable__now { border-inline-start:3px solid var(--color-ink); }
+}
+.outgoing-preview {
+  display: grid;
+  gap: .65rem;
+  margin-block: 1rem;
+  padding: .9rem 1rem;
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule-2);
+  border-radius: var(--radius-card);
+}
+.outgoing-preview__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .75rem;
+}
+.outgoing-preview__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .6rem;
+}
+.outgoing-preview__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: .65rem;
+}
+.outgoing-preview__row input[type="checkbox"] {
+  margin-top: .55rem;
+  min-width: 1.15rem;
+  min-height: 1.15rem;
+}
+.outgoing-preview__row .field-textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  background: var(--color-sheet);
 }
 @media print { .live-inbox, .share-desk, .agreement-update { display:none; } }

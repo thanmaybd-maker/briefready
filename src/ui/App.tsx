@@ -259,6 +259,11 @@ function BriefReadyWorkspace({
   const [composerOpen, setComposerOpen] = useState(false);
   const [mobileOriginalOpen, setMobileOriginalOpen] = useState(false);
   const [returnBriefFocusId, setReturnBriefFocusId] = useState<string | null>(null);
+  const returnBriefFocusIdRef = useRef<string | null>(null);
+  const setReturnFocusTarget = (id: string | null) => {
+    returnBriefFocusIdRef.current = id;
+    setReturnBriefFocusId(id);
+  };
   // "Needs your review" stays one line until opened, so it does not crowd every step of the editor.
   const [reviewBoxOpen, setReviewBoxOpen] = useState(false);
   const [pointingDecision, setPointingDecision] = useState<DecisionKey | null>(null);
@@ -659,7 +664,7 @@ function BriefReadyWorkspace({
     markIntroSeen();
     setComposerOpen(isResultStale(state));
     setMobileOriginalOpen(false);
-    setReturnBriefFocusId(null);
+    setReturnFocusTarget(null);
     cancelPointingFocusFrame();
     setPointingDecision(null);
     setReviewClarifications({});
@@ -672,7 +677,7 @@ function BriefReadyWorkspace({
     if (hasReviewed) return;
     setComposerOpen(false);
     setMobileOriginalOpen(false);
-    setReturnBriefFocusId(null);
+    setReturnFocusTarget(null);
     cancelPointingFocusFrame();
     setPointingDecision(null);
     setReviewClarifications({});
@@ -688,7 +693,7 @@ function BriefReadyWorkspace({
     if (state.view !== 'editor') {
       cancelPointingFocusFrame();
       setPointingDecision(null);
-      setReturnBriefFocusId(null);
+      setReturnFocusTarget(null);
       setMobileOriginalOpen(false);
     }
   }, [state.view]);
@@ -744,7 +749,7 @@ function BriefReadyWorkspace({
     Boolean(state.pendingSampleText);
 
   const handleSelectQuoteFromFindings = (findingId: string, offset: number, originId: string) => {
-    setReturnBriefFocusId(originId);
+    setReturnFocusTarget(originId);
     setMobileOriginalOpen(true);
     const finding = review?.findings.find((f) => f.id === findingId);
     const matchingSpan = finding?.spans.find((s) => s.start === offset) ?? finding?.spans[0];
@@ -760,7 +765,7 @@ function BriefReadyWorkspace({
   };
 
   const handleTraceFromBrief = (findingId: string, returnElId: string) => {
-    setReturnBriefFocusId(returnElId);
+    setReturnFocusTarget(returnElId);
     setMobileOriginalOpen(true);
     const finding = review?.findings.find((f) => f.id === findingId);
     const firstDoc = finding?.spans[0]?.doc;
@@ -815,9 +820,9 @@ function BriefReadyWorkspace({
       window.cancelAnimationFrame(revealLedgerFrameRef.current);
       revealLedgerFrameRef.current = null;
     }
-    if (returnBriefFocusId) {
-      const targetId = returnBriefFocusId;
-      setReturnBriefFocusId(null);
+    const targetId = returnBriefFocusIdRef.current ?? returnBriefFocusId;
+    if (targetId) {
+      setReturnFocusTarget(null);
       setMobileOriginalOpen(false);
       window.requestAnimationFrame(() => {
         const el = document.getElementById(targetId);
@@ -834,7 +839,7 @@ function BriefReadyWorkspace({
   };
 
   const handleOpenOriginalMobile = () => {
-    setReturnBriefFocusId('mobile-view-original-btn');
+    setReturnFocusTarget('mobile-view-original-btn');
     setMobileOriginalOpen(true);
     window.requestAnimationFrame(() => {
       const heading = document.getElementById('ledger-heading');
@@ -1795,7 +1800,7 @@ function BriefReadyWorkspace({
                 onCancelPointing={() => { cancelPointingFocusFrame(); setPointingDecision(null); }}
                 onCloseMobile={() => setMobileOriginalOpen(false)}
                 onSelectFinding={(id) => {
-                  setReturnBriefFocusId(null);
+                  setReturnFocusTarget(null);
                   dispatch({ type: 'SELECT_FINDING', id, fromLedger: true });
                 }}
                 onBackToFinding={handleBackFromLedger}

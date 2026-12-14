@@ -119,7 +119,16 @@ const CAN_RE = new RegExp(`^(?<lead>(?:(?:and|also|then|so|plus)\\s+)?)(?<actor>
 const LET_RE = new RegExp(`\\b(?<verb>let|lets|allow|allows|enable|enables)\\s+(?<actor>${ACTOR})\\s+(?:to\\s+)?(?<vp>(?:${VERB_ALT})\\b.*?)\\s*$`, 'i');
 const WHERE_CAN_RE = new RegExp(`\\b(?:where|so that|so|that|which lets|to let)\\s+(?<actor>${ACTOR})\\s+(?<modal>can(?:not)?|can'?t|could|will be able to|are able to|is able to)\\s+(?<vp>(?:${VERB_ALT})\\b.*?)\\s*$`, 'i');
 /** "Students should be able to X and teachers should be able to Y": two actors, two clauses. */
-const ACTOR_COORD_RE = new RegExp(`,?\\s+(?:and|while|whereas)\\s+(?=(?:(?:the|our|each|all|every)\\s+)?[a-z][\\w'’-]*(?:\\s+[a-z][\\w'’-]*)?\\s+(?:must|should|shall|will|can|could|might|may|need to|needs to|have to|has to)\\b)`, 'gi');
+const ACTOR_COORD_RE = new RegExp(`,?\\s+(?:and|but|while|whereas)\\s+(?=(?:(?:the|our|each|all|every)\\s+)?[a-z][\\w'’-]*(?:\\s+[a-z][\\w'’-]*)?\\s+(?:must|should|shall|will|can|could|might|may|need to|needs to|have to|has to)\\b)`, 'gi');
+const CONTRAST_ABILITY_RE = new RegExp(
+  `^(?<modal>cannot|can['’]?t|can\\s+not|must\\s+not|mustn['’]?t|should\\s+not|shouldn['’]?t|may\\s+not|will\\s+not|won['’]?t|can|could|may(?:\\s+only)?)\\s+(?:(?:also|still|easily)\\s+)?(?:be\\s+able\\s+to\\s+)?(?<vp>(?:${VERB_ALT})\\b.*?)\\s*$`,
+  'i',
+);
+const ROLE_PERM_ACTOR = '(?:(?:the|our|my|each|every|all|any|registered|logged-in|signed-in|paid|unpaid|guest|normal|regular|standard|basic|only|other)\\s+)*(?:admins?|administrators?|managers?|moderators?|editors?|staff|owners?|supervisors?|teachers?|instructors?|doctors?|nurses?|customers?|users?|members?|visitors?|clients?|students?|parents?|patients?|buyers?|sellers?|vendors?|viewers?|guests?|employees?|tenants?|partners?|agents?)';
+const MAY_PERM_RE = new RegExp(
+  `^(?<lead>(?:(?:and|also|then|so|plus|but)\\s+)?)(?<actor>${ROLE_PERM_ACTOR})\\s+(?<modal>may(?:\\s+not|\\s+only)?|(?:is|are)\\s+not\\s+allowed\\s+to|(?:is|are)\\s+allowed\\s+to)\\s+(?<vp>(?:${VERB_ALT})\\b.*?)\\s*$`,
+  'i',
+);
 const FOR_TO_RE = new RegExp(`\\bfor\\s+(?<actor>${ACTOR})\\s+to\\s+(?<vp>(?:${VERB_ALT})\\b.*?)\\s*$`, 'i');
 /** Present-tense end-user interaction clauses ("Owners book a walk, see the walker's GPS route live, and get a photo at the end"). */
 const END_USER_ROLE = '(?:visitors?|users?|customers?|clients?|members?|guests?|owners?|parents?|students?|patients?|buyers?|shoppers?|diners?|teachers?|walkers?|drivers?|referring\\s+vets?|vets?|devotees?|donors?|players?|readers?|subscribers?|tenants?|residents?|employees?|staff|coaches?|trainees?|learners?|kids|children|fans?|attendees?)';
@@ -294,7 +303,7 @@ const DELIVERABLES_LIST_RE = /^(?:the\s+)?(?:final\s+)?(?:deliverables?|outputs?
 /** "the Foundation requires typesetting of its Annual Report" (any named requester). */
 const REQUIRES_RE = /\b(?:the|our|my)\s+(?:[A-Za-z][\w&.'-]*\s+){0,3}?(?:requires|needs|wants|is looking for)\s+(?<obj>.+?)\s*$/i;
 /** "Android only", "English only", "PDF only": a stated limit on channel, platform, language or format. */
-const ONLY_RE = /\b(?:(?<x>android|ios|iphone|web|desktop|mobile|english|hindi|kannada|tamil|telugu|marathi|bengali|gujarati|malayalam|punjabi|urdu|arabic|french|spanish|german|print|digital|cash on delivery|cod|upi|pickup|pick-up|takeaway|delivery|veg|vegetarian|weekends?|weekdays?|india|b2b|b2c|pdf|csv|xlsx|excel|json|xml|png|svg|mp3|mp4|jpg|jpeg|webp|docx?|pptx?)\s+only|only\s+(?<y>pdf|csv|xlsx|excel|json|xml|png|svg|mp3|mp4|jpg|jpeg|webp|docx?|pptx?))\b/i;
+const ONLY_RE = /\b(?:(?<x>android|ios|iphone|web|desktop|mobile|english|hindi|kannada|tamil|telugu|marathi|bengali|gujarati|malayalam|punjabi|urdu|arabic|french|spanish|german|print|digital|(?:pay\s+)?cash on delivery|pay(?:ment)? on delivery|cod|upi|pickup|pick-up|takeaway|delivery|veg|vegetarian|weekends?|weekdays?|india|b2b|b2c|pdf|csv|xlsx|excel|json|xml|png|svg|mp3|mp4|jpg|jpeg|webp|docx?|pptx?)\s+only|only\s+(?<y>pdf|csv|xlsx|excel|json|xml|png|svg|mp3|mp4|jpg|jpeg|webp|docx?|pptx?))\b/i;
 const AMBIGUOUS_FORMAT_ONLY_RE = /^(?:(?:pdf|csv|xlsx|excel|json|xml|png|svg|mp3|mp4|jpg|jpeg|webp|docx?|pptx?)\s+only|only\s+(?:pdf|csv|xlsx|excel|json|xml|png|svg|mp3|mp4|jpg|jpeg|webp|docx?|pptx?))$/i;
 /** Limits without a modal: "max 5 sections", "40 dishes max", "within 5 km", "At least 95 Lighthouse score", "Max 3 clicks". */
 const COUNT_UNITS = '(?:sections?|slides?|dishes|items?|products?|rows?|words?|characters?|chars?|photos?|images?|episodes?|screens?|questions?|levels?|minutes?|mins?|seconds?|secs?|hours?|hrs?|mb|gb|kb|px|kbps|mbps|fps|dpi|colou?rs|fonts?|users?|seats?|people|guests?|tables?|lines?|bullets?|clicks?|steps?|taps?|lighthouse\\s+score|score|points?)';
@@ -720,12 +729,14 @@ export function interpret(st: Structure, pre: Preliminary[], cands: Candidate[],
   const inRange = (c: Candidate, r: Range) => c.start < r.end && c.end > r.start;
 
   let carry: { who: string; negated: boolean; sentence: number } | null = null;
+  let lastActor: { who: string; sentence: number } | null = null;
   for (let pi = 0; pi < pre.length; pi++) {
     const p = pre[pi]!;
     const ctx = clauseContexts?.[pi];
     if (!p.text) continue;
     const here = cands.filter((c) => inRange(c, p));
     const sentenceStart = st.sentences.find((s) => s.start <= p.start && p.start < s.end)?.start ?? -1;
+    if (lastActor && lastActor.sentence !== sentenceStart) lastActor = null;
 
     // 1. Context: a familiar deliverable noun in a reference or current-state clause is not commissioned work.
     if (p.role === 'context') {
@@ -770,24 +781,62 @@ export function interpret(st: Structure, pre: Preliminary[], cands: Candidate[],
     // ("..., add to cart and order for home delivery") keeps the actor of the clause before it,
     // except after contrastive conjunctions ("Customers can browse products but cannot pay online").
     const prevClause = pi > 0 ? pre[pi - 1] : undefined;
-    if (prevClause && /\b(?:but|however|though|although|whereas|yet)\b/i.test(text.slice(prevClause.end, p.start))) {
+    const hadContrast = Boolean(prevClause && /\b(?:but|however|though|although|whereas|yet)\b/i.test(text.slice(prevClause.end, p.start)));
+    if (hadContrast) {
       carry = null;
     }
+    let handledActorRestriction = false;
     if (!limit && !owner) {
       let abilities = readAbilities(text, p);
+      let fromContrast = false;
+      if (!abilities.length && hadContrast && lastActor && lastActor.sentence === sentenceStart) {
+        const cm = CONTRAST_ABILITY_RE.exec(p.text);
+        if (cm?.groups?.vp) {
+          const vpStart = p.start + p.text.lastIndexOf(cm.groups.vp);
+          const vpEnd = p.end;
+          const rawModal = cm.groups.modal!.replace(/\s+/g, ' ').trim();
+          const negated = /\bnot\b|n't|cannot/i.test(rawModal);
+          const modalOut = negated ? (rawModal.toLowerCase().startsWith('may') ? 'may not' : 'cannot') : (rawModal.toLowerCase().startsWith('may') ? rawModal.toLowerCase() : 'can');
+          abilities = [{
+            vpStart,
+            vpEnd,
+            negated,
+            cand: {
+              decision: 'features',
+              kind: 'statement',
+              label: 'confirmed',
+              facet: 'requirement',
+              start: p.start,
+              end: p.end,
+              value: `${lastActor.who} ${modalOut} ${cm.groups.vp.trim()}`,
+              reason: negated ? 'A stated restriction on what this actor may do.' : 'A stated action this actor must be able to take.',
+              relation: { actor: lastActor.who, polarity: negated ? 'exclude' : 'include', phase: 'current' },
+            },
+          }];
+          fromContrast = true;
+        }
+      }
       if (!abilities.length && carry && carry.sentence === sentenceStart && new RegExp(`^(?:${VERB_ALT})\\b`, 'i').test(p.text)) {
         abilities = continueAbility(text, p, carry.who, carry.negated);
       }
       if (abilities.length) {
         const first = abilities[0]!.cand.value;
-        carry = { who: first.slice(0, first.indexOf(abilities[0]!.negated ? ' cannot ' : ' can ')), negated: abilities[0]!.negated, sentence: sentenceStart };
+        const actorPrefix = /^(.*?)\s+(?:cannot|can|may(?:\s+only|\s+not)?)\s+/i.exec(first)?.[1];
+        if (actorPrefix) {
+          lastActor = { who: actorPrefix, sentence: sentenceStart };
+          carry = { who: actorPrefix, negated: abilities[0]!.negated, sentence: sentenceStart };
+        }
       }
       for (const a of abilities) {
         const lex = here.filter((c) => LEXICAL.has(c.kind) && c.start < a.vpEnd && c.end > a.vpStart && c.decision !== 'deadline');
         // "pay a ₹500 deposit", "cancel up to 2 hours before": product data, not the project budget or deadline.
         here.filter((c) => (c.kind === 'money' || c.kind === 'date') && c.start >= a.vpStart && c.end <= a.vpEnd).forEach((c) => drop.add(c));
         if (a.negated) {
+          // Contrastive clause containing a known lexical feature (e.g. "... but cannot pay online" -> Out of scope: Online payments)
+          // preserves the lexical exclusion path so R01 exclusions stay populated.
+          if (fromContrast && lex.some((c) => c.decision !== 'integrations')) continue;
           lex.filter((c) => c.decision !== 'integrations').forEach((c) => drop.add(c));
+          handledActorRestriction = true;
           found.push(a.cand);
           continue;
         }
@@ -917,7 +966,7 @@ export function interpret(st: Structure, pre: Preliminary[], cands: Candidate[],
     }
 
     // 7b. Exclusions of things the lexicon does not know ("No video consultation", "don't add any macros or GST calculations", "Leave that out").
-    if (p.role === 'exclusion') {
+    if (p.role === 'exclusion' && !handledActorRestriction) {
       const ex = readExclusions(text, p, here.filter((c) => c.kind === 'item'));
       if (ex.add.length) {
         found.push(...ex.add);
@@ -1049,12 +1098,14 @@ function readAbility(text: string, p: Preliminary): Ability[] {
   let actorStart = -1;
   let vp = '';
   let negated = false;
-  const m = ABILITY_RE.exec(t) ?? CAN_RE.exec(t) ?? MODAL_USER_RE.exec(t);
+  let modalOverride: string | null = null;
+  const m = ABILITY_RE.exec(t) ?? CAN_RE.exec(t) ?? MAY_PERM_RE.exec(t) ?? MODAL_USER_RE.exec(t);
   if (m?.groups) {
     actor = m.groups.actor!;
     actorStart = p.start + m.index + (m.groups.lead?.length ?? 0);
     vp = m.groups.vp!;
     negated = /\b(?:not|never)\b|n't|cannot/i.test(m.groups.modal!);
+    if (/^may\b/i.test(m.groups.modal!)) modalOverride = m.groups.modal!.replace(/\s+/g, ' ').toLowerCase();
   } else {
     const l = LET_RE.exec(t) ?? WHERE_CAN_RE.exec(t) ?? FOR_TO_RE.exec(t);
     if (l?.groups) {
@@ -1088,7 +1139,7 @@ function readAbility(text: string, p: Preliminary): Ability[] {
   // The action phrase is the tail of the trimmed clause, so its last occurrence is the match itself.
   const vpStart = p.start + t.lastIndexOf(vp);
   const who = actor.charAt(0).toUpperCase() + actor.slice(1);
-  const modal = negated ? 'cannot' : 'can';
+  const modal = modalOverride ?? (negated ? 'cannot' : 'can');
   const parts: Range[] = [];
   let cursor = 0;
   for (const s of vp.matchAll(COORD_SPLIT_RE)) {
@@ -1308,6 +1359,10 @@ function readTasks(text: string, p: Preliminary, lex: Candidate[], ctx?: ClauseC
     const row = text.slice(r.start, r.end);
     const verb = new RegExp(`^(?:${TASK_VERBS})\\b`, 'i').exec(row)?.[0] ?? '';
     if (!verb) continue;
+    // "Keep the current domain": hosting/domain retention is handled by the hosting reader, not as a feature task.
+    if (/^(?:keep|preserve|retain|use|stay\s+with)\s+(?:the\s+|our\s+|my\s+)?(?:current|existing|same|old)\s+(?:hosting|domain(?:\s+name)?|server|ssl|dns)\s*$/i.test(row)) {
+      continue;
+    }
     // "Send me a quote", "Email us if you have questions", "Email questions to admin@myshop.in": a message to the builder, not scope.
     if (/^\S+(?:\s+\S+)?\s+(?:me|us)\b/i.test(row)
       || /\bif you\b/i.test(row)
@@ -1368,7 +1423,8 @@ function readTasks(text: string, p: Preliminary, lex: Candidate[], ctx?: ClauseC
       continue;
     }
     const inside = lex.filter((c) => c.start < r.end && c.end > r.start);
-    if (inside.length && !leftover(text, r.start, r.end, inside).length) continue;
+    const isReplaceTask = /^(?:replace|migrate|switch|port|move)\b/i.test(verb) && inside.length >= 2;
+    if (inside.length && !isReplaceTask && !leftover(text, r.start, r.end, inside).length) continue;
     const hasPoss = CHANGE_POSSESSIVE_RE.test(row) && Boolean(ctx?.antecedentSubject && ctx?.antecedentSpan);
     const extraSpans = hasPoss ? [locateSubjectRange(text, ctx!.antecedentSpan!, ctx!.antecedentSubject!)] : undefined;
     add.push({
@@ -1579,6 +1635,23 @@ function readSpecs(text: string, p: Preliminary, lex: Candidate[]): Candidate[] 
     out.push({
       decision: 'features', kind: 'statement', label: 'confirmed', facet: 'requirement', start, end,
       value: voice[0].charAt(0).toUpperCase() + voice[0].slice(1), reason: 'An explicit audio or voiceover specification.',
+    });
+  }
+  const forExport = /\bfor\s+(?<v>export(?:ing)?|import(?:ing)?|generating|downloading|syncing|uploading|printing)\s+(?<obj>[a-z][\w\s-]{1,40}?\s+(?:to|as|in)\s+(?:csv|xlsx?|excel|pdf|json|xml))\b/i.exec(t);
+  if (forExport?.groups?.v && forExport.groups.obj) {
+    const baseVerb = forExport.groups.v.replace(/ing$/i, '').replace(/^generat$/i, 'generate');
+    const actionVal = `${baseVerb.charAt(0).toUpperCase()}${baseVerb.slice(1).toLowerCase()} ${forExport.groups.obj.trim()}`;
+    const start = p.start + forExport.index;
+    const end = start + forExport[0].length;
+    out.push({
+      decision: 'features',
+      kind: 'statement',
+      label: 'confirmed',
+      facet: 'requirement',
+      start,
+      end,
+      value: actionVal,
+      reason: 'A stated export or format requirement.',
     });
   }
   const per = ONE_PER_UNIT_RE.exec(t);

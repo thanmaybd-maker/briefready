@@ -81,9 +81,13 @@ function isValidCalendarDate(raw: string): boolean {
   }
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(s);
   if (m) {
+    const p1 = Number(m[1]);
+    const p2 = Number(m[2]);
+    // Unclear DMY vs MDY dates like 03/04/2027 must be reviewed instead of auto-applied.
+    if (p1 <= 12 && p2 <= 12 && p1 !== p2) return false;
     const rawYear = Number(m[3]);
     const year = m[3]!.length === 2 ? 2000 + rawYear : rawYear;
-    return year >= 2000 && year <= 2100 && validDay(year, Number(m[2]), Number(m[1]));
+    return year >= 2000 && year <= 2100 && validDay(year, p2, p1);
   }
   m = /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})(?:,?\s*(\d{4}))?$/i.exec(s);
   if (m) {
@@ -103,17 +107,25 @@ function isValidCalendarDate(raw: string): boolean {
 }
 
 function isValidBudgetAmount(raw: string): boolean {
-  const m = /^(?:(?:₹|\$|€|£|inr|usd|rs\.?)\s*)?(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)\s*(?:k|lakh[s]?|lac[s]?|m|million|inr|usd|rupees|dollars)?$/i.exec(raw.trim());
+  const m = /^(?:(?:₹|\$|€|£|inr|usd|eur|gbp|rs\.?)\s*)?(?:(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?)|(\d+(?:,\d{2,3})*(?:\.\d{1,2})?))\s*(?:k|lakh[s]?|lac[s]?|m|million|inr|usd|eur|gbp|rupees|dollars|euros?|pounds?)?$/i.exec(raw.trim());
   if (!m) return false;
-  const num = Number(m[1]!.replaceAll(',', ''));
+  const numStr = m[1] ? m[1].replaceAll('.', '').replace(',', '.') : m[2]!.replaceAll(',', '');
+  const num = Number(numStr);
   return Number.isFinite(num) && num > 0;
 }
 
 function isBareCurrencyAmount(raw: string): boolean {
   const v = raw.trim();
-  return /^(?:₹|\$|€|£|inr|usd|rs\.?)\s*\d+(?:,\d{2,3})*(?:\.\d{1,2})?\s*(?:k|lakh[s]?|lac[s]?|m|million|rupees|dollars)?$/i.test(v)
-    || /^\d+(?:,\d{2,3})*(?:\.\d{1,2})?\s*(?:k\s*(?:inr|usd|rs\.?|rupees|dollars)?|lakh[s]?|lac[s]?|inr|usd|rs\.?|rupees|dollars)$/i.test(v);
+  const numPart = '(?:\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:,\\d{2,3})*(?:\\.\\d{1,2})?)';
+  return new RegExp(`^(?:₹|\\$|€|£|inr|usd|eur|gbp|rs\\.?)\\s*${numPart}\\s*(?:k|lakh[s]?|lac[s]?|m|million|rupees|dollars|euros?|pounds?)?$`, 'i').test(v)
+    || new RegExp(`^${numPart}\\s*(?:k\\s*(?:inr|usd|eur|gbp|rs\\.?|rupees|dollars)?|lakh[s]?|lac[s]?|inr|usd|eur|gbp|rs\\.?|rupees|dollars|euros?|pounds?)$`, 'i').test(v);
 }
+
+const NON_OWNERSHIP_ANSWER_RE =
+  /^(?:not\s+me|nobody|no\s+one|none|neither|no\s+idea|someone\s+else|not\s+applicable)[.!]?$/i;
+
+const PAGE_ANSWER_CUE_RE =
+  /\b(?:pages?|screens?|sections?|one[- ]?pager|single[- ]?page|home|about|contact|services|menu|faq|blog|shop|store|gallery|pricing|portfolio|work|team|booking|classes|products|catalog(?:ue)?|landing|checkout|cart|log ?in|dashboard|privacy|terms)\b/i;
 
 const NON_COMMITTING_TYPED_RE =
   /\b(?:i\s+(?:do\s+not|don['’]?t)\s+know|(?:do\s+not|don['’]?t)\s+know|dunno|no\s+idea|no\s+clue|not\s+certain|can['’]?t\s+say|cannot\s+say|will\s+(?:confirm|let\s+you\s+know|check|revert)|let\s+me\s+check|need\s+to\s+(?:check|ask)|have\s+to\s+(?:check|ask)|haven['’]?t\s+decided|have\s+not\s+decided|still\s+deciding|up\s+to\s+you|whatever\s+works)\b/i;
@@ -129,7 +141,12 @@ function concern(draft:Draft, review:Review, q:ClientShareQuestion, value:string
   if (choice) return;
   if (q.decision==='budget' && !isValidBudgetAmount(value)) return 'Verify the budget.';
   if (q.decision==='deadline' && !isValidCalendarDate(value)) return 'Verify the launch date.';
+  if (q.decision && q.decision!=='deadline' && q.decision!=='exclusions' && isValidCalendarDate(value)) return 'This looks like a date rather than an answer to this question.';
   if (q.decision && q.decision!=='budget' && isBareCurrencyAmount(value)) return 'This looks like a budget amount rather than an answer to this question.';
+  if (q.decision && NON_OWNERSHIP_ANSWER_RE.test(value.trim())) return 'Check who is responsible for this.';
+  if (q.decision==='pages' && !/\d/.test(value) && !PAGE_ANSWER_CUE_RE.test(value) && !/[,;]/.test(value) && value.trim().split(/\s+/).length < 3) {
+    return 'Verify which pages are needed.';
+  }
   if (q.decision==='acceptance' && (/^\d[\d,.\s]*$/.test(value) || isValidCalendarDate(value))) return 'Check what this answer refers to.';
   if (/^(yes|no|ok|fine|sure|n\/a)[.!]?$/i.test(value) && !/^(?:is|are|can|do|will|should|would)\b/i.test(q.text)) return 'Check what this answer refers to.';
   if (value.length>300 || /[\n;]|\b(?:except|unless|but|instead)\b/i.test(value)) return 'Review the conditions before applying.';
