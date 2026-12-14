@@ -13,23 +13,34 @@ function reviewed(text: string): AppState {
 const openQuestions = (s: AppState) => s.draft!.questions.filter((q) => q.included && q.text.trim());
 const emptyFields = (s: AppState) => s.draft!.fields.filter((f) => !f.value?.trim()).map((f) => f.key);
 
-describe('open points past the seven-question cap', () => {
-  it('keeps the client message at seven and holds the rest in reserve', () => {
+describe('open points up to MAX_QUESTIONS (30) and overflow reserve', () => {
+  it('shows all open points up front up to MAX_QUESTIONS without hiding them in reserve', () => {
     const r = analyze(POTTERY);
-    expect(r.questions).toHaveLength(MAX_QUESTIONS);
-    expect(r.laterQuestions?.length).toBeGreaterThan(0);
+    expect(r.questions.length).toBeGreaterThan(7);
+    expect(r.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
+    expect(r.laterQuestions ?? []).toHaveLength(0);
     const ids = new Set(r.questions.map((q) => q.id));
-    expect(r.laterQuestions!.some((q) => ids.has(q.id))).toBe(false);
-    expect(createDraft(r).reserve?.map((q) => q.id)).toEqual(r.laterQuestions!.map((q) => q.id));
+    expect(ids.size).toBe(r.questions.length);
+    expect(createDraft(r).reserve ?? []).toEqual([]);
   });
 
-  it('moves a waiting point into the list as soon as one is settled', () => {
+  it('moves a waiting overflow point into the list when reserve exists and room opens up', () => {
     let s = reviewed(POTTERY);
-    const waiting = s.draft!.reserve![0]!;
+    const last = openQuestions(s).at(-1)!;
+    // Simulate overflow reserve (e.g. > MAX_QUESTIONS open items) by moving one question into reserve.
+    s = {
+      ...s,
+      draft: {
+        ...s.draft!,
+        questions: s.draft!.questions.filter((q) => q.id !== last.id),
+        reserve: [last],
+      },
+    };
+    const beforeCount = openQuestions(s).length;
     const first = openQuestions(s)[0]!;
     s = appReducer(s, { type: 'DECIDE_QUESTION', id: first.id, key: first.decision!, answer: 'Settled for the test' });
-    expect(openQuestions(s)).toHaveLength(MAX_QUESTIONS);
-    expect(openQuestions(s).some((q) => q.id === waiting.id)).toBe(true);
+    expect(openQuestions(s)).toHaveLength(beforeCount);
+    expect(openQuestions(s).some((q) => q.id === last.id)).toBe(true);
   });
 
   it('deciding every point leaves no empty field behind a missing question', () => {
@@ -45,7 +56,12 @@ describe('open points past the seven-question cap', () => {
   it('never asks about a field that is already filled', () => {
     const r = analyze(POTTERY);
     let d = createDraft(r);
-    const waiting = d.reserve![0]!;
+    const waiting = d.questions.at(-1)!;
+    d = {
+      ...d,
+      questions: d.questions.slice(0, -1),
+      reserve: [waiting],
+    };
     d = { ...d, fields: d.fields.map((f) => (f.key === waiting.decision ? { ...f, value: 'Already known' } : f)) };
     d = { ...d, questions: d.questions.map((q, i) => (i === 0 ? { ...q, included: false } : q)) };
     expect(topUpQuestions(d).questions.some((q) => q.id === waiting.id)).toBe(false);
@@ -53,9 +69,13 @@ describe('open points past the seven-question cap', () => {
 
   it('a re-check keeps a moved-up question and the "Chosen by AI" source of an answer', () => {
     const r = analyze(POTTERY);
-    const q = createDraft(r).questions[0]!;
-    const d = saveReviewAnswer(createDraft(r), q.decision!, 'Picked by AI', q.id, 'ai');
-    const moved = d.questions.find((x) => d.reserve!.some((w) => w.id === x.id))!;
+    const full = createDraft(r);
+    const waiting = full.questions.at(-1)!;
+    const seeded = { ...full, questions: full.questions.slice(0, -1), reserve: [waiting] };
+    const q = seeded.questions[0]!;
+    const d = saveReviewAnswer(seeded, q.decision!, 'Picked by AI', q.id, 'ai');
+    const moved = d.questions.find((x) => x.id === waiting.id)!;
+    expect(moved).toBeDefined();
     const again = rebaseDraft(d, analyze(POTTERY));
     expect(again.fields.find((f) => f.key === q.decision)).toMatchObject({ value: 'Picked by AI', decidedByAi: true, answeredInReview: true, answeredQuestionId: q.id });
     expect(again.questions.find((x) => x.id === moved.id)?.included).toBe(true);

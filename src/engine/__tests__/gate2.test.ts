@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  addQuestion, analyze, applyFindingChanges, briefMarkdown, briefPlainText, createDraft, editField, highlightSegments, rebaseDraft, removeQuestion, toggleQuestion,
+  addQuestion, analyze, applyFindingChanges, briefMarkdown, briefPlainText, createDraft, editField, highlightSegments, MAX_QUESTIONS, rebaseDraft, removeQuestion, toggleQuestion,
   questionsMessage, reviewPackMarkdown, SAMPLES, TO_BE_CONFIRMED, type DecisionKey, type Review,
 } from '../index';
 
@@ -26,7 +26,7 @@ function expectGrounded(r: Review) {
   expect(r.grounding.ok).toBe(true);
   expect(r.grounding.matched).toBe(r.grounding.checked);
   expect(r.grounding.invented).toBe(0);
-  expect(r.questions.length).toBeLessThanOrEqual(7);
+  expect(r.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
 }
 
 describe('Gate 2', () => {
@@ -189,9 +189,10 @@ describe('Gate 2', () => {
     expectGrounded(r);
   });
 
-  it('12 (engine half). default question list stops at 7', () => {
-    expect(run('hello there').questions.length).toBe(7);
-    expect(run('Build a modern website quickly').questions.length).toBeLessThanOrEqual(7);
+  it('12 (engine half). all open questions up to MAX_QUESTIONS are included up front', () => {
+    expect(run('hello there').questions.length).toBe(12);
+    expect(run('hello there').questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
+    expect(run('Build a modern website quickly').questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
   });
 });
 

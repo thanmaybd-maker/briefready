@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { analyze } from '../../engine/index';
+import { analyze, MAX_QUESTIONS } from '../../engine/index';
 import type { ClauseContext, ClauseReading, Finding, SourceSpan } from '../../engine/types';
 import { assertAiSafetyInvariants, mergeNeuralIntoReview, mergeNeuralIntoReviewWithTrace } from '../merge';
 import { NeuralEnsemblePipeline } from '../pipeline';
@@ -310,7 +310,7 @@ describe('Deliverable 2: top-2 routing and category abstention', () => {
       const gi = ids.indexOf(generic);
       if (gi >= 0) expect(unassigned).toBeLessThan(gi);
     }
-    expect(merged.questions.length).toBeLessThanOrEqual(7);
+    expect(merged.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
   });
 });
 

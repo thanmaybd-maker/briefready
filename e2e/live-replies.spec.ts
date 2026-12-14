@@ -104,10 +104,10 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
       const shareDesk = ownerPage.getByRole('region', { name: 'Share with your client' });
       await expect(shareDesk).toBeVisible();
 
-      // Check 21 & 22: No visible scope code (#XXXX) in ShareDesk, unified text/link mode toggle, clear Gmail vs Email labels
+      // Check 21 & 22: No visible scope code (#XXXX) in ShareDesk, unified 2-option channel menu (no split mode toggle), clear Gmail vs Email labels
       await expect(shareDesk).not.toContainText(/#[0-9A-F]{4}\b/);
-      await expect(shareDesk.getByRole('button', { name: 'Questions as text' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(shareDesk.getByRole('button', { name: 'Interactive link' })).toHaveAttribute('aria-pressed', 'false');
+      await expect(shareDesk.getByRole('button', { name: 'Questions as text', exact: true })).toHaveCount(0);
+      await expect(shareDesk.getByRole('button', { name: 'Interactive link', exact: true })).toHaveCount(0);
       await expect(shareDesk.getByRole('button', { name: 'Gmail', exact: true })).toHaveAttribute(
         'title',
         'Gmail web compose (opens in browser)',
@@ -116,33 +116,36 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
         'title',
         'Default email app on your device',
       );
+      for (const ch of ['WhatsApp', 'Gmail', 'Email'] as const) {
+        await shareDesk.getByRole('button', { name: ch, exact: true }).click();
+        const menu = shareDesk.getByRole('menu', { name: new RegExp(`Choose how to send via ${ch}`, 'i') });
+        await expect(menu.getByRole('menuitem', { name: /Copy questions/i })).toBeVisible();
+        await expect(menu.getByRole('menuitem', { name: /Interactive link \(live data updates\)/i })).toBeVisible();
+        await ownerPage.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+      }
 
       // Check 23: Before Finish review, final exports are hidden while ShareDesk is available
       await expect(ownerPage.getByRole('button', { name: 'Copy brief', exact: true })).toHaveCount(0);
       await expect(ownerPage.getByRole('button', { name: 'Copy as AI prompt', exact: true })).toHaveCount(0);
       await expect(ownerPage.getByRole('button', { name: 'Open in AI', exact: true })).toHaveCount(0);
       await expect(ownerPage.getByRole('button', { name: 'Print / Save PDF', exact: true })).toHaveCount(0);
+      await expect(ownerPage.getByRole('button', { name: 'Download .md', exact: true })).toHaveCount(0);
 
-      // Include both q-deadline (keeps decision: 'deadline' so context tracks 19 -> 22 -> 25 March) and q-acceptance,
-      // and keep total included <= 7 so q-acceptance stays inside the 7-question client payload.
-      await ownerPage.getByRole('button', { name: /^Preview all \(/ }).click();
-      const hostingCheck = ownerPage.locator('#outgoing-check-q-hosting');
-      if (await hostingCheck.isChecked()) await hostingCheck.uncheck();
+      // All open questions up to 30 are shown up front (Preview all is open by default).
       expect(await ensureQuestionIncludedById(ownerPage, 'q-deadline', 'Can we launch on 19 March?')).toBe(true);
       expect(await ensureQuestionIncludedById(ownerPage, 'q-acceptance')).toBe(true);
 
-      // Switch to Interactive link and Preview as client (Check 01: Preview must create 0 real replies)
-      await shareDesk.getByRole('button', { name: 'Interactive link' }).click();
+      // Preview as client directly from unified ShareDesk (Check 01: Preview must create 0 real replies)
       await shareDesk.getByRole('button', { name: 'Preview as client' }).click();
       const previewRegion = shareDesk.getByRole('region', { name: 'Client scope confirmation view' });
       await expect(previewRegion).toBeVisible();
       await expect(ownerPage.locator('.live-inbox')).toHaveCount(0);
       await shareDesk.getByRole('button', { name: 'Hide client preview' }).click();
 
-      // Create live link (v1)
-      await shareDesk.getByRole('button', { name: 'Create live link' }).click();
-      await expect(shareDesk.getByRole('status')).toContainText(/Published · v1/);
-      await shareDesk.getByRole('button', { name: 'Copy client link' }).click();
+      // Create & copy live link (v1) via unified Copy interactive link
+      await shareDesk.getByRole('button', { name: 'Copy interactive link', exact: true }).click();
+      await expect(shareDesk.getByRole('status').first()).toContainText(/Synced live · v1 · Same link updates automatically/);
       const liveUrl = await ownerPage.evaluate(() => navigator.clipboard.readText());
       expect(liveUrl).toContain('#live=');
 
@@ -175,43 +178,39 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
       await expect(clientView.locator('.live-client__receipt')).toContainText('Answers received');
       await expect(clientView.locator('.live-client__receipt')).toContainText('Reply 1 for version 1 reached this project.');
 
-      // Owner sees reply automatically via polling (Check 01 & Check 06 auto-apply)
-      await expect(ownerPage.locator('.live-inbox')).toBeVisible({ timeout: 10_000 });
-      await expect(ownerPage.locator('.live-inbox')).toContainText('1 applied');
-      await expect(ownerPage.locator('.live-inbox')).toContainText('Rohan');
+      // Owner sees reply automatically via polling (Check 01 & Check 06 auto-apply) + live notification banner + Version 1 group
+      await expect(ownerPage.locator('#live-reply-review')).toBeVisible({ timeout: 10_000 });
+      await expect(ownerPage.locator('#live-reply-review')).toContainText('Version 1');
+      await expect(ownerPage.locator('#live-reply-review')).toContainText('1 applied');
+      await expect(ownerPage.locator('#live-reply-review')).toContainText('Rohan');
+      await expect(ownerPage.locator('.reply-toast--live')).toContainText(/Client replied on Version 1/i);
 
-      // Clear client sessionStorage to start a fresh second visit on v1 for Check 03 & Check 04
+      // Applying "Rohan" resolves q-content, so debounced auto-sync publishes v2 automatically.
+      await expect(shareDesk.getByRole('status').first()).toContainText(/Synced live · v2/, { timeout: 10_000 });
+      await expect(ownerPage.locator('#live-reply-review')).toContainText('Waiting for Version 2');
+
+      // Clear client sessionStorage to start a fresh visit on v2 for Check 04
       await clientPage.evaluate(() => window.sessionStorage.clear());
       await clientPage.reload();
-      await expect(clientView).toContainText('Version 1 · No login needed');
+      await expect(clientView).toContainText('Version 2 · No login needed');
 
       // Check 04 setup: Client enters in-progress answers ("Yes" for date + "Priya" for sign-off) WITHOUT submitting
       await dateQuestion.locator('input[type="text"]').fill('Yes');
       await signoffQuestion.locator('input[type="text"]').fill('Priya');
 
-      // Check 03: Owner edits 19 March -> 22 March privately (Client MUST still see 19 March / v1)
-      await goToBriefEditorFromAsk(ownerPage);
-      await ownerPage.getByLabel('Deadline', { exact: true }).fill('22 March');
-      await ownerPage.getByRole('button', { name: 'Ask client', exact: true }).click();
-      await expect(shareDesk.getByRole('status')).toContainText(/Unpublished changes/);
-
-      // Wait one poll cycle on Client to prove 22 March never leaks before Update shared link
-      await clientPage.waitForTimeout(4500);
-      await expect(clientView).toContainText('Version 1 · No login needed');
-      await expect(clientView).not.toContainText('22 March');
-
-      // Now Owner settles on 25 March and clicks Update shared link -> publishes v2 on SAME URL
+      // Check 04 (Q14 superseding Q04): Owner edits Deadline to 25 March -> auto-syncs v3 on SAME URL without clicking Update shared link!
       await goToBriefEditorFromAsk(ownerPage);
       await ownerPage.getByLabel('Deadline', { exact: true }).fill('25 March');
       await ownerPage.getByRole('button', { name: 'Ask client', exact: true }).click();
-      await expect(shareDesk.getByRole('button', { name: 'Update shared link' })).toBeEnabled();
-      await shareDesk.getByRole('button', { name: 'Update shared link' }).click();
-      await expect(shareDesk.getByRole('status')).toContainText(/Published · v2/);
-      await shareDesk.getByRole('button', { name: 'Copy client link' }).click();
+      await expect(shareDesk.getByRole('button', { name: 'Update shared link' })).toHaveCount(0);
+      await expect(shareDesk.getByRole('status').first()).toContainText(/Synced live · v3/, { timeout: 10_000 });
+      await expect(ownerPage.locator('#live-reply-review')).toContainText('Waiting for Version 3');
+      await expect(ownerPage.locator('#live-reply-review')).toContainText('Based on updated requirements');
+      await shareDesk.getByRole('button', { name: 'Copy interactive link', exact: true }).click();
       expect(await ownerPage.evaluate(() => navigator.clipboard.readText())).toBe(liveUrl);
 
-      // Check 04: Client receives v2; in-progress "Yes" & "Priya" stay preserved; changed date highlights for reconfirmation
-      await expect(clientView).toContainText('Version 2 · No login needed', { timeout: 10_000 });
+      // Check 04: Client receives v3; in-progress "Yes" & "Priya" stay preserved; changed date highlights for reconfirmation
+      await expect(clientView).toContainText('Version 3 · No login needed', { timeout: 10_000 });
       await expect(clientView).toContainText('Current detail · 25 March');
       await expect(dateQuestion).toContainText('Question changed');
       await expect(dateQuestion).toContainText('Previous detail · 19 March');
@@ -225,18 +224,32 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
       await expect(clientView.getByRole('button', { name: 'Submit answers' })).toBeEnabled();
 
       // Check 05: Simultaneous edit + submission (409 conflict) + idempotent submission ID retry
+      // Hold client's background version poll while Owner auto-syncs v4 so Client submits v3 against v4 and hits 409!
+      const holdClientPoll = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+        const body = route.request().postDataJSON() as { action?: string; version?: number };
+        if (body?.action === 'read' && typeof body.version === 'number') {
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ version: body.version }),
+          });
+        }
+        return route.continue();
+      };
+      await clientPage.route('**/api/share', holdClientPoll);
+
       await goToBriefEditorFromAsk(ownerPage);
       await ownerPage.getByLabel('Pages or screens', { exact: true }).fill('4 pages (Home, Services, About, Contact)');
       await ownerPage.getByRole('button', { name: 'Ask client', exact: true }).click();
-      await shareDesk.getByRole('button', { name: 'Update shared link' }).click();
-      await expect(shareDesk.getByRole('status')).toContainText(/Published · v3/);
+      await expect(shareDesk.getByRole('status').first()).toContainText(/Synced live · v4/, { timeout: 10_000 });
 
-      // Client (still on v2) clicks Submit answers -> gets 409 conflict & refreshes to v3 preserving answers
+      // Client (still on v3) clicks Submit answers -> gets 409 conflict & refreshes to v4 preserving answers
       await clientView.getByRole('button', { name: 'Submit answers' }).click();
-      await expect(clientView).toContainText('Version 3 · No login needed', { timeout: 10_000 });
-      await expect(clientView).toContainText(/updated this link before your answers arrived/i);
+      await expect(clientView).toContainText('Version 4 · No login needed', { timeout: 10_000 });
+      await expect(clientView).toContainText(/updated this link to Version 4 based on new requirements before your answers arrived/i);
       await expect(signoffQuestion.locator('input[type="text"]')).toHaveValue('Priya');
       await expect(dateQuestion.locator('input[type="text"]')).toHaveValue('Yes');
+      await clientPage.unroute('**/api/share', holdClientPoll);
 
       // Enter a hedge on dateQuestion and simulate dropped network response on submit -> verify same submission ID retried!
       await dateQuestion.locator('input[type="text"]').fill('Maybe 26 March');
@@ -271,9 +284,6 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
       await expect(ownerPage.locator('.live-inbox')).toContainText('Priya');
 
       // Undo ONLY "Priya" without losing later Pages edit and without reapplying after reload
-      if (!(await ownerPage.locator('.live-inbox').evaluate((el: HTMLDetailsElement) => el.open))) {
-        await ownerPage.locator('.live-inbox summary').click();
-      }
       const priyaRow = ownerPage.locator('.reply-entry', { hasText: 'Priya' }).first();
       await priyaRow.getByRole('button', { name: 'Undo answer' }).click();
       await expect(priyaRow).toContainText('undone');
@@ -292,7 +302,8 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
       // Check 02: Stop sharing revokes link so Client cannot submit while Owner keeps brief
       await ownerPage.getByRole('button', { name: 'Ask client', exact: true }).click();
       await shareDesk.getByRole('button', { name: 'Stop sharing' }).click();
-      await expect(shareDesk.getByRole('button', { name: 'Create live link' })).toBeVisible();
+      await expect(shareDesk.getByRole('button', { name: 'Stop sharing' })).toHaveCount(0);
+      await expect(shareDesk.getByRole('button', { name: 'Copy interactive link', exact: true })).toBeVisible();
       await expect(ownerPage.locator('.stepper')).toBeVisible();
 
       await clientPage.reload();
@@ -337,16 +348,13 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
       await owner1.getByRole('button', { name: 'Review request', exact: true }).click();
       await owner1.getByRole('button', { name: /Move to launch.*"HubSpot"/i }).click();
 
-      // Create live link for Project 1 (Deadline and Acceptance are both open!)
+      // Create live link for Project 1 (Deadline and Acceptance are both open; Preview all is open by default)
       await owner1.getByRole('button', { name: 'Ask client', exact: true }).click();
-      await owner1.getByRole('button', { name: /^Preview all \(/ }).click();
       expect(await ensureQuestionIncludedById(owner1, 'q-deadline')).toBe(true);
       expect(await ensureQuestionIncludedById(owner1, 'q-acceptance')).toBe(true);
       const shareDesk = owner1.getByRole('region', { name: 'Share with your client' });
-      await shareDesk.getByRole('button', { name: 'Interactive link' }).click();
-      await shareDesk.getByRole('button', { name: 'Create live link' }).click();
-      await expect(shareDesk.getByRole('status')).toContainText(/Published · v1/);
-      await shareDesk.getByRole('button', { name: 'Copy client link' }).click();
+      await shareDesk.getByRole('button', { name: 'Copy interactive link', exact: true }).click();
+      await expect(shareDesk.getByRole('status').first()).toContainText(/Synced live · v1/);
       const project1Url = await owner1.evaluate(() => navigator.clipboard.readText());
 
       // Project 2: Second HubSpot project created & saved in same browser
@@ -398,7 +406,6 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
         await reopenedOwner.locator('.stepper__btn', { hasText: 'Brief' }).click();
         await reopenedOwner.getByRole('button', { name: 'Open full editor', exact: true }).click();
         await reopenedOwner.getByLabel('Pages or screens', { exact: true }).fill('5 pages');
-        await reopenedOwner.locator('.live-inbox summary').click();
         const deadlineInboxRow = reopenedOwner.locator('.reply-entry', { hasText: '19 March' }).first();
         await deadlineInboxRow.getByRole('button', { name: 'Undo answer' }).click();
         await expect(deadlineInboxRow).toContainText('undone');
@@ -448,12 +455,15 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
 
     await startGoldenDraft(page);
 
-    // Check 23: Pre-Finish state hides Copy brief, Copy as AI prompt, Open in AI, Print / Save PDF
+    // Check 23 & Problem 7: Navigate to Step 3 Client questions -> 0 final export buttons before Finish review,
+    // and clicking Finish review right at the end of Step 3 unlocks all 5 exports right in place!
+    await page.getByRole('button', { name: 'Ask client', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Finish review', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy brief', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Copy as AI prompt', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Open in AI', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Print / Save PDF', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Download .md', exact: true })).toHaveCount(0);
 
     // Before Finish review, browser print marks working copy as draft without sign-off sheet
     await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
@@ -461,12 +471,14 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
     await expect(page.getByText('Client approval & date')).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
 
-    // Finish review even with unresolved issues (portal + open sign-off)
+    // Finish review right at the end of Step 3 -> unlocks all 5 exports right there without jumping away!
     await page.getByRole('button', { name: 'Finish review', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /Client questions|Ready to send/i })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy brief', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy as AI prompt', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Open in AI', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Print / Save PDF', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Download .md', exact: true })).toBeVisible();
 
     // Check 24: "These issues are not resolved" in app, Copy brief, Copy as AI prompt, SPEC.md, and Print sheet
     const issueSection = page.locator('.review-issues');
@@ -506,6 +518,7 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
 
     // Check 25: Equivalent wording edit (₹25K -> ₹25,000) preserves finished review and updates exports
+    await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByLabel('Budget', { exact: true }).fill('₹25,000');
     await expect(page.locator('.agreement-update')).toHaveCount(0);
@@ -523,5 +536,71 @@ test.describe('Phase 1 & Phase 5 — Live Replies (Checks 01–08) and Unified S
     await page.getByRole('button', { name: 'Finish review', exact: true }).click();
     await page.getByRole('button', { name: 'Copy brief', exact: true }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('₹30,000');
+  });
+
+  test('UX 7 Fixes E2E: clean Your brief, crisp Original request + 3-color Scope columns, unified ShareDesk, AI-guess reply override & >7 open questions', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    await page.getByLabel('Client request').fill(
+      'Build a website for our pottery studio in Mysuru. Maybe add a blog in phase 2. No online payments.',
+    );
+    await page.getByRole('button', { name: 'Review request', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
+
+    // Problem 1: Neither Copy questions for client nor Paste client reply exist on Your brief
+    await expect(page.getByRole('button', { name: /Copy questions for client/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Paste client reply/i })).toHaveCount(0);
+
+    // Problem 5 setup: Click Let AI decide on Budget (creates a pure AI guess)
+    await page.getByRole('button', { name: /Let AI decide Budget/i }).click();
+    await expect(page.locator('.bp-row', { hasText: 'Budget' })).toBeVisible();
+
+    // Problems 2 & 3: Step 2 What changed has crisp Original request + centered Launch, Later & Not Included with 3 distinct colors
+    await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
+    await expect(page.getByRole('heading', { name: /Launch, Later & Not Included/i })).toBeVisible();
+    const colors = await page.evaluate(() => {
+      const getBg = (sel: string) => getComputedStyle(document.querySelector(sel)!).backgroundColor;
+      return {
+        launch: getBg('.scope-summary-col--launch'),
+        later: getBg('.scope-summary-col--later'),
+        excluded: getBg('.scope-summary-col--excluded'),
+        align: getComputedStyle(document.querySelector('.scope-summary-block__head')!).textAlign,
+      };
+    });
+    expect(colors.align).toBe('center');
+    expect(new Set([colors.launch, colors.later, colors.excluded]).size).toBe(3);
+
+    // Problem 6A: Step 3 shows ALL >7 open questions up front
+    await page.getByRole('button', { name: /^Proceed: \d+ client question/ }).click();
+    const outgoingCount = await page.locator('.outgoing-preview__row').count();
+    expect(outgoingCount).toBeGreaterThan(7);
+
+    // Capture initial readiness before pasting client reply
+    const beforeLabel = await page.getByRole('img', { name: /Brief readiness \d+ percent/ }).getAttribute('aria-label');
+    const beforePct = Number(/Brief readiness (\d+) percent/.exec(beforeLabel ?? '')?.[1] ?? '0');
+
+    // Problem 5: Copy text + paste comma-separated client reply overriding the AI guess -> brief updates & readiness % rises!
+    await page.getByRole('button', { name: 'Copy message for the client', exact: true }).click();
+    await page.getByRole('button', { name: 'Paste client reply' }).click();
+    await page
+      .getByLabel(/Paste the client's reply/i)
+      .fill('Budget is 40k, deadline 20 March, pages Home About Contact');
+    await page.getByRole('button', { name: 'Check reply', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Review changes from Reply 1' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: /Keep my wording/i })).toHaveCount(0);
+    await page.getByRole('button', { name: /Apply \d+ changes?/i }).click();
+
+    // Readiness % increased and brief shows the applied values
+    const afterLabel = await page.getByRole('img', { name: /Brief readiness \d+ percent/ }).getAttribute('aria-label');
+    const afterPct = Number(/Brief readiness (\d+) percent/.exec(afterLabel ?? '')?.[1] ?? '0');
+    expect(afterPct).toBeGreaterThan(beforePct);
+
+    await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
+    await expect(page.locator('.brief-page')).toContainText(/40k|40,000/i);
+    await expect(page.locator('.brief-page')).toContainText(/20 March/i);
+    await expect(page.locator('.brief-page')).toContainText(/Home/i);
   });
 });

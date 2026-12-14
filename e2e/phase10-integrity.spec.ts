@@ -24,12 +24,14 @@ test.describe('Phase 10C — Browser End-to-End Causality, Undo, Reload & Print 
       .locator('.bp-row__items');
     await expect(featuresLaunchItems).not.toContainText(/loyalty card/i);
 
-    // Merge a client reply updating Budget ₹40,000 -> ₹50,000 and dropping Blog
+    // Merge a client reply updating Budget ₹40,000 -> ₹50,000 and dropping Blog (from Step 3 Ask client)
+    await page.getByRole('button', { name: 'Ask client', exact: true }).click();
     await page.getByRole('button', { name: 'Paste client reply' }).click();
     await page.getByLabel(/Client['’]s reply/i).fill('Budget is ₹50,000. Drop the blog.');
     await page.getByRole('button', { name: 'Check reply', exact: true }).click();
     await expect(page.getByRole('heading', { name: /Review changes from Reply 1/i })).toBeVisible();
     await page.getByRole('button', { name: /Apply/i }).click();
+    await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
     // Budget shows ₹50,000 only (no stale ₹40,000), and Blog is removed from Launch
@@ -50,10 +52,12 @@ test.describe('Phase 10C — Browser End-to-End Causality, Undo, Reload & Print 
     await expect(budgetRow).not.toContainText('₹50,000');
 
     // Re-apply Reply 1 -> make a post-reply manual edit -> reload page -> verify BOTH reply and edit survive!
+    await page.getByRole('button', { name: 'Ask client', exact: true }).click();
     await page.getByRole('button', { name: 'Paste client reply' }).click();
     await page.getByLabel(/Client['’]s reply/i).fill('Budget is ₹50,000. Drop the blog.');
     await page.getByRole('button', { name: 'Check reply', exact: true }).click();
     await page.getByRole('button', { name: /Apply/i }).click();
+    await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
     await expect(page.getByRole('heading', { name: 'Your brief', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
@@ -98,15 +102,13 @@ test.describe('Phase 10C — Browser End-to-End Causality, Undo, Reload & Print 
     await page.emulateMedia({ media: 'screen' });
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
 
-    // 3. Standalone #client= link in print mode must stay visible (non-blank!)
+    // 3. Standalone client link in print mode must stay visible (non-blank!)
     await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
     await page.getByRole('button', { name: /^Proceed: \d+ client question/ }).click();
-    await page.getByRole('button', { name: 'Interactive link' }).click();
-    await page.getByText('Share a fixed copy instead').click();
-    await page.getByRole('button', { name: 'Copy offline link' }).click();
-    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    await page.getByRole('button', { name: 'Copy interactive link', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Copied link', exact: true })).toBeVisible();
     const clientUrl = await page.evaluate(() => navigator.clipboard.readText());
-    expect(clientUrl).toContain('#client=');
+    expect(clientUrl).toContain('#live=');
 
     const clientPage = await context.newPage();
     await clientPage.goto(clientUrl);

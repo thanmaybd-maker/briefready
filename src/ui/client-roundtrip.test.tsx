@@ -188,9 +188,10 @@ describe('Client answer round trip', () => {
     const shareDesk = screen.getByRole('region', { name: 'Share with your client' });
     expect(shareDesk.textContent).not.toMatch(/#[A-Z0-9]{4}\b/);
     expect(shareDesk.textContent).toMatch(/Gmail opens web compose; Email opens your device.?s default email app/i);
-    await user.click(screen.getByRole('button', { name: 'Interactive link' }));
-    expect(screen.queryByRole('button', { name: 'Copy client link' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Copy questions instead/ }));
+    expect(screen.queryByRole('button', { name: 'Interactive link' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Copy interactive link' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(shareDesk.textContent).toMatch(/Fixed offline links are unavailable for very long briefs/i);
+    await user.click(screen.getByRole('button', { name: 'Copy message for the client' }));
     const backup = screen.getByRole('textbox', { name: /Clipboard access was blocked/i }) as HTMLTextAreaElement;
     expect(backup.value).toContain(long.questions[0]!.text);
   });

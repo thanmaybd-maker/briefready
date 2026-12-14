@@ -345,7 +345,7 @@ describe('B18 — Final Brutal Critic Audit Hardening (TDD)', () => {
       const draft = createDraft(rev);
       const payload = buildClientSharePayload(draft, rev);
       const hash = encodeClientShareHash(payload);
-      expect(hash.length).toBeLessThanOrEqual(1_450);
+      expect(hash.length).toBeLessThanOrEqual(2_400);
 
       const url = `https://briefready-finals.pages.dev/${hash}`;
       const invite = buildClientWhatsAppShareText(url, payload);
@@ -446,10 +446,18 @@ describe('B18 — Final Brutal Critic Audit Hardening (TDD)', () => {
       const gmail = handoff.buildGmailComposeUrl(`Scope check: ${payload.title}`, invite);
       const mail = handoff.buildEmailUrl(`Scope check: ${payload.title}`, invite);
       expect(gmail.truncated).toBe(false);
-      expect(mail.truncated).toBe(false);
+      if (mail.truncated) {
+        expect(decodeURIComponent(mail.url)).not.toContain('#client=');
+      } else {
+        expect(decodeURIComponent(mail.url)).toContain(url);
+      }
+      const liveUrl = 'https://briefready-finals.pages.dev/#live=demo-token';
+      const liveMail = handoff.buildEmailUrl(`Scope check: ${payload.title}`, `Please review the project and submit your answers here.\n${liveUrl}`);
+      expect(liveMail.truncated).toBe(false);
+      expect(decodeURIComponent(liveMail.url)).toContain(liveUrl);
       expect(gmail.url).toContain('https://mail.google.com/mail/?view=cm');
       expect(decodeURIComponent(gmail.url)).toContain(url);
-      expect(decodeURIComponent(mail.url)).toContain(url);
+
     }
   });
 

@@ -49,8 +49,7 @@ it('does not record a failed clipboard attempt as sent', async () => {
   vi.spyOn(clipboard, 'copyText').mockResolvedValue('manual');
   const dispatch = vi.fn();
   render(<AskPage draft={createDraft(review)} review={review} dispatch={dispatch}/>);
-  fireEvent.click(screen.getByRole('button', { name: 'Interactive link' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Copy client link' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy interactive link' }));
   await screen.findByRole('region', { name: /Manual copy fallback/ });
   expect(dispatch).not.toHaveBeenCalled();
 });
@@ -86,7 +85,9 @@ it('preserves a custom answer as a quoted question answer through Apply, save, r
   fireEvent.click(screen.getByRole('button', { name: 'Apply 1 change' }));
   const applied = appReducer({ ...base, draft }, { type: 'APPLY_REPLY', analysis, acceptedIds: onApply.mock.calls[0]![0] });
   const answer = applied.draft?.questionAnswers?.[id];
-  expect(answer).toMatchObject({ by: 'client', answer: 'Paula in accounts', key: null, scopeId: draft.sentScopeId, quote: { doc: 'reply-1', text: '8A' } });
+  const customNum = draft.sentQuestionIds!.indexOf(id) + 1;
+  expect(customNum).toBeGreaterThan(7);
+  expect(answer).toMatchObject({ by: 'client', answer: 'Paula in accounts', key: null, scopeId: draft.sentScopeId, quote: { doc: 'reply-1', text: `${customNum}A` } });
   expect(applied.draft?.fields).toEqual(draft.fields);
   expect(applied.draft?.sentQuestions?.at(-1)?.answered).toBe(true);
   expect(applied.replyChangedDecisions).toHaveLength(0);

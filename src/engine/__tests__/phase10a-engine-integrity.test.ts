@@ -175,7 +175,13 @@ describe('Phase 10A RED regression tests: Engine, AI & Storage integrity', () =>
   it('NEW-15: moveChecklistItem reopens q-<key> when moving sole launch item to Later, tops up on promotion, and removeChecklistItem cleans hiddenByPromotion', () => {
     const rev = analyze('Build a website. Blog later in phase 2.');
     let d = createDraft(rev);
-    // Reserve exists because many decisions are open
+    // Seed an overflow reserve item so we verify topUpQuestions behavior alongside MAX_QUESTIONS = 30.
+    const movedToReserve = d.questions.at(-1)!;
+    d = {
+      ...d,
+      questions: d.questions.slice(0, -1),
+      reserve: [movedToReserve],
+    };
     expect((d.reserve?.length ?? 0)).toBeGreaterThan(0);
     const blog = d.checklist.find((c) => c.phase === 'later' && c.text.toLowerCase() === 'blog')!;
     expect(blog).toBeDefined();
@@ -184,6 +190,7 @@ describe('Phase 10A RED regression tests: Engine, AI & Storage integrity', () =>
     d = moveChecklistItem(d, blog.id, 'launch');
     expect(d.questions.find((q) => q.id === 'q-features')?.included).toBe(false);
     expect(d.questions.filter((q) => q.included).length).toBe(beforeIncluded);
+    expect(d.questions.some((q) => q.id === movedToReserve.id && q.included)).toBe(true);
 
     // Move sole launch item (edited) to Later -> must reopen q-features
     let d2 = createDraft(analyze('Build a website.'));
@@ -264,11 +271,18 @@ describe('Phase 10A RED regression tests: Engine, AI & Storage integrity', () =>
     expect(ignored).toBe(d);
     expect(ignored.fields.find((f) => f.key === 'budget')?.customWording).toBeUndefined();
 
-    // Settles open budget -> closes q-budget and tops up from reserve
-    const beforeIncluded = d.questions.filter((q) => q.included).length;
-    const settled = addCustomWording(d, 'budget', '₹45,000 fixed');
+    // Settles open budget -> closes q-budget; with overflow reserve, tops up from reserve
+    const movedToReserve = d.questions.at(-1)!;
+    const withReserve = {
+      ...d,
+      questions: d.questions.slice(0, -1),
+      reserve: [movedToReserve],
+    };
+    const beforeIncluded = withReserve.questions.filter((q) => q.included).length;
+    const settled = addCustomWording(withReserve, 'budget', '₹45,000 fixed');
     expect(settled.questions.find((q) => q.id === 'q-budget')?.included).toBe(false);
     expect(settled.questions.filter((q) => q.included).length).toBe(beforeIncluded);
+    expect(settled.questions.some((q) => q.id === movedToReserve.id && q.included)).toBe(true);
   });
 
   it('P2-03/04/05/06/08/11/13/14: checklist additions settle field, later subtracts exclusions, title syncs, answeredQuestionId kept on edit, exports include SIDE_KINDS & replies, storage/savedBriefs invariants', () => {

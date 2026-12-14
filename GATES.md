@@ -12,15 +12,15 @@ Run at the repository root. See PLAN.md for ownership. Check each outcome with t
   EXPECT: exit 0 and behavior demonstrated
   EVIDENCE: 14 Dec 2026 — exit 0 (`e2e/live-replies.spec.ts`: 4 passed, 2 mobile-project skips; `server/liveShare.test.ts`: 13/13 passed).
 
-- [x] 03 · Publish changes deliberately.
+- [x] 03 · Auto-sync updates on the same live link (Q14, superseding manual Q04).
   CHECK: npx playwright test e2e/live-replies.spec.ts
   EXPECT: exit 0 and behavior demonstrated
-  EVIDENCE: 14 Dec 2026 — exit 0 (`e2e/live-replies.spec.ts`: 4 passed, 2 mobile-project skips; `server/liveShare.test.ts`: 13/13 passed).
+  EVIDENCE: 14 Dec 2026 — exit 0 (`e2e/live-replies.spec.ts`: desktop+mobile passed; `server/liveShare.test.ts`: 13/13 passed; `src/ui/ux-seven-fixes.test.tsx`: 8/8 passed verifying debounced v2 auto-sync on edits).
 
-- [x] 04 · Preserve answers in progress.
+- [x] 04 · Preserve answers in progress across automatic updates.
   CHECK: npx playwright test e2e/live-replies.spec.ts
   EXPECT: exit 0 and behavior demonstrated
-  EVIDENCE: 14 Dec 2026 — exit 0 (`e2e/live-replies.spec.ts`: 4 passed, 2 mobile-project skips; `server/liveShare.test.ts`: 13/13 passed).
+  EVIDENCE: 14 Dec 2026 — exit 0 (`e2e/live-replies.spec.ts`: desktop+mobile passed; `server/liveShare.test.ts`: 13/13 passed).
 
 - [x] 05 · Handle a simultaneous edit and submission.
   CHECK: npx playwright test e2e/live-replies.spec.ts

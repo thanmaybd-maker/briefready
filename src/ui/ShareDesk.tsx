@@ -1,79 +1,253 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LiveSession } from './useLiveOwner';
 import type { ClientSharePayload } from './clientLink';
 import { CopyGlyph, EmailGlyph, GmailGlyph, WhatsAppGlyph } from './ExportIcons';
 
-type Channel='whatsapp'|'gmail'|'email';
+type Channel = 'whatsapp' | 'gmail' | 'email';
+
+const CHANNELS: { id: Channel; label: string; title: string }[] = [
+  { id: 'whatsapp', label: 'WhatsApp', title: 'Open WhatsApp' },
+  { id: 'gmail', label: 'Gmail', title: 'Gmail web compose (opens in browser)' },
+  { id: 'email', label: 'Email', title: 'Default email app on your device' },
+];
+
 interface Props {
-  live?:LiveSession;
-  draft:ClientSharePayload;
-  copied:string|null;
-  hasOffline:boolean;
-  copyLink:()=>void;
-  copyText:()=>void;
-  sendLink:(via:Channel)=>void;
-  sendText:(via:Channel)=>void;
-  preview:ReactNode;
-  open:boolean;
-  toggle:()=>void;
-  children:ReactNode;
+  live?: LiveSession;
+  draft: ClientSharePayload;
+  copied: string | null;
+  hasOffline: boolean;
+  copyLink: () => void | Promise<void>;
+  copyText: () => void;
+  sendLink: (via: Channel) => void | Promise<void>;
+  sendText: (via: Channel) => void;
+  onPasteReply?: () => void;
+  preview: ReactNode;
+  open: boolean;
+  toggle: () => void;
+  finished?: boolean;
+  onFinishReview?: () => void;
+  children: ReactNode;
 }
-export function ShareDesk({live,draft,copied,copyLink,copyText,sendLink,sendText,preview,open,toggle,children,hasOffline}:Props){
-  const [linkMode,setLinkMode]=useState(Boolean(live?.url));
-  return <section className="share-desk" aria-label="Share with your client">
-    <div className="share-mode">
-      <div role="group" aria-label="What to send">
-        <button className="btn" type="button" aria-pressed={!linkMode} onClick={()=>setLinkMode(false)}>Questions as text</button>
-        <button className="btn" type="button" aria-pressed={linkMode} onClick={()=>setLinkMode(true)}>Interactive link</button>
+
+export function ShareDesk({
+  live,
+  copied,
+  hasOffline,
+  copyLink,
+  copyText,
+  sendLink,
+  sendText,
+  onPasteReply,
+  preview,
+  open,
+  toggle,
+  finished = false,
+  onFinishReview,
+  children,
+}: Props) {
+  const [openMenu, setOpenMenu] = useState<Channel | null>(null);
+  const channelsRef = useRef<HTMLDivElement>(null);
+  const triggerRefs = useRef<Record<Channel, HTMLButtonElement | null>>({
+    whatsapp: null,
+    gmail: null,
+    email: null,
+  });
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (channelsRef.current && !channelsRef.current.contains(event.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        const active = openMenu;
+        setOpenMenu(null);
+        triggerRefs.current[active]?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenu]);
+
+  const linkUnavailable = !live && !hasOffline;
+  const showLiveStatus = Boolean(
+    live && (live.url || live.syncing || live.busy || live.error || live.expired),
+  );
+
+  return (
+    <section className="share-desk" aria-label="Share with your client">
+      <div className="live-actions">
+        <button
+          type="button"
+          className="btn btn--primary btn--with-icons"
+          data-done={copied === 'msg' ? 'true' : undefined}
+          onClick={copyText}
+        >
+          <CopyGlyph />
+          {copied === 'msg' ? 'Copied' : 'Copy message for the client'}
+        </button>
+        <button
+          type="button"
+          className="btn btn--secondary btn--with-icons"
+          data-done={copied === 'link' ? 'true' : undefined}
+          disabled={Boolean(live?.busy) || linkUnavailable}
+          onClick={() => void copyLink()}
+        >
+          <CopyGlyph />
+          {live?.busy ? 'Syncing…' : copied === 'link' ? 'Copied link' : 'Copy interactive link'}
+        </button>
+        <div className="share-channels" ref={channelsRef}>
+          {CHANNELS.map((ch) => {
+            const expanded = openMenu === ch.id;
+            return (
+              <div key={ch.id} className="share-channel-wrap">
+                <button
+                  ref={(node) => {
+                    triggerRefs.current[ch.id] = node;
+                  }}
+                  type="button"
+                  className="btn btn--secondary btn--with-icons"
+                  title={ch.title}
+                  aria-haspopup="menu"
+                  aria-expanded={expanded}
+                  onClick={() => setOpenMenu((cur) => (cur === ch.id ? null : ch.id))}
+                >
+                  {ch.id === 'whatsapp' ? (
+                    <WhatsAppGlyph />
+                  ) : ch.id === 'gmail' ? (
+                    <GmailGlyph />
+                  ) : (
+                    <EmailGlyph />
+                  )}
+                  {ch.label}
+                </button>
+                {expanded ? (
+                  <div
+                    className="share-channel-menu"
+                    role="menu"
+                    aria-label={`Choose how to send via ${ch.label}`}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="share-channel-opt"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        sendText(ch.id);
+                      }}
+                    >
+                      <strong>Copy questions</strong>
+                      <small>Copies formatted text questions and opens {ch.label}</small>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="share-channel-opt"
+                      disabled={Boolean(live?.busy) || linkUnavailable}
+                      onClick={() => {
+                        setOpenMenu(null);
+                        void sendLink(ch.id);
+                      }}
+                    >
+                      <strong>Interactive link (live data updates)</strong>
+                      <small>Syncs live link automatically so client updates flow back</small>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
       </div>
-      <button type="button" className="btn btn--link" aria-expanded={open} onClick={toggle}>{open?'Hide client preview':'Preview as client'}</button>
-    </div>
-    {linkMode && live ? <>
-      <p className="share-note">Anyone with the link can read the published scope and questions. Replies return here automatically. Publishing saves this brief on this device. Links expire 14 days after publication.</p>
-      {live.url ? <div className="live-actions">
-        <span role="status">{live.changed?'Unpublished changes · Clients still see the last version.':'Published'} · v{live.version} · Expires {new Date(live.expiresAt!).toLocaleDateString()}</span>
-        <button type="button" className="btn btn--secondary" disabled={live.busy||!live.changed} onClick={live.publish}>Update shared link</button>
-        <button type="button" className="btn btn--link" disabled={live.busy} onClick={live.stop}>Stop sharing</button>
-      </div> : <div className="live-actions">
-        {live.expired && <span>The previous link is closed.</span>}
-        <button type="button" className="btn btn--primary" disabled={live.busy} onClick={live.publish}>{live.busy?'Publishing…':'Create live link'}</button>
-      </div>}
-      {live.error && <p role="alert">{live.error}</p>}
-      {live.changed && live.published && <details><summary>Compare before publishing</summary>
-        <div className="share-diff">{[live.published,draft].map((p,i)=><div key={i}>
-          <strong>{i?'Current draft':'Client version'}</strong>
-          <p>{p.title}</p>
-          <p>Launch · {p.launch.join(', ')||'None'}</p><p>Later · {p.later.join(', ')||'None'}</p><p>Excluded · {p.excluded.join(', ')||'None'}</p>
-          {p.questions.map(q=><p key={q.id}>{q.text} {q.context} {q.options.join(' / ')}</p>)}
-        </div>)}</div>
-      </details>}
-    </>:null}
-    {(!linkMode || live?.url || (!live && hasOffline)) && <div className="live-actions">
-      <button type="button" className="btn btn--primary btn--with-icons" onClick={linkMode?copyLink:copyText}>
-        <CopyGlyph/>
-        {copied===(linkMode?'link':'msg')?(linkMode?'Copied link':'Copied'):linkMode?'Copy client link':'Copy message for the client'}
-      </button>
-      {(['whatsapp','gmail','email'] as const).map(channel=><button key={channel} type="button" className="btn btn--secondary btn--with-icons"
-        title={channel==='gmail'?'Gmail web compose (opens in browser)':channel==='email'?'Default email app on your device':'Open WhatsApp'}
-        onClick={()=>linkMode?sendLink(channel):sendText(channel)}>
-        {channel==='whatsapp'?<WhatsAppGlyph/>:channel==='gmail'?<GmailGlyph/>:<EmailGlyph/>}
-        {channel==='whatsapp'?'WhatsApp':channel==='gmail'?'Gmail':'Email'}{linkMode?' link':''}
-      </button>)}
-    </div>}
-    {(!linkMode || live?.url || (!live && hasOffline)) && (
-      <p className="share-note">Gmail opens web compose; Email opens your device’s default email app. Opening a compose window lets you review and send — it is not delivered automatically.</p>
-    )}
-    {linkMode && !live?.url && hasOffline && <details className="offline-share"><summary>Share a fixed copy instead</summary>
-      <p>This link contains the questions. The client sends answers back manually.</p>
-      <button type="button" className="btn btn--secondary btn--with-icons" onClick={copyLink}><CopyGlyph/>{copied==='link'?'Copied':'Copy offline link'}</button>
-    </details>}
-    {linkMode && !live?.url && !hasOffline && (
-      <div className="offline-share">
-        <p>This scope is too long for a fixed offline link. {live ? 'Create a live link above, or copy the questions as text instead.' : 'Copy the questions as text instead.'}</p>
-        <button type="button" className="btn btn--secondary btn--with-icons" onClick={copyText}><CopyGlyph/>{copied==='msg'?'Copied':'Copy questions instead'}</button>
+
+      <div className="live-actions">
+        <button type="button" className="btn btn--link" aria-expanded={open} onClick={toggle}>
+          {open ? 'Hide client preview' : 'Preview as client'}
+        </button>
+        {onPasteReply ? (
+          <button type="button" className="btn btn--secondary" onClick={onPasteReply}>
+            Paste client reply
+          </button>
+        ) : null}
       </div>
-    )}
-    {children}
-    {open&&preview}
-  </section>;
+
+      {showLiveStatus && live ? (
+        <>
+          {live.url ? (
+            <div className="live-actions">
+              <span role="status">
+                {live.syncing || live.busy ? 'Syncing live updates…' : 'Synced live'} · v{live.version} · Same link updates automatically · Expires {new Date(live.expiresAt!).toLocaleDateString()}
+              </span>
+              <button type="button" className="btn btn--link" disabled={live.busy} onClick={() => void live.stop()}>
+                Stop sharing
+              </button>
+            </div>
+          ) : live.expired ? (
+            <div className="live-actions">
+              <span role="status">The previous link is closed.</span>
+            </div>
+          ) : live.syncing || live.busy ? (
+            <div className="live-actions">
+              <span role="status">Syncing live link…</span>
+            </div>
+          ) : null}
+          {live.error ? (
+            <p role="alert">
+              {live.error}
+              {live.url || live.changed ? (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="btn btn--link"
+                    disabled={live.busy}
+                    onClick={() => void live.retrySync()}
+                  >
+                    Retry sync
+                  </button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      <p className="share-note">
+        Gmail opens web compose; Email opens your device’s default email app. Opening a compose window lets you review and send — it is not delivered automatically.
+      </p>
+
+      {linkUnavailable ? (
+        <p className="share-note">
+          Fixed offline links are unavailable for very long briefs. Copy the questions as text or use the live gateway instead.
+        </p>
+      ) : null}
+
+      {children}
+
+      {!finished && onFinishReview ? (
+        <div className="ask-exports ask-exports--locked">
+          <div className="ask-exports__lock">
+            <div>
+              <strong>Ready for your final brief &amp; AI prompt?</strong>
+              <p className="share-note">
+                Finish review to unlock Copy brief, Copy as AI prompt, Open in AI, and PDF export right here.
+              </p>
+            </div>
+            <button type="button" className="btn btn--primary" onClick={onFinishReview}>
+              Finish review
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {open && preview}
+    </section>
+  );
 }

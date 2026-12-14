@@ -144,13 +144,21 @@ describe('24 · One issue list in all outputs', () => {
     expect(screen.queryByText(new RegExp(heading))).toBeNull();
   });
 
-  it('includes reserve, ambiguity and conflict details even when the client message is capped', () => {
+  it('includes all open questions, ambiguity, conflict, and any overflow reserve details', () => {
     const r = analyze('Build a website. Maybe add a portal. We need to see past orders. No user login or accounts.');
     const draft = createDraft(r);
     const issues = unresolvedIssues(draft, r);
-    expect(issues.length).toBeGreaterThan(draft.questions.length);
+    expect(draft.questions.length).toBeGreaterThan(7);
+    expect(issues.length).toBeGreaterThanOrEqual(draft.questions.length);
     expect(issues.join(' ')).toMatch(/portal/);
-    for (const q of draft.reserve ?? []) expect(issues.join(' ')).toContain(q.text);
+    // Also verify overflow reserve questions (when > MAX_QUESTIONS) are still surfaced in unresolvedIssues.
+    const movedOut = draft.questions.at(-1)!;
+    const withReserve: Draft = {
+      ...draft,
+      questions: draft.questions.slice(0, -1),
+      reserve: [movedOut],
+    };
+    expect(unresolvedIssues(withReserve, r).join(' ')).toContain(movedOut.text);
     const conflict = analyze('Need a website where customers see their past orders. No user login or accounts.');
     const d = createDraft(conflict);
     expect(unresolvedIssues(d, conflict).filter(s => /reconcile/.test(s))).toHaveLength(1);

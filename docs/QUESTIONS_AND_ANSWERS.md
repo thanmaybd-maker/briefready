@@ -26,6 +26,8 @@ Local models are MiniLM, DeBERTa and RoBERTa. Cloud routes are Gemini, Gemini se
 
 ### Q04. When the owner edits a shared brief, what should the client see?
 
+*(Superseded on 14 December 2026 by [Q14](#q14-automatic-live-link-updates-unified-sharing-and-all-questions-up-front))*
+
 **Selected on the owner’s behalf · Checks 02–04.** The owner asked for both options to be explained and a selection made. Controlled updates keep the same URL and hold edits privately until **Update shared link**. Automatic updates would show intermediate edits immediately. Controlled updates were selected. Incoming client replies still return automatically.
 
 **Example.** The client sees 19 March while the owner tries 22 March privately. Once the owner publishes 25 March, the existing link shows 25 March. No new message is needed.
@@ -92,6 +94,16 @@ These requirements came directly from the owner’s walkthrough. The questions b
 ### Q13. Release & live Worker Durable Object deployment scope
 **Authorized by the owner (14 December 2026).** Deploy the `PublishedLink` Durable Object Worker (`briefready-gateway`), push `main` and `finals`, deploy Cloudflare Pages and GitHub Pages, and run live end-to-end verification (leaving only the owner's physical handheld phone-to-laptop spot-check).
 
+### Q14. Automatic live-link updates, unified sharing, and all questions up front
+**Answered by the owner (14 December 2026) · Checks 01–08, 13, 21–24 (supersedes [Q04](#q04-when-the-owner-edits-a-shared-brief-what-should-the-client-see)).** Based on live testing of the 14 Dec 2026 build, the owner approved seven UX and live-sync decisions:
+1. Keep **Your brief** uncluttered by removing `Copy questions for client` and `Paste client reply` from Step 1 (keeping them on Step 3 **Client questions**).
+2. Render **Original request** with crisp, smoke-free high-contrast typography (`#121212` on `#ffffff`/`#fafaf7`).
+3. Center **Launch, Later & Not Included** on **What changed** with three distinct high-contrast palettes: emerald (**Launch v1**), amber (**Later · Phase 2**), and rose/crimson (**Not included**).
+4. Replace the split `Questions as text` / `Interactive link` mode toggle with one unified `ShareDesk` where `WhatsApp`, `Gmail`, and `Email` each open a 2-option menu (`Copy questions` and `Interactive link (live data updates)`).
+5. Ensure text-copy + `Paste client reply` cleanly updates brief fields and increases readiness `%` even after **Let AI decide** (pure AI guesses never block client answers behind `Keep my wording`), and parses multi-pick (`1 - A, 2 - A, 3 - 50k`) and comma-separated (`Budget is 40k, deadline 20 March, pages Home About Contact`) replies.
+6. Show **all open client questions up front** (raising `MAX_QUESTIONS` from `7` to `30`), supersede Q04's manual `Update shared link` with **automatic debounced live-link syncing** on the same `#live=` URL (`Synced live · v2`), notify and jump straight into `#live-reply-review` on incoming replies, and group replies by **Version 1 / Version 2 / Version 3** with a `Waiting for Version N` prompt (`Based on updated requirements`).
+7. Place **Finish review** right at the end of Step 3 **Client questions** so clicking it unlocks `Copy brief`, `Copy as AI prompt`, `Open in AI`, `Print / Save PDF`, and `Download .md` right in place.
+
 ## Next entry
 
-Use the next available question number, beginning with Q14. Record the date, exact question, status, answer when available, source and affected checks. If a pending topic becomes a chat question, move it into the numbered log and remove the duplicate here.
+Use the next available question number, beginning with Q15. Record the date, exact question, status, answer when available, source and affected checks. If a pending topic becomes a chat question, move it into the numbered log and remove the duplicate here.

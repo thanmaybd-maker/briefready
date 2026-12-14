@@ -132,6 +132,11 @@ export interface Fragment extends Range {
 }
 
 const CLAUSE_START_RE = /^(?:and\s+)?(?:maybe|perhaps|probably|possibly|but|so|because|since|as|first|then|also|we|i|it|they|that|which|this|the|our|my|let\s+me|not|no|only|just|if|once|after|before|until|for\s+now|till|later|please|can|will|would|should|still|otherwise|skip|drop|remove|exclude|cancel|scrap|forget|leave\s+out|hata(?:o|\s+do)?|nikal(?:o|\s+do)?|(?:also\s+)?(?:add|include)\s+(?:a|an|the|some|more|another|online|our))\b/i;
+const SCOPING_LABEL_RE =
+  /^(?:budget|deadline|launch(?:\s+date)?|go[- ]?live|timeline|pages?|screens?|platform|hosting|domain|integrations?|features?|acceptance|sign[- ]?off|wording|content|copy|logo|photos?)(?:\s*[:=-]\s*\S|\s+(?!(?:and|or|too|also|as\s+well|only|please|thanks?|pls)\b)\S)/i;
+const SCOPING_VALUE_RE = /^(?:wordpress|webflow|shopify|wix|custom\s+build|online\s+payments?)\b/i;
+const LIST_GOVERNING_NEG_RE = /\b(?:no|not|don'?t|do\s+not|without|skip|drop|remove|exclude|leave\s+out|never|avoid)\b/i;
+const LABEL_HAS_VALUE_CUE_RE = /[:=₹$€£\d]|\b(?:is|are|will|by|on|in|for|before|after|within|around|about)\b/i;
 
 /**
  * Splits the client's words into sentences, then clauses: at full stops, semicolons, "but", a comma before a
@@ -143,20 +148,46 @@ export function splitFragments(text: string, from: number, to: number): Fragment
   const sentenceEnd = /(?<!\b(?:Dr|Mr|Mrs|Ms|Rs|Prof|vs|etc|eg|ie))(?:\.{3}|…|[.!?।]+)(?=\s|$)/g;
   for (const m of body.matchAll(sentenceEnd)) cuts.push(m.index + m[0].length);
   for (const m of body.matchAll(/;/g)) cuts.push(m.index + 1);
+  let prevComma = 0;
+  let lastSentenceStart = 0;
   for (const m of body.matchAll(/,/g)) {
     const next = body.slice(m.index + 1);
-    if (CLAUSE_START_RE.test(next.trimStart())) {
+    const trimmedNext = next.trimStart();
+    if (CLAUSE_START_RE.test(trimmedNext)) {
       // "Referral rewards, perhaps next Ugadi": a tail that is only a doubt about when stays with the item it qualifies.
       const tail = next.split(/[,.;!?]/)[0]!;
       const left = body.slice(0, m.index);
-      if (/^\s*(?:maybe|perhaps|probably|possibly)\b/i.test(tail) && findLaterCue(tail) && !findLaterCue(left.split(/[,.;!?]/).pop()!) && itemAroundCue(tail, findLaterCue(tail)!) === '') continue;
+      if (/^\s*(?:maybe|perhaps|probably|possibly)\b/i.test(tail) && findLaterCue(tail) && !findLaterCue(left.split(/[,.;!?]/).pop()!) && itemAroundCue(tail, findLaterCue(tail)!) === '') {
+        prevComma = m.index + 1;
+        continue;
+      }
       cuts.push(m.index + 1);
+      lastSentenceStart = m.index + 1;
     } else {
       // "English only for now, Kannada maybe next Ugadi": a doubt or a later cue after the comma starts a clause of its own.
       const tail = next.split(/[,.;!?]/)[0]!;
-      const left = body.slice(0, m.index).split(/[.;!?]/).pop()!;
-      if (tail.trim() && !/\d/.test(tail) && (findHedge(tail) || findLaterCue(tail)) && !findHedge(left) && !findLaterCue(left)) cuts.push(m.index + 1);
+      const left = body.slice(lastSentenceStart, m.index).split(/[.;!?]/).pop()!;
+      if (tail.trim() && !/\d/.test(tail) && (findHedge(tail) || findLaterCue(tail)) && !findHedge(left) && !findLaterCue(left)) {
+        cuts.push(m.index + 1);
+        lastSentenceStart = m.index + 1;
+      } else if (SCOPING_LABEL_RE.test(trimmedNext) || SCOPING_VALUE_RE.test(trimmedNext)) {
+        const leftClause = body.slice(Math.max(prevComma, lastSentenceStart), m.index).split(/[.;!?]/).pop()!;
+        const leftDec = inferDecision(leftClause);
+        const rightDec = inferDecision(tail);
+        const sameCategory = Boolean(leftDec && rightDec && leftDec === rightDec);
+        const leftHasSubstance =
+          Boolean(leftDec || /\d/.test(leftClause) || findMoney(leftClause).length > 0) ||
+          (!onlyFiller(leftClause) && !isGreeting(leftClause) && !/^(?:hi|hello|hey|dear|thanks?)\b/i.test(leftClause.trim()) && tokens(leftClause).length > 0);
+        const isLabel = SCOPING_LABEL_RE.test(trimmedNext);
+        const leftScope = left.length > 240 ? left.slice(-240) : left;
+        const leftGovernsList = LIST_GOVERNING_NEG_RE.test(leftScope) || Boolean(findLaterCue(leftScope));
+        if (leftHasSubstance && !sameCategory && (isLabel ? (!leftGovernsList || LABEL_HAS_VALUE_CUE_RE.test(tail)) : (Boolean(leftDec) && !leftGovernsList))) {
+          cuts.push(m.index + 1);
+          lastSentenceStart = m.index + 1;
+        }
+      }
     }
+    prevComma = m.index + 1;
   }
   for (const m of body.matchAll(/\s+(?=(?:but|however)\s)/gi)) cuts.push(m.index);
   // "Budget sixty thousand — sorry, seventy", "55k—no wait, 65k": the words taken back end before the correction.

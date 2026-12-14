@@ -13,7 +13,7 @@ import { checkReplyDependencies } from './reply-dependencies';
 import { currencyOf, isRejectedScalar, REJECT_VALUE_RE } from './scalar';
 import { blankChatNotices, blankQuotedEmail, scanLineBounds } from './chat-notices';
 import { buildReview, hasInvalidConfirmedRelation } from './build';
-import { rebaseDraft, sentQuestionRows, syncTitle } from './draft';
+import { buildSentSnapshot, rebaseDraft, sentQuestionRows, syncTitle } from './draft';
 import { ADOPTED_RE, ATTRIBUTED_RE, META, THIRD_PARTY_RE } from './lexicon';
 import {
   type Fragment, type Range, type ReplyLine, capitalise, cleanPhrase, engineItems, findDates, findHedge, findLaterCue, findMoney,
@@ -962,7 +962,15 @@ function pickOf(qs: SentQ[], sent: Record<string, string[]>, n: number, letter: 
  * on it; any other line yields at most the pick it opens with, and a spaced pick there ("1. A website") counts only
  * when a separator follows the letter, so a reply that starts with the article "A" is read as words.
  */
-function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<string, string[]>): { picks: Pick[]; pure: boolean } | null {
+const NEXT_NUMBER_MARKER_RE = /^(?:(?:q(?:uestion)?|no\.?|#)\s*)?(\d{1,2})(?:\s*[.):]|\s+[-–—](?=\s|$))/i;
+
+const isAiOnlyGuess = (old: DraftField | undefined): boolean =>
+  Boolean(old && old.decidedByAi && !old.manualAnswer && !old.customWording);
+
+const isHumanEdited = (old: DraftField | undefined): boolean =>
+  Boolean(old && !isAiOnlyGuess(old) && (old.edited || old.answeredInReview || old.manualAnswer || old.customWording));
+
+function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<string, string[]>): { picks: Pick[]; pure: boolean; from: number } | null {
   // "Q1: B  Q2: C" parses "Q1:" as a chat name; a name that is only a question label is part of the picks.
   const prefix = text.slice(line.start, line.contentStart);
   const from = /^(?:q(?:uestion)?|no\.?|#)?\s*\d{1,2}\s*[:.)\-–—]?\s*$/i.test(prefix) ? line.start : line.contentStart;
@@ -976,12 +984,22 @@ function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<stri
     for (const t of [...found].reverse()) rest = `${rest.slice(0, t.start - from)} ${rest.slice(t.end - from)}`;
     if (onlyFiller(rest)) {
       const picks = found.map((t) => pickOf(qs, sent, t.n, t.letter, t.start, t.end)).filter((p): p is Pick => p !== null);
-      return picks.length ? { picks, pure: true } : null;
+      return picks.length ? { picks, pure: true, from } : null;
     }
-    const first = found[0]!;
-    if (first.start === from && (first.glued || /^\s*(?:$|[,;/&|.!?:\-–—])/.test(text.slice(first.end, to)))) {
-      const p = pickOf(qs, sent, first.n, first.letter, first.start, first.end);
-      if (p) return { picks: [p], pure: false };
+    const lead = text.slice(from, found[0]!.start);
+    if (found[0]!.start === from || onlyFiller(lead)) {
+      const collected: Pick[] = [];
+      let prevEnd = from;
+      for (const t of found) {
+        if (collected.length > 0 && !onlyFiller(text.slice(prevEnd, t.start))) break;
+        const okBoundary = t.glued || /^\s*(?:$|[,;/&|.!?:\-–—])/.test(text.slice(t.end, to));
+        if (!okBoundary) break;
+        const p = pickOf(qs, sent, t.n, t.letter, t.start, t.end);
+        if (!p) break;
+        collected.push(p);
+        prevEnd = t.end;
+      }
+      if (collected.length) return { picks: collected, pure: false, from };
     }
   }
   // The option's own words: "2. Later, after launch"; unnumbered only when one sent question offered them.
@@ -991,12 +1009,12 @@ function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<stri
     const q = qs[line.number - 1];
     const opts = q ? sent[q.id] : undefined;
     const idx = opts ? opts.findIndex((o) => sameReply(o, own)) : -1;
-    if (q && opts && idx >= 0) return { picks: [{ q, n: line.number, idx, option: opts[idx]!, start: line.bodyStart, end: to, copied: true }], pure: true };
+    if (q && opts && idx >= 0) return { picks: [{ q, n: line.number, idx, option: opts[idx]!, start: line.bodyStart, end: to, copied: true }], pure: true, from };
   } else {
     const hits = qs.flatMap((q, i) => (sent[q.id] ?? []).map((o, idx) => ({ q, n: i + 1, idx, o }))).filter((h) => sameReply(h.o, own));
     if (hits.length === 1) {
       const h = hits[0]!;
-      return { picks: [{ q: h.q, n: h.n, idx: h.idx, option: h.o, start: line.bodyStart, end: to, copied: true }], pure: true };
+      return { picks: [{ q: h.q, n: h.n, idx: h.idx, option: h.o, start: line.bodyStart, end: to, copied: true }], pure: true, from };
     }
   }
   // One question sent and a bare letter back: "B", "Option b".
@@ -1004,7 +1022,7 @@ function readPicks(text: string, line: ReplyLine, qs: SentQ[], sent: Record<stri
     const m = /^(?:option\s+)?\(?([a-h])\)?(?![\p{L}\p{N}])/iu.exec(body);
     if (m && onlyFiller(body.slice(m[0].length)) && (m[1] === m[1]!.toUpperCase() || body.trim().length <= 2)) {
       const p = pickOf(qs, sent, 1, m[1]!, from, from + m[0].length);
-      if (p) return { picks: [p], pure: true };
+      if (p) return { picks: [p], pure: true, from };
     }
   }
   return null;
@@ -1148,8 +1166,10 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   // Generated client replies carry a reference to the exact numbering and options last shared.
   // Blank only the metadata, preserving original reply text and all quote offsets.
   let scopeMismatch = false;
+  const liveSnap = !draft.sentScopeId ? buildSentSnapshot(draft) : undefined;
   const validScopeIds = new Set(
-    [draft.sentScopeId, ...(draft.previousSends ?? []).map((s) => s.sentScopeId)].filter((id): id is string => Boolean(id)),
+    [draft.sentScopeId, ...(draft.previousSends ?? []).map((s) => s.sentScopeId), liveSnap?.sentScopeId]
+      .filter((id): id is string => Boolean(id)),
   );
   const seenScopeIds: string[] = [];
   let reading = emailBlanked.replace(/^[ \t]*\[Scope (#[0-9a-f]{4})\][ \t]*$/gim, (line, idRaw: string) => {
@@ -1162,12 +1182,12 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   const requestedScopeId = opts.scopeId?.toUpperCase() ?? uniqueMarkers[0];
   if (opts.scopeId && uniqueMarkers.length === 1 && uniqueMarkers[0] !== opts.scopeId.toUpperCase()) scopeMismatch = true;
   if (requestedScopeId && !validScopeIds.has(requestedScopeId)) scopeMismatch = true;
-  const snap = snapshotOf(draft, requestedScopeId);
+  const snap = liveSnap && requestedScopeId === liveSnap.sentScopeId ? liveSnap : snapshotOf(draft, requestedScopeId);
   if (seenScopeIds.length >= 1 && (snap.sentScopeId !== seenScopeIds[0] || !snap.sentOptions || !snap.sentQuestionIds)) {
     scopeMismatch = true;
   }
   const scopeDraft: Draft = { ...draft, ...snap };
-  const qs = sentQuestions(draft, requestedScopeId);
+  const qs = sentQuestions(scopeDraft, requestedScopeId);
   const legacyMatch = /^\s*Scope\s+(#[0-9a-f]{4})\s+confirmed:\s*Launch vs Phase 2 looks good\.?\s*$/i.exec(emailBlanked);
   if (legacyMatch) {
     const id = legacyMatch[1]!.toUpperCase();
@@ -1197,10 +1217,25 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
     for (const line of parseLines(reading)) {
       const found = readPicks(reading, line, qs, sentOptions);
       if (!found) continue;
-      pickLines.set(line.start, found);
-      if (!found.pure) {
+      if (found.pure) {
+        pickLines.set(line.start, found);
+        continue;
+      }
+      const lastPick = found.picks[found.picks.length - 1]!;
+      const afterLast = reading.slice(lastPick.end, line.end);
+      const sepLen = /^[\s,;/&|]+/.exec(afterLast)?.[0].length ?? 0;
+      const nextNumMatch = NEXT_NUMBER_MARKER_RE.exec(afterLast.slice(sepLen));
+      const separateRemainder = found.picks.length > 1 || Boolean(nextNumMatch && Number(nextNumMatch[1]) !== lastPick.n);
+      if (separateRemainder && lastPick.end + sepLen < line.end) {
+        const blankStart = found.from;
+        const nextStart = lastPick.end + sepLen;
+        reading = reading.slice(0, blankStart) + ' '.repeat(nextStart - blankStart) + reading.slice(nextStart);
+        const keyStart = blankStart === line.start ? nextStart : line.start;
+        pickLines.set(keyStart, found);
+      } else {
         const p = found.picks[0]!;
         reading = reading.slice(0, p.start) + `${p.n}.`.padEnd(p.end - p.start, ' ') + reading.slice(p.end);
+        pickLines.set(line.start, found);
       }
     }
   }
@@ -1210,6 +1245,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
   const unmatched: SourceSpan[] = [];
   const usedIds = new Set<string>();
   const pickFrags = new Set<Fragment>();
+  const pickNum = new Map<Fragment, number>();
   let lastSingleDecision: DecisionKey | undefined;
 
   const lines = parseLines(reading);
@@ -1221,6 +1257,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
     const addPick = (p: Pick, first: boolean) => {
       const frag: Fragment = { start: p.start, end: p.end, text: replyText.slice(p.start, p.end) };
       pickFrags.add(frag);
+      pickNum.set(frag, p.n);
       if (p.q.decision === null && p.q.text.trim()) {
         let caId = `${doc}:custom:${p.q.id}:${p.start}-${p.end}`;
         for (let n = 2; usedIds.has(caId); n++) caId = `${doc}:custom:${p.q.id}:${p.start}-${p.end}#${n}`;
@@ -1293,8 +1330,9 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
         }
       }
       if (picked) {
-        const p = picked.picks[0]!;
-        if (!lineCands.some((lc) => lc.cand.qid === p.q.id && lc.cand.role !== 'unclear')) addPick(p, true);
+        for (const p of [...picked.picks].reverse()) {
+          if (!lineCands.some((lc) => lc.cand.qid === p.q.id && lc.cand.role !== 'unclear')) addPick(p, true);
+        }
       }
     }
     // Doubt is read per sentence, not per clause: "1. 15 January, I guess", "Budget could be 50k", "Add a blog if
@@ -1309,7 +1347,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       if (lc.cand.role === 'unclear') continue;
       let si = sentences.findIndex((r) => lc.frag.start >= r.start && lc.frag.start < r.end);
       // A pick sits before the line's words ("2A maybe"), so the line's first sentence is the one that can doubt it.
-      if (si < 0 && pickFrags.has(lc.frag) && sentences.length) si = 0;
+      if (si < 0 && pickFrags.has(lc.frag) && sentences.length && (line.number === undefined || line.number === pickNum.get(lc.frag))) si = 0;
       let hedge: string | null = null;
       if (si >= 0 && lc.cand.role !== 'defer') {
         // A doubt elsewhere in the sentence about when ("phase 2, maybe next year") does not undo a deferral.
@@ -1390,7 +1428,7 @@ export function analyzeReply(conv: Conversation, review: Review, draft: Draft, r
       for (let n = 2; usedIds.has(id); n++) id = `${doc}:${cand.decision}:${cand.range.start}-${cand.range.end}#${n}`;
       usedIds.add(id);
       const field = draft.fields.find((f) => f.key === cand.decision);
-      const touches = Boolean(field && (field.edited || field.answeredInReview || field.decidedByAi) && (kind !== 'defers' || defersTouchesField(field, cand.value)));
+      const touches = Boolean(isHumanEdited(field) && (kind !== 'defers' || defersTouchesField(field, cand.value)));
       const unclear = kind === 'unclear';
       const after: ReplyChange['after'] = {
         value: cand.value,
@@ -1552,8 +1590,14 @@ export function applyReply(
 ): { conversation: Conversation; review: Review; draft: Draft } {
   if (analysis.scopeMismatch || analysis.duplicateOf !== undefined || !analysis.text.trim()) return { conversation: conv, review, draft };
   if (conv.replies.some((r) => r.index === analysis.replyIndex || sameReplyText(r.text, analysis.text))) return { conversation: conv, review, draft };
-  const validScopeIds = new Set([draft.sentScopeId, ...(draft.previousSends ?? []).map((s) => s.sentScopeId)].filter((id): id is string => Boolean(id)));
-  if (analysis.scopeConfirmation && draft.sentScopeId !== analysis.scopeConfirmation) return { conversation: conv, review, draft };
+  const liveSnap = !draft.sentScopeId ? buildSentSnapshot(draft) : undefined;
+  const validScopeIds = new Set(
+    [draft.sentScopeId, ...(draft.previousSends ?? []).map((s) => s.sentScopeId), liveSnap?.sentScopeId]
+      .filter((id): id is string => Boolean(id)),
+  );
+  if (analysis.scopeConfirmation && (draft.sentScopeId ?? liveSnap?.sentScopeId) !== analysis.scopeConfirmation) {
+    return { conversation: conv, review, draft };
+  }
   const markerIds = [...analysis.text.matchAll(/^[ \t]*\[Scope (#[0-9a-f]{4})\][ \t]*$/gim)].map((m) => m[1]!.toUpperCase());
   if (markerIds.some((id) => !validScopeIds.has(id))) return { conversation: conv, review, draft };
   if (analysis.scopeId && !validScopeIds.has(analysis.scopeId)) return { conversation: conv, review, draft };
@@ -1565,7 +1609,7 @@ export function applyReply(
     if (!wanted.has(c.id) || c.quotes.length === 0) return false;
     if (!c.quotes.every((q) => q.doc === doc && analysis.text.slice(q.start, q.end) === q.text)) return false;
     const old = draft.fields.find((x) => x.key === c.decision);
-    const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi) && (c.kind !== 'defers' || defersTouchesField(old, c.after.value)));
+    const touched = Boolean(isHumanEdited(old) && (c.kind !== 'defers' || defersTouchesField(old, c.after.value)));
     if (touched && (choices[c.id] ?? 'keep-mine') === 'keep-mine') return false;
     return true;
   });
@@ -1601,8 +1645,10 @@ export function applyReply(
     for (const { change, finding } of applied) {
       if (!finding || change.kind === 'unclear') continue;
       const old = draft.fields.find((x) => x.key === change.decision);
-      const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi));
-      if (touched && (choices[change.id] ?? 'keep-mine') === 'use-client') {
+      const replaceField =
+        (isHumanEdited(old) && (choices[change.id] ?? 'keep-mine') === 'use-client') ||
+        (isAiOnlyGuess(old) && (change.kind !== 'defers' || defersTouchesField(old, change.after.value)));
+      if (replaceField) {
         replacedDecisionKeys.add(change.decision);
       }
       if (change.kind !== 'removes') {
@@ -1632,8 +1678,10 @@ export function applyReply(
     for (const { change, finding } of applied) {
       if (change.decision !== f.key || !finding || change.kind === 'unclear') continue;
       const old = draft.fields.find((x) => x.key === f.key);
-      const touched = Boolean(old && (old.edited || old.answeredInReview || old.decidedByAi));
-      if (touched && (choices[change.id] ?? 'keep-mine') === 'use-client') {
+      const replaceField =
+        (isHumanEdited(old) && (choices[change.id] ?? 'keep-mine') === 'use-client') ||
+        (isAiOnlyGuess(old) && (change.kind !== 'defers' || defersTouchesField(old, change.after.value)));
+      if (replaceField) {
         replacedKeys.add(f.key);
         const briefEntry = merged.brief.find((b) => b.key === f.key);
         const brief = briefEntry ? briefEntry.value : (change.kind === 'defers' ? null : change.after.value);

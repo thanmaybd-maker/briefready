@@ -20,19 +20,31 @@ export type LiveSession=ReturnType<typeof useLiveOwner>;
 export function useLiveOwner(project:string,draft:Draft|null,review:Review|null,enabled:boolean,dispatch:Dispatch<AppAction>,save:()=>boolean) {
   const [active,setActive]=useState(()=>({project,link:read(project)}));
   const [busy,setBusy]=useState(false);
+  const [syncing,setSyncing]=useState(false);
   const [error,setError]=useState('');
   const [offline,setOffline]=useState('');
   const [closed,setClosed]=useState(false);
+  const [onlineTick,setOnlineTick]=useState(0);
   const link=active.project===project?active.link:null;
   const latest=useRef(project);
   latest.current=project;
+  const busyRef=useRef(false);
+  const failedPayloadRef=useRef<string|null>(null);
   const refresh=useCallback(()=>setActive({project,link:read(project)}),[project]);
   useEffect(()=>{
-    refresh(); setError(''); setOffline(''); setClosed(false);
+    refresh(); setError(''); setOffline(''); setClosed(false); setSyncing(false); failedPayloadRef.current=null;
     const crossTab=(event:StorageEvent)=>{if(event.key===prefix+project||!event.key)refresh();};
     window.addEventListener('storage',crossTab);
     return ()=>window.removeEventListener('storage',crossTab);
   },[refresh,project]);
+  useEffect(()=>{
+    const onOnline=()=>{
+      failedPayloadRef.current=null;
+      setOnlineTick((t)=>t+1);
+    };
+    window.addEventListener('online',onOnline);
+    return ()=>window.removeEventListener('online',onOnline);
+  },[]);
   const cursor=draft?.liveCursor??0;
   const expired=Boolean(link && (link.owner.expiresAt<=Date.now()||closed));
   useEffect(()=>{
@@ -72,10 +84,15 @@ export function useLiveOwner(project:string,draft:Draft|null,review:Review|null,
     return ()=>{stopped=true;window.clearTimeout(timer);window.removeEventListener('online',poll);document.removeEventListener('visibilitychange',poll);};
   },[project,link,cursor,enabled,expired,dispatch]);
 
-  const publish=async()=>{
-    if(!draft||!review||busy||!enabled)return;
+  const publishInternal=async(isAuto:boolean):Promise<string|null>=>{
+    if(!draft||!review||busyRef.current||!enabled)return null;
     const snapshot=liveSnapshot(draft,review);
-    setBusy(true);setError('');
+    const payloadSig=JSON.stringify(snapshot.payload);
+    busyRef.current=true;
+    setBusy(true);
+    if(isAuto)setSyncing(true);
+    setError('');
+    if(!isAuto)failedPayloadRef.current=null;
     try{
       // Save recoverable project identity locally before handing out a client URL.
       if(!save()) throw new Error('Cannot save this brief on this device. Free some browser storage or copy the questions.');
@@ -87,24 +104,65 @@ export function useLiveOwner(project:string,draft:Draft|null,review:Review|null,
         if(!existing)await revokeShare(owner).catch(()=>undefined);
         throw new Error('Could not save the link on this device. Check browser storage before sharing.');
       }
-      if(latest.current!==project)return;
+      if(latest.current!==project)return null;
+      failedPayloadRef.current=null;
       setClosed(false);setActive({project,link:updated});setOffline('');
       dispatch({type:'PUBLISHED',projectId:project,source:draft,newLink:!existing});
+      return liveURL(owner);
     }catch(e){
-      if(latest.current===project)setError((e instanceof Error?e.message:'Unable to publish.')+' You can still send the questions as text.');
-    }finally{setBusy(false);}
+      if(latest.current===project){
+        failedPayloadRef.current=payloadSig;
+        setError((e instanceof Error?e.message:'Unable to publish.')+' You can still send the questions as text.');
+      }
+      return null;
+    }finally{
+      busyRef.current=false;
+      setBusy(false);
+      setSyncing(false);
+    }
   };
+  const publish=async():Promise<string|null>=>publishInternal(false);
+  const publishAutoRef=useRef(publishInternal);
+  publishAutoRef.current=publishInternal;
+
   const stop=async()=>{
-    if(!link||busy)return;
-    setBusy(true);setError('');
+    if(!link||busyRef.current)return;
+    busyRef.current=true;
+    setBusy(true);setError('');failedPayloadRef.current=null;
     try{
       if(!expired)await revokeShare(link.owner);
       forgetLink(project);
       if(latest.current===project){setClosed(false);setOffline('');refresh();}
     }catch{setError('Could not stop sharing. Check your connection and try again.');}
-    finally{setBusy(false);}
+    finally{busyRef.current=false;setBusy(false);}
   };
   const published=link?.versions[link.owner.version]?.payload;
-  const changed=!!(draft&&review&&published&&JSON.stringify(liveSnapshot(draft,review).payload)!==JSON.stringify(published));
-  return {url:link&&!expired?liveURL(link.owner):'',published,changed,version:link?.owner.version,expiresAt:link?.owner.expiresAt,expired,publish,stop,busy,error:error||offline};
+  const currentPayloadJson=draft&&review&&published?JSON.stringify(liveSnapshot(draft,review).payload):'';
+  const changed=Boolean(draft&&review&&published&&currentPayloadJson!==JSON.stringify(published));
+
+  useEffect(()=>{
+    if(!link||expired||!changed||busy||!enabled)return;
+    if(typeof navigator!=='undefined'&&navigator.onLine===false)return;
+    if(failedPayloadRef.current&&failedPayloadRef.current===currentPayloadJson)return;
+    const timer=window.setTimeout(()=>{
+      void publishAutoRef.current(true);
+    },800);
+    return ()=>window.clearTimeout(timer);
+  },[project,link,expired,changed,busy,enabled,currentPayloadJson,onlineTick]);
+
+  return {
+    url:link&&!expired?liveURL(link.owner):'',
+    versions:link?.versions??{},
+    published,
+    changed,
+    version:link?.owner.version,
+    expiresAt:link?.owner.expiresAt,
+    expired,
+    publish,
+    retrySync:publish,
+    stop,
+    busy,
+    syncing,
+    error:error||offline,
+  };
 }

@@ -439,6 +439,25 @@ function BriefReadyWorkspace({
     if(!handleSaveCurrentBrief()) dispatch({type:'SET_STORAGE_OK',ok:false});
   },[state.projectId,live.version,live.url,state.draft?.liveCursor,state.draft?.liveHistory,stale]);
 
+  const jumpToLiveReplies = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      const section = document.getElementById('live-reply-review');
+      if (section && typeof section.scrollIntoView === 'function') {
+        section.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'start' });
+      }
+      document.getElementById('live-inbox-heading')?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  const prevLiveReplySeqRef = useRef(state.liveReplySeq);
+  useEffect(() => {
+    const prev = prevLiveReplySeqRef.current;
+    prevLiveReplySeqRef.current = state.liveReplySeq;
+    if (state.liveReplySeq > prev && state.liveReplySeq > 0) {
+      jumpToLiveReplies();
+    }
+  }, [state.liveReplySeq, jumpToLiveReplies]);
+
   const handleLoadSavedBrief = (entry: SavedBriefEntry) => {
     setSavedDrawerOpen(false);
     setPendingReplyIsExample(false);
@@ -701,12 +720,17 @@ function BriefReadyWorkspace({
   };
 
   const handleFinishReview = () => {
-    if(!currentAgreement || stale)return;
-    dispatch({type:'FINISH_REVIEW',key:currentAgreement});
+    if (!currentAgreement || stale) return;
+    const stayingInAsk = state.view === 'ask';
+    dispatch({ type: 'FINISH_REVIEW', key: currentAgreement });
     setFinishOpenSeq((seq) => seq + 1);
-    dispatch({ type: 'SHOW_SUMMARY' });
+    if (state.view === 'editor') {
+      dispatch({ type: 'SHOW_SUMMARY' });
+    }
     window.requestAnimationFrame(() => {
-      const target = document.getElementById('editor-finish-heading') ?? document.getElementById('guided-heading');
+      const target = stayingInAsk
+        ? (document.getElementById('ask-final-outputs') ?? document.getElementById('ask-heading'))
+        : (document.getElementById('editor-finish-heading') ?? document.getElementById('guided-heading'));
       if (target) {
         if (typeof target.scrollIntoView === 'function') {
           target.scrollIntoView({ behavior: prefersReducedMotion() ? 'instant' : 'smooth', block: 'start' });
@@ -928,9 +952,18 @@ function BriefReadyWorkspace({
           onClose={handleCloseSavedDrawer}
         />
         {state.replyToast ? (
-          <div className="reply-toast" role="status" aria-live="polite">
+          <div className={`reply-toast${state.replyToast.isLive ? ' reply-toast--live' : ''}`} role="status" aria-live="polite">
             <span className="reply-toast__msg">{state.replyToast.message}</span>
             <div className="reply-toast__actions">
+              {state.replyToast.isLive ? (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--small"
+                  onClick={jumpToLiveReplies}
+                >
+                  Review answers
+                </button>
+              ) : null}
               {state.replyToast.canUndo ? (
                 <button
                   type="button"
@@ -988,7 +1021,13 @@ function BriefReadyWorkspace({
         ) : null}
 
         {review && state.draft && !stale && !state.replyPanelOpen && !state.pendingReplyAnalysis && <>
-          <LiveInbox draft={state.draft} dispatch={dispatch}/>
+          <LiveInbox
+            draft={state.draft}
+            live={live}
+            liveReplySeq={state.liveReplySeq}
+            dispatch={dispatch}
+            onGoToQuestions={() => dispatch({ type: 'GO_STEP', step: 'ask' })}
+          />
           {changedAfterFinish && previous && <section className="agreement-update" role="status">
             <strong>The brief changed after review</strong>
             <ul>{agreementChanges(previous,state.draft,review).map(line=><li key={line}>{line}</li>)}</ul>

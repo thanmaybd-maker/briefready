@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyze } from '../index';
+import { analyze, MAX_QUESTIONS } from '../index';
 
 const NOW = new Date('2026-12-06T10:00:00Z');
 
@@ -40,10 +40,14 @@ describe('F18 long-document (>9,500 chars) tail clarification and priority', () 
     expect(text.slice(deadlineFinding!.spans[0]!.start, deadlineFinding!.spans[0]!.end)).toBe(deadlineFinding!.spans[0]!.text);
     expect(r.brief.find((b) => b.key === 'deadline')!.value).toBeNull();
 
-    // Both financial and delivery clarifications must rank inside the top-7 Client Questions cap.
-    expect(r.questions.length).toBeLessThanOrEqual(7);
-    expect(r.questions.some((q) => q.decision === 'budget' && /forty\s+grand/i.test(q.text))).toBe(true);
-    expect(r.questions.some((q) => q.decision === 'deadline' && /18\s*July/i.test(q.text))).toBe(true);
+    // Both financial and delivery clarifications must rank inside the top-7 priority slots while showing all open questions up to MAX_QUESTIONS.
+    expect(r.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
+    const budgetIdx = r.questions.findIndex((q) => q.decision === 'budget' && /forty\s+grand/i.test(q.text));
+    const deadlineIdx = r.questions.findIndex((q) => q.decision === 'deadline' && /18\s*July/i.test(q.text));
+    expect(budgetIdx).toBeGreaterThanOrEqual(0);
+    expect(budgetIdx).toBeLessThan(7);
+    expect(deadlineIdx).toBeGreaterThanOrEqual(0);
+    expect(deadlineIdx).toBeLessThan(7);
   });
 
   it('keeps speculative questions behind genuine tail financial or deadline clarifications when >7 questions exist', () => {
@@ -51,8 +55,12 @@ describe('F18 long-document (>9,500 chars) tail clarification and priority', () 
     const tail = '\n\nFinal note: spending cap is fifty grand and gallery opening night is 22 August.';
     const text = head + longFiller(9600) + tail;
     const r = analyze(text, { now: NOW });
-    expect(r.questions.length).toBeLessThanOrEqual(7);
-    expect(r.questions.some((q) => q.decision === 'budget' && /fifty\s+grand/i.test(q.text))).toBe(true);
-    expect(r.questions.some((q) => q.decision === 'deadline' && /22\s*August/i.test(q.text))).toBe(true);
+    expect(r.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
+    const budgetIdx = r.questions.findIndex((q) => q.decision === 'budget' && /fifty\s+grand/i.test(q.text));
+    const deadlineIdx = r.questions.findIndex((q) => q.decision === 'deadline' && /22\s*August/i.test(q.text));
+    expect(budgetIdx).toBeGreaterThanOrEqual(0);
+    expect(budgetIdx).toBeLessThan(7);
+    expect(deadlineIdx).toBeGreaterThanOrEqual(0);
+    expect(deadlineIdx).toBeLessThan(7);
   });
 });

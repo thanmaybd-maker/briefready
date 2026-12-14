@@ -59,6 +59,8 @@ export interface ReplyToastState {
   replyIndex: number;
   message: string;
   canUndo: boolean;
+  isLive?: boolean;
+  liveVersion?: number;
 }
 
 export interface ReplyUndoSnapshot {
@@ -137,6 +139,7 @@ export interface AppState {
   pendingReplyAnalysis: ReplyAnalysis | null;
   replyUndoSnapshot: ReplyUndoSnapshot | null;
   replyToast: ReplyToastState | null;
+  liveReplySeq: number;
   replyChangedDecisions: DecisionKey[];
   appliedReplies: StoredAppliedReply[];
   answeredQuestionIds: string[];
@@ -267,6 +270,7 @@ export const INITIAL_STATE: AppState = {
   pendingReplyAnalysis: null,
   replyUndoSnapshot: null,
   replyToast: null,
+  liveReplySeq: 0,
   replyChangedDecisions: [],
   appliedReplies: [],
   answeredQuestionIds: [],
@@ -439,12 +443,25 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         return action.newLink?{...sent,liveCursor:0}:sent;
       });
     case 'LIVE_REPLY': {
-      if(action.project!==state.projectId||!state.draft||isResultStale(state)||state.pendingReplyAnalysis)return state;
-      const review=deriveReview(state.reviewed,state.aiEnhanced);
-      if(!review)return state;
-      const next=receiveLive(state.draft,review,action.snapshot,action.reply);
-      if(next===state.draft)return state;
-      return {...updateDraft(state,()=>next),cloudAllowed:false,replyUndoSnapshot:null,replyToast:null};
+      if (action.project !== state.projectId || !state.draft || isResultStale(state) || state.pendingReplyAnalysis) return state;
+      const review = deriveReview(state.reviewed, state.aiEnhanced);
+      if (!review) return state;
+      const next = receiveLive(state.draft, review, action.snapshot, action.reply);
+      if (next === state.draft) return state;
+      const added = (next.liveHistory?.length ?? 0) - (state.draft.liveHistory?.length ?? 0);
+      return {
+        ...updateDraft(state, () => next),
+        cloudAllowed: false,
+        replyUndoSnapshot: null,
+        liveReplySeq: state.liveReplySeq + 1,
+        replyToast: {
+          replyIndex: action.reply.seq,
+          message: `Client replied on Version ${action.reply.version} (${added} ${added === 1 ? 'update' : 'updates'} received)`,
+          canUndo: false,
+          isLive: true,
+          liveVersion: action.reply.version,
+        },
+      };
     }
     case 'RESOLVE_LIVE':
       return updateDraft(state,d=>resolveLive(d,action.id,action.operation,action.value));
@@ -519,6 +536,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           pendingReplyAnalysis: null,
           replyUndoSnapshot: null,
           replyToast: null,
+          liveReplySeq: 0,
           replyChangedDecisions: [],
           appliedReplies: [],
           answeredQuestionIds: [],
@@ -605,6 +623,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           pendingReplyAnalysis: null,
           replyUndoSnapshot: null,
           replyToast: null,
+          liveReplySeq: 0,
           replyChangedDecisions: [],
           appliedReplies: [],
           answeredQuestionIds: [],
@@ -740,6 +759,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           pendingReplyAnalysis: null,
           replyUndoSnapshot: null,
           replyToast: null,
+          liveReplySeq: 0,
           replyChangedDecisions: [],
           appliedReplies: [],
           answeredQuestionIds: [],
@@ -928,7 +948,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'OPEN_REPLY_PANEL': {
       if (!state.reviewed || !state.draft || isResultStale(state)) return state;
       const d = state.draft;
-      const needsSnapshot = !d.sentOptions || !d.sentQuestionIds;
+      const needsSnapshot = !d.sentOptions || !d.sentQuestionIds || !d.sentScopeId;
       const nextDraft = needsSnapshot ? recordSentQuestions(d, (q) => clientOptions(q, d)) : d;
       return {
         ...state,

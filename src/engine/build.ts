@@ -11,8 +11,8 @@ import { DECISIONS, DISPLAY_ORDER, META } from './lexicon';
 import { dependencyQuestion } from './dependencies';
 import { shortName } from './interpret';
 
-/** The client message stays short; further open points wait in reserve and move up as these are settled. */
-export const MAX_QUESTIONS = 7;
+/** Show all open client questions at once (up to 30, matching the shared link limit); any overflow waits in reserve. */
+export const MAX_QUESTIONS = 30;
 
 const PAYMENT_FEATURE_RE = /\b(?:online payments?|payment processing|payment gateway|checkout)\b/i;
 const FORMAT_QUALIFIER_RE =

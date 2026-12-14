@@ -57,23 +57,20 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
     await page.getByRole('button', { name: /^Proceed: \d+ client question/ }).click();
 
-    // 4-5. Edit two currently included outgoing questions and deselect the third
-    await page.getByRole('button', { name: /^Preview all \(/ }).click();
+    // 4-5. Edit two currently included outgoing questions and deselect the third (Preview all is open by default)
     const includedRows = page.locator('.outgoing-preview__row:has(input[type="checkbox"]:checked)');
     await expect(includedRows.nth(2)).toBeVisible();
     await includedRows.nth(0).locator('input[type="text"]').fill('What exact project budget works for the homestay launch?');
     await includedRows.nth(1).locator('input[type="text"]').fill('Who will write the homestay copy and when?');
     await includedRows.nth(2).locator('input[type="checkbox"]').uncheck();
 
-    // 6. Copy the client link
-    await page.getByRole('button', { name: 'Interactive link' }).click();
-    await page.getByText('Share a fixed copy instead').click();
-    await page.getByRole('button', { name: 'Copy offline link' }).click();
-    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    // 6. Copy the interactive live client link
+    await page.getByRole('button', { name: 'Copy interactive link', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Copied link', exact: true })).toBeVisible();
     const clientUrl = await page.evaluate(() => navigator.clipboard.readText());
-    expect(clientUrl).toContain('#client=');
+    expect(clientUrl).toContain('#live=');
 
-    // 7-9. Open client link in a completely separate clean browser context, answer, and generate reply
+    // 7-9. Open client link in a completely separate clean browser context, answer, and submit live
     const cleanContext = await browser.newContext();
     await cleanContext.grantPermissions(['clipboard-read', 'clipboard-write']);
     const clientPage = await cleanContext.newPage();
@@ -91,37 +88,21 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     } else {
       await clientPage.locator('.client-check__q').nth(1).getByRole('textbox').fill('Host Priya will supply the text');
     }
-    await clientView.getByRole('button', { name: 'Copy confirmation reply' }).click();
-    await expect(clientView.getByRole('button', { name: /Copied/ })).toBeVisible();
-    const generatedReply = await clientPage.evaluate(() => navigator.clipboard.readText());
-    expect(generatedReply).toContain('₹45,000 fixed budget');
+    await clientView.getByRole('button', { name: 'Submit answers' }).click();
+    await expect(clientView.locator('.live-client__receipt')).toContainText('Answers received');
     await cleanContext.close();
 
-    // 10-12. Paste into freelancer workspace, verify quotes, and apply
+    // 10-12. Freelancer workspace automatically receives the live reply; apply reviewed budget note and verify reload persistence
     await page.bringToFront();
-    await page.getByRole('button', { name: 'Paste client reply' }).click();
-    await page.getByLabel(/Paste the client's reply/i).fill(generatedReply);
-    await page.getByRole('button', { name: 'Check reply' }).click();
-
-    await expect(page.getByRole('heading', { name: /Review changes from Reply 1/ })).toBeVisible();
-    await expect(page.locator('.reply-review__col--changes')).toContainText('₹45,000 fixed budget');
-    await expect(page.locator('.reply-review__col--reply')).toContainText('₹45,000 fixed budget');
-    await page.getByRole('button', { name: /Apply \d+ changes?/i }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Brief updated from reply 1' })).toBeVisible();
-
-    // 16a. Compare Undo against updated state, then re-apply to test Persistence & Export
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
-    await expect(page.locator('.brief-page')).not.toContainText('₹45,000 fixed budget');
-
-    // Re-apply and reload to verify storage persistence + export parity
-    await page.getByRole('button', { name: /^Proceed: see what changed/ }).click();
-    await page.getByRole('button', { name: /^Proceed:/ }).click();
-    await page.getByRole('button', { name: 'Paste client reply' }).click();
-    await page.getByLabel(/Paste the client's reply/i).fill(generatedReply);
-    await page.getByRole('button', { name: 'Check reply' }).click();
-    await page.getByRole('button', { name: /Apply \d+ changes?/i }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Brief updated from reply 1' })).toBeVisible();
+    await expect(page.locator('#live-reply-review')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#live-reply-review')).toContainText('₹45,000 fixed budget');
+    await expect(page.locator('.reply-toast--live')).toContainText(/Client replied on Version 1/i);
+    const budgetReplyEntry = page.locator('#live-reply-review .reply-entry', { hasText: '₹45,000 fixed budget' }).first();
+    const applyBudgetBtn = budgetReplyEntry.getByRole('button', { name: 'Apply answer' });
+    if (await applyBudgetBtn.isVisible().catch(() => false)) {
+      await applyBudgetBtn.click();
+    }
+    await expect(budgetReplyEntry).toContainText('applied');
 
     // 13-14. Reload and verify updated scope survives
     await page.reload();
@@ -139,6 +120,12 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     expect(exportedBrief).toContain('Deadline: 15 February 2027');
     expect(exportedBrief).toContain('LATER (PHASE 2)');
     expect(exportedBrief).toContain('Not included');
+
+    // 16. Undo applied budget answer in LiveInbox removes it cleanly from Your brief
+    const budgetReplyRow = page.locator('#live-reply-review .reply-entry', { hasText: '₹45,000 fixed budget' }).first();
+    await budgetReplyRow.getByRole('button', { name: 'Undo answer' }).click();
+    await expect(budgetReplyRow).toContainText('undone');
+    await expect(page.locator('.brief-page')).not.toContainText('₹45,000 fixed budget');
   });
 
   test('Journey 2: revised client link preserves version A snapshot when answered after version B, and blocks unknown scope markers', async ({
@@ -153,10 +140,9 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await page.getByRole('button', { name: 'Review request', exact: true }).click();
     await openStepAndQueueAll(page);
 
-    // Send Version A (read Scope ID from offline client link preview)
-    await page.getByRole('button', { name: 'Interactive link' }).click();
-    await page.getByText('Share a fixed copy instead').click();
-    await page.getByRole('button', { name: 'Copy offline link' }).click();
+    // Send Version A (record sent snapshot and read Scope ID from client preview)
+    await page.getByRole('button', { name: 'Copy message for the client', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Preview as client' }).click();
     const previewA = (await page.locator('.client-check__head').textContent()) ?? '';
     const scopeA = /#([0-9A-F]{4})/i.exec(previewA)?.[1];
@@ -168,9 +154,8 @@ test.describe('Phase 5 — End-to-End Release Integrity Journeys', () => {
     await page.locator('#questions-section button[aria-label$="question down"]').first().click();
     await page.getByRole('button', { name: 'Simple view', exact: true }).click();
     await openStepAndQueueAll(page);
-    await page.getByRole('button', { name: 'Interactive link' }).click();
-    await page.getByText('Share a fixed copy instead').click();
-    await page.getByRole('button', { name: 'Copy offline link' }).click();
+    await page.getByRole('button', { name: 'Copy message for the client', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Preview as client' }).click();
     const previewB = (await page.locator('.client-check__head').textContent()) ?? '';
     const scopeB = /#([0-9A-F]{4})/i.exec(previewB)?.[1];

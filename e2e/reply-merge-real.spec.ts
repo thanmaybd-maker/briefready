@@ -102,13 +102,16 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
     await expect(page.getByRole('button', { name: 'Answer Core features' })).toBeVisible();
 
     // The next client message asks only what is still open: no date, no budget question.
-    await page.getByRole('button', { name: 'Copy questions for client' }).click();
+    await page.getByRole('button', { name: 'Ask client', exact: true }).click();
+    await page.getByRole('button', { name: 'Copy message for the client', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
     const next = await page.evaluate(() => navigator.clipboard.readText());
     expect(next).not.toMatch(/What exact date/i);
     expect(next).not.toMatch(/maximum budget/i);
     expect(next).toMatch(/blog/i);
 
     // Full Editor Questions tab also displays Answered for answered sent questions and Still open for open ones.
+    await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByRole('tab', { name: /Client questions/i }).click();
     const editorAnswered = page.getByRole('region', { name: 'Answered client questions' });
@@ -171,6 +174,7 @@ test.describe('Improvement 1 — reply merge with the real engine', () => {
     expect(beforeBrief).not.toContain('45k');
 
     // Re-check and apply only the 1 ticked definite change: the unticked Unclear budget stays open.
+    await page.getByRole('button', { name: 'Ask client', exact: true }).click();
     await page.getByRole('button', { name: 'Paste client reply' }).click();
     await page.getByLabel(/Paste the client's reply/i).fill(reply);
     await page.getByRole('button', { name: 'Check reply' }).click();

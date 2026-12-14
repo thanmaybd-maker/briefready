@@ -508,6 +508,16 @@ export function ReplyReview({
                   const isSelected = activeChangeId === c.id;
                   const choice = choices[c.id] ?? 'keep-mine';
                   const chip = statusChipText(c, questionNumById);
+                  const currentField = draft.fields.find((f) => f.key === c.decision);
+                  const replacesAiGuess = Boolean(
+                    currentField &&
+                      currentField.decidedByAi &&
+                      !currentField.manualAnswer &&
+                      !currentField.customWording &&
+                      !c.touchesEditedField &&
+                      c.kind !== 'unclear' &&
+                      c.kind !== 'restates',
+                  );
                   const reqQuotes = relevantRequestQuotes(c);
                   const reqQuote = reqQuotes[0];
                   const repQuote = c.quotes[0];
@@ -549,6 +559,9 @@ export function ReplyReview({
                           <span className="reply-change-diff__before">
                             <span className="reply-change-diff__label">Before:</span>{' '}
                             {c.before.value ?? TO_BE_CONFIRMED}
+                            {replacesAiGuess ? (
+                              <span className="tag-inline">Replaces AI suggestion</span>
+                            ) : null}
                           </span>
                           <span className="reply-change-diff__arrow" aria-hidden="true">→</span>
                           <span className="reply-change-diff__after">

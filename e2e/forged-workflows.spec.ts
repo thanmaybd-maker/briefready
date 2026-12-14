@@ -47,7 +47,9 @@ test.describe('Phase B — Forged Weapon workflows, PWA share target & Accessibi
     await page.emulateMedia({ media: 'screen' });
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
 
-    // 4. Persistent Paste client reply button directly in Your brief + Ctrl+Enter submit in ReplyPanel
+    // 4. Step 3 Ask client -> Paste client reply + Ctrl+Enter submit in ReplyPanel (Your brief stays clean without reply buttons)
+    await expect(page.getByRole('button', { name: 'Paste client reply' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ask client', exact: true }).click();
     await page.getByRole('button', { name: 'Paste client reply' }).click();
     const replyBox = page.getByLabel(/Paste the client's reply/i);
     await replyBox.fill('Thanks, let us proceed next week.');
@@ -56,6 +58,7 @@ test.describe('Phase B — Forged Weapon workflows, PWA share target & Accessibi
     await page.getByRole('button', { name: 'Cancel' }).first().click();
 
     // 5. Open Full Editor -> move Booking and appointments to Later -> check ScopeHistory renders
+    await page.locator('.stepper__btn', { hasText: 'Brief' }).click();
     await page.getByRole('button', { name: 'Open full editor', exact: true }).click();
     await page.getByRole('tab', { name: /Checklist/i }).click();
     await page.getByRole('button', { name: /Move to later.*"Booking and appointments"/i }).click();

@@ -71,6 +71,8 @@ function LiveForm({ client }: { client: ClientLink }) {
   const [sending, setSending] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const locked = useRef(false);
+  const workRef = useRef<Progress | null>(null);
+  workRef.current = work;
   const version = work?.view.version;
   const waiting = !!work?.pending;
 
@@ -94,8 +96,15 @@ function LiveForm({ client }: { client: ClientLink }) {
         if (update) {
           // Wait for a verified read before restoring this tab's saved answers.
           const saved = version ? null : restore(client.id);
+          const prior = workRef.current ?? saved;
           setWork(prev => revise(prev ?? saved, update));
-          if (version || (saved && saved.view.version < update.version)) setNotice('The owner updated this link. Check the changes below.');
+          if (prior && prior.view.version < update.version) {
+            if (prior.receipt) {
+              setNotice(`New follow-up questions (Version ${update.version}) are ready based on updated requirements.`);
+            } else {
+              setNotice(`Updated to Version ${update.version} based on new requirements. Check any highlighted changes below.`);
+            }
+          }
         }
       } catch (error) {
         if (!active || locked.current) return;
@@ -167,7 +176,7 @@ function LiveForm({ client }: { client: ClientLink }) {
     } catch (error) {
       if (error instanceof LiveError && error.status === 409 && error.published) {
         setWork(revise({ ...work, pending: undefined }, error.published));
-        setNotice('The owner updated this link before your answers arrived. Check the changes and submit again.');
+        setNotice(`The owner updated this link to Version ${error.published.version} based on new requirements before your answers arrived. Check the changes and submit again.`);
       } else if (error instanceof LiveError && [403, 410].includes(error.status)) {
         cache(client.id, null);
         setClosed(error.message);

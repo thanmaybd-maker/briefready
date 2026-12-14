@@ -2,8 +2,9 @@ import type { LiveSession } from './useLiveOwner';
 import { liveSnapshot } from './liveMerge';
 import { ShareDesk } from './ShareDesk';
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject } from 'react';
-import { briefPlainText, briefPrompt, MAX_QUESTION_OPTIONS, NON_COMMITTING_ANSWER_RE, type Draft, type DraftQuestion, type Review } from '../engine';
+import { briefPlainText, briefPrompt, fileName, MAX_QUESTION_OPTIONS, NON_COMMITTING_ANSWER_RE, reviewPackMarkdown, type Draft, type DraftQuestion, type Review } from '../engine';
 import { copyText } from '../utils/clipboard';
+import { downloadTextFile } from '../utils/download';
 import { buildEmailUrl, buildGmailComposeUrl, buildWhatsAppUrl, openExternalHandoff } from '../utils/handoff';
 import { prefersReducedMotion } from '../utils/motion';
 import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storage';
@@ -433,6 +434,7 @@ export function AskPage({
   hasAppliedReplies = false,
   onPrintScope,
   onPreviewClientReply,
+  onFinishReview,
 }: {
   draft: Draft;
   review: Review;
@@ -444,6 +446,7 @@ export function AskPage({
   hasAppliedReplies?: boolean;
   onPrintScope?: () => void;
   onPreviewClientReply?: (replyText: string) => void;
+  onFinishReview?: () => void;
   live?: LiveSession;
   finished?:boolean;
 }) {
@@ -458,7 +461,8 @@ export function AskPage({
   const [customOption, setCustomOption] = useState('');
   const [newQuestionText, setNewQuestionText] = useState('');
   const [uncertainNotice, setUncertainNotice] = useState('');
-  const [previewAllOpen, setPreviewAllOpen] = useState(false);
+  const [previewAllOpen, setPreviewAllOpen] = useState(true);
+  const [mdDownloaded, setMdDownloaded] = useState(false);
   const [leaving, setLeaving] = useState<CardAction | null>(null);
   const { copied, handoffNote, setHandoffNote, manual, manualRef, showManual, clearManual, copy } = useCopy();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -616,12 +620,15 @@ export function AskPage({
   const [copiedClientOnce, setCopiedClientOnce] = useState(false);
   const [clientPreviewOpen, setClientPreviewOpen] = useState(false);
   const sharePayload = useMemo(() => liveSnapshot(draft,review).payload, [draft,review]);
+  useEffect(() => {
+    if (!finished) setMdDownloaded(false);
+  }, [finished]);
+
   const staticUrl = useMemo(() => {
     const hash = encodeClientShareHash(sharePayload);
     if (!hash || typeof window === 'undefined') return hash;
     return `${window.location.origin}${window.location.pathname}${hash}`;
   }, [sharePayload]);
-  const clientShareUrl=live?.url||staticUrl;
   const showReplyPromptCard =
     copiedClientOnce ||
     Boolean(draft.sentQuestionIds && draft.sentQuestionIds.length > 0) ||
@@ -682,18 +689,34 @@ export function AskPage({
     );
   };
 
-  const handleCopyClientLink = () => {
-    if(live?.url){ copy('link','interactive client link',live.url);return; }
+  const handleCopyClientLink = async () => {
     const sourceDraft = draft;
-    copy('link', 'client scope link', clientShareUrl, undefined, () => {
+    let urlToCopy = staticUrl;
+    if (live) {
+      const fresh = !live.url || live.changed ? await live.publish() : live.url;
+      if (!fresh) return;
+      urlToCopy = fresh;
+    }
+    if (!urlToCopy) return;
+    copy('link', 'interactive client link', urlToCopy, undefined, () => {
       dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId });
       setCopiedClientOnce(true);
     });
   };
 
-  const handleShareLinkVia = (channel: 'whatsapp' | 'gmail' | 'email') => {
+  const handleShareLinkVia = async (channel: 'whatsapp' | 'gmail' | 'email') => {
     const sourceDraft = draft;
-    const invite = live?.url ? 'Please review the project and submit your answers here.\n'+live.url : buildClientWhatsAppShareText(clientShareUrl, sharePayload);
+    let liveUrl = '';
+    if (live) {
+      const fresh = !live.url || live.changed ? await live.publish() : live.url;
+      if (!fresh) return;
+      liveUrl = fresh;
+    }
+    const targetUrl = liveUrl || staticUrl;
+    if (!targetUrl) return;
+    const invite = liveUrl
+      ? 'Please review the project and submit your answers here.\n' + liveUrl
+      : buildClientWhatsAppShareText(targetUrl, sharePayload);
     const subject = `Scope check: ${live?.published?.title ?? sharePayload.title}`;
     const target =
       channel === 'whatsapp'
@@ -706,12 +729,21 @@ export function AskPage({
       channel === 'whatsapp' ? 'WhatsApp client link invite' : channel === 'gmail' ? 'Gmail client link invite' : 'Email client link invite',
       invite,
       target,
-      live?.url ? undefined : () => {
+      () => {
         dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft, projectId });
         setCopiedClientOnce(true);
       },
     );
   };
+
+  const waitingForVersion = Boolean(
+    live &&
+    !live.expired &&
+    live.version &&
+    live.version >= 2 &&
+    !(draft.liveHistory ?? []).some((h) => (h.version ?? 1) === live.version) &&
+    (live.published?.questions.length ?? 0) > 0,
+  );
 
   const handleReviewRemaining = () => {
     const remaining = openQuestions(draft);
@@ -743,46 +775,12 @@ export function AskPage({
         </div>
       </header>
       {issueSummary}
-      <ShareDesk live={live} draft={sharePayload} copied={copied} copyLink={handleCopyClientLink} copyText={handleCopyForClient}
-        sendLink={handleShareLinkVia} sendText={handleSendVia} hasOffline={!!staticUrl} open={clientPreviewOpen} toggle={()=>setClientPreviewOpen(v=>!v)}
-        preview={<ClientCheckView
-            mode="preview"
-            payload={sharePayload}
-            onUseReplyInApp={(replyText) => {
-              setClientPreviewOpen(false);
-              onPreviewClientReply?.(replyText);
-            }}
-          />}>
-        {handoffNote && <p role="status">{handoffNote}</p>}
-        <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
-        {finished && <div className="live-actions final-outputs">
-          <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'brief' ? 'true' : undefined} onClick={() => copy('brief', 'brief', briefPlainText(draft, review))}>
-            <span>{copied === 'brief' ? 'Copied' : 'Copy brief'}</span>
-            <ExportIconCluster kind="brief" />
-          </button>
-          <button type="button" className="btn btn--secondary btn--with-icons" data-done={copied === 'prompt' ? 'true' : undefined} onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}>
-            <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
-            <ExportIconCluster kind="prompt" />
-          </button>
-          <AiHandoffMenu finished={finished}
-            draft={draft}
-            review={review}
-            onStatus={setHandoffNote}
-            onManualCopy={(text) => showManual('AI prompt', text)}
-          />
-          <button
-            type="button"
-            className="btn btn--quiet"
-            onClick={() => {
-              if (onPrintScope) onPrintScope();
-              else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
-            }}
-          >
-            Print / Save PDF
-          </button>
-
-        </div>}
-      </ShareDesk>
+      {waitingForVersion && live?.version ? (
+        <div className="live-version-waiting" role="status">
+          <strong>Waiting for Version {live.version}</strong>
+          <p>Updated automatically based on new requirements. Scroll down to fill or re-send the updated link to your client.</p>
+        </div>
+      ) : null}
       {uncertainNotice ? <p className="ask__notice" role="status">{uncertainNotice}</p> : null}
 
       {card ? (
@@ -891,11 +889,6 @@ export function AskPage({
               Add question
             </button>
           </form>
-          {showReplyPromptCard ? (
-            <button type="button" className="btn btn--secondary" onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}>
-              Paste client reply
-            </button>
-          ) : null}
           <p className="ask__foot">
             {log.length ? <button type="button" className="btn btn--link" disabled={Boolean(leaving)} onClick={undo}>Undo last</button> : null}
             <span className="guided__muted">Tapping a reply saves it as your answer. Questions you keep go to the client.</span>
@@ -946,6 +939,82 @@ export function AskPage({
         <p className="send__label" id={previewLabelId}>The message, ready for WhatsApp or email</p>
         {/* The preview scrolls, so keyboard users must be able to reach it (axe scrollable-region-focusable). */}
         <pre className="send__preview" tabIndex={0} role="region" aria-labelledby={previewLabelId}>{message}</pre>
+        <ShareDesk
+          live={live}
+          draft={sharePayload}
+          copied={copied}
+          copyLink={handleCopyClientLink}
+          copyText={handleCopyForClient}
+          sendLink={handleShareLinkVia}
+          sendText={handleSendVia}
+          onPasteReply={card ? () => dispatch({ type: 'OPEN_REPLY_PANEL' }) : undefined}
+          hasOffline={!!staticUrl}
+          open={clientPreviewOpen}
+          toggle={() => setClientPreviewOpen((v) => !v)}
+          finished={finished}
+          onFinishReview={onFinishReview}
+          preview={
+            <ClientCheckView
+              mode="preview"
+              payload={sharePayload}
+              onUseReplyInApp={(replyText) => {
+                setClientPreviewOpen(false);
+                onPreviewClientReply?.(replyText);
+              }}
+            />
+          }
+        >
+          {handoffNote && <p role="status">{handoffNote}</p>}
+          <ManualCopyBackup manual={manual} manualRef={manualRef} onClose={clearManual} />
+          {finished ? (
+            <div id="ask-final-outputs" tabIndex={-1} className="live-actions final-outputs ask-exports">
+              <button
+                type="button"
+                className="btn btn--secondary btn--with-icons"
+                data-done={copied === 'brief' ? 'true' : undefined}
+                onClick={() => copy('brief', 'brief', briefPlainText(draft, review))}
+              >
+                <span>{copied === 'brief' ? 'Copied' : 'Copy brief'}</span>
+                <ExportIconCluster kind="brief" />
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary btn--with-icons"
+                data-done={copied === 'prompt' ? 'true' : undefined}
+                onClick={() => copy('prompt', 'AI prompt', briefPrompt(draft, review))}
+              >
+                <span>{copied === 'prompt' ? 'Copied' : 'Copy as AI prompt'}</span>
+                <ExportIconCluster kind="prompt" />
+              </button>
+              <AiHandoffMenu
+                finished={finished}
+                draft={draft}
+                review={review}
+                onStatus={setHandoffNote}
+                onManualCopy={(text) => showManual('AI prompt', text)}
+              />
+              <button
+                type="button"
+                className="btn btn--quiet"
+                onClick={() => {
+                  if (onPrintScope) onPrintScope();
+                  else if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+                }}
+              >
+                Print / Save PDF
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => {
+                  if (downloadTextFile(fileName(draft), reviewPackMarkdown(draft, review))) setMdDownloaded(true);
+                }}
+              >
+                {mdDownloaded ? '✓ Saved .md' : 'Download .md'}
+              </button>
+            </div>
+          ) : null}
+        </ShareDesk>
         {!card ? (
           <>
             {draft.confirmedScope ? (

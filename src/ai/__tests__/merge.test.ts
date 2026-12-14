@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyze, applyFindingChanges, briefMarkdown, createDraft } from '../../engine/index';
+import { analyze, applyFindingChanges, briefMarkdown, createDraft, MAX_QUESTIONS } from '../../engine/index';
 import type { Review } from '../../engine/types';
 import { assertAiSafetyInvariants, mergeNeuralIntoReview } from '../merge';
 import { isExclusionReasonClause, isNonActionableForRescue } from '../stage2-nli';
@@ -243,7 +243,7 @@ describe('src/ai/merge safety invariants & post-Set-3 fixes', () => {
     expect(merged.findings.filter((f) => f.source === 'ai' && f.kind === 'exclusion')).toHaveLength(0);
   });
 
-  it('Fix #6: Ranks AI findings strictly below rules P0 and rules Unclear findings in the 7-question list', () => {
+  it('Fix #6: Ranks AI findings strictly below rules P0 and rules Unclear findings in the question list', () => {
     // Rules has: P0 Missing (deadline, pages, features, budget) + P1 Unclear (assets: "modern look")
     const text = 'We need a website with a modern look. Leave out annual reports.';
     const base = analyze(text, { now: NOW });
@@ -267,7 +267,7 @@ describe('src/ai/merge safety invariants & post-Set-3 fixes', () => {
       expect(exclIdx).toBeGreaterThan(budgetIdx);
       expect(exclIdx).toBeGreaterThan(assetsIdx);
     }
-    expect(merged.questions.length).toBeLessThanOrEqual(7);
+    expect(merged.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
   });
 
   it('Fix #7: mergeNeuralIntoReview rejects an already-merged AI review (incl. user-confirmed AI findings) and works cleanly from fresh Stage 0', () => {

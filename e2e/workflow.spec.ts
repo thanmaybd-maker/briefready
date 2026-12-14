@@ -314,7 +314,9 @@ test.describe('BriefReady end-to-end judge workflow', () => {
 
     await page.getByRole('tab', { name: /Client questions/i }).click();
     const questionRows = page.locator('#questions-section .question-row');
-    expect(await questionRows.count()).toBeLessThanOrEqual(7);
+    const qCount = await questionRows.count();
+    expect(qCount).toBeGreaterThanOrEqual(1);
+    expect(qCount).toBeLessThanOrEqual(30);
     await checkViewportBounds();
 
     await page.getByRole('tab', { name: /Findings/i }).click();
@@ -549,10 +551,11 @@ test.describe('BriefReady end-to-end judge workflow', () => {
       }) as typeof window.open;
     });
 
-    await page.getByRole('button', { name: 'Interactive link' }).click();
-    await page.getByRole('button', { name: 'Create live link' }).click();
-    await expect(page.getByRole('button', { name: 'WhatsApp link', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'WhatsApp link', exact: true }).click();
+    await page.getByRole('button', { name: 'WhatsApp', exact: true }).click();
+    await page.getByRole('menuitem', { name: /Interactive link \(live data updates\)/i }).click();
+    await expect
+      .poll(async () => page.evaluate(() => (window as unknown as { __openedWaUrl?: string }).__openedWaUrl ?? ''))
+      .toContain('https://wa.me/?text=');
     const waUrl = await page.evaluate(() => (window as unknown as { __openedWaUrl?: string }).__openedWaUrl ?? '');
     expect(waUrl).toContain('https://wa.me/?text=');
     const decodedInvite = decodeURIComponent(waUrl.split('?text=')[1] ?? '');

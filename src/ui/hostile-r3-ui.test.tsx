@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   analyze,
@@ -288,7 +288,7 @@ describe('Phase 8B — Hostile UI state, scope parity, and client-link P1/P2 gat
     });
   });
 
-  it('B-P2-8, B-P3-10, C-P2-5: duplicate ReplyReview omits Record confirmation, AskPage Ctrl+Z works on Ready to send, and clientLink uses edited deliverable title', () => {
+  it('B-P2-8, B-P3-10, C-P2-5: duplicate ReplyReview omits Record confirmation, AskPage Ctrl+Z works on Ready to send, and clientLink uses edited deliverable title', async () => {
     const req = 'Build a bakery website. Contact form.';
     const rev = analyze(req);
     let dr = recordSentQuestions(createDraft(rev));
@@ -331,14 +331,10 @@ describe('Phase 8B — Hostile UI state, scope parity, and client-link P1/P2 gat
     };
     render(<AskPage draft={oneQDraft} review={rev} dispatch={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Ask the client/i }));
-    // Immediate reduced motion or timer advance
-    return new Promise<void>((resolve) => {
-      setTimeout(() => {
-        fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
-        expect(screen.getByText(/Question 1 of 1/i)).toBeTruthy();
-        resolve();
-      }, 280);
-    });
+    // Wait for the leave animation (~230ms) to settle on "Ready to send", then Ctrl+Z back to Question 1 of 1.
+    await screen.findByRole('heading', { name: 'Ready to send' }, { timeout: 2000 });
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(screen.getByText(/Question 1 of 1/i)).toBeTruthy(), { timeout: 1000 });
   });
 
   it('C-P1-2 (ReadinessStrip): Review details shows live settledLaunchCount matching Brief tab and Scoping decisions', () => {

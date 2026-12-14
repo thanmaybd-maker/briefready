@@ -413,6 +413,7 @@ describe('Phase 10B RED regression tests: UI State, Views, Print, Handoff & Inte
 
     render(<AskPage draft={draft} review={review} dispatch={dispatch} />);
     await user.click(screen.getByRole('button', { name: 'WhatsApp' }));
+    await user.click(screen.getByRole('menuitem', { name: /Copy questions/i }));
 
     expect(openSpy).toHaveBeenCalledTimes(1);
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'RECORD_SENT_QUESTIONS' }));

@@ -27,8 +27,9 @@ afterEach(() => {
 describe('Review the outgoing questions before sharing', () => {
   it('uses the actual selected questions for Proceed and all twelve decisions for readiness', () => {
     const { unmount } = render(<ChangesPage draft={draft} review={review} dispatch={vi.fn()} />);
-    expect(payload.questions).toHaveLength(7);
-    expect(button('Proceed: 7 client questions')).toBeTruthy();
+    expect(payload.questions.length).toBeGreaterThan(7);
+    expect(payload.questions).toHaveLength(draft.questions.filter(q => q.included).length);
+    expect(button(`Proceed: ${payload.questions.length} client questions`)).toBeTruthy();
     unmount();
     render(<AskPage draft={draft} review={review} dispatch={vi.fn()} />);
     expect(screen.getByRole('img', { name: 'Brief readiness 8 percent' })).toBeTruthy();
@@ -41,10 +42,10 @@ describe('Review the outgoing questions before sharing', () => {
     render(<Workspace record={record} />);
     const outgoing = () => screen.getByRole('region', { name: /Outgoing questions/i });
     const shareDesk = screen.getByRole('region', { name: 'Share with your client' });
-    expect(shareDesk.compareDocumentPosition(outgoing()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(button(/Preview all/i));
+    // Outgoing questions preview sits above the message and unified ShareDesk.
+    expect(outgoing().compareDocumentPosition(shareDesk) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const choices = within(outgoing()).getAllByRole('checkbox') as HTMLInputElement[];
-    expect(choices).toHaveLength(7);
+    expect(choices).toHaveLength(payload.questions.length);
     expect(choices.every(c => c.checked)).toBe(true);
     expect(record).not.toHaveBeenCalled();
     const updated = 'Which pages should we include in the first release?';
@@ -56,15 +57,15 @@ describe('Review the outgoing questions before sharing', () => {
     fireEvent.click(button('Preview as client'));
     const client = screen.getByRole('region', { name: 'Client scope confirmation view' });
     expect(client.textContent).toContain(updated);
-    expect(client.textContent).toContain('0 of 6 answered');
+    expect(client.textContent).toContain(`0 of ${payload.questions.length - 1} answered`);
     expect(record.mock.calls.map(([a]) => a.type)).toEqual(['EDIT_QUESTION', 'TOGGLE_QUESTION']);
     expect(copy).not.toHaveBeenCalled();
     fireEvent.click(button('Copy message for the client'));
     await screen.findByRole('button', { name: 'Copied' });
     expect(copy).toHaveBeenLastCalledWith(preview.textContent);
-    fireEvent.click(button('Interactive link'));
-    expect(button('Copy client link').compareDocumentPosition(outgoing()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(button('Copy client link'));
+    expect(screen.queryByRole('button', { name: 'Interactive link' })).toBeNull();
+    expect(outgoing().compareDocumentPosition(button('Copy interactive link')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(button('Copy interactive link'));
     await screen.findByRole('button', { name: 'Copied link' });
     const sent = decodeClientShareHash(new URL(copy.mock.calls[1]![0]).hash)!;
     expect(sent.questions.map(q => q.text)).toEqual([updated, ...payload.questions.slice(2).map(q => q.text)]);

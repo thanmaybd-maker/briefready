@@ -17,6 +17,8 @@ export interface Received {
   prior?: Field;
   applied?: string;
   reason?: string;
+  version?: number;
+  receivedAt?: number;
 }
 declare module '../engine/types' {
   interface Draft {
@@ -50,7 +52,7 @@ function concern(draft:Draft, review:Review, q:ClientShareQuestion, value:string
   if (!value || NON_COMMITTING_ANSWER_RE.test(value) || replyMeaning(value)!=='answer'
     || /\?|(?:^|\s)(?:maybe|unsure|not sure|possibly|either|or|depends|tbd|tbc|probably|unknown|not decided|not yet|i think|might|perhaps|later)(?:\s|$|[,.!])/i.test(value))
     return 'The answer needs clarification.';
-  if (q.decision && review.decisions.some(d=>d.key===q.decision && d.label==='unclear')) return 'There is conflicting evidence.';
+  if (q.decision && review.findings.some(f => f.decision === q.decision && !f.dismissed && !f.supersededBy && (f.kind === 'conflict' || f.kind === 'tension'))) return 'There is conflicting evidence.';
   if (q.decision!=='exclusions' && !respectsExclusions(value,review,'',draft)) return 'Check the existing exclusions.';
   if (choice) return;
   if (q.decision==='budget' && !/^(?:₹|\$|€|£|inr|usd|rs\.?)?\s*[\d,.]+\s*(?:k|lakh[s]?|inr|usd)?$/i.test(value)) return 'Verify the budget.';
@@ -79,6 +81,7 @@ function apply(draft:Draft, entry:Received, value:string):Draft {
 
 export function receiveLive(draft:Draft,review:Review,snapshot:Publication|undefined,reply:LiveReply):Draft {
   if ((draft.liveCursor??0)>=reply.seq) return draft;
+  const receivedAt=Date.now();
   let next={...draft,liveCursor:reply.seq} as Draft;
   const add=(entry:Received)=>{next=record(next,[...(next.liveHistory??[]),entry]);};
   for (const [index,a] of reply.answers.entries()) {
@@ -89,15 +92,15 @@ export function receiveLive(draft:Draft,review:Review,snapshot:Publication|undef
       ? 'The question changed or was already answered.'
       : concern(next,review,question,answer,a.kind==='choice');
     const entry:Received={id:reply.id+'-'+index,questionId:a.questionId,decision:question?.decision??null,
-      text:question?.text??'Earlier question',answer,status:'pending',reason};
+      text:question?.text??'Earlier question',answer,status:'pending',reason,version:reply.version,receivedAt};
     add(entry);
     if (!reason) next=apply(next,entry,answer);
   }
-  if (reply.note?.trim()) add({id:reply.id+'-note',questionId:'',decision:null,text:'Client note',answer:reply.note,status:'pending'});
+  if (reply.note?.trim()) add({id:reply.id+'-note',questionId:'',decision:null,text:'Client note',answer:reply.note,status:'pending',version:reply.version,receivedAt});
   if (reply.approved) {
     const matches=snapshot && JSON.stringify(snapshot.payload)===JSON.stringify(liveSnapshot(draft,review).payload);
     add({id:reply.id+'-approval',questionId:'',decision:null,text:'Scope confirmation',answer:'Client approved version '+reply.version,
-      reason:matches?undefined:'This refers to an earlier scope.',status:matches?'acknowledged':'pending'});
+      reason:matches?undefined:'This refers to an earlier scope.',status:matches?'acknowledged':'pending',version:reply.version,receivedAt});
   }
   return next;
 }

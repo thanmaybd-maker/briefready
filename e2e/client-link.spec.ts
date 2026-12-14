@@ -49,29 +49,26 @@ test.describe('Unified Round 3 — Client Scope-Check Link & What Changed Summar
     expect(noOverflow).toBe(true);
   });
 
-  test('renders standalone client view directly from copied #client= hash link', async ({ page, context }) => {
+  test('renders standalone client view directly from copied interactive link', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
     await page.getByRole('button', { name: 'Try messy WhatsApp chat' }).click();
     await page.getByRole('button', { name: /^Proceed: see what changed/i }).click();
     await page.getByRole('button', { name: /^Proceed:/i }).click();
 
-    await page.getByRole('button', { name: 'Interactive link' }).click();
-    await page.getByText('Share a fixed copy instead').click();
-    await page.getByRole('button', { name: 'Copy offline link' }).click();
+    await page.getByRole('button', { name: 'Copy interactive link', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Copied link', exact: true })).toBeVisible();
     const copiedUrl = await page.evaluate(() => navigator.clipboard.readText());
-    expect(copiedUrl).toContain('#client=');
+    expect(copiedUrl).toContain('#live=');
 
     await page.goto(copiedUrl);
     const standalone = page.getByRole('region', { name: 'Client scope confirmation view' });
     await expect(standalone).toBeVisible();
-    await expect(standalone.getByRole('button', { name: /Open BriefReady workspace/i })).toBeVisible();
+    await expect(standalone).toContainText('Version 1 · No login needed');
+    await expect(standalone.getByRole('button', { name: 'Submit answers' })).toBeVisible();
 
     const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(noOverflow).toBe(true);
-
-    await standalone.getByRole('button', { name: /Open BriefReady workspace/i }).click();
-    await expect(page.getByLabel('Client request')).toBeVisible();
   });
 
   test('standalone client link has zero axe/overflow at 320px and corrupted hash shows dismissible recovery banner', async ({
@@ -84,9 +81,8 @@ test.describe('Unified Round 3 — Client Scope-Check Link & What Changed Summar
     await page.getByRole('button', { name: /^Proceed: see what changed/i }).click();
     await page.getByRole('button', { name: /^Proceed:/i }).click();
 
-    await page.getByRole('button', { name: 'Interactive link' }).click();
-    await page.getByText('Share a fixed copy instead').click();
-    await page.getByRole('button', { name: 'Copy offline link' }).click();
+    await page.getByRole('button', { name: 'Copy interactive link', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Copied link', exact: true })).toBeVisible();
     const copiedUrl = await page.evaluate(() => navigator.clipboard.readText());
 
     await page.setViewportSize({ width: 320, height: 640 });
@@ -96,7 +92,8 @@ test.describe('Unified Round 3 — Client Scope-Check Link & What Changed Summar
 
     const firstOpt = standalone.locator('.client-check__opt').first();
     await firstOpt.click();
-    await expect(standalone.getByText(/Reply ready to send/i)).toBeVisible();
+    await expect(standalone.locator('.client-check__count')).toContainText('1 of');
+    await expect(standalone.getByRole('button', { name: 'Submit answers' })).toBeEnabled();
 
     const noOverflow320 = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(noOverflow320).toBe(true);

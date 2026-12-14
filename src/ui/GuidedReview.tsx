@@ -14,7 +14,6 @@ import type { StoredAnsweredQuestion, StoredAppliedReply } from '../utils/storag
 import { AiHandoffMenu } from './AiHandoffMenu';
 import { betterHomeFor, fieldPresets, fitsClient, isContradictingExclusion, localSuggestions, PLACEHOLDER_RE } from './guide';
 import { decidable, decidedTag, decideOpenPoints, excludedText, respectsExclusions, STAGE_LABEL, type DecidedItem, type DecideStage } from './decide';
-import { clientMessage } from './changes';
 import { ExportIconCluster, type ExportIconKind } from './ExportIcons';
 import { AskPage, ChangesPage, Stepper } from './ReviewSteps';
 import { ScopeHistory } from './ScopeHistory';
@@ -216,6 +215,7 @@ export function GuidedReview(props: Props) {
         hasAppliedReplies={props.hasAppliedReplies}
         onPrintScope={props.onPrintScope}
         onPreviewClientReply={props.onPreviewClientReply}
+        onFinishReview={props.onFinishReview}
       />
     );
   }
@@ -239,7 +239,6 @@ function BriefPage({
   review,
   draft,
   reviewSeq,
-  projectId,
   isStale = false,
   finishedReview = false,
   replyChangedDecisions = [],
@@ -1119,22 +1118,6 @@ function BriefPage({
               </li>
             ))}
           </ol>
-          <div className="brief-page__open-actions">
-            <CopyButton
-              label="Copy questions for client"
-              iconKind="client"
-              disabled={isStale}
-              onCopyClick={() => dispatch({ type: 'RECORD_SENT_QUESTIONS', sourceDraft: draft, projectId })}
-              text={() => clientMessage(draft, review)}
-            />
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
-            >
-              Paste client reply
-            </button>
-          </div>
         </section>
       ) : null}
 
@@ -1172,15 +1155,6 @@ function BriefPage({
         {!finishedReview && <button type="button" className="btn btn--primary brief-page__proceed" disabled={decidingAll} onClick={() => dispatch({ type: 'GO_STEP', step: 'changes' })}>
           Proceed: see what changed <span aria-hidden="true">→</span>
         </button>}
-        {open.length === 0 ? (
-          <button
-            type="button"
-            className="btn btn--secondary"
-            onClick={() => dispatch({ type: 'OPEN_REPLY_PANEL' })}
-          >
-            Paste client reply
-          </button>
-        ) : null}
         <button type="button" className="btn btn--quiet" onClick={onEditRequest}>Edit request</button>
         <button type="button" className="btn btn--quiet" onClick={() => dispatch({ type: 'OPEN_EDITOR' })}>Open full editor</button>
         <details className="brief-page__source">

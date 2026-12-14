@@ -13,6 +13,7 @@ import {
   analyze,
   applyFindingChanges,
   buildReview,
+  MAX_QUESTIONS,
   verifyGrounding,
   type ClauseContext,
   type Finding,
@@ -383,16 +384,16 @@ describe('Diagnostic witnesses & minimal pairs (AI-off)', () => {
     expect(dir!.spans.some((s) => /supplier directory/i.test(s.text))).toBe(true);
     expect(dir!.spans.some((s) => /That was for the old portal/i.test(s.text))).toBe(true);
 
-    expect(r.questions.length).toBeLessThanOrEqual(7);
-    expect(
-      r.questions.some(
-        (q) =>
-          /Rina/i.test(q.text) &&
-          /Omar/i.test(q.text) &&
-          /supplier directory/i.test(q.text) &&
-          /old portal/i.test(q.text),
-      ),
-    ).toBe(true);
+    expect(r.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
+    const authIdx = r.questions.findIndex(
+      (q) =>
+        /Rina/i.test(q.text) &&
+        /Omar/i.test(q.text) &&
+        /supplier directory/i.test(q.text) &&
+        /old portal/i.test(q.text),
+    );
+    expect(authIdx).toBeGreaterThanOrEqual(0);
+    expect(authIdx).toBeLessThan(7);
     expectExactClauseContexts(r);
   });
 
@@ -433,7 +434,7 @@ describe('Diagnostic witnesses & minimal pairs (AI-off)', () => {
     expect(pdfOnly?.label).toBe('unclear');
     expect(pdfOnly?.relation?.ambiguous).toBe(true);
 
-    expect(r.questions.length).toBeLessThanOrEqual(7);
+    expect(r.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
     const pdfQ = r.questions.find((q) => /PDF only/i.test(q.text));
     expect(pdfQ).toBeDefined();
     expect(pdfQ!.text).toMatch(/which\s+(?:output|file|artifact)/i);
@@ -460,7 +461,7 @@ describe('Rank-before-cap question ranking', () => {
     // Grounded cross-turn authority conflict on features must rank at position 0 (ahead of missing P0 deliverable/deadline/pages/budget).
     expect(r.questions[0]!.decision).toBe('features');
     expect(r.questions[0]!.text).toMatch(/supplier directory/i);
-    expect(r.questions.length).toBeLessThanOrEqual(7);
+    expect(r.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
   });
 
   it('keeps Rules abstained/unclear questions above AI-only additions and both above generic P1/P2 Missing templates', () => {
@@ -501,7 +502,7 @@ describe('Rank-before-cap question ranking', () => {
       base.clauseContexts,
     );
 
-    expect(review.questions.length).toBeLessThanOrEqual(7);
+    expect(review.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
     const ids = review.questions.map((q) => q.id);
     const rulesIdx = ids.indexOf('q-unassigned-rules-abstain-gov');
     const aiIdx = ids.indexOf('q-unassigned-ai-abstain-comp');

@@ -13,7 +13,7 @@
  *      P0 and rules Unclear questions in the 7-question cap.
  *   7. Must start from a fresh Stage 0 review (never re-merged on an AI review).
  */
-import { buildReview } from '../engine/build';
+import { buildReview, MAX_QUESTIONS } from '../engine/build';
 import { DEPENDENCIES } from '../engine/dependencies';
 import { aiEvidenceVerdict } from '../engine/policy';
 import { META } from '../engine/lexicon';
@@ -35,8 +35,6 @@ import {
 import { isValidQaSpanText } from './stage3-qa';
 import type { MergeTraceEntry, NeuralBundle, NeuralConfig } from './types';
 import { DEFAULT_NEURAL_CONFIG } from './types';
-
-const MAX_QUESTIONS = 7;
 const ALLOWED_QA_DECISIONS = new Set<DecisionKey>(['budget', 'deadline']);
 const PUNCT_ONLY_RE = /^[\s.,;:!?'"()[\]{}\-–—/\\]+$/;
 const STOPWORD_ONLY_RE = /^(?:a|an|the|this|that|it|they|we|i|you|yes|no|not|none|n\/a|na|tbd|soon|later|maybe)$/i;
