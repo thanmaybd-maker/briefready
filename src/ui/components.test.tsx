@@ -434,6 +434,44 @@ describe('App integration', () => {
     expect(within(document.getElementById('decision-budget')!).getByText('No budget found in the request')).toBeTruthy();
   }, 15_000);
 
+  it('keeps a Point to it text selection intact when the deferred ledger focus frame fires after selection', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByLabelText('Client request'));
+    await user.paste('Build a website. Pocket limit is forty grand.');
+    await user.click(screen.getByRole('button', { name: 'Review request' }));
+    await openEditor(user);
+    await user.click(screen.getByRole('tab', { name: /Findings/i }));
+
+    const budgetGroup = document.getElementById('decision-budget')!;
+    // Click synchronously so handlePointToIt's 16ms rAF is still pending when text is selected.
+    fireEvent.click(within(budgetGroup).getByRole('button', { name: 'Point to it' }));
+
+    const proofText = document.querySelector('#proof-ledger .proof-text')!;
+    const textNode = [...proofText.childNodes]
+      .flatMap((n) => (n.nodeType === Node.TEXT_NODE ? [n] : [...n.childNodes]))
+      .find((n) => n.textContent?.includes('forty grand'))!;
+    const range = document.createRange();
+    const idx = textNode.textContent!.indexOf('forty grand');
+    range.setStart(textNode, idx);
+    range.setEnd(textNode, idx + 'forty grand'.length);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    fireEvent(document, new Event('selectionchange'));
+
+    // Wait past jsdom's 16ms requestAnimationFrame and its async selectionchange tick.
+    await new Promise((resolve) => window.setTimeout(resolve, 40));
+
+    const useBtn = screen.getByRole('button', { name: 'Use selected text' }) as HTMLButtonElement;
+    expect(useBtn.disabled).toBe(false);
+    await user.click(useBtn);
+
+    const budgetInput = (await screen.findByLabelText('Budget', { exact: true }, { timeout: 5000 })) as HTMLTextAreaElement;
+    expect(budgetInput.value).toBe('forty grand');
+  }, 15_000);
+
   it('mutes reference context clauses with tooltip, excludes Website from film checklist, and guards missing clauses', async () => {
     const user = userEvent.setup();
     const filmReq = 'Deliver a 75-second film with captions in 1080p. The existing website is for reference only.';

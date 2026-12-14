@@ -281,6 +281,14 @@ function BriefReadyWorkspace({
   const savedBriefsBtnRef = useRef<HTMLButtonElement>(null);
   const deviceCheckReturnRef = useRef<HTMLElement | null>(null);
   const revealLedgerFrameRef = useRef<number | null>(null);
+  const pointingFocusFrameRef = useRef<number | null>(null);
+  const cancelPointingFocusFrame = useCallback(() => {
+    if (pointingFocusFrameRef.current !== null) {
+      window.cancelAnimationFrame(pointingFocusFrameRef.current);
+      pointingFocusFrameRef.current = null;
+    }
+  }, []);
+  useEffect(() => cancelPointingFocusFrame, [cancelPointingFocusFrame]);
   const prevViewRef = useRef(state.view);
   const updating = useRef(false);
   useEffect(() => {
@@ -491,6 +499,7 @@ function BriefReadyWorkspace({
     setComposerOpen(isResultStale(state));
     setMobileOriginalOpen(false);
     setReturnBriefFocusId(null);
+    cancelPointingFocusFrame();
     setPointingDecision(null);
     setReviewClarifications({});
     setShowAllReviewItems(false);
@@ -503,6 +512,7 @@ function BriefReadyWorkspace({
     setComposerOpen(false);
     setMobileOriginalOpen(false);
     setReturnBriefFocusId(null);
+    cancelPointingFocusFrame();
     setPointingDecision(null);
     setReviewClarifications({});
     setShowAllReviewItems(false);
@@ -515,6 +525,7 @@ function BriefReadyWorkspace({
 
   useEffect(() => {
     if (state.view !== 'editor') {
+      cancelPointingFocusFrame();
       setPointingDecision(null);
       setReturnBriefFocusId(null);
       setMobileOriginalOpen(false);
@@ -762,6 +773,7 @@ function BriefReadyWorkspace({
   const handleApplyPointedText = (key: DecisionKey, text: string) => {
     const trimmed = text.replace(/\s+/g, ' ').trim().slice(0, 400);
     if (!trimmed) return;
+    cancelPointingFocusFrame();
     dispatch({ type: 'EDIT_FIELD', key, value: trimmed });
     setPointingDecision(null);
     dispatch({ type: 'SET_TAB', tab: 'brief' });
@@ -769,10 +781,26 @@ function BriefReadyWorkspace({
   };
 
   const handlePointToIt = (key: DecisionKey) => {
+    cancelPointingFocusFrame();
     window.getSelection()?.removeAllRanges();
     setPointingDecision(key);
     setMobileOriginalOpen(true);
-    window.requestAnimationFrame(() => {
+    pointingFocusFrameRef.current = window.requestAnimationFrame(() => {
+      pointingFocusFrameRef.current = null;
+      const ledger = document.getElementById('proof-ledger');
+      const sel = window.getSelection();
+      const hasLedgerSelection = Boolean(
+        ledger &&
+          sel &&
+          !sel.isCollapsed &&
+          ((sel.anchorNode && ledger.contains(sel.anchorNode)) ||
+            (sel.focusNode && ledger.contains(sel.focusNode))),
+      );
+      const activeInBanner = Boolean(
+        document.activeElement instanceof Element &&
+          document.activeElement.closest('.pointing-banner'),
+      );
+      if (hasLedgerSelection || activeInBanner) return;
       const heading = document.getElementById('ledger-heading');
       if (heading) {
         if (typeof heading.scrollIntoView === 'function') {
@@ -1536,7 +1564,7 @@ function BriefReadyWorkspace({
                 activeDoc={state.activeLedgerDoc}
                 onSelectDoc={(doc) => dispatch({ type: 'SET_ACTIVE_LEDGER_DOC', doc })}
                 onApplyPointedText={handleApplyPointedText}
-                onCancelPointing={() => setPointingDecision(null)}
+                onCancelPointing={() => { cancelPointingFocusFrame(); setPointingDecision(null); }}
                 onCloseMobile={() => setMobileOriginalOpen(false)}
                 onSelectFinding={(id) => {
                   setReturnBriefFocusId(null);
